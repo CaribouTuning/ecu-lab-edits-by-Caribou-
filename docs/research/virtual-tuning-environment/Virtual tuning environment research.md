@@ -4,6 +4,21 @@ ECU Lab can become something the tuning market does not have: a tool that takes 
 
 > **Scope note.** Code facts describe upstream `DNiev/ecu-lab` v1.13.0 at commit `6afba19`. The 12 pull requests waiting to merge were not part of that read, and they may move line numbers or functions. Re-check every entry point named here against `upstream/main` once they land.
 
+> **Update: existing ROM and Pro work in this fork.** After this report was written, a search of every branch of `CaribouTuning/ecu-lab-edits-by-Caribou-` found prior work that the plan below should build on rather than redo:
+>
+> - **`claude/nissan-ecu-tuning-w4ni6w`** (14 Aug 2026, about 8,500 lines, never merged upstream) is a working first cut of the Import and Connect layers for the Nissan 350Z Rev-Up (SH7058, 1 MB ROM, K-line):
+>   - **`src/rom/`**: loads a binary, imports RomRaider XML definitions, and converts raw table values to real units. It verifies and repairs the Nissan SUM/XOR checksum two ways (rewrite, or correction words). Every cell write reports the value the ECU will actually run after byte rounding. Export throws an error rather than return a bad image.
+>   - **`src/ui/RomScreen.jsx`** and a demo ROM.
+>   - **`bridge/`**: a Node companion that links against nisprog. Commands pass through an allowlist in `bridge/src/safety.js`, and every write command (`flrom`, `flblock`, `writevin`) is refused.
+>   - **Tests**: about 750 lines each in `tests/rom.test.js` and `tests/bridge.test.js`.
+>
+>   It is exactly the "companion first, read-only by allowlist" design recommended below, and it covers one of the Phase 4 pre-CAN Nissan platforms. Three caveats:
+>   - The branch was cut from upstream on 13 Aug 2026, 610 commits behind v1.13.0, so it has to be re-cut from `upstream/main` (per CLAUDE.md), not merged.
+>   - `bridge/` is GPL-3.0-or-later (it links nisprog), while upstream is MIT. That is the licence question raised in the open questions, now concrete. Keep the bridge a separate GPL program that the MIT app talks to over its protocol.
+>   - Its README notes that ROM tables (quantized integers on the ECU's own axes) and the simulator's float tables do not yet share a model. That is the universal map descriptor proposed under Import.
+> - **`claude/pro-extension-points`** (6 Oct 2026, not upstream) adds `src/ui/extensions.js`. It lets a Pro build register extra screens and rename the product without forking the app, which makes it the natural seam for shipping ROM import and the AI bench as ECU Lab Pro. **`claude/pro-sim-source`** (16 Oct 2026) adds small physics hooks for a Pro build.
+> - **Not found on any branch:** `docs/STOCK-TUNE-REFERENCE.md`, the 44 GM stock images and the GPEC2 disassembly that upstream comments cite. Upstream's `docs/realism.md` describes the reference as an ECU Lab Pro document; that code is still somewhere this research could not see.
+
 ## Two of the four promises are buildable; "any car, any cable" is not
 
 The user's four wishes are: upload a ROM or plug in the car; tune it in a realistic simulation; have an AI build a realistic map; and flash the result to "any car". They span four very different levels of difficulty, and the product will be judged on how honestly it separates them.
