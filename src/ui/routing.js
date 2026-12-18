@@ -32,6 +32,8 @@ export const ROUTES = {
   // as TUNE's tables are (desk/PhysicsApp.jsx PHYSICS_PAGES; 'model' is the engine and its curves).
   learn: ['start', 'air', 'fuel', 'spark', 'pull', 'job', 'boost', 'ecu', 'engine', 'model'],
   physics: ['model', 'intake', 'header', 'exhaust', 'cylinder', 'calc', 'wear'],
+  // SANDBOX's Challenges app: one page, as LIVE is.
+  challenges: ['list'],
 };
 
 /**
@@ -48,6 +50,7 @@ export const TAB_NAMES = {
   dyno: 'DYNO',
   learn: 'LEARN',
   physics: 'PHYSICS',
+  challenges: 'CHALLENGES',
 };
 
 /**

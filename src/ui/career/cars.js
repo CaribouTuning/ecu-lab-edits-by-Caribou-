@@ -28,9 +28,11 @@ import { ACTIONS, reducer } from '../state/reducer.js';
  * The store state with the customer's car on the lift.
  *
  * @param {CarSpec} spec
+ * @param {'career'|'sandbox'} [mode] whose bench it goes on: a customer's, or the
+ *   sandbox's when a challenge brings the car (challenges/challenges.js)
  * @returns {StoreState}
  */
-export function customerCar(spec) {
+export function customerCar(spec, mode = 'career') {
   let s = makeInitialState();
   if (spec.custom) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: /** @type {any} */ (spec.custom) });
   else if (spec.preset) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(spec.preset)) });
@@ -40,7 +42,7 @@ export function customerCar(spec) {
     ...s,
     build,
     tune,
-    session: { ...s.session, env: { ...s.session.env, ...(spec.env ?? {}) }, mode: 'career' },
+    session: { ...s.session, env: { ...s.session.env, ...(spec.env ?? {}) }, mode },
   };
 }
 

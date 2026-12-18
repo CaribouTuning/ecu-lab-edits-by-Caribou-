@@ -67,6 +67,10 @@ export const ACTIONS = Object.freeze({
   ENTER_CAREER: 'ENTER_CAREER',
   ENTER_SANDBOX: 'ENTER_SANDBOX',
   CAREER_UPDATE: 'CAREER_UPDATE',
+  START_CHALLENGE: 'START_CHALLENGE',
+  LEAVE_CHALLENGE: 'LEAVE_CHALLENGE',
+  CHALLENGE_GRADED: 'CHALLENGE_GRADED',
+  RESTORE_CHALLENGES: 'RESTORE_CHALLENGES',
 });
 
 /**
@@ -232,6 +236,21 @@ export const ACTIONS = Object.freeze({
  */
 
 /**
+ * SANDBOX's challenges (challenges/challenges.js). START_CHALLENGE puts the challenge's
+ * car on the bench: a clean bench like a career car on the bay, full health, no pull
+ * and an undo history of its own, so undo cannot leave the challenge running on a car
+ * that is not its own. SANDBOX's saved pull stats and run log stay: they are the
+ * player's, not the bench's. LEAVE_CHALLENGE ends it and leaves the car where it is.
+ * CHALLENGE_GRADED keeps the last grade for HOME and ticks a pass. RESTORE_CHALLENGES
+ * merges the saved ticks in, for the same load race RESTORE_CAREER describes.
+ * @typedef {{type: 'START_CHALLENGE', id: string, car: StoreState}} StartChallengeAction
+ * @typedef {{type: 'LEAVE_CHALLENGE'}} LeaveChallengeAction
+ * @typedef {{type: 'CHALLENGE_GRADED', id: string, verdict: 'pass'|'partial'|'fail'|'unsafe',
+ *   results: import('../career/evaluate.js').CheckResult[]}} ChallengeGradedAction
+ * @typedef {{type: 'RESTORE_CHALLENGES', challenges: {passed: string[]}}} RestoreChallengesAction
+ */
+
+/**
  * Finalises a completed dyno pull: banks the score, wears the engine, installs the
  * new `result`, and pushes a slim record of it to the front of `runs` (`runLog.js`'s
  * `ghostRun` reads that log for the ghost comparison). It covers the end of `doRun` in
@@ -394,7 +413,8 @@ export const ACTIONS = Object.freeze({
  *   SetPresetPromptAction | SetEngineConfigPatchAction | ApplyPresetAction |
  *   ResetToStockAction | LoadBaseMapAction | {type: 'RESTORE_SANDBOX', build: object, tune: object} | RepairEngineAction | BankPullAction | RestoreCareerAction |
  *   PinRunAction | UnpinRunAction | LiveStepAction | LivePatchAction | UndoAction |
- *   RedoAction | EnterCareerAction | EnterSandboxAction | CareerUpdateAction
+ *   RedoAction | EnterCareerAction | EnterSandboxAction | CareerUpdateAction |
+ *   StartChallengeAction | LeaveChallengeAction | ChallengeGradedAction | RestoreChallengesAction
  * } KnownStoreAction
  */
 
@@ -614,14 +634,21 @@ function baseReducer(state, action) {
         // direct injection.
         ...(action.patch.injection && action.patch.injection !== 'direct' ? { portKit: null } : {}),
       };
+      // Layout, bore and stroke make a different engine, which ends a challenge as APPLY_PRESET
+      // does; compression, cam, redline and the rest are parts a builder fits to this one.
+      const newEngine = 'configuration' in action.patch || 'bore' in action.patch || 'stroke' in action.patch;
+      const session = newEngine && (state.session.challenge || state.session.challengeGrade)
+        ? { ...state.session, challenge: null, challengeGrade: null }
+        : state.session;
       // An engine of the player's own, its tables untouched since they were generated: the
       // caller sends the safe base map for the block and head as they now are, in the same
       // write (`ownEngineBaseMap`, baseMap.js), so the engine still starts and a first pull is
       // safe.
       const b = action.base;
-      if (!b || state.tune.tablesDirty) return { ...state, build };
+      if (!b || state.tune.tablesDirty) return { ...state, session, build };
       return {
         ...state,
+        session,
         build: { ...build, mafScalar: b.mafScalar ?? build.mafScalar },
         tune: {
           ...state.tune,
@@ -707,6 +734,9 @@ function baseReducer(state, action) {
           // screen with no dyno curve under it.
           result: null,
           pullScores: null,
+          // Another engine ends a challenge: its grade would be of a car that is not the challenge's.
+          challenge: null,
+          challengeGrade: null,
         },
       };
     }
@@ -790,6 +820,49 @@ function baseReducer(state, action) {
         && career.lifts.some((l) => l.jobId === prev.working);
       if (sameCar || state.session.mode !== 'career') return { ...state, career };
       return onTheBay({ ...state, career }, career);
+    }
+
+    case ACTIONS.START_CHALLENGE: {
+      if (state.session.mode !== 'sandbox' || state.session.running) return state;
+      const car = action.car;
+      return {
+        ...state,
+        build: car.build,
+        tune: car.tune,
+        session: {
+          ...state.session,
+          result: null, pullScores: null, histogram: null, logFocusRpm: null, revealCount: 0,
+          health: { piston: 100, bearing: 100, valve: 100 },
+          mission: null, running: false, live: makeLiveState(),
+          // The challenge's own conditions: where its car lives, and nothing switched on.
+          env: car.session.env, faults: car.session.faults, liveAux: car.session.liveAux,
+          challenge: action.id, challengeGrade: null,
+        },
+        history: { past: [], future: [] },
+      };
+    }
+
+    case ACTIONS.LEAVE_CHALLENGE:
+      return { ...state, session: { ...state.session, challenge: null, challengeGrade: null } };
+
+    case ACTIONS.CHALLENGE_GRADED: {
+      if (state.session.challenge !== action.id) return state;
+      const passed = state.challenges.passed;
+      return {
+        ...state,
+        session: { ...state.session, challengeGrade: { id: action.id, verdict: action.verdict, results: action.results } },
+        challenges: action.verdict === 'pass' && !passed.includes(action.id)
+          ? { passed: [...passed, action.id] }
+          : state.challenges,
+      };
+    }
+
+    case ACTIONS.RESTORE_CHALLENGES: {
+      // Nothing new: hand back the same state, so the save effect does not write an empty
+      // (failed) load over the real ticks.
+      const merged = [...new Set([...state.challenges.passed, ...action.challenges.passed])];
+      if (merged.length === state.challenges.passed.length) return state;
+      return { ...state, challenges: { passed: merged } };
     }
 
     case ACTIONS.REPAIR_ENGINE:
@@ -1045,9 +1118,11 @@ function clearsRedo(action) {
  *    any of those writes as new work would mean walking from TUNE to BUILD, flipping
  *    the range mode, or toggling the overlay silently kills the redo a player crossed
  *    tabs to reach.
+ *  - LEAVE_CHALLENGE, CHALLENGE_GRADED and RESTORE_CHALLENGES touch no calibration or
+ *    hardware: they write `session.challenge`, `session.challengeGrade` and the saved ticks.
  *  - UNDO/REDO manage `future` themselves.
- *  - ENTER_CAREER, ENTER_SANDBOX and CAREER_UPDATE (when it puts another car on the
- *    bay) do write snapshotted fields, but they empty both stacks themselves (a
+ *  - ENTER_CAREER, ENTER_SANDBOX, START_CHALLENGE and CAREER_UPDATE (when it puts another
+ *    car on the bay) do write snapshotted fields, but they empty both stacks themselves (a
  *    different car makes every entry meaningless). Listing them here would be worse than
  *    redundant: the branch in `reducer` rebuilds `history` from the pre-action `past`.
  *
@@ -1123,7 +1198,7 @@ function labelFor(action) {
 const SANDBOX_SESSION_FIELDS = [
   'result', 'runs', 'pinnedRunId', 'pullScores', 'histogram', 'logFocusRpm', 'health',
   'pullCount', 'bestScore', 'totalScore', 'mission', 'revealCount',
-  'env', 'faults', 'liveAux',
+  'env', 'faults', 'liveAux', 'challenge', 'challengeGrade',
 ];
 
 /** @param {object} obj @param {string[]} keys */
@@ -1159,6 +1234,8 @@ function onTheBay(state, career) {
       result: null, runs: [], pinnedRunId: null, pullScores: null, histogram: null, logFocusRpm: null,
       health: { piston: 100, bearing: 100, valve: 100 }, pullCount: 0, bestScore: 0, totalScore: 0,
       mission: null, revealCount: 0, running: false, live: makeLiveState(),
+      // A customer's car is never a sandbox challenge's.
+      challenge: null, challengeGrade: null,
       // A customer's car is worked on, and graded, in the standard shop: sea level,
       // a mild day, no faults the job did not bring, nothing switched on.
       env: fresh.session.env, faults: fresh.session.faults, liveAux: fresh.session.liveAux,

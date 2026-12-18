@@ -32,6 +32,7 @@ export const TAB_KEYWORDS = {
   dyno: ['pull', 'power'],
   learn: ['guide', 'articles', 'how to tune'],
   physics: ['model', 'equations', 'how it works'],
+  challenges: ['goals', 'scenarios', 'win'],
 };
 
 /**
@@ -130,8 +131,8 @@ export function pageCommands(flags, go) {
     out.push({ id: 'page:shop', label: 'SHOP', kind: 'page', keywords: ['career', 'customers', 'garage', 'jobs'], run: () => go('shop', null) });
   }
   for (const [tab, sections] of Object.entries(ROUTES)) {
-    // LEARN and PHYSICS are SANDBOX's laptop apps; CAREER's nav does not have them.
-    if (flags.career && (tab === 'learn' || tab === 'physics')) continue;
+    // LEARN, PHYSICS and CHALLENGES are SANDBOX's laptop apps; CAREER's nav does not have them.
+    if (flags.career && (tab === 'learn' || tab === 'physics' || tab === 'challenges')) continue;
     const name = TAB_NAMES[tab];
     out.push({ id: `page:${tab}`, label: name, kind: 'page', keywords: TAB_KEYWORDS[tab], run: () => go(tab, null) });
     if (sections.length < 2) continue;

@@ -1,7 +1,7 @@
 /** The chrome both modes work in: a laptop on your desk, in your shop. */
 
 import { read3d, write3d } from './render3d.js';
-import { Atom, Bell, BookOpen, ChevronLeft, ChevronRight, ClipboardList, Gauge, Home, MessageCircle, Search, Settings, Store, Wrench, X } from 'lucide-react';
+import { Atom, Bell, BookOpen, ChevronLeft, ChevronRight, ClipboardList, Gauge, Home, MessageCircle, Search, Settings, Store, Trophy, Wrench, X } from 'lucide-react';
 import { useUnitSystem, writeUnits } from '../units.js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
@@ -26,8 +26,10 @@ export const DESK_APPS = [
   { id: 'messages', label: 'Messages', name: 'MESSAGES' },
   { id: 'learn', label: 'Learn', name: 'LEARN' },
   { id: 'physics', label: 'Physics', name: 'PHYSICS' },
+  // SANDBOX: a car and a target, graded as a customer's job is (challenges/challenges.js).
+  { id: 'challenges', label: 'Challenges', name: 'CHALLENGES' },
 ];
-/** The apps only CAREER has. */
+/** The apps only CAREER has. CAREER's own list (EcuLab.jsx CAREER_APPS) leaves out Challenges. */
 const CAREER_ONLY = ['jobs', 'messages'];
 
 /**
@@ -90,7 +92,7 @@ const PAGE_SCENES = { dyno: 'dyno', live: 'stand' };
  * The apps' icons, as a phone draws them: a rounded tile in its own colour, a white glyph on
  * it (Desk.module.css colours each tile by `data-app`). The same on the laptop and the phone.
  */
-const GLYPHS = { tune: Gauge, build: Wrench, learn: BookOpen, physics: Atom, messages: MessageCircle, search: Search, shop: Store, jobs: ClipboardList };
+const GLYPHS = { tune: Gauge, build: Wrench, learn: BookOpen, physics: Atom, messages: MessageCircle, search: Search, shop: Store, jobs: ClipboardList, challenges: Trophy };
 
 /**
  * @param {{id: string, badge?: number, small?: boolean}} props

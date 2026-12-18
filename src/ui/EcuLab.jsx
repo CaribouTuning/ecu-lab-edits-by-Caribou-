@@ -28,10 +28,11 @@ import {
 } from './audio/engineAudio.js';
 import { T } from './theme.js';
 import { BUILD_VERSION } from '../version.js';
-import { backupShop, loadCareer, loadSandbox, loadShop, saveCareer, saveSandbox, saveShop } from '../storage.js';
+import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop } from '../storage.js';
 import { StatusStrip } from './AppShell.jsx';
 import deskApps from './desk/Apps.module.css';
 import { BuildBench } from './desk/BuildBench.jsx';
+import { ChallengesApp } from './desk/ChallengesApp.jsx';
 import { MessagesApp } from './desk/MessagesApp.jsx';
 import { advanceSaga, openChapter, unreadCount } from './career/story.js';
 import { Desk } from './desk/Desk.jsx';
@@ -40,7 +41,9 @@ import { PhysicsApp } from './desk/PhysicsApp.jsx';
 import { engineSpecOf } from './world/models/engineSpec.js';
 import { CareerBar } from './career/CareerBar.jsx';
 import { nextStep, spotOf } from './flow.js';
-import { evaluateJob } from './career/evaluate.js';
+import { evaluateJob, gradeChecks } from './career/evaluate.js';
+import { ChallengeBar } from './challenges/ChallengeBar.jsx';
+import { challengeById } from './challenges/challenges.js';
 import { jobById } from './career/jobs.js';
 import { canReadCareer, deliver, pageUnlocked, reviveCareer, sectionUnlocked, storeCar, trainingFor } from './career/shop.js';
 import { CareerOffice } from './career/ShopScreen.jsx';
@@ -51,7 +54,7 @@ import { useUnits } from './units.js';
 import { StartScreen } from './screens/StartScreen.jsx';
 import { TutorialScreen } from './screens/TutorialScreen.jsx';
 import { warm } from './sim/warm.js';
-import { StoreProvider, useBuild, useCareer, useHistory, useSandboxStash, useSession, useTune } from './state/StoreProvider.jsx';
+import { StoreProvider, useBuild, useCareer, useChallenges, useHistory, useSandboxStash, useSession, useTune } from './state/StoreProvider.jsx';
 import { PullTraceContext } from './components/surface/TableSurface.jsx';
 import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
@@ -282,6 +285,9 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const [ticketAsk, setTicketAsk] = useState(0);
   const ticketAsked = useCallback(() => setTicketAsk(0), []);
   const inCareer = mode === 'career' && career != null;
+  const [challenges] = useChallenges();
+  // The sandbox challenge on the bench, if any. Never in CAREER: the bench is a customer's.
+  const challenge = !inCareer && session.challenge ? challengeById(session.challenge) ?? null : null;
   // SANDBOX opens with no engine: the engine screens ask for one (EngineStart) until it is chosen.
   const engineMissing = !inCareer && build.engineReady === false;
   // SANDBOX: a new build whose way into the tune is not chosen yet (TuneStart). Hidden in tests, as the card is.
@@ -596,6 +602,18 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     dispatch({ type: ACTIONS.CAREER_UPDATE, career: delivered });
     navigate({ view: 'shop', tab: null, section: null });
   };
+  /**
+   * SANDBOX: grades the bench against the running challenge, on the simulator, with
+   * career's grader (career/evaluate.js), and shows the result where the challenge
+   * was started from.
+   */
+  const gradeChallenge = () => {
+    if (!challenge || running) return;
+    const g = gradeChecks(challenge.checks, challenge.car, { build, tune, session });
+    dispatch({ type: ACTIONS.CHALLENGE_GRADED, id: challenge.id, verdict: g.verdict, results: g.results });
+    navigate({ view: 'app', tab: 'challenges', section: null });
+  };
+  const leaveChallenge = () => dispatch({ type: ACTIONS.LEAVE_CHALLENGE });
   // `AppShell`'s `SideNav` is `React.memo`'d and reads no store, so at 20 Hz it only
   // stays skipped if `onNavigate` is referentially stable — see AppShell.jsx's header.
   // `goTab`/`setSelection` above are plain closures rebuilt every render, so calling
@@ -973,6 +991,25 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     if (!careerLoaded.current || mode !== 'sandbox') return;
     saveCareer({ best: bestScore, total: totalScore, pulls: pullCount, runs, pinnedRunId });
   }, [bestScore, totalScore, pullCount, runs, pinnedRunId, mode]);
+
+  // Which challenges have been passed, loaded once and written back whenever a pass
+  // lands. Merged rather than overwritten on load (RESTORE_CHALLENGES), for the same
+  // race the career stats above describe.
+  const challengesLoaded = useRef(false);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const c = await loadChallenges();
+      if (cancelled) return;
+      dispatch({ type: ACTIONS.RESTORE_CHALLENGES, challenges: c });
+      challengesLoaded.current = true;
+    })();
+    return () => { cancelled = true; };
+  }, [dispatch]);
+  useEffect(() => {
+    if (!challengesLoaded.current) return;
+    saveChallenges(challenges);
+  }, [challenges]);
 
   // The shop's save, written whenever it changes, and the work on the car on the bay
   // with it: written into its lift, so closing the tab halfway through a job loses
@@ -1424,6 +1461,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
         {tab === 'learn' && (
           <LearnApp shelf={route.section} onShelf={(id) => goSection('learn', id)} />
         )}
+        {/* ---------- CHALLENGES: SANDBOX's goals; CAREER's laptop does not have it ---------- */}
+        {tab === 'challenges' && !inCareer && <ChallengesApp />}
         {tab === 'physics' && !engineMissing && (!inCareer || career.working) && (
           <PhysicsApp points={advisorPull.points} derived={engineDerived} fuel={fuel} spec={engineSpecOf(build, engineDerived)}
             ve={ve} veAxes={(layout ?? layoutById(tune.layout)).ve} sweepAt={physicsSweepAt} cycleAt={physicsCycleAt}
@@ -1875,6 +1914,10 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
       >
         {inCareer && appView !== 'shop' && appView !== 'messages' && (deskMode === 'app' || deskMode === 'page') && (
           <CareerBar career={career} onShop={() => changeTab('shop')} onHandBack={handBack} openAsk={ticketAsk} onAsked={ticketAsked} />
+        )}
+        {/* SANDBOX: a running challenge's bar, where CAREER's job bar sits. */}
+        {challenge && (deskMode === 'app' || deskMode === 'page') && (
+          <ChallengeBar challenge={challenge} running={running} onGrade={gradeChallenge} onLeave={leaveChallenge} />
         )}
         {/* An app's status bar is the window's own (Desk's footer); a page in the shop
             keeps the strip at its top. */}
