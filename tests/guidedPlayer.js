@@ -47,6 +47,13 @@ export function round(st) {
         did.push(`springs ${m[1]}`);
       } else cannot.push(`${e.type}: ${fix.slice(0, 120)}`);
     }
+    else if (e.type === 'misfire' && /Close the plug gap/.test(fix)) {
+      // The spark cannot cross the gap at this cylinder pressure: BUILD → IGNITION, the gap
+      // closed a step (the EngineScreen's 0.1 mm steps, down to 0.6), as the log says.
+      const gap = Number(((st.build.plugGapMm ?? 1.0) - 0.1).toFixed(1));
+      if (gap >= 0.6 && !did.some((x) => x.startsWith('plug gap'))) { st = setBuild(st, { plugGapMm: gap }); did.push(`plug gap ${gap.toFixed(1)} mm`); }
+      else if (gap < 0.6) cannot.push(`${e.type}: ${fix.slice(0, 120)}`);
+    }
     else if (e.type === 'maf') { const m = /to about ([0-9.]+), which cancels/.exec(fix); if (m) { st = setBuild(st, { mafScalar: Number(m[1]) }); did.push(`MAF ${m[1]}`); } else cannot.push(e.type); }
     else if (e.type === 'nitrousknock') { const m = /retard while spraying to about (\d+)°/.exec(fix); if (m) { st = setCal(st, 'nitrous.retardDeg', Number(m[1])); did.push(`N2O retard ${m[1]}`); } else cannot.push(`${e.type}: ${fix.slice(0, 120)}`); }
     else if (['rich', 'lean'].includes(e.type) && /Fuel correction while spraying by about (\d+) points/.test(fix)) {

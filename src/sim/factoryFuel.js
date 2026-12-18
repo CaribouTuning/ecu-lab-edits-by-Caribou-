@@ -32,6 +32,8 @@ const HPA_B58 = 'HP Academy forum, "MAF Scaling on B58 Engine (BootMod3)": stock
 const STRATIFIED = 'Stratified Auto, "Does a leaner Air-Fuel Ratio result in more power on the MK7 GTI?": stock EA888 gen 3 commands 14.7 for most of a WOT pull, tapering to the mid 13s by redline';
 const ZACK_HEMI = 'ZackTuned, "The Ultimate Guide to Remote Tuning Modern HEMI": naturally aspirated HEMIs have no wideband; WOT fuel is modelled (open loop)';
 const SRT_FORUM = 'CherokeeSRT8 forum, "6.4 Hemi best Hp / TRQ AFR": 6.4 HEMI WOT reported about 11.8-12.5';
+const NASIOC_STI = 'NASIOC, "PDXTuning Tuned 2008 STI": a 2008 STI on its stock ECU with a UTEC piggyback logged about 9.9 AFR to redline';
+const IWSTI_AFR = 'IWSTI forum, "Air to fuel ratio range" and "What is the proper Air Fuel Ratio": factory STI tunes run in the 10s under boost, 10.5-12 above 3000 rpm';
 
 /**
  * Port-injected, naturally aspirated: closed loop up to the ECU's open-loop threshold
@@ -39,6 +41,27 @@ const SRT_FORUM = 'CherokeeSRT8 forum, "6.4 Hemi best Hp / TRQ AFR": 6.4 HEMI WO
  * trimming to the oxygen sensors and runs this table), full enrichment by 97.
  */
 const NA_PORT = { enrichFromKpa: 85, enrichFullKpa: 97 };
+
+/**
+ * The EJ257 STI: port injection on 8.2:1 and 15 psi, which Subaru's factory map holds off knock
+ * as much with fuel as with spark: owners report the factory map in the 10s under boost against
+ * the 11.5-12 a tuner writes. Held at lambda 0.77 (11.3) from 3500 rpm, inside the 10.5-12
+ * reported and the band a production turbo calibration runs at full load (lambda 0.76 and up,
+ * tests/benchmark.test.js); the 9.9
+ * logged on NASIOC was on a piggyback (UTEC) and is not taken as the factory's.
+ * @type {FuelStrategy}
+ */
+const EJ257_STI = {
+  turbo: true, enrichFromKpa: 0, enrichFullKpa: 30,
+  wot: [[1500, 0.8], [2000, 0.79], [2500, 0.78], [3500, 0.77], [7000, 0.77]],
+  offBoost: {
+    ...NA_PORT, wot: [[1000, 0.88], [3000, 0.86], [5000, 0.84], [7000, 0.82]],
+    confidence: 'family', sources: [UPREV, HPT_PE], note: 'Off boost: a port-injected engine\'s usual full-throttle enrichment.',
+  },
+  confidence: 'reported',
+  sources: [NASIOC_STI, IWSTI_AFR],
+  note: 'Reported, not read from a stock map: about 11.8 once it makes boost, 11.5 by 2500 rpm and 11.3 from 3500.',
+};
 
 /** @type {Record<string, FuelStrategy>} */
 export const FACTORY_FUEL = {
@@ -148,6 +171,7 @@ export const FACTORY_FUEL = {
     sources: [ZACK_HEMI, SRT_FORUM],
     note: 'Open loop at full throttle on a modelled target, about 12.6 falling to 12.1 at the top.',
   },
+  ej257: EJ257_STI,
 };
 
 /** What a calibration with no engine-specific strategy runs: a player's own engine. @type {FuelStrategy} */

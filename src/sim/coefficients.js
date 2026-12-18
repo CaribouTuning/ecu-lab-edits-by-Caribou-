@@ -768,7 +768,9 @@ export const COEFF = {
   // calibrations (KNOCK_TAU_SCALE 2.5), stock naturally aspirated pulls average 55-71 bar
   // (the 6.4 Hemi highest) and the factory turbo engines 82-97 on their torque limits (the
   // EA888 R highest). A naturally aspirated bottom end is free to 72 bar; a factory turbo
-  // engine's (`boostRatedBottomEnd`, set by its preset) to 98. A turbo bolted onto a
+  // engine's (`boostRatedBottomEnd`, set by its preset) to 98, and so is a factory 12.5:1
+  // naturally aspirated engine's (`highCompressionBottomEnd`: Subaru's FA20D averages past 78
+  // bar on its own factory tune). A turbo bolted onto a
   // naturally aspirated engine keeps the NA bottom end, and pays for it. (They were 60 and 80
   // while the knock model held spark about 10 degrees short of real calibrations.)
   BEARING_PRESSURE_FREE_BAR: 72,

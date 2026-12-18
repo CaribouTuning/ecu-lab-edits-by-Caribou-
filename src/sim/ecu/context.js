@@ -15,7 +15,7 @@ import { baroAtAltitude } from './ecuHardware.js';
 import { blendFuel } from './fuelBlend.js';
 import { clamp } from '../math.js';
 import { read2 } from './ecuTables.js';
-import { VE_PHASE_SAMPLES, VVT_AUTHORITY, VVT_OPTS, veAtPhase } from './vvt.js';
+import { VVT_OPTS, phaseSamplesOf, phaserRangeOf, veAtPhase } from './vvt.js';
 
 /**
  * The ECU-side hardware a build starts with. Chosen so that no existing build is
@@ -133,7 +133,7 @@ export function dynoConditions(env, faults = {}, nitrous = null) {
 export function veTruthByPhaseFor(cfg, mods, hwForVe) {
   const vvt = VVT_OPTS.find((o) => o.id === (cfg?.vvt ?? 'none')) ?? VVT_OPTS[0];
   if (!vvt.intake) return [hardwareVeAt(cfg, mods, hwForVe)];
-  return VE_PHASE_SAMPLES.map((deg) => hardwareVeAt(cfg, mods, { ...hwForVe, intakeCamAdvanceDeg: deg }));
+  return phaseSamplesOf(cfg).map((deg) => hardwareVeAt(cfg, mods, { ...hwForVe, intakeCamAdvanceDeg: deg }));
 }
 
 /**
@@ -168,7 +168,8 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
 export function intakeCamAt(cfg, vvtCal) {
   const vvt = VVT_OPTS.find((o) => o.id === (cfg?.vvt ?? 'none')) ?? VVT_OPTS[0];
   if (!vvt.intake || !vvtCal?.intakeTarget) return null;
-  return (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, VVT_AUTHORITY.intake);
+  const range = phaserRangeOf(cfg).intake;
+  return (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, range);
 }
 
 /** Steps a factory phaser schedule is searched in, crank degrees. */
@@ -191,7 +192,8 @@ export function factoryIntakeSchedule(cfg, mods, hwForVe, rpmAx, mapAx) {
   const phases = veTruthByPhaseFor(cfg, mods, hwForVe);
   if (phases.length === 1) return null;
   const steps = [];
-  for (let d = 0; d <= VVT_AUTHORITY.intake + 1e-9; d += FACTORY_PHASE_STEP_DEG) steps.push(d);
+  const range = phaserRangeOf(cfg).intake;
+  for (let d = 0; d <= range + 1e-9; d += FACTORY_PHASE_STEP_DEG) steps.push(d);
   return mapAx.map((kpa) => rpmAx.map((rpm) => {
     let best = 0; let bestVe = -Infinity;
     for (const d of steps) {

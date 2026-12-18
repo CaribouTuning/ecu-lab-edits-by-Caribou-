@@ -23,6 +23,36 @@ export const VVT_AUTHORITY = { intake: 50, exhaust: 30 };
 /** Intake phases the breathing curve is solved at; points between interpolate. */
 export const VE_PHASE_SAMPLES = [0, 10, 20, 30, 40, 50];
 
+/** Spacing of the intake phases the breathing curve is solved at, crank degrees. */
+const PHASE_STEP_DEG = 10;
+
+/**
+ * How far this engine's phasers move each cam from its parked position, crank degrees: the
+ * engine's own published range where its preset names one (`intakePhaserDeg`,
+ * `exhaustPhaserDeg`), otherwise {@link VVT_AUTHORITY}.
+ *
+ * @param {{intakePhaserDeg?: number, exhaustPhaserDeg?: number}|null|undefined} cfg engine config
+ * @returns {{intake: number, exhaust: number}}
+ */
+export function phaserRangeOf(cfg) {
+  return {
+    intake: cfg?.intakePhaserDeg ?? VVT_AUTHORITY.intake,
+    exhaust: cfg?.exhaustPhaserDeg ?? VVT_AUTHORITY.exhaust,
+  };
+}
+
+/**
+ * The intake phases this engine's breathing is solved at: every {@link PHASE_STEP_DEG} from
+ * parked to the end of its phaser's range (with the default range, {@link VE_PHASE_SAMPLES}).
+ *
+ * @param {{intakePhaserDeg?: number}|null|undefined} cfg engine config
+ * @returns {number[]}
+ */
+export function phaseSamplesOf(cfg) {
+  const n = Math.ceil(phaserRangeOf(cfg).intake / PHASE_STEP_DEG - 1e-9);
+  return Array.from({ length: n + 1 }, (_, i) => i * PHASE_STEP_DEG);
+}
+
 /** Which cams a VVT option can move. */
 export const VVT_OPTS = [
   { id: 'none', label: 'Fixed cams', intake: false, exhaust: false },
@@ -38,13 +68,15 @@ export const VVT_OPTS = [
  * @param {string} [input.vvt] VVT hardware id
  * @param {number} input.rpm
  * @param {number} input.mapKpa manifold pressure as the ECU reads it
+ * @param {object} [input.cfg] engine config, for its phasers' range ({@link phaserRangeOf})
  * @returns {{intakeAdvDeg: number, exhaustRetDeg: number}}
  */
-export function camTargets({ cal, vvt, rpm, mapKpa }) {
+export function camTargets({ cal, vvt, rpm, mapKpa, cfg }) {
   const hw = VVT_OPTS.find((o) => o.id === vvt) ?? VVT_OPTS[0];
+  const range = phaserRangeOf(cfg);
   return {
-    intakeAdvDeg: hw.intake ? clamp(read2(cal.intakeTarget, rpm, mapKpa), 0, VVT_AUTHORITY.intake) : 0,
-    exhaustRetDeg: hw.exhaust ? clamp(read2(cal.exhaustTarget, rpm, mapKpa), 0, VVT_AUTHORITY.exhaust) : 0,
+    intakeAdvDeg: hw.intake ? clamp(read2(cal.intakeTarget, rpm, mapKpa), 0, range.intake) : 0,
+    exhaustRetDeg: hw.exhaust ? clamp(read2(cal.exhaustTarget, rpm, mapKpa), 0, range.exhaust) : 0,
   };
 }
 
@@ -53,7 +85,7 @@ export function camTargets({ cal, vvt, rpm, mapKpa }) {
  * sample phases.
  *
  * @param {(number[][]|((rpm: number, kpa: number) => number))[]} tables the hardware breathing per
- *   {@link VE_PHASE_SAMPLES} entry: a function of speed and pressure, or a legacy 8 × 6 table
+ *   {@link phaseSamplesOf} entry: a function of speed and pressure, or a legacy 8 × 6 table
  * @param {number} rpm
  * @param {number} mapKpa
  * @param {number} intakeAdvDeg
@@ -65,5 +97,5 @@ export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
   const at = (t) => (typeof t === 'function' ? t(rpm, mapKpa) : interp2(t, rpm, mapKpa));
   if (!tables || tables.length === 1 || !intakeAdvDeg) return at(tables[0]);
   const vals = tables.map(at);
-  return interp1(VE_PHASE_SAMPLES.slice(0, vals.length), vals, intakeAdvDeg);
+  return interp1(vals.map((_, i) => i * PHASE_STEP_DEG), vals, intakeAdvDeg);
 }

@@ -25,11 +25,12 @@ function pullFor(preset) {
 }
 
 describe('preset data integrity', () => {
-  it('ships the thirteen engines', () => {
-    expect(S.ENGINE_PRESETS).toHaveLength(13);
+  it('ships the sixteen engines', () => {
+    expect(S.ENGINE_PRESETS).toHaveLength(16);
     expect(S.ENGINE_PRESETS.map((p) => p.id)).toEqual([
       'vq35de-revup', 'vq35hr', 'n54', 'b58-m0', 'b58-m1', 'ea888-gti', 'ea888-r',
       'ls1', 'ls6', 'lq4', 'lm7', 'lr4', 'hemi-392',
+      'fa20d', 'fa20dit', 'ej257',
     ]);
   });
 
@@ -70,7 +71,8 @@ describe('preset data integrity', () => {
         expect(e.bore).toBeLessThanOrEqual(105);
         expect(e.stroke).toBeGreaterThanOrEqual(65);
         expect(e.stroke).toBeLessThanOrEqual(100);
-        expect(e.compression).toBeGreaterThanOrEqual(8.5);
+        // 8.0: the EJ257's 8.2:1 is the lowest shipped.
+        expect(e.compression).toBeGreaterThanOrEqual(S.CUSTOM_ENGINE_LIMITS.compression.min);
         expect(e.compression).toBeLessThanOrEqual(13.0);
         expect(e.camDuration).toBeGreaterThanOrEqual(180);
         expect(e.camDuration).toBeLessThanOrEqual(300);
@@ -95,8 +97,11 @@ describe('preset data integrity', () => {
         expect(S.COMPRESSOR_OPTS[preset.induction.compressorIdx]).toBeDefined();
       });
 
-      it('redlines at or below the RPM axis maximum', () => {
-        expect(preset.engine.redline).toBeLessThanOrEqual(S.RPM[S.RPM.length - 1]);
+      it('redlines at or below its own tables\' RPM axis maximum', () => {
+        // The game's 8 x 6 grid ends at 7500 RPM; an engine that revs past it gets breakpoints
+        // sized to it (presetLayout), so its calibration covers it.
+        const { rpm } = S.presetLayout(preset).timing;
+        expect(preset.engine.redline).toBeLessThanOrEqual(rpm[rpm.length - 1]);
       });
 
       it('states its real displacement', () => {
@@ -136,7 +141,7 @@ describe('presets grouped by manufacturer', () => {
   // literal catches what the derivation cannot, the derivation catches the drift a
   // frozen list would miss.
   it('orders groups and their contents by first appearance in ENGINE_PRESETS', () => {
-    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler']);
+    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler', 'Subaru']);
     const firstSeen = [];
     for (const p of S.ENGINE_PRESETS) {
       if (!firstSeen.includes(p.manufacturer)) firstSeen.push(p.manufacturer);
@@ -200,6 +205,12 @@ const KNOWN_GAPS = {
   // 253-295 lb-ft at the wheels on chassis dynos (GM-Trucks.com, PerformanceTrucks.net reports),
   // and no stock LR4 torque curve was found to place the early peak. docs/realism.md.
   lr4: { tqHighWheel: 290 },
+  // MEASURED (December 2026) on HKS's published stock cams, with its dual AVCS on the factory
+  // schedule: the FA20D makes its 200 hp (0.0%) but 167 lb-ft through the mid-range against
+  // Subaru's 151 at 6400, +10.6%. The real engine's curve dips around 4000 RPM and peaks at
+  // 6400 (its intake and exhaust tuning); the model's is flat, the naturally aspirated shape
+  // gap of #15 and #19, not a preset figure.
+  fa20d: { tqHighWheel: 144 },
 };
 
 describe('factory calibration validates against real published figures', () => {

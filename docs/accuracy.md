@@ -15,7 +15,7 @@ source, and the weaker sources are marked as such.
 
 | Test | What it holds the model to |
 |---|---|
-| `tests/presets.test.js` | Each of the thirteen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
+| `tests/presets.test.js` | Each of the sixteen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
 | `tests/benchmark.test.js` | Everything else a dyno sheet or a textbook would show about those pulls — mixture, timing, fuel per horsepower, air per horsepower, exhaust temperature, cylinder pressure, load per litre, friction — sits inside the range real gasoline engines run in, and boost pays roughly what it does on a real engine. |
 | `tests/physics-invariants.test.js` | Laws checked on 1,500 random operating points and 120 random builds: energy (no cycle beats the ideal Otto cycle), units (hp = torque × RPM ÷ 5252, airflow, mixture and mean pressures agree), and every lever pulls the right way (octane, boost, intercooling, compression, MBT, retard, mixture, knock, and boost never falling as more is asked for). |
 | `tests/consistency-fuzz.test.js` | On 40 random builds, the TUNE advisor, the dyno pull log and LIVE tell the same story, and following the advice clears the knock it reports. |
@@ -49,12 +49,19 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 291 hp / 365 lb-ft | 5200 / 4800 | 0.794 | 19.9° | 0.519 | 9.9 | 742 | 49 | 11.7 |
 | GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 288 hp / 340 lb-ft | 5200 / 4900 | 0.832 | 24.3° | 0.477 | 10.3 | 741 | 58 | 12.0 |
 | Chrysler 6.4 HEMI (392) | 475 hp / 470 lb-ft | 496 hp / 482 lb-ft | 6000 / 6300 | 0.845 | 22.3° | 0.433 | 11.2 | 746 | 75 | 12.8 |
+| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 200 hp / 168 lb-ft | 7000 / 7400 | 0.841 | 26.5° | 0.427 | 11.4 | 696 | 83 | 14.3 |
+| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 259 lb-ft | 5600 / 5900 | 0.795 | 18.1° | 0.457 | 11.3 | 751 | 88 | 22.1 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 301 hp / 291 lb-ft | 6000 / 6000 | 0.770 | 24.3° | 0.533 | 10.0 | 811 | 69 | 20.1 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
-VQ35HR inferred from Nissan's quoted 248° and the early VQ's 238° = 208° at 0.050 in). Only
+VQ35HR inferred from Nissan's quoted 248° and the early VQ's 238° = 208° at 0.050 in; the
+EJ257 from Crower's 0.050 in figures; the FA20D and FA20DIT from durations quoted at the
+valve's opening, converted through the model's own lift curve at 0.1 mm, as the N54's). Only
 the B58s and EA888s, with no factory figure found, carry fitted cams, and their comments say
-so. Every pull above is the app's own: the hardware's breathing from the gas-exchange model as
+so. The Subarus run their real dual AVCS phasers on the factory schedule, the FA20D on its
+published 60° intake and 54° exhaust range, the others on the model's usual range (theirs is
+not published). Every pull above is the app's own: the hardware's breathing from the gas-exchange model as
 the truth and the ECU in the loop (`src/sim/rig.js`). Every power peak lands within 500 RPM of
 its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets.test.js`):
 
@@ -68,6 +75,13 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   `factoryTorqueLimit`; the pull log shows it as a note). The torque is the physics' own up to
   that limit; above it the boost comes out. Without the limit the N54 makes about 11% more,
   inside what stock cars measure on a dyno.
+- **The FA20D reads 11% over on torque** (168 lb-ft through the mid-range against 151 at
+  6400) while making its 200 hp exactly: the real engine's curve dips near 4000 RPM and peaks
+  at 6400, the model's is flat, the naturally aspirated shape gap of #15 and #19.
+- **The turbo Subarus run their own factory turbos and stock boost** (the IHI VF48 and Garrett
+  MGT2259S compressors, sized from their published inducers; the boost targets from owners'
+  logs), and the factory torque limit holds their ratings, as the drive-by-wire ECUs do. The
+  EJ257 runs the rich full-throttle fuel owners report from Subaru's map (about 11.0 at the top).
 - **The VQ35DE Rev-Up makes 5% under its 300 hp** (285) on its published cams; it read 4.7%
   under before the blowdown began from the seat's pressure.
 
@@ -278,10 +292,11 @@ Each of these is measured, written down in the code where it arises, and taught 
 Learn article 34. None of them changes the direction of any lesson.
 
 1. **Air per horsepower is close; fuel per horsepower is in the real band except on the
-   stoichiometric direct-injection turbo engines.** The presets burn 0.36–0.52 lb/hp·h at peak
+   stoichiometric direct-injection turbo engines.** The presets burn 0.36–0.53 lb/hp·h at peak
    power and make 9.4–11.9 crank hp per lb/min of air, against 0.45–0.60 and about 10–11 for
    real engines of their kind. The GM trucks, on GM's own rich enrichment and retarded spark,
-   burn the most (the LQ4 and LM7 0.52). The B58 M1, GTI and Golf R, which hold near
+   burn the most with the EJ257 (the LQ4 and LM7 0.52; the EJ257 0.53, on 8.2:1 and the rich
+   full-throttle fuel owners report from Subaru's map). The B58 M1, GTI and Golf R, which hold near
    stoichiometric at full load, burn 0.36–0.37: too little. Four production turbo engines the
    EPA measured (Ford 1.6 and 2.7 EcoBoost, Honda 1.5 L15B7, Mazda 2.5 Turbo) reach at best
    33–37% brake efficiency at 16–22 bar below 3600 RPM, where these read 38–39%; their spark
@@ -313,9 +328,10 @@ Learn article 34. None of them changes the direction of any lesson.
    on TUNE → TORQUE. Without it the N54 reads about 11% over its rating, and so do real ones:
    a stock 335i measured 300 lb-ft at the wheels on a DynoJet (Automobile, via bimmerfile.com,
    2010-09-14) against 295 rated at the crank.
-3. **Exhaust temperature reads low at full throttle.** The gauge reads about 735–785 °C (NA;
-   the LQ4, on GM's retarded truck spark, the hottest) and 750–790 °C (boosted; the
-   direct-injection engines, near stoichiometric, the hottest) at peak power. Production turbo engines run up to about 950 °C
+3. **Exhaust temperature reads low at full throttle.** The gauge reads about 695–785 °C (NA;
+   the LQ4, on GM's retarded truck spark, the hottest, the FA20D on 12.5:1 the coolest) and
+   750–810 °C (boosted; the EJ257, port-injected on 8.2:1, the hottest, then the
+   direct-injection engines near stoichiometric) at peak power. Production turbo engines run up to about 950 °C
    at the turbine inlet before enrichment holds them there (ASME source above). The
    exhaust-port cooling that sets it is fitted to the cruise and part-throttle bands, and
    one number cannot hit those and full throttle together; the rich-flame chemistry took
@@ -351,9 +367,9 @@ Learn article 34. None of them changes the direction of any lesson.
    cylinder is trapped exhaust, the hot residual sets the end-gas temperature and an
    intercooler barely lowers it, so the denser charge can knock slightly sooner. With any
    sensible turbine the intercooler buys margin, as it does on a real engine.
-7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 78–101 bar
-   (NA presets 43–75: the LQ4 on GM's retarded truck spark the lowest, the twin-plug HEMI the
-   highest) against about 100–120 bar quoted for production turbo engines (the weakest source
+7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 69–101 bar
+   (the EJ257 on 8.2:1 the lowest; NA presets 43–83: the LQ4 on GM's retarded truck spark the
+   lowest, the FA20D on 12.5:1 the highest) against about 100–120 bar quoted for production turbo engines (the weakest source
    here); they read 69–82 before the knock model was anchored to real calibrations. The model's mechanical limit, `PEAK_PRESSURE_LIMIT_BAR`
    (105), is set on the model's own scale, so its warnings are consistent with each other.
 8. **Compressor heat comes from the map, since November 2026.** A turbo's charge used to

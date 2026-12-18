@@ -5,11 +5,30 @@
 
 import { clamp } from './math.js';
 
-/** Cylinder count per configuration. */
-export const CYL_COUNT = { I4: 4, I6: 6, V6: 6, V8: 8 };
+/**
+ * Cylinder count per configuration.
+ *
+ * H4 and H6 are horizontally opposed ("boxer") engines: two banks lying flat, each
+ * cylinder facing its twin across the crank (Subaru's EJ and FA fours, Porsche's flat
+ * sixes). For everything the physics computes per bank (cam bearings, heads, exhaust
+ * collectors, runner distribution) a boxer is a two-bank engine like a V; see `bankCount`.
+ */
+export const CYL_COUNT = { I4: 4, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
 
 /** Selectable engine configurations. */
-export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8'];
+export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8', 'H4', 'H6'];
+
+/**
+ * How many cylinder banks (heads) a layout has: one for an inline, two for a V or a boxer.
+ * Each bank carries its own head, its own cams and its own exhaust collector.
+ *
+ * @param {string} [configuration] one of `CONFIG_OPTS`
+ * @returns {1|2}
+ */
+export function bankCount(configuration) {
+  const c = String(configuration ?? 'V6');
+  return c.startsWith('V') || c.startsWith('H') ? 2 : 1;
+}
 
 /**
  * Crankshaft main bearing count per configuration.
@@ -20,7 +39,14 @@ export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8'];
  * the crankshaft group at 9-25% of friction power, rising with speed, which is why the
  * I6's balance is not a free lunch.
  */
-export const MAIN_BEARINGS = { I4: 5, I6: 7, V6: 4, V8: 5 };
+//
+// A boxer cannot share a crankpin between opposed cylinders (each piston needs its own
+// throw so the pair moves in opposition), so it runs a main between each pair of throws
+// like an inline: Subaru's EJ and FA fours carry five (Subaru; the FA20F's published
+// bearing sheet, DSPORT/Tomei), and Porsche's water-cooled flat sixes seven, the count
+// the same rule gives a six (an inference from the layout, not a sourced figure for the
+// 9A1/9A2: Porsche's own parts listings count shells, not journals).
+export const MAIN_BEARINGS = { I4: 5, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
 
 /** Main bearing count treated as the calibration baseline (the stock V6). */
 export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
@@ -29,7 +55,9 @@ export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
  * Whether this architecture needs balance shafts.
  *
  * An I6 is balanced in both primary and secondary order and needs none — its genuine
- * mechanical advantage. A cross-plane V8 and a 60-degree V6 likewise. An I4 above ~1.8 L
+ * mechanical advantage. A cross-plane V8 and a 60-degree V6 likewise, and a boxer: each
+ * piston's twin moves opposite it, so its primary and secondary forces cancel and only a
+ * small rocking couple is left, which no production flat four or six balances out. An I4 above ~1.8 L
  * has enough secondary imbalance that manufacturers fit counter-rotating shafts; the
  * EA888.3 has two. They cost real friction — see FMEP_BALANCE_SHAFT_FRAC.
  *
@@ -357,6 +385,13 @@ export const COMPRESSOR_OPTS = [
     ['IHI IS20 (EA888 GTI)', 'is20', (42.5 / 35.6) ** 2, 26, 0.80],
     ['IHI IS38 (EA888 Golf R)', 'is38', (45.2 / 35.6) ** 2, 28, 0.87],
     ['BMTS twin-scroll (B58)', 'b58', (50.7 / 35.6) ** 2, 28, 1],
+    // The Subarus' (sellers' and teardown figures; no maker's map is published). The STI's IHI
+    // VF48: a 46 mm inducer (drivenbystyle.com and ffperformance.co list 46 and 46.5 mm). The
+    // 2015-on WRX's Garrett MGT2259S twin-scroll (named by motorreviewer.com): no figure for it,
+    // so the GT2259's 42.8 mm inducer it is built on (turbomaster.info; a measured teardown on
+    // artofdiesel.substack.com reads 42).
+    ['IHI VF48 (EJ257 STI)', 'vf48', (46 / 35.6) ** 2, 24, 1],
+    ['Garrett MGT2259S (FA20DIT WRX)', 'mgt2259s', (42.8 / 35.6) ** 2, 24, 1],
   ]).map(([label, id, area, ceiling, surgeScale]) => {
     const surgeKgS = 0.034 * area * MITSUBISHI_INLET_DENSITY * surgeScale;
     const chokeKgS = 0.13 * area * MITSUBISHI_INLET_DENSITY;

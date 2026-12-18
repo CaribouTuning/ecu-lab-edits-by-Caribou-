@@ -25,6 +25,16 @@ const uncapped = (id) => {
   const p = id && S.presetById(id);
   return p?.factory?.torqueCapped ? { 'torque.limitByRpm': S.curve(S.applyPreset(p).ecu.torque.limitByRpm.x, () => 2000) } : {};
 };
+/**
+ * A factory cam phaser's schedule parked at zero advance: the model without an ECU holds
+ * the cams where the hardware puts them, so it has no phaser to move (checked below).
+ */
+const parked = (id) => {
+  const p = id && S.presetById(id);
+  const vvt = p && S.applyPreset(p).ecu.vvt;
+  if (!vvt || (p.engine.vvt ?? 'none') === 'none') return {};
+  return { 'vvt.intakeTarget': { ...vvt.intakeTarget, z: vvt.intakeTarget.z.map((row) => row.map(() => 0)) } };
+};
 
 describe('the default calibration is the original model', () => {
   it('pulls the default build exactly as the model without an ECU does', () => {
@@ -40,7 +50,7 @@ describe('the default calibration is the original model', () => {
   it.each(S.ENGINE_PRESETS.map((p) => [p.id]))('pulls the %s preset to the same power and log', (id) => {
     // With a factory turbo engine's own torque limit lifted: that limit is calibration the
     // model without an ECU does not have (it is checked on its own below).
-    const eng = makeEngine({ preset: id, cal: uncapped(id) });
+    const eng = makeEngine({ preset: id, cal: { ...uncapped(id), ...parked(id) } });
     const a = eng.pull(100, { legacy: true });
     const b = eng.pull(100);
     // Within one unit everywhere, peaks included: the boost-by-throttle curve is a table,
@@ -51,6 +61,15 @@ describe('the default calibration is the original model', () => {
     expect(Math.abs(b.peakTq - a.peakTq)).toBeLessThanOrEqual(1);
     b.points.forEach((p, i) => expect(Math.abs(p.torque - a.points[i].torque)).toBeLessThanOrEqual(1));
     expect(types(b)).toEqual(types(a));
+  });
+
+  it.each(S.ENGINE_PRESETS.filter((p) => (p.engine.vvt ?? 'none') !== 'none').map((p) => [p.id]))('moves the %s preset\'s cam phaser for torque, never against it', (id) => {
+    // The factory schedule picks the best-breathing phase per cell, so at full load it
+    // can only add torque over the cams held still (fixed-cam model, above).
+    const fixed = makeEngine({ preset: id, cal: { ...uncapped(id), ...parked(id) } }).pull(100);
+    const phased = makeEngine({ preset: id, cal: uncapped(id) }).pull(100);
+    phased.points.forEach((p, i) => expect(p.torque).toBeGreaterThanOrEqual(fixed.points[i].torque - 1));
+    expect(phased.points.reduce((s, p) => s + p.torque, 0)).toBeGreaterThan(fixed.points.reduce((s, p) => s + p.torque, 0));
   });
 
   it.each(S.ENGINE_PRESETS.filter((p) => p.factory.torqueCapped).map((p) => [p.id]))('holds the %s preset to its rated torque with its own torque limit, by boost', (id) => {
