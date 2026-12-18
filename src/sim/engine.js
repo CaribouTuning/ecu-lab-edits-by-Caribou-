@@ -136,7 +136,7 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} EngineConfig
- * @property {'I4'|'I6'|'V6'|'V8'} configuration
+ * @property {'I4'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
  * @property {number} bore mm
  * @property {number} stroke mm
  * @property {number} compression static compression ratio
@@ -165,6 +165,9 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [runnerMm] intake runner length, mm, where the engine sets its own
  * @property {{camDuration: number, exhaustCamDuration?: number}} [manifoldCam] the cam the intake
  *   runners were tuned with; the current cam where absent (a save from before it existed)
+ * @property {number} [intakePhaserDeg] the intake phaser's range, crank degrees of advance
+ *   from parked, where the engine's maker publishes it; absent means VVT_AUTHORITY's (vvt.js)
+ * @property {number} [exhaustPhaserDeg] the exhaust phaser's range, crank degrees of retard
  * @property {string} [vvt] cam phasers fitted: 'none', 'intake' or 'dual'. Hardware, like
  *   the cam itself; absent means fixed cams
  * @property {'port'|'direct'} [injection] where the injectors spray: into each intake port
@@ -175,6 +178,12 @@ export function intakeValveAreaRatio(cfg) {
  *   this speed, its own factory limiter; set when the preset is loaded
  * @property {boolean} [boostRatedBottomEnd] a factory turbo engine's bottom end, designed
  *   for boosted cylinder pressure; absent on a naturally aspirated one
+ * @property {boolean} [highCompressionBottomEnd] a factory naturally aspirated engine's
+ *   bottom end, designed for the cylinder pressure its own high compression makes: a
+ *   12.5:1 direct-injected engine averages past what a 10:1 engine's bottom end is built
+ *   for on its factory tune. Its bearings are rated like a factory turbo engine's
+ *   (BEARING_PRESSURE_FREE_BAR_BOOST_RATED); its peak-pressure limit stays the NA one. Set
+ *   by its preset
  * @property {1|2} [sparkPlugs] spark plugs per cylinder, both firing together (the
  *   modern Hemi, Mercedes M112, Alfa Twin Spark). Absent means one
  * @property {'ohv'|'sohc'|'dohc'} [valvetrain] how the cams work the valves; absent means
@@ -283,8 +292,11 @@ export function deriveEngine(cfg) {
   const bearingWearMult = cfg.blockMaterial === 'Cast Iron' ? 0.85 : 1.0;
   // What average peak pressure the bottom end carries for free, and where the advisory
   // starts: see BEARING_PRESSURE_FREE_BAR.
-  const bearingFreeBar = cfg.boostRatedBottomEnd ? COEFF.BEARING_PRESSURE_FREE_BAR_BOOST_RATED : COEFF.BEARING_PRESSURE_FREE_BAR;
-  const bearingEventBar = cfg.boostRatedBottomEnd ? COEFF.BEARING_EVENT_BAR_BOOST_RATED : COEFF.BEARING_EVENT_BAR;
+  // A factory bottom end built for high pressure, whether boost or a 12.5:1 compression
+  // ratio puts it there, carries the same: the maker designed both for their own load.
+  const pressureRated = cfg.boostRatedBottomEnd || cfg.highCompressionBottomEnd;
+  const bearingFreeBar = pressureRated ? COEFF.BEARING_PRESSURE_FREE_BAR_BOOST_RATED : COEFF.BEARING_PRESSURE_FREE_BAR;
+  const bearingEventBar = pressureRated ? COEFF.BEARING_EVENT_BAR_BOOST_RATED : COEFF.BEARING_EVENT_BAR;
   // The peak cylinder pressure the pistons and rods are built for: forged and race assemblies
   // carry the most, a factory turbo engine's own more than a naturally aspirated one's.
   const peakPressureLimitBar = ['forged', 'race'].includes(cfg.bottomEnd) ? COEFF.PEAK_PRESSURE_LIMIT_BAR_FORGED

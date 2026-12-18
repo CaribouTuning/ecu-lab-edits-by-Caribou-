@@ -10,7 +10,7 @@
  */
 export function engineSpecOf(build, derived) {
   const cfg = build?.engineConfig ?? {};
-  const layout = ['I4', 'I6', 'V6', 'V8'].includes(cfg.configuration) ? cfg.configuration : 'V6';
+  const layout = ['I4', 'I6', 'V6', 'V8', 'H4', 'H6'].includes(cfg.configuration) ? cfg.configuration : 'V6';
   return {
     layout,
     boreMm: derived?.bore ?? cfg.bore ?? 90,

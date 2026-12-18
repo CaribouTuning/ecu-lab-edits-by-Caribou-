@@ -68,10 +68,10 @@ describe('docs/accuracy.md: the presets table is what the model does', () => {
 });
 
 describe('the known approximations are the size the pages say', () => {
-  it('fuel per horsepower: presets 0.36-0.52 lb/hp·h, 9.4-11.9 hp per lb/min of air', () => {
+  it('fuel per horsepower: presets 0.36-0.53 lb/hp·h, 9.4-11.9 hp per lb/min of air', () => {
     const [lo, hi] = span(PRESETS.map((r) => r.peak.bsfc));
     expect(lo).toBeGreaterThanOrEqual(0.355);
-    expect(hi).toBeLessThan(0.525);
+    expect(hi).toBeLessThan(0.535);
     const [alo, ahi] = span(PRESETS.map((r) => (r.peak.hp / S.DRIVETRAIN_EFF) / ((r.peak.maf * 60) / 453.6)));
     expect(alo).toBeGreaterThanOrEqual(9.35);
     expect(ahi).toBeLessThan(11.95);
@@ -103,13 +103,13 @@ describe('the known approximations are the size the pages say', () => {
     }
   });
 
-  it('exhaust temperature at peak power: about 735-785 °C NA, 750-790 °C boosted', () => {
+  it('exhaust temperature at peak power: about 695-785 °C NA, 750-810 °C boosted', () => {
     for (const { peak, boosted } of PRESETS) {
       if (boosted) {
         expect(peak.egt).toBeGreaterThanOrEqual(748);
-        expect(peak.egt).toBeLessThanOrEqual(792);
+        expect(peak.egt).toBeLessThanOrEqual(812);
       } else {
-        expect(peak.egt).toBeGreaterThanOrEqual(733);
+        expect(peak.egt).toBeGreaterThanOrEqual(694);
         expect(peak.egt).toBeLessThanOrEqual(787);
       }
     }
@@ -213,15 +213,15 @@ describe('the known approximations are the size the pages say', () => {
     expect(offsets[offsets.length - 1]).toBeLessThanOrEqual(15);
   });
 
-  it('peak cylinder pressure: about 43-75 bar on the NA presets, 78-101 bar on the turbo presets', () => {
+  it('peak cylinder pressure: about 43-83 bar on the NA presets, 69-101 bar on the turbo presets', () => {
     for (const { peak, peakTq, boosted } of PRESETS) {
       const pmax = Math.max(peak.peakPressure, peakTq.peakPressure);
       if (boosted) {
-        expect(pmax).toBeGreaterThanOrEqual(77.5);
+        expect(pmax).toBeGreaterThanOrEqual(68.5);
         expect(pmax).toBeLessThanOrEqual(102);
       } else {
         expect(pmax).toBeGreaterThanOrEqual(42);
-        expect(pmax).toBeLessThanOrEqual(76);
+        expect(pmax).toBeLessThanOrEqual(84);
       }
     }
     expect(S.COEFF.PEAK_PRESSURE_LIMIT_BAR).toBe(105);

@@ -344,7 +344,7 @@ export function updateEngineAudio(a, frame) {
     const smallEngineBias = Math.max(0.7, Math.min(2.1, 2.6 / Math.max(drive.displacementL, 1.2)));
     a.rushG.gain.setTargetAtTime(
       audible ? Math.min(0.21, drive.inductionLevel * 0.10 * (0.4 + boostFrac) * smallEngineBias) : 0, t, 0.1);
-    a.rushFilt.Q.setTargetAtTime(configuration === 'I4' ? 0.45 : 0.8, t, 0.15);
+    a.rushFilt.Q.setTargetAtTime(configuration === 'I4' || configuration === 'H4' ? 0.45 : 0.8, t, 0.15);
   } else {
     a.whistleG.gain.setTargetAtTime(0, t, 0.1);
     a.bladeG.gain.setTargetAtTime(0, t, 0.1);

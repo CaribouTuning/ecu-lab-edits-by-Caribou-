@@ -54,7 +54,7 @@ const WHEEL_STYLES = {
 
 /**
  * @typedef {object} EngineBay
- * @property {string} [layout] I4, I6, V6, V8 or flat
+ * @property {string} [layout] I4, I6, V6, V8, H4 or H6 (drawn as the flat bay), or flat
  * @property {boolean} [turbo]
  * @property {boolean} [supercharger]
  * @property {boolean} [intercooler]
@@ -69,7 +69,8 @@ const paintOf = (k) => W.paint[k] ?? W.paint.silver;
 function makeEngineBay(e, width, len) {
   const g = new THREE.Group();
   const cast = e.block ? W[e.block] : W.metalDark;
-  const layout = e.layout ?? 'V6';
+  // A flat four or six sits low and wide between the fenders: the boxer bay.
+  const layout = String(e.layout ?? 'V6').startsWith('H') ? 'flat' : (e.layout ?? 'V6');
   const bw = Math.min(width - 0.35, 1.0);
   g.add(box(bw + 0.1, 0.03, len, W.black, { y: 0.015, edge: false }));
   // The block and heads.
