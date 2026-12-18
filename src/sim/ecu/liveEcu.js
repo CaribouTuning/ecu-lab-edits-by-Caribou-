@@ -40,7 +40,7 @@ import { knockDetection, knockNoiseV, knockSignalPerDegV, knockThresholdAt } fro
 import { nitrousFraction } from './nitrousControl.js';
 import { readSensor, readTps } from './sensors.js';
 import { ambientNormalized, resolveEcuPoint } from './strategy.js';
-import { VVT_AUTHORITY, VVT_OPTS, veAtPhase } from './vvt.js';
+import { VVT_OPTS, phaserRangeOf, veAtPhase } from './vvt.js';
 
 /**
  * A fresh ECU state for the live engine.
@@ -423,8 +423,9 @@ export function liveStepEcu(st, dt, input, cfg) {
     // Cams: target, then the phaser's own dynamics — rate-limited, oil-driven, and
     // locked on its pin until the oil is warm enough to move it predictably.
     const vvt = VVT_OPTS.find((o) => o.id === hw.vvt) ?? VVT_OPTS[0];
-    const inT = vvt.intake ? clamp(read2(cal.vvt.intakeTarget, rpmC, e.sMap), 0, VVT_AUTHORITY.intake) : 0;
-    const exT = vvt.exhaust ? clamp(read2(cal.vvt.exhaustTarget, rpmC, e.sMap), 0, VVT_AUTHORITY.exhaust) : 0;
+    const range = phaserRangeOf(hw.cfg);
+    const inT = vvt.intake ? clamp(read2(cal.vvt.intakeTarget, rpmC, e.sMap), 0, range.intake) : 0;
+    const exT = vvt.exhaust ? clamp(read2(cal.vvt.exhaustTarget, rpmC, e.sMap), 0, range.exhaust) : 0;
     // Worn bearings bleed oil through their opened clearances: the pump's pressure below
     // its relief valve divides by how much more freely the system leaks.
     const oilKpa = oilPressureKpa(s.rpm, s.oilC, (cond.oilHealth ?? 1) / (wearFx?.oilConductance ?? 1));
@@ -435,8 +436,8 @@ export function liveStepEcu(st, dt, input, cfg) {
       const rate = clamp(cal.vvt.gain * (tgt - pos), -cal.vvt.rateDegS * oilAuth, cal.vvt.rateDegS * oilAuth);
       return clamp(pos + rate * dt, -E.PHASER_OVERTRAVEL_DEG, max + E.PHASER_OVERTRAVEL_DEG);
     };
-    e.camIn = phase(e.camIn, inT, VVT_AUTHORITY.intake);
-    e.camEx = phase(e.camEx, exT, VVT_AUTHORITY.exhaust);
+    e.camIn = phase(e.camIn, inT, range.intake);
+    e.camEx = phase(e.camEx, exT, range.exhaust);
     e.camInTarget = inT;
 
     const steady = solveInduction({

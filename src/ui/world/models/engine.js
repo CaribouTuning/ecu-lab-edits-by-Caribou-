@@ -11,7 +11,7 @@ const E = W.engine;
 
 /**
  * @typedef {object} EngineSpec
- * @property {'I4'|'I6'|'V6'|'V8'} [layout]
+ * @property {'I4'|'I6'|'V6'|'V8'|'H4'|'H6'} [layout]
  * @property {number} [boreMm] @property {number} [strokeMm]
  * @property {'dohc'|'sohc'|'ohv'} [valvetrain]
  * @property {boolean} [turbo] @property {boolean} [supercharger] @property {boolean} [intercooler]
@@ -46,9 +46,9 @@ function tube(a, b, r, color, seg = 10) {
  *   each part's life left, percent, and the part that has failed, if one has
  */
 
-const PER_BANK = { I4: 4, I6: 6, V6: 3, V8: 4 };
-/** Half the V angle, radians: a 60-degree V6 and a 90-degree V8. */
-const HALF_V = { V6: Math.PI / 6, V8: Math.PI / 4 };
+const PER_BANK = { I4: 4, I6: 6, V6: 3, V8: 4, H4: 2, H6: 3 };
+/** Half the V angle, radians: a 60-degree V6, a 90-degree V8, and a boxer's banks lying flat at 180. */
+const HALF_V = { V6: Math.PI / 6, V8: Math.PI / 4, H4: Math.PI / 2, H6: Math.PI / 2 };
 
 /**
  * Engine damage as drawn (`setDamage`): the same three parts the simulator wears
@@ -59,7 +59,10 @@ const HALF_V = { V6: Math.PI / 6, V8: Math.PI / 4 };
  */
 export function makeEngine(spec = {}) {
   const layout = spec.layout && PER_BANK[spec.layout] ? spec.layout : 'V6';
-  const vee = layout === 'V6' || layout === 'V8';
+  // A boxer is drawn as a V opened out to 180 degrees: two banks lying flat either side of
+  // the crankcase, at crank height, the intake on top and the exhaust underneath.
+  const flat = layout === 'H4' || layout === 'H6';
+  const vee = layout === 'V6' || layout === 'V8' || flat;
   const per = PER_BANK[layout];
   const bore = (spec.boreMm ?? 90) / 1000;
   const stroke = (spec.strokeMm ?? 86) / 1000;
@@ -83,7 +86,10 @@ export function makeEngine(spec = {}) {
   // A V block is a V: a crankcase at the bottom and a bank of cylinders rising from it to
   // each deck (the banks are added with the heads, below). An inline is one upright casting.
   const caseW = vee ? 0.28 : 0.22;
-  const caseH = vee ? blockH * 0.48 : blockH;
+  const caseH = flat ? blockH * 0.62 : vee ? blockH * 0.48 : blockH;
+  // Where each flat bank's head starts, out from the crank, and the crank's height.
+  const crankY = 0.1 + caseH * 0.5;
+  const flatX = caseW / 2 + blockH * 0.45;
   add(rbox(caseW, caseH, len, blockC, { y: 0.1 + caseH / 2, r: 0.018 }));
   // Main-bearing webs cast into the crankcase sides, one between each pair of cylinders.
   for (let k = 0; k <= per; k += 1) for (const s of [-1, 1]) add(box(0.012, caseH * 0.8, 0.018, ribC, { x: s * (caseW / 2 + 0.005), y: 0.1 + caseH * 0.45, z: -len / 2 + 0.05 + pitch * k }));
@@ -117,7 +123,8 @@ export function makeEngine(spec = {}) {
   /** @type {THREE.Mesh|null} */
   let filler = null;
   /** @type {{x: number, y: number, ang: number, out: number}[]} */
-  const banks = vee ? [-1, 1].map((s) => ({ x: s * 0.13, y: deckY - 0.02, ang: s * HALF_V[/** @type {'V6'|'V8'} */ (layout)], out: s })) : [{ x: 0, y: deckY, ang: 0, out: 1 }];
+  const banks = flat ? [-1, 1].map((s) => ({ x: s * flatX, y: crankY, ang: s * HALF_V[layout], out: s }))
+    : vee ? [-1, 1].map((s) => ({ x: s * 0.13, y: deckY - 0.02, ang: s * HALF_V[/** @type {'V6'|'V8'} */ (layout)], out: s })) : [{ x: 0, y: deckY, ang: 0, out: 1 }];
   const headH = vt === 'ohv' ? 0.08 : 0.11;
   for (const b of banks) {
     const bank = new THREE.Group();
@@ -165,7 +172,7 @@ export function makeEngine(spec = {}) {
     }
     add(bank);
   }
-  const topY = deckY + headH + 0.09;
+  const topY = flat ? 0.1 + caseH + 0.05 : deckY + headH + 0.09;
   // A pushrod engine's one cam is in the block: its phaser is on the block's nose.
   if (spec.vvt && vt === 'ohv') add(cyl(0.06, 0.06, 0.03, E.pulley, { axis: 'z', y: deckY - 0.06, z: len / 2 + 0.015, seg: 12 }));
 
@@ -176,7 +183,8 @@ export function makeEngine(spec = {}) {
   // A runner from the plenum to each intake port: across the valley on a V, down the side on an inline.
   for (let k = 0; k < per; k += 1) {
     const z = -len / 2 + 0.05 + pitch * (k + 0.5);
-    if (vee) for (const s of [-1, 1]) add(tube([s * 0.05, plenumY - 0.02, z + s * pitch * 0.18], [s * 0.1, deckY + 0.05, z + s * pitch * 0.18], 0.018, E.plenum));
+    if (flat) for (const s of [-1, 1]) add(tube([s * 0.05, plenumY - 0.02, z + s * pitch * 0.18], [s * (flatX + 0.02), crankY + 0.12, z + s * pitch * 0.18], 0.018, E.plenum));
+    else if (vee) for (const s of [-1, 1]) add(tube([s * 0.05, plenumY - 0.02, z + s * pitch * 0.18], [s * 0.1, deckY + 0.05, z + s * pitch * 0.18], 0.018, E.plenum));
     else add(tube([plenumX + 0.03, plenumY, z], [-0.08, deckY + 0.06, z], 0.018, E.plenum));
   }
   const tbZ = len * 0.4 + 0.05;
@@ -198,8 +206,8 @@ export function makeEngine(spec = {}) {
   const exFrom = root.children.length;
   const exSides = vee ? [-1, 1] : [1];
   for (const s of exSides) {
-    const ex = s * (vee ? 0.27 : 0.14);
-    const exY = vee ? deckY - 0.02 : deckY + 0.04;
+    const ex = s * (flat ? flatX + 0.04 : vee ? 0.27 : 0.14);
+    const exY = flat ? crankY - 0.13 : vee ? deckY - 0.02 : deckY + 0.04;
     if (spec.headers) {
       // A primary from each port, dropping to a collector at the back.
       for (let k = 0; k < per; k += 1) {
@@ -218,12 +226,12 @@ export function makeEngine(spec = {}) {
   // ---- the turbo, off the exhaust at the back, its cold side piped to the throttle ----
   // Twins: one on each bank of a V, or two along an inline's manifold.
   if (spec.turbo) {
-    const ty = deckY - 0.05;
+    const ty = flat ? crankY - 0.1 : deckY - 0.05;
     const places = spec.twinTurbo
       ? (vee ? [{ s: 1, z: -len / 2 + 0.05 }, { s: -1, z: -len / 2 + 0.05 }] : [{ s: 1, z: -len / 2 + 0.05 }, { s: 1, z: 0.02 }])
       : [{ s: 1, z: -len / 2 + 0.05 }];
     for (const { s, z: tz } of places) {
-      const tx = s * (vee ? 0.36 : 0.26);
+      const tx = s * (flat ? flatX + 0.14 : vee ? 0.36 : 0.26);
       const hot = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.04, 6, 12), new THREE.MeshToonMaterial({ color: E.pipeHot }));
       hot.position.set(tx, ty, tz);
       add(hot);
@@ -251,15 +259,16 @@ export function makeEngine(spec = {}) {
 
   // ---- the front: the crank pulley, the alternator, the water pump, and the belt round them ----
   const front = len / 2 + 0.03;
-  const crankY = 0.1 + blockH * 0.4;
+  // A boxer's crank sits low between its banks; a V's or an inline's at the block's foot.
+  const pulleyY = flat ? crankY : 0.1 + blockH * 0.4;
   // The timing cover over the front of the block, the pulleys on the outside of it.
   add(rbox(vee ? 0.34 : 0.24, deckY - 0.1, 0.03, E.blockDark, { y: 0.1 + (deckY - 0.1) / 2, z: len / 2 + 0.002, r: 0.012 }));
-  const crank = cyl(0.08, 0.08, 0.04, E.pulley, { axis: 'z', y: crankY, z: front, seg: 28 });
-  const alt = cyl(0.05, 0.05, 0.04, E.pulley, { axis: 'z', x: -0.16, y: crankY + 0.2, z: front, seg: 20 });
-  const pump = cyl(0.045, 0.045, 0.04, E.pulley, { axis: 'z', y: crankY + 0.16, z: front, seg: 20 });
+  const crank = cyl(0.08, 0.08, 0.04, E.pulley, { axis: 'z', y: pulleyY, z: front, seg: 28 });
+  const alt = cyl(0.05, 0.05, 0.04, E.pulley, { axis: 'z', x: -0.16, y: pulleyY + 0.2, z: front, seg: 20 });
+  const pump = cyl(0.045, 0.045, 0.04, E.pulley, { axis: 'z', y: pulleyY + 0.16, z: front, seg: 20 });
   // The alternator: a finned round body on a bracket, behind its pulley.
-  add(cyl(0.07, 0.07, 0.11, E.turboCold, { axis: 'z', x: -0.16, y: crankY + 0.2, z: front - 0.075, seg: 20 }));
-  add(box(0.03, 0.12, 0.03, E.blockDark, { x: -0.12, y: crankY + 0.12, z: front - 0.05 }));
+  add(cyl(0.07, 0.07, 0.11, E.turboCold, { axis: 'z', x: -0.16, y: pulleyY + 0.2, z: front - 0.075, seg: 20 }));
+  add(box(0.03, 0.12, 0.03, E.blockDark, { x: -0.12, y: pulleyY + 0.12, z: front - 0.05 }));
   // A mark on each pulley, so it is plain when they turn.
   for (const p of [crank, alt, pump]) {
     const r = /** @type {THREE.CylinderGeometry} */ (p.geometry).parameters.radiusTop;
@@ -267,15 +276,15 @@ export function makeEngine(spec = {}) {
   }
   add(crank, alt, pump);
   // The belt tensioner: a sprung arm and its pulley, pressing on the slack side.
-  const tens = cyl(0.028, 0.028, 0.032, E.pulley, { axis: 'z', x: -0.1, y: crankY + 0.06, z: front, seg: 16 });
-  add(tens, box(0.06, 0.018, 0.012, E.blockDark, { x: -0.07, y: crankY + 0.075, z: front - 0.025 }));
+  const tens = cyl(0.028, 0.028, 0.032, E.pulley, { axis: 'z', x: -0.1, y: pulleyY + 0.06, z: front, seg: 16 });
+  add(tens, box(0.06, 0.018, 0.012, E.blockDark, { x: -0.07, y: pulleyY + 0.075, z: front - 0.025 }));
   // The thermostat housing on the front of the head, its outlet for the radiator hose.
   add(cyl(0.03, 0.03, 0.04, E.blockDark, { x: vee ? 0 : 0.06, y: deckY + 0.03, z: len / 2 - 0.01, seg: 12 }));
   add(cyl(0.02, 0.02, 0.05, E.blockDark, { axis: 'z', x: vee ? 0 : 0.06, y: deckY + 0.04, z: len / 2 + 0.03, seg: 10 }));
   // The belt round them, on its pulleys' rims: each run is the line along the outside of
   // the two pulleys it joins, not through their middles.
   /** @type {[number, number, number][]} x, y, radius */
-  const belt = [[0, crankY, 0.08], [-0.1, crankY + 0.06, 0.028], [-0.16, crankY + 0.2, 0.05], [0, crankY + 0.16, 0.045]];
+  const belt = [[0, pulleyY, 0.08], [-0.1, pulleyY + 0.06, 0.028], [-0.16, pulleyY + 0.2, 0.05], [0, pulleyY + 0.16, 0.045]];
   const cx = belt.reduce((a, p) => a + p[0], 0) / belt.length;
   const cy = belt.reduce((a, p) => a + p[1], 0) / belt.length;
   for (let i = 0; i < belt.length; i += 1) {
@@ -426,7 +435,7 @@ export function makeEngine(spec = {}) {
   let t = 0;
   return {
     group,
-    size: { len: len + 0.2, wid: vee ? 0.8 : 0.6, hgt: topY + 0.15 },
+    size: { len: len + 0.2, wid: flat ? 2 * flatX + 0.5 : vee ? 0.8 : 0.6, hgt: topY + 0.15 },
     setDamage,
     blowUp,
     /** Whether something is still moving: smoke in the air, pieces landing, the flash. */

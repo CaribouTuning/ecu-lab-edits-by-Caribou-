@@ -20,6 +20,7 @@
 import { BARO_KPA } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { clamp } from './math.js';
+import { bankCount } from './hardware.js';
 import { turbineBackPressureKpa } from './turbo.js';
 import { exhaustSystemDropKpa } from './breathing.js';
 
@@ -50,7 +51,7 @@ export function frictionGeometry(d = {}) {
   // Camshafts and their bearings: one block cam in a pushrod engine; per bank one cam
   // (SOHC) or two (DOHC). A cam runs a bearing between each pair of cylinders it serves
   // plus one: an inline-6 head cam has 7, a V8 block cam 5.
-  const banks = String(d.configuration ?? 'V6').startsWith('V') ? 2 : 1;
+  const banks = bankCount(d.configuration);
   const cylPerBank = cyl / banks;
   const camBearings = valvetrain === 'ohv' ? Math.floor(cyl / 2) + 1
     : (valvetrain === 'sohc' ? 1 : 2) * banks * (cylPerBank + 1);

@@ -32,6 +32,7 @@ import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
 import { DEFAULT_ECU_HW, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel } from './ecu/context.js';
+import { VVT_OPTS } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
 import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
@@ -646,6 +647,154 @@ export const ENGINE_PRESETS = [
     parts: { injectorIdx: 1, exhaustDiaIdx: 4, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: false },
   },
+  // ---------------------------------------------------------------------------------
+  // FLAT ENGINES (boxers). Two banks of cylinders lying opposite each other on one crank:
+  // to the physics a two-bank engine like a V (two heads, two sets of cams, two collectors;
+  // `bankCount`, hardware.js), with a main bearing between each pair of throws like an
+  // inline (five on a flat four, seven on a flat six).
+  //
+  // Cams: where a maker or a cam grinder publishes the stock card, it is used. A duration
+  // quoted at the valve's opening ("advertised", or "seat to seat") is converted to 0.050
+  // inch through the model's own lift curve at 0.1 mm, the convention the N54's 0.1 mm
+  // figures above convert by; checked against the one boxer with both figures published,
+  // the EJ257 (256 advertised converts to 199, against Crower's measured 204 at 0.050).
+  {
+    id: 'fa20d',
+    name: 'Subaru FA20D (BRZ)',
+    manufacturer: 'Subaru',
+    years: '2013-2016',
+    blurb: 'A square 2.0 litre flat four at 12.5:1, revving to 7450 with its power right at the top. No turbo to hide behind: every horsepower here is breathing, so it is the cleanest engine in the app for learning what cam and spark do to a naturally aspirated four.',
+    factory: {
+      // 2013 Subaru BRZ: 200 hp @ 7000, 151 lb-ft @ 6400-6600 (Subaru of America
+      // specifications; the Toyota 86 / Scion FR-S share the engine and the rating).
+      crankHp: 200, crankHpRpm: 7000,
+      crankTq: 151, crankTqRpm: 6400,
+      displacementL: 2.00,
+    },
+    engine: {
+      configuration: 'H4',
+      // 86 x 86 mm, 12.5:1, aluminium block and heads, Toyota D-4S injection (direct and
+      // port; the model runs it direct, where its knock margin comes from). Subaru, Toyota.
+      bore: 86, stroke: 86,
+      compression: 12.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      // DOHC, four valves, roller rockers on hydraulic lash adjusters; 35 mm intake valves.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller', intakeValveMm: 35,
+      // A 12.5:1 factory bottom end: see `highCompressionBottomEnd` (engine.js).
+      highCompressionBottomEnd: true,
+      // Cams: the OEM figures HKS lists against its FA20 step-one cams, 255 / 252 degrees with
+      // 11.0 mm lift both (HKS product data; dsportmag.com, 'HKS FA20 camshafts'), converted
+      // at 0.1 mm (see above): 201 / 198 at 0.050 inch. Not fitted: power lands on the rating
+      // with these.
+      camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 11, exhaustLiftMm: 11,
+      springRate: 64,
+      // Dual AVCS: phasers on both cams, 60 degrees of intake advance and 54 of exhaust retard
+      // (crank degrees; australiancar.reviews, 'Subaru FA20D engine'). The factory schedule
+      // moves the intake cam to best filling (factoryIntakeSchedule).
+      vvt: 'dual', intakePhaserDeg: 60, exhaustPhaserDeg: 54,
+      redline: 7450,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    // US premium (91): Subaru rates and requires it.
+    parts: { injectorIdx: 0, exhaustDiaIdx: 1, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'fa20dit',
+    name: 'Subaru FA20DIT (WRX)',
+    manufacturer: 'Subaru',
+    years: '2015-2021',
+    blurb: 'The same square FA20 block with direct injection, a twin-scroll turbo and 10.6:1 compression: 268 hp where the BRZ makes 200, and its torque from 2000 RPM. Load the two side by side to see what boost buys on an identical bore and stroke.',
+    factory: {
+      // 2015 Subaru WRX: 268 hp @ 5600, 258 lb-ft @ 2000-5200 (Subaru of America).
+      crankHp: 268, crankHpRpm: 5600,
+      crankTq: 258, crankTqRpm: 2000,
+      // Rated as a torque plateau, which the factory engine computer holds by trimming boost
+      // (its torque limit; factoryCalibration): the engine could make more, and tuners raise it.
+      torqueCapped: true,
+      displacementL: 2.00,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'H4',
+      // 86 x 86 mm, 10.6:1, direct injection only (Subaru).
+      bore: 86, stroke: 86,
+      compression: 10.6,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller', intakeValveMm: 34,
+      // Cams: 236 / 246 degrees seat to seat, 10.24 / 10.14 mm lift (comeanddriveit.com,
+      // 'FA20DIT specifications'), converted at 0.1 mm (see above): 183 / 191 at 0.050 inch.
+      camDuration: 183, exhaustCamDuration: 191, intakeLiftMm: 10.24, exhaustLiftMm: 10.14,
+      springRate: 58,
+      // Dual AVCS, as the FA20D; its range is not published for the turbo engine, so the
+      // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
+      vvt: 'dual',
+      redline: 6700,
+    },
+    induction: {
+      // Garrett MGT2259S twin-scroll on the small turbine (COMPRESSOR_OPTS). The target follows
+      // stock WRX logs, about 9 psi at 1500 while it spools and 17 from 2500 (owners' Accessport
+      // logs on nasioc.com and wrxforums); the torque limit then trims it to hold 258 lb-ft, as
+      // the factory engine computer does. Past 4500 it tapers faster than the logs' 15 psi at
+      // 6000, to 14 at 5500 and 10 at 6500: the model fills a little better per psi than the
+      // real engine, and this puts the power peak at 5900-6200, inside 500 RPM of the rated
+      // 5600, and 4% down at the limiter, where the logged boost holds it flat to 6700.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('mgt2259s'),
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 9 : r < 4500 ? 17 : r < 5500 ? 16
+        : r < 6500 ? 14 : 10)),
+    },
+    parts: { injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'ej257',
+    name: 'Subaru EJ257 (WRX STI)',
+    manufacturer: 'Subaru',
+    years: '2008-2018',
+    blurb: 'The big-bore, short-stroke 2.5 litre turbo flat four with 8.2:1 compression and port injection: an older recipe than the FA, and the engine behind the unequal-length boxer rumble. Low compression is the price of its boost.',
+    factory: {
+      // 2008-2018 WRX STI (US): 305 hp @ 6000, 290 lb-ft @ 4000 (Subaru of America).
+      crankHp: 305, crankHpRpm: 6000,
+      crankTq: 290, crankTqRpm: 4000,
+      // Its drive-by-wire engine computer (2008 on) limits requested torque; the model's
+      // factoryTorqueLimit holds the rating, as the FA20DIT's.
+      torqueCapped: true,
+      displacementL: 2.46,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'H4',
+      // 99.5 x 79 mm, 8.2:1, sequential port injection (Subaru).
+      bore: 99.5, stroke: 79,
+      compression: 8.2,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      // DOHC, four valves, shim-under-bucket followers.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Cams: the US STI's stock cams, 204 / 208 degrees at 0.050 inch, 9.60 / 9.78 mm lift,
+      // 256 / 256 advertised (Crower's stock-cam listing in its Subaru catalogue). Published at
+      // 0.050 inch, so used as they are.
+      camDuration: 204, exhaustCamDuration: 208, intakeLiftMm: 9.6, exhaustLiftMm: 9.78,
+      springRate: 58,
+      // Dual AVCS on the 2008-on US STI (W25 heads; intake and exhaust phasers, which is why
+      // aftermarket STI cams are sold 'for dual AVCS'). Its range is not published, so the
+      // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
+      vvt: 'dual',
+      redline: 6700,
+    },
+    induction: {
+      // IHI VF48 (COMPRESSOR_OPTS) on the small turbine. The target is what stock STI logs
+      // show: about 11 psi at 2500 while it spools, 16 psi at 3500-4500 tapering to 13 at 6500
+      // (owners' Accessport logs on nasioc.com and iwsti.com, 14-15 by the limiter; a psi under
+      // them at the top puts the power peak at the rated 6000, where the logged boost holds it
+      // flat to 6700). The torque limit holds the rated 290 lb-ft, as the drive-by-wire ECU's
+      // requested-torque tables do.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('vf48'),
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 8 : r < 3500 ? 11 : r < 4500 ? 16
+        : r < 5500 ? 15.5 : r < 6500 ? 15 : 13)),
+    },
+    parts: { injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
 ];
 
 /**
@@ -714,7 +863,7 @@ function hardwareFor(preset) {
 /**
  * The breakpoints a preset's tables are generated on when none are asked for: the game's own 8
  * × 6 grid (`GAME_LAYOUT`, 800-7,500 RPM by 20-200 kPa), which is quick to read and tune on
- * any screen, wherever the engine fits inside it.
+ * any screen, wherever the engine fits inside it and has no factory cam phasers.
  * @param {Preset} preset
  * @param {{rpmCount?: number, loadCount?: number}} [depth] the target computer's table size:
  * @returns {import('./layouts.js').Layout}
@@ -722,7 +871,13 @@ function hardwareFor(preset) {
 export function presetLayout(preset, depth = {}) {
   const redline = preset.engine.redline ?? 7000;
   const peakMapKpa = peakMapKpaOf({ turboOn: preset.induction.turboOn, boostCurve: preset.induction.boost });
-  if (!depth.rpmCount && !depth.loadCount && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
+  // An engine with factory cam phasers fills by where its cam sits, which its schedule moves
+  // 20-30 degrees between the game grid's load rows: the air bends between them faster than
+  // the straight lines its ECU reads, and no VE on those breakpoints fits every throttle (a
+  // phased EJ257 stayed 3% lean at 1500 RPM, 135 kPa, after every Correct VE from logs; on
+  // these it tunes clean). Its tables are sized, as a cam-controlled factory ECU's are.
+  const phased = VVT_OPTS.find((o) => o.id === (preset.engine.vvt ?? 'none'))?.intake ?? false;
+  if (!depth.rpmCount && !depth.loadCount && !phased && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
   return engineLayout({ redline, peakMapKpa, ...depth });
 }
 
@@ -1169,7 +1324,7 @@ export function applyPreset(preset, layout = null) {
 export const CUSTOM_ENGINE_LIMITS = Object.freeze({
   bore: { min: 75, max: 105, step: 0.5, unit: 'mm', why: 'Outside this range the simulator\'s physics has not been checked.' },
   stroke: { min: 65, max: 102, step: 0.5, unit: 'mm', why: 'Outside this range the simulator\'s physics has not been checked.' },
-  compression: { min: 8.5, max: 13, step: 0.1, unit: ':1', why: 'Outside this range the simulator\'s physics has not been checked.' },
+  compression: { min: 8.0, max: 13, step: 0.1, unit: ':1', why: 'Outside this range the simulator\'s physics has not been checked.' },
   redline: {
     min: 4000, max: 11000, step: 100, unit: 'rpm',
     why: 'Past 11,000 rpm is racing-engine territory the simulator has no published engine to check against.',

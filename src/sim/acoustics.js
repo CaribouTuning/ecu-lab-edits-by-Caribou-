@@ -328,7 +328,7 @@ export const ACOUSTIC = {
  * Which exhaust collector each cylinder fires into, in firing order.
  *
  * This is the single most important table in the file, and it is geometry rather than
- * taste. All four configurations here are EVEN-FIRING at the crank — a firing event
+ * taste. Every configuration here is EVEN-FIRING at the crank — a firing event
  * every 720/n degrees — so the raw rhythm at the tailpipe is identical for all of them.
  * What differs is which BANK each event comes out of:
  *
@@ -348,6 +348,14 @@ const BANK_ORDER = {
   I6: [0, 0, 0, 0, 0, 0],
   V6: [0, 1, 0, 1, 0, 1],
   V8: [0, 1, 0, 1, 1, 0, 1, 0],
+  // Subaru's flat fours fire 1-3-2-4 with 1 and 3 on the right bank, 2 and 4 on the left
+  // (Subaru's cylinder numbering): two pulses down one side, then two down the other. On an
+  // EJ's unequal-length manifold the two sides' runners differ in length, which is the
+  // burble (primaryLengthsM); on equal-length headers it is as even as an inline four.
+  H4: [0, 0, 1, 1],
+  // Porsche's flat sixes fire 1-6-2-4-3-5, cylinders 1-3 on one bank and 4-6 on the other:
+  // alternating cleanly, as the 60-degree V6 does, which is why a flat six howls.
+  H6: [0, 1, 0, 1, 0, 1],
 };
 
 /**
@@ -366,7 +374,7 @@ const BANK_ORDER = {
  * smear an already-even train; it gets none. Inline engines have one bank and no offset
  * to have.
  */
-const BANK_OFFSET_FRAC = { I4: 0, I6: 0, V6: 0, V8: 0.28 };
+const BANK_OFFSET_FRAC = { I4: 0, I6: 0, V6: 0, V8: 0.28, H4: 0, H6: 0 };
 
 /**
  * @typedef {object} FiringEvent

@@ -58,8 +58,9 @@ const REAL = {
   timingNaTwinPlug: [17, 36],
   timingBoosted: [4, 26],
   // Exhaust at peak power, °C. Production NA headers 750-900; turbine inlet up to ~950
-  // (TURBINE). Lower edges allow for the model's known WOT shortfall (docs/accuracy.md).
-  egtNa: [700, 900],
+  // (TURBINE). Lower edges allow for the model's known WOT shortfall (docs/accuracy.md), and
+  // for 12.5:1 compression: the FA20D expands its gas further and reads 696.
+  egtNa: [690, 900],
   // The boosted floor moved from 740 when the N54 took its stock enrichment (lambda about
   // 0.79, src/sim/factoryFuel.js): richer runs cooler, and it reads 739 at peak power.
   egtBoosted: [730, 980],

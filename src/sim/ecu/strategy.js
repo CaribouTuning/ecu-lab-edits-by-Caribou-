@@ -19,7 +19,7 @@
 import { throttleBoreM } from '../throttle.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from '../constants.js';
 import { trappedAirGrams } from '../cycle.js';
-import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN } from '../hardware.js';
+import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
 import { clamp } from '../math.js';
 import { busiestBank, evaluatePoint } from '../point.js';
@@ -68,7 +68,7 @@ import { camTargets, veAtPhase } from './vvt.js';
  * @property {object} derived
  * @property {number} mafScalar
  * @property {number} mafErrorBase
- * @property {number[][][]} veTruthByPhase hardware VE at each VE_PHASE_SAMPLES intake phase
+ * @property {number[][][]} veTruthByPhase hardware VE at each intake phase of `phaseSamplesOf`
  * @property {object} [cfg] the engine config, for the cylinder layout
  * @property {object|null} [blower] a supercharger (a BLOWER_OPTS entry), instead of a turbo
  * @property {number|null} [exhaustDia] the exhaust pipe fitted, inches (its pressure drop, breathing.js)
@@ -141,7 +141,7 @@ export function ecuFuelBelief(cal, hw, sensedEthanol) {
  */
 export function cylinderDistribution(derived, configuration) {
   const n = derived.cyl;
-  const banks = configuration?.startsWith('V') ? 2 : 1;
+  const banks = bankCount(configuration ?? 'I4');
   const perBank = n / banks;
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -760,7 +760,7 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
   if (hw.turboOn) steps.push({ label: gate.limited === 'spring' ? 'Gate ceiling (spring floor)' : gate.limited === 'duty' ? 'Gate ceiling (duty maxed)' : 'Gate ceiling', value: gate.ceiling });
 
   // Cams: targets depend on the load the ECU reads, which depends on the cams. Two passes.
-  let cam = camTargets({ cal: cal.vvt, vvt: hw.vvt, rpm, mapKpa: Math.min(loadKpa, BARO_KPA) + target * PSI_TO_KPA });
+  let cam = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: Math.min(loadKpa, BARO_KPA) + target * PSI_TO_KPA });
   let man = null;
   for (let pass = 0; pass < 2; pass += 1) {
     const camNow = cam;
@@ -777,7 +777,7 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
       intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
     });
-    const next = camTargets({ cal: cal.vvt, vvt: hw.vvt, rpm, mapKpa: man.mapKpa });
+    const next = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: man.mapKpa });
     if (Math.abs(next.intakeAdvDeg - cam.intakeAdvDeg) < 0.5 && Math.abs(next.exhaustRetDeg - cam.exhaustRetDeg) < 0.5) break;
     cam = next;
   }
