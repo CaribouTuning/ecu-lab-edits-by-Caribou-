@@ -60,6 +60,41 @@ describe('lift against the springs', () => {
   it('leaves an engine without a cam card lift exactly as it was', () => {
     const d = S.deriveEngine(ls1());
     expect(d.camLift).toBeUndefined();
-    expect(d.floatRpm).toBe(S.valveFloatRpm(d.springRate, Math.max(d.camDuration, d.exhaustCamDuration)));
+    expect(d.floatRpm).toBe(S.valveFloatRpm(d.springRate, Math.max(d.camDuration, d.exhaustCamDuration), d.valvetrain));
+  });
+});
+
+describe('valve float by valvetrain', () => {
+  it('floats a stock LS1 near where its owners report it, not at an overhead cam\'s speed', () => {
+    const ls1 = S.presetById('ls1').engine;
+    const d = S.deriveEngine(ls1);
+    // Stock LS1 springs float from about 5,600-6,000 RPM once tired; new, a few hundred past
+    // GM's 6,200 limiter.
+    expect(d.floatRpm).toBeGreaterThan(6300);
+    expect(d.floatRpm).toBeLessThan(6900);
+    expect(S.valveFloatRpm(60, 196, 'ohv')).toBeLessThan(S.valveFloatRpm(60, 196, 'dohc'));
+  });
+
+  it('keeps every factory engine\'s valves on the cam past its own limiter', () => {
+    for (const p of S.ENGINE_PRESETS) {
+      expect(S.deriveEngine(p.engine).floatRpm, p.id).toBeGreaterThanOrEqual(p.engine.redline + S.COEFF.SPRING_MARGIN_RPM);
+    }
+  });
+
+  it('sizes a pushrod engine\'s springs for its own valvetrain', () => {
+    const cfg = { ...S.presetById('ls1').engine, redline: 7000 };
+    const rate = S.springRateFor(cfg.redline, Math.max(cfg.camDuration, cfg.exhaustCamDuration), null, 'ohv');
+    expect(S.deriveEngine({ ...cfg, springRate: rate }).floatRpm).toBeGreaterThanOrEqual(cfg.redline + S.COEFF.SPRING_MARGIN_RPM);
+    expect(rate).toBeGreaterThan(S.springRateFor(cfg.redline, Math.max(cfg.camDuration, cfg.exhaustCamDuration), null, 'dohc'));
+  });
+});
+
+describe('cam card centreline alone', () => {
+  it('keeps the model\'s lobe separation, so the whole cam moves (the exhaust with it)', () => {
+    const ls1 = S.presetById('ls1').engine;
+    const d0 = S.deriveEngine(ls1);
+    const d = S.deriveEngine({ ...ls1, iclDeg: d0.intakeCentreDeg - 4 });
+    expect(d.intakeCentreDeg).toBeCloseTo(d0.intakeCentreDeg - 4, 6);
+    expect(d.exhaustCentreDeg).toBeCloseTo(d0.exhaustCentreDeg + 4, 6);
   });
 });

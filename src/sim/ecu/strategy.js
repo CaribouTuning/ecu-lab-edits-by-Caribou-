@@ -21,6 +21,7 @@ import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from
 import { trappedAirGrams } from '../cycle.js';
 import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
+import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
 import { busiestBank, evaluatePoint } from '../point.js';
 import { CURVE_RPM, RPM } from '../tables.js';
@@ -616,8 +617,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     }
     // ---- TORQUE LIMIT, reduced by the calibrated method until it fits.
     const limitNm = Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm));
-    const crankNm = pt.torque * NM_PER_LBFT / DRIVETRAIN_EFF;
-    if (crankNm > limitNm + 2 && mod.cutFrac < 1) {
+    if (ecuTorqueNm(pt) > limitNm + 2 && mod.cutFrac < 1) {
       protect.add('torque');
       last = limitTorque({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear, mod, limitNm });
       break;
@@ -796,10 +796,26 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
  * @param {object} input
  * @returns {{pt: object, resolved: object, solved: object}}
  */
+/**
+ * The crank torque the ECU believes the engine makes, which is what its torque limit holds.
+ * A factory torque model works from the air it meters (Bosch ME7/MED17's torque structure:
+ * air mass, spark efficiency, lambda), so the oxygen a nitrous kit adds past the air meter is
+ * invisible to it: a wet shot on a torque-limited turbo engine is not trimmed back out by
+ * boost, as on the real car. Without nitrous it is the point's own torque.
+ * @param {{torque: number, maf: number, nitrousLbMin?: number}} pt
+ * @returns {number} N·m at the crank
+ */
+function ecuTorqueNm(pt) {
+  const crankNm = (pt.torque * NM_PER_LBFT) / DRIVETRAIN_EFF;
+  if (!pt.nitrousLbMin || !(pt.maf > 0)) return crankNm;
+  const n2oGps = (pt.nitrousLbMin * 453.59237) / 60;
+  return crankNm * (pt.maf / (pt.maf + n2oGps * N2O_AIR_EQUIV));
+}
+
 function limitTorque({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear, mod, limitNm }) {
   const method = cal.torque.method;
   const run = (m) => settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m);
-  const nm = (r) => r.pt.torque * NM_PER_LBFT / DRIVETRAIN_EFF;
+  const nm = (r) => ecuTorqueNm(r.pt);
   if (method === 'fuel') {
     const base = run(mod);
     const n = hw.derived.cyl;

@@ -3,7 +3,7 @@
 import { AMBIENT_K, BARO_KPA, GAMMA_AIR, GASOLINE_STOICH, KPA_PER_BAR, PSI_TO_KPA, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { CYL_COUNT, STOCK_EXHAUST_DIA_IN } from './hardware.js';
-import { CAM_BASE_DURATION, deriveEngine, intakeValveAreaRatio, valveFloatRpm } from './engine.js';
+import { CAM_BASE_DURATION, deriveEngine, intakeValveAreaRatio } from './engine.js';
 import { clamp } from './math.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
 import { turbineBackPressureKpa } from './turbo.js';
@@ -156,6 +156,7 @@ export function breathingGeometry(cfg, phase = {}) {
   const runnerAreaM2 = throat * COEFF.BREATH_RUNNER_AREA_SHARE;
   // The plenum's face where a runner opens into it: the side of a cube of its volume.
   const plenumAreaM2 = (deriveEngine(cfg).displacementL * 1e-3 * COEFF.BREATH_PLENUM_VOLUME_SHARE) ** (2 / 3);
+  const cardLsa = cfg.lsaDeg ?? (cfg.iclDeg != null ? 180 + ivcAbdc + (phase.intakeCamAdvanceDeg ?? 0) - camDuration / 2 : null);
   const base = {
     boreM: cfg.bore / 1000, strokeM: cfg.stroke / 1000, compression: cfg.compression, rodRatio: COEFF.ROD_RATIO,
     intakeValves, intakeValveM, exhaustValves, exhaustValveM, liftPerDia: COEFF.BREATH_LIFT_PER_DIA,
@@ -181,7 +182,10 @@ export function breathingGeometry(cfg, phase = {}) {
       // A cam card's installed intake centreline (moved by an intake phaser's advance) and
       // lobe separation, which fix the exhaust centreline at 2 * LSA - ICL before TDC.
       iclDeg: cfg.iclDeg != null ? cfg.iclDeg - (phase.intakeCamAdvanceDeg ?? 0) : null,
-      lsaDeg: cfg.lsaDeg != null ? cfg.lsaDeg - (phase.intakeCamAdvanceDeg ?? 0) / 2 : null,
+      // A card that gives the centreline alone keeps the model's own lobe separation (the
+      // lobe centre its IVC formula puts both lobes on, `headDefaultsOf`): degreeing a cam
+      // moves both lobes together, and an absent figure is the model's own.
+      lsaDeg: cardLsa != null ? cardLsa - (phase.intakeCamAdvanceDeg ?? 0) / 2 : null,
     }),
   };
   if (cfg.intakeLiftMm) base.intakeLiftM = intakeLiftM;
@@ -301,8 +305,9 @@ const VE_READERS_KEPT = 48;
  * @returns {(ve: number, rpm: number) => number}
  */
 function veFinish(cfg, fuel) {
-  const camDuration = cfg.camDuration ?? CAM_BASE_DURATION;
-  const floatRpm = valveFloatRpm(cfg.springRate ?? 50, Math.max(camDuration, cfg.exhaustCamDuration ?? camDuration));
+  // Where the engine's own derivation says the valves float (the spring, the longer lobe, the
+  // valvetrain and a cam card's lift), so the filling collapses where the pull log says it does.
+  const floatRpm = deriveEngine(cfg).floatRpm;
   const headFactor = cfg.headMaterial === 'Aluminum' ? COEFF.VE_ALUMINIUM_HEAD_GAIN : 1.0;
   const fuelFactor = fuel ? (fuel.stoich < 12 ? COEFF.VE_E85_CHARGE_COOLING : fuel.stoich < 14.7 ? 1.005 : 1.0) : 1.0;
   const injectionFactor = cfg.injection === 'direct' ? COEFF.VE_DIRECT_INJECTION : 1.0;
