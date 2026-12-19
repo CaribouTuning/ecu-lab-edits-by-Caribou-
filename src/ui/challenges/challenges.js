@@ -48,7 +48,7 @@ export const CHALLENGES = [
     carName: 'GM LS1 (C5 Corvette)',
     goal: 'It comes with an intake, exhaust, headers and a cam 12° longer fitted, and the factory tune still on it. Make 330 wheel horsepower with a Tuning Score of 95, naturally aspirated, at the factory rev limit.',
     // The bolt-ons alone no longer leave the factory tune behind: on the gas-exchange model
-    // (#170-#179) the bolt-on LS1 makes 325 whp on its own tune, and a clean tune 322. The
+    // (pull requests 170 to 179) the bolt-on LS1 makes 325 whp on its own tune, and a clean tune 322. The
     // cam does: 327 whp at a Tuning Score of 92 as delivered, 334 at 100 once tuned.
     car: { preset: 'ls1', build: (b) => ({ ...withMods({ intake: true, exhaust: true, headers: true })(b), engineConfig: { ...b.engineConfig, camDuration: b.engineConfig.camDuration + 12, exhaustCamDuration: (b.engineConfig.exhaustCamDuration ?? b.engineConfig.camDuration) + 12, springRate: Math.max(b.engineConfig.springRate ?? 50, 80) } }) },
     checks: [
