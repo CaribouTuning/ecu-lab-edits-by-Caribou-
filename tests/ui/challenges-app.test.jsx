@@ -61,7 +61,9 @@ describe('sandbox challenges in the app', () => {
     fireEvent.click(within(bar()).getByRole('button', { name: 'GRADE' }));
     await waitFor(() => expect(window.location.hash).toBe('#/challenges'));
     const grade = await screen.findByRole('list', { name: 'Last grade of Pump-gas V8' });
-    expect(within(grade).getByText('331 whp; 350 needed')).toBeTruthy();
+    // The car's own figure is the grader's (tests/challenges.test.js prices it); here, that
+    // the check reaches the app with its target.
+    expect(within(grade).getByText(/^\d+ whp; 350 needed$/)).toBeTruthy();
     expect(within(grade).getAllByText('NOT YET').length).toBeGreaterThan(0);
   }, 30_000);
 
