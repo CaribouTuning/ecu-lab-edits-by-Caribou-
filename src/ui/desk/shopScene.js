@@ -559,9 +559,13 @@ export function buildShopScene(stage, init) {
       key.shadow.camera.far = 8;
       scene.add(key, key.target);
     }
-    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
+    // Laid a centimetre over the baked floor and pulled toward the camera, or the floor's own
+    // depth hides it (at 4 mm it never showed, and nothing in the shop stood on the ground).
+    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), new THREE.ShadowMaterial({
+      opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    }));
     catcher.rotation.x = -Math.PI / 2;
-    catcher.position.set(0, 0.004, 0);
+    catcher.position.set(0, 0.01, 0);
     catcher.receiveShadow = true;
     catcher.renderOrder = 1;
     root.add(catcher);

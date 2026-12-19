@@ -40,7 +40,7 @@ def srgb(h):
 
 def materials():
     M = {}
-    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=2.4, rough=0.32, tint=(0.30, 0.31, 0.32), finish='floor')
+    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=2.4, rough=0.16, tint=(0.07, 0.074, 0.08), contrast=0.4, finish='floor')
     # The dado: concrete block painted the shop's charcoal, its joints showing through the paint
     # (440 x 215 mm blocks, half-bonded).
     def blocks(x, y):
@@ -49,12 +49,12 @@ def materials():
         bx = (x * 2 + 0.5 * (row % 2)) % 1
         by = (y * 4) % 1
         joint = (bx < 0.022) | (by < 0.045)
-        v = np.where(joint, 0.12, 0.2) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
+        v = np.where(joint, 0.05, 0.085) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
         return v, v * 1.03, v * 1.1
     M['block'] = pattern_material('wall_block', 512, blocks, tile=0.88, rough=0.7, finish='matte')
-    M['sheet'] = mat('wall_sheet', tex='box_profile_metal_sheet', tile=2.2, rough=0.6, tint=(0.50, 0.52, 0.55), finish='satin')
-    M['ceil'] = mat('ceiling', tex='box_profile_metal_sheet', tile=2.2, rough=0.7, tint=(0.42, 0.43, 0.45), finish='matte')
-    M['shutter'] = mat('door_shutter', tex='painted_metal_shutter', tile=1.6, rough=0.5, tint=(0.36, 0.38, 0.41), finish='satin')
+    M['sheet'] = mat('wall_sheet', tex='box_profile_metal_sheet', tile=2.2, rough=0.55, tint=(0.2, 0.21, 0.225), finish='satin')
+    M['ceil'] = mat('ceiling', tex='box_profile_metal_sheet', tile=2.2, rough=0.7, tint=(0.045, 0.047, 0.05), finish='matte')
+    M['shutter'] = mat('door_shutter', tex='painted_metal_shutter', tile=1.6, rough=0.5, tint=(0.2, 0.21, 0.23), finish='satin')
     M['wood'] = mat('bench_top', tex='wood_table_worn', tile=1.2, rough=0.55, finish='satin')
     M['mat_rubber'] = mat('rubber_mat', tex='rubber_tiles', tile=0.8, rough=0.9, tint=(0.02, 0.02, 0.022), finish='matte')
     M['tread'] = mat('tread_plate', tex='metal_plate', tile=0.6, rough=0.35, metal=0.9, finish='metal')
@@ -93,7 +93,9 @@ def materials():
     M['pegboard'] = pattern_material('pegboard', 256, holes, tile=0.2032, rough=0.55)
     M['glass'] = mat('glass_dark', color=srgb('#0f1418'), rough=0.05, finish='glass')
     # Light: the fixtures' diffusers and the windows' frosted glass. Not baked: drawn as light.
-    M['led'] = mat('glow_led', color=(1, 1, 1), emit=(1.0, 0.96, 0.9), emit_str=40.0, finish='glow')
+    M['led'] = mat('glow_led', color=(1, 1, 1), emit=(1.0, 0.97, 0.93), emit_str=40.0, finish='glow')
+    # The accent strip along the walls: a warm LED cove, the shop's one colour of light.
+    M['accent'] = mat('glow_accent', color=(1, 1, 1), emit=(1.0, 0.42, 0.12), emit_str=12.0, finish='glow')
     M['window'] = mat('glow_window', color=(1, 1, 1), emit=(0.82, 0.9, 1.0), emit_str=6.0, finish='glow')
     M['proxy'] = mat('proxy', color=(0.3, 0.3, 0.3), rough=0.6, finish='matte')
     return M
@@ -178,6 +180,33 @@ def fixtures(M):
                         box('clip', 0.04, 0.02, 0.06, M['galv'], y=0.045, z=cz, bevel=0.003)
                 with group('glow'):
                     box('led', 0.15, 0.012, 1.72, M['led'], y=-0.036, bevel=0.004)
+
+
+def accent_strip(M):
+    """A warm LED cove along both side walls and the back wall at the top of the dado."""
+    import mathutils
+    sc = bpy.context.scene
+    y = 2.35
+    runs = [(-7.93, -6.9, 6.9, PI / 2), (7.93, -6.9, 6.9, -PI / 2)]
+    for (x, z0, z1, ry) in runs:
+        with at(x, y, (z0 + z1) / 2, ry=ry):
+            with group('shell'):
+                box('cove', z1 - z0, 0.06, 0.08, M['steel'], y=0.04, z=0.04)
+            with group('glow'):
+                box('accent', z1 - z0, 0.018, 0.012, M['accent'], y=0.0, z=0.085, bevel=0)
+        # The light it throws: a long thin area lamp facing into the room.
+        L = bpy.data.lights.new('accent', 'AREA')
+        L.shape = 'RECTANGLE'
+        # Blender's axes: the run (three's z) is its -Y, so the strip's length is the lamp's Y.
+        L.size = 0.03
+        L.size_y = z1 - z0
+        L.energy = 140
+        L.color = (1.0, 0.45, 0.15)
+        o = bpy.data.objects.new('accent', L)
+        sc.collection.objects.link(o)
+        d = mathutils.Vector((-math.copysign(1.0, x), 0.0, 0.0))
+        rot = mathutils.Vector((0, 0, -1)).rotation_difference(d).to_matrix().to_4x4()
+        o.matrix_world = mathutils.Matrix.Translation((x - math.copysign(0.12, x), -(z0 + z1) / 2, y - 0.02)) @ rot
 
 
 def windows(M):
@@ -618,7 +647,6 @@ def photo_props():
     prop('propane_tank', -7.35, 0, 1.55, tex=512)
     prop('tire_pump', -7.0, 0, -3.75, ry=0.4, tex=512)
     # A customer's car waiting under its cover, front left.
-    prop('covered_car', -5.3, 0, 5.3, ry=0.0, tex=1024, finish='matte')
     # Back wall right: fuel cans by the racking, crates by the drums.
     prop('metal_jerrycan', 4.95, 0, -6.5, ry=0.1, tex=512)
     prop('plastic_jerrycan', 4.6, 0, -6.45, ry=-0.3, tex=512)
@@ -658,8 +686,8 @@ def lights():
             L.shape = 'RECTANGLE'
             L.size = 0.15
             L.size_y = 1.72
-            L.energy = 260
-            L.color = (1.0, 0.95, 0.88)
+            L.energy = 220
+            L.color = (1.0, 0.97, 0.93)
             o = bpy.data.objects.new('led', L)
             sc.collection.objects.link(o)
             o.matrix_world = C @ __import__('mathutils').Matrix.Translation((x, 4.5, z)) @ __import__('mathutils').Matrix.Rotation(-PI / 2, 4, 'X')
@@ -746,6 +774,7 @@ def build(args):
     building(M)
     portal_frames(M)
     fixtures(M)
+    accent_strip(M)
     windows(M)
     floor_marks(M)
     shop_floor_kit(M)
@@ -876,8 +905,8 @@ def bake_and_export(out, samples, sizes):
     # Facing +x, so the picture's middle is +x as three.js's equirectangular mapping has it.
     co.matrix_world = C @ mathutils.Matrix.Translation((0, 1.4, 0.5)) @ mathutils.Matrix.Rotation(-PI / 2, 4, 'Y')
     sc.camera = co
-    sc.render.resolution_x = 1024
-    sc.render.resolution_y = 512
+    sc.render.resolution_x = 2048
+    sc.render.resolution_y = 1024
     sc.render.image_settings.file_format = 'HDR'
     sc.render.filepath = os.path.join(out, 'shop_env.hdr')
     bpy.ops.render.render(write_still=True)
