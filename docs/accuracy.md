@@ -122,6 +122,18 @@ closing:
   overlap for each degree of separation). A head or cam change keeps the intake runner, as
   a cam swap does. A cam phaser moves only its own lobe: until November 2026 an intake
   phaser also moved the exhaust lobe, doubling the overlap it adds.
+- **Degreeing the cam reaches the closed cycle** (December 2026). The installed intake
+  centreline and the lobe separation set the intake closing and the exhaust opening the
+  burn, knock and peak pressure are worked out from (`deriveEngine` `ivcAbdcDeg`,
+  `evoAtdcDeg`), not only the breathing. Before, a cam installed 4° advanced breathed 4°
+  advanced but trapped the compression of one installed straight up.
+- **Lift loads the springs** (December 2026). The spring slider reads in pounds (seat load,
+  load at full lift, rate; about a stock GM LS beehive on a pushrod engine, lighter on an
+  overhead cam), and a cam card's lift moves the float speed: the valve's acceleration goes
+  as lift over (duration / speed)^2 and only the spring holds it on the lobe, so float goes
+  as the square root of spring force over lift. A high-lift cam on the same springs floats a
+  few hundred RPM sooner, and the pull log's "raise the spring rate to N" is a rate that
+  holds the valves with that lift.
 - **Headers and the catalyst** are parts too: header primary length and bore on the
   acoustic primary, and the converter's substrate. Its channels are laminar, so its
   restriction goes as 1 / (open frontal area x hydraulic diameter^2) from the cell density
@@ -522,6 +534,20 @@ so; the tutorials, missions and the career always run on it.
 
 ## Open for the maintainers
 
+- **Where an engine without a cam card has its cam installed.** The model's own events
+  (`IVC_BASE_ABDC` 45° at 210°, half a degree per degree of duration) put every such cam's
+  intake centreline at 120° ATDC, whatever its duration. Production cams sit nearer 106-118°
+  (an LS1's is ground on 116°), so the model's 0.050 in events read about 5-10° late, and
+  the card readout on BUILD shows them as the model has them. The breathing and the presets'
+  ratings are fitted on these events, so moving them means refitting every preset: after
+  #15, with the presets' published lobe separations entered on their cam cards.
+- **The float speed does not know the valvetrain.** At the same slider a pushrod and an
+  overhead-cam engine float at the same speed (7950 RPM at 50, stock duration); a stock LS1
+  reads about 8650 RPM. The spring loads are scaled by valvetrain, but the float base is not,
+  for want of measured float speeds on stock springs to fit it to.
+- **Not modelled: piston-to-valve clearance, rocker ratio, lifter type, coil bind.** Lift,
+  advance and compression can be stacked past what a real engine would clear; nothing hits.
+  Each needs head and piston data (valve reliefs, installed height) the engines do not carry.
 - **Some coefficient comments quoted measurements from earlier models.** The audit
   re-measured each one that states a model output and corrected it in place, keeping the
   old figure where it explains a past decision.
