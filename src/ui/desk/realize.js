@@ -59,15 +59,17 @@ function realMaterial(m) {
   const hex = t.color.getHex();
   const paint = PAINT.has(hex);
   // Car paint: a metallic base coat under a hard clear coat, which is what mirrors the room.
-  const f = paint ? { metalness: 0.35, roughness: 0.4, clearcoat: 1, env: 1.3 } : finishOf.get(hex) ?? { metalness: 0, roughness: 0.82, env: 0.5 };
+  // A metallic base coat is smoother and deeper than a satin one: at roughness 0.4 the cars read
+  // as pastel plastic. Its colour is kept as painted: the shop's dust is for its own surfaces.
+  const f = paint ? { metalness: 0.55, roughness: 0.3, clearcoat: 1, env: 1.2 } : finishOf.get(hex) ?? { metalness: 0, roughness: 0.82, env: 0.5 };
   const o = {
-    color: settle(t.color.clone()), map: t.map, roughness: f.roughness, metalness: f.metalness, envMapIntensity: f.env,
+    color: paint ? t.color.clone() : settle(t.color.clone()), map: t.map, roughness: f.roughness, metalness: f.metalness, envMapIntensity: f.env,
     emissive: t.emissive, emissiveIntensity: t.emissiveIntensity,
     transparent: t.transparent, opacity: t.opacity, side: t.side, depthWrite: t.depthWrite,
     // No outline is drawn over it here, so it need not be pushed back from one.
     polygonOffset: false,
   };
-  r = f.clearcoat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: f.clearcoat, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial(o);
+  r = f.clearcoat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: f.clearcoat, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial(o);
   swapped.set(m, r);
   return r;
 }
