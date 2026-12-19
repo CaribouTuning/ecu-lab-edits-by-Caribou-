@@ -654,7 +654,7 @@ export function buildShopScene(stage, init) {
     if (dynoCar) root.remove(dynoCar.group);
     if (liftCar) root.remove(liftCar.group);
     rigging.clear();
-    dynoCar = cars.dyno ? makeCar({ body: 'coupe', color: 'orange', ...cars.dyno }) : null;
+    dynoCar = cars.dyno ? makeCar({ body: 'gtcoupe', color: 'orange', ...cars.dyno }) : null;
     if (dynoCar) {
       // Its rear wheels cradled on the rollers, the fan a stride off its nose.
       const { len, wheelbase } = dynoCar.dims;
@@ -668,7 +668,7 @@ export function buildShopScene(stage, init) {
       if (fan) fan.position.z = z - AT.dyno.z - len / 2 - 0.42;
       if (rollers) rigDynoCar(len, z);
     }
-    liftCar = cars.lift ? makeCar({ body: 'hatch', color: 'teal', ...cars.lift }) : null;
+    liftCar = cars.lift ? makeCar({ body: 'zcoupe', color: 'teal', ...cars.lift }) : null;
     lift.userData.setHeight?.(liftCar ? 1.5 : 0.1);
     if (liftCar) {
       liftCar.group.position.set(AT.lift.x, 1.6, AT.lift.z);
