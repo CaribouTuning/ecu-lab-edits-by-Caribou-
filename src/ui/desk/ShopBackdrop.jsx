@@ -10,8 +10,8 @@ import { useStage } from './useStage.js';
 import styles from './Desk.module.css';
 
 /** What the shop is drawn with, fetched when it first draws (useStage.js). */
-const loadShop = () => Promise.all([import('../world/gfx.js'), import('./shopScene.js')])
-  .then(([gfx, scene]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene }));
+const loadShop = () => Promise.all([import('../world/gfx.js'), import('./shopScene.js'), import('./bakedShop.js').then((m) => m.loadBakedShop()).catch(() => null)])
+  .then(([gfx, scene, baked]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene, baked }));
 
 /** The shop's three hotspots: what each is called and what it opens. */
 export const HOTSPOTS = [
@@ -58,9 +58,9 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   /** @type {React.MutableRefObject<Record<string, HTMLButtonElement|null>>} */
   const spots = useRef({});
 
-  const { canvasRef, failed } = useStage((stage, { THREE, buildShopScene }) => {
+  const { canvasRef, failed } = useStage((stage, { THREE, buildShopScene, baked }) => {
     const v = new THREE.Vector3();
-    const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars });
+    const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
     let idle = 0;
 
