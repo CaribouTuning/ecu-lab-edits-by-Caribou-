@@ -499,7 +499,8 @@ function makeEngineStand(at, run, turn) {
 
 /**
  * @param {any} stage from createStage
- * @param {{engineSpec: import('../world/models/engine.js').EngineSpec, cars?: ShopCars}} init
+ * @param {{engineSpec: import('../world/models/engine.js').EngineSpec, cars?: ShopCars, baked?: import('./bakedShop.js').BakedShop|null}} init
+ *   `baked`: the room modelled and lit in Blender (bakedShop.js); without it the room is built here
  */
 export function buildShopScene(stage, init) {
   const scene = stage.scene;
@@ -509,81 +510,144 @@ export function buildShopScene(stage, init) {
   // A closed room: nothing of the sky shows round it, and there is no haze in a shop.
   scene.background = new THREE.Color(W.wallBlack);
   scene.fog = null;
-  // Lit as a shop is: overhead LED strips do the work, with the door down. The sky's fill is
-  // what the walls bounce, and the room is what metal reflects.
-  // Less fill than before: the light is where the fixtures are, and the corners fall away.
-  stage.hemi.intensity = 0.2;
-  stage.sun.intensity = 0.7;
-  stage.sun.castShadow = false;
-  scene.environment = roomReflections(stage.renderer);
-  scene.environmentIntensity = 0.45;
-
-  // ---- the room ----
-  const floor = floorPlane(16, 14, W.floorShop, { y: 0 });
-  floor.material = concreteFloor(16, 14);
-  root.add(floor);
-  // The floor runs on past the room's open front, under the desk's side of the shop: from
-  // above on an upright phone the picture reaches past z = 7, and stopped there it showed
-  // the dark under the floor across the bottom of the screen.
-  const apron = floorPlane(16.6, 8, W.floorShop, { y: -0.002, z: 11 });
-  apron.material = concreteFloor(16.6, 8);
-  root.add(apron);
-  // The shop, dressed: its frames, benches, tools, racking, jacks, the hoist (shopDetail.js).
-  // None of it moves, so it is drawn as a few merged meshes, one per material.
-  const dressing = new THREE.Group();
-  const rafters = new THREE.Group();
-  root.add(dressing, rafters);
-  dressShop(dressing, rafters);
-  for (const g of [dressing, rafters]) { realize(g); mergeStatic(g); }
-  const wallC = W.wallBase;
-  // A ceiling, so it is a room: from inside you see its roof, not the street's.
-  const ceiling = box(16.6, 0.2, 15, wallC, { y: 5.1, z: 0.3 });
-  root.add(ceiling);
-  // Side walls, and the back wall either side of the door and above it.
-  for (const s of [-1, 1]) root.add(box(0.3, 5, 14, wallC, { x: s * 8.15, y: 2.5 }));
-  // As drawn: the door right of centre, the sign on the wall to its left.
-  root.add(box(6.35, 5, 0.3, wallC, { x: -4.825, y: 2.5, z: -7.15 }));
-  root.add(box(3.15, 5, 0.3, wallC, { x: 6.425, y: 2.5, z: -7.15 }));
-  root.add(box(6.5, 1.4, 0.3, wallC, { x: 1.6, y: 4.3, z: -7.15 }));
-  const door = closedDoor(6.5, 3.6);
-  door.position.set(1.6, 0, -7.12);
-  root.add(door);
-  const sign = paintedSign('Caribou Tuning', 'Engine building and dyno tuning', 4.6, 1.15);
-  sign.position.set(-4.85, 3.35, -7.0);
-  root.add(sign);
-  // The sign lit from above by its own lamp, as a shop's name is: warm, and the one place on
-  // the back wall the eye goes first.
-  const signLamp = new THREE.SpotLight(W.lampWarm, 14, 4, 0.6, 0.6, 1.5);
-  signLamp.position.set(-4.85, 4.7, -6.2);
-  signLamp.target.position.set(-4.85, 3.2, -7.0);
-  scene.add(signLamp, signLamp.target);
-  root.add(box(0.5, 0.06, 0.14, W.metalDark, { x: -4.85, y: 4.72, z: -6.25, edge: false }));
-  // Ceiling LED strip fixtures in rows over the work, the way a shop is lit: long, even, white
-  // light from above, each row hung on two short chains.
-  const fixtures = new THREE.Group();
-  root.add(fixtures);
-  for (const x of [-4.2, 0.2, 4.4]) {
-    for (const z of [-3.6, 0.2, 3.4]) {
-      const fx = new THREE.Group();
-      fx.position.set(x, 4.55, z);
-      fx.add(box(0.22, 0.06, 1.8, W.metalLight, { cast: false, edge: false }));
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.01, 1.72), glow(W.lampWarm));
-      lens.position.y = -0.035;
-      fx.add(lens);
-      for (const cz of [-0.7, 0.7]) fx.add(cyl(0.006, 0.006, 0.42, W.metalDark, { y: 0.24, z: cz, cast: false, edge: false }));
-      fixtures.add(fx);
+  const baked = init.baked ?? null;
+  /** What is lifted off for the view from above. @type {THREE.Object3D} */
+  let ceiling;
+  /** @type {THREE.Object3D} */
+  let fixtures;
+  /** @type {THREE.Object3D} */
+  let rafters;
+  if (baked) {
+    // ---- the room, as baked: its light is in its lightmaps, so nothing here lights it ----
+    stage.hemi.intensity = 0;
+    stage.sun.intensity = 0;
+    stage.sun.castShadow = false;
+    const pm = new THREE.PMREMGenerator(stage.renderer);
+    const room = pm.fromEquirectangular(baked.env).texture;
+    pm.dispose();
+    // The room lights what the game draws into it, and is what it reflects.
+    scene.environment = room;
+    scene.environmentIntensity = 1;
+    for (const g of [baked.shell, baked.over, baked.dress]) {
+      g.traverse((o) => {
+        const mesh = /** @type {THREE.Mesh} */ (o);
+        if (!mesh.isMesh) return;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          if (/** @type {THREE.MeshStandardMaterial} */ (m).isMeshStandardMaterial) /** @type {THREE.MeshStandardMaterial} */ (m).envMap = room;
+        }
+      });
     }
-    // Narrower than the room, so each row of fixtures leaves a pool of light on the floor
-    // under it rather than one even wash from wall to wall.
-    const key = new THREE.SpotLight(W.sky.day.sun, 40, 14, 1.0, 0.75, 1.6);
-    key.position.set(x, 4.45, 0.4);
-    key.target.position.set(x, 0, 0.6);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.03;
-    key.shadow.radius = 4;
-    scene.add(key, key.target);
+    // Blender's own film response, so the room looks as it was lit.
+    stage.renderer.toneMapping = THREE.AgXToneMapping;
+    stage.renderer.toneMappingExposure = 1;
+    root.add(baked.shell, baked.dress, baked.over);
+    // Light for what the game draws into the room (the cars, the engine, the stations): one
+    // lamp per row of battens, as the bake has it, casting the shadows the bake cannot have
+    // (it never saw these). The baked surfaces ignore them (bakedShop.js); the floor shows
+    // their shadows through a catcher laid on it.
+    scene.environmentIntensity = 0.75;
+    for (const x of [-4.2, 0.2, 4.4]) {
+      const key = new THREE.SpotLight(0xfff3e6, 26, 15, 1.05, 0.9, 1.4);
+      key.position.set(x, 4.45, 0.2);
+      key.target.position.set(x, 0, 0.4);
+      key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.bias = -0.0004;
+      key.shadow.normalBias = 0.03;
+      key.shadow.radius = 6;
+      key.shadow.camera.near = 0.5;
+      key.shadow.camera.far = 8;
+      scene.add(key, key.target);
+    }
+    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
+    catcher.rotation.x = -Math.PI / 2;
+    catcher.position.set(0, 0.004, 0);
+    catcher.receiveShadow = true;
+    catcher.renderOrder = 1;
+    root.add(catcher);
+    ceiling = baked.over;
+    fixtures = new THREE.Group();
+    rafters = new THREE.Group();
+    const sign = paintedSign('Caribou Tuning', 'Engine building and dyno tuning', 4.6, 1.15);
+    sign.position.set(-4.85, 3.35, -6.93);
+    root.add(sign);
+  } else {
+    // Lit as a shop is: overhead LED strips do the work, with the door down. The sky's fill is
+    // what the walls bounce, and the room is what metal reflects.
+    // Less fill than before: the light is where the fixtures are, and the corners fall away.
+    stage.hemi.intensity = 0.2;
+    stage.sun.intensity = 0.7;
+    stage.sun.castShadow = false;
+    scene.environment = roomReflections(stage.renderer);
+    scene.environmentIntensity = 0.45;
+
+    // ---- the room ----
+    const floor = floorPlane(16, 14, W.floorShop, { y: 0 });
+    floor.material = concreteFloor(16, 14);
+    root.add(floor);
+    // The floor runs on past the room's open front, under the desk's side of the shop: from
+    // above on an upright phone the picture reaches past z = 7, and stopped there it showed
+    // the dark under the floor across the bottom of the screen.
+    const apron = floorPlane(16.6, 8, W.floorShop, { y: -0.002, z: 11 });
+    apron.material = concreteFloor(16.6, 8);
+    root.add(apron);
+    // The shop, dressed: its frames, benches, tools, racking, jacks, the hoist (shopDetail.js).
+    // None of it moves, so it is drawn as a few merged meshes, one per material.
+    const dressing = new THREE.Group();
+    rafters = new THREE.Group();
+    root.add(dressing, rafters);
+    dressShop(dressing, rafters);
+    for (const g of [dressing, rafters]) { realize(g); mergeStatic(g); }
+    const wallC = W.wallBase;
+    // A ceiling, so it is a room: from inside you see its roof, not the street's.
+    ceiling = box(16.6, 0.2, 15, wallC, { y: 5.1, z: 0.3 });
+    root.add(ceiling);
+    // Side walls, and the back wall either side of the door and above it.
+    for (const s of [-1, 1]) root.add(box(0.3, 5, 14, wallC, { x: s * 8.15, y: 2.5 }));
+    // As drawn: the door right of centre, the sign on the wall to its left.
+    root.add(box(6.35, 5, 0.3, wallC, { x: -4.825, y: 2.5, z: -7.15 }));
+    root.add(box(3.15, 5, 0.3, wallC, { x: 6.425, y: 2.5, z: -7.15 }));
+    root.add(box(6.5, 1.4, 0.3, wallC, { x: 1.6, y: 4.3, z: -7.15 }));
+    const door = closedDoor(6.5, 3.6);
+    door.position.set(1.6, 0, -7.12);
+    root.add(door);
+    const sign = paintedSign('Caribou Tuning', 'Engine building and dyno tuning', 4.6, 1.15);
+    sign.position.set(-4.85, 3.35, -7.0);
+    root.add(sign);
+    // The sign lit from above by its own lamp, as a shop's name is: warm, and the one place on
+    // the back wall the eye goes first.
+    const signLamp = new THREE.SpotLight(W.lampWarm, 14, 4, 0.6, 0.6, 1.5);
+    signLamp.position.set(-4.85, 4.7, -6.2);
+    signLamp.target.position.set(-4.85, 3.2, -7.0);
+    scene.add(signLamp, signLamp.target);
+    root.add(box(0.5, 0.06, 0.14, W.metalDark, { x: -4.85, y: 4.72, z: -6.25, edge: false }));
+    // Ceiling LED strip fixtures in rows over the work, the way a shop is lit: long, even, white
+    // light from above, each row hung on two short chains.
+    fixtures = new THREE.Group();
+    root.add(fixtures);
+    for (const x of [-4.2, 0.2, 4.4]) {
+      for (const z of [-3.6, 0.2, 3.4]) {
+        const fx = new THREE.Group();
+        fx.position.set(x, 4.55, z);
+        fx.add(box(0.22, 0.06, 1.8, W.metalLight, { cast: false, edge: false }));
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.01, 1.72), glow(W.lampWarm));
+        lens.position.y = -0.035;
+        fx.add(lens);
+        for (const cz of [-0.7, 0.7]) fx.add(cyl(0.006, 0.006, 0.42, W.metalDark, { y: 0.24, z: cz, cast: false, edge: false }));
+        fixtures.add(fx);
+      }
+      // Narrower than the room, so each row of fixtures leaves a pool of light on the floor
+      // under it rather than one even wash from wall to wall.
+      const key = new THREE.SpotLight(W.sky.day.sun, 40, 14, 1.0, 0.75, 1.6);
+      key.position.set(x, 4.45, 0.4);
+      key.target.position.set(x, 0, 0.6);
+      key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.bias = -0.0004;
+      key.shadow.normalBias = 0.03;
+      key.shadow.radius = 4;
+      scene.add(key, key.target);
+    }
   }
   // ---- the dyno, and a car on it ----
   let dyno = makeDyno(true, { monitor: false, fanZ: -2.8, rollerZ: ROLLER_Z });
