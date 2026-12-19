@@ -105,6 +105,27 @@ def materials():
 
 W, D, H = 16.0, 14.0, 5.0   # inside: x +-8, z +-7, the ceiling at 5 m
 DOOR_X, DOOR_W, DOOR_H = 1.6, 6.5, 3.6
+# The windows: centre (x, y, z), the turn that faces them in, width; all WIN_H tall.
+WINDOWS = ((6.4, 3.45, -6.98, 0.0, 2.0), (-7.98, 3.45, -1.5, PI / 2, 3.0), (7.98, 3.45, -1.5, -PI / 2, 3.0))
+WIN_H = 1.3
+# Afternoon sun through the left wall's window, heading into the room and toward the open
+# front (so it never enters through the front), three.js axes.
+SUN_DIR = (0.72, -0.45, 0.42)
+
+
+def plane_holes(name, w, h, material, x=0.0, y=0.0, z=0.0, ry=0.0, holes=()):
+    """A wall plane facing +z with rectangular openings: (u, v, half width, half height), local."""
+    us = sorted({-w / 2, w / 2, *[hu + s * hw for (hu, _, hw, _) in holes for s in (-1, 1)]})
+    vs = sorted({-h / 2, h / 2, *[hv + s * hh for (_, hv, _, hh) in holes for s in (-1, 1)]})
+    for i in range(len(us) - 1):
+        for j in range(len(vs) - 1):
+            cu, cv = (us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2
+            if any(abs(cu - hu) < hw and abs(cv - hv) < hh for (hu, hv, hw, hh) in holes):
+                continue
+            cw, ch = us[i + 1] - us[i], vs[j + 1] - vs[j]
+            # Offset in the wall's own plane, then turned with it.
+            ox, oz = cu * math.cos(ry), -cu * math.sin(ry)
+            plane(f'{name}_{i}_{j}', cw, ch, material, x=x + ox, y=y + cv, z=z + oz, ry=ry, facing='wall')
 
 
 def building(M):
@@ -115,7 +136,10 @@ def building(M):
         # Walls: a painted block dado to 1.2 m, profiled sheet above, facing in.
         for s in (-1, 1):
             plane(f'dado_{s}', D, 1.2, M['block'], x=s * 8.0, y=0.6, ry=-s * PI / 2, facing='wall')
-            plane(f'wall_{s}', D, H - 1.2, M['sheet'], x=s * 8.0, y=1.2 + (H - 1.2) / 2, ry=-s * PI / 2, facing='wall')
+            wy = 1.2 + (H - 1.2) / 2
+            # The window at z = -1.5: the plane's own +x runs along world -z on the left wall (s = -1), +z on the right.
+            holes = [(-s * 1.5, WINDOWS[1][1] - wy, WINDOWS[1][4] / 2, WIN_H / 2)]
+            plane_holes(f'wall_{s}', D, H - 1.2, M['sheet'], x=s * 8.0, y=wy, ry=-s * PI / 2, holes=holes)
             box(f'cap_{s}', 0.06, 0.08, D, M['steel'], x=s * 7.99, y=1.22, bevel=0.01)
             # The wall's end at the open front: a steel column cased in sheet.
             box(f'end_{s}', 0.36, H, 0.3, M['steel'], x=s * 7.88, y=H / 2, z=7.0, bevel=0.01)
@@ -123,7 +147,9 @@ def building(M):
         right_w = 8.0 - (DOOR_X + DOOR_W / 2)
         for nm, wdt, cx in (('l', left_w, -8.0 + left_w / 2), ('r', right_w, 8.0 - right_w / 2)):
             plane(f'bdado_{nm}', wdt, 1.2, M['block'], x=cx, y=0.6, z=-7.0, facing='wall')
-            plane(f'bwall_{nm}', wdt, H - 1.2, M['sheet'], x=cx, y=1.2 + (H - 1.2) / 2, z=-7.0, facing='wall')
+            wy = 1.2 + (H - 1.2) / 2
+            holes = [(WINDOWS[0][0] - cx, WINDOWS[0][1] - wy, WINDOWS[0][4] / 2, WIN_H / 2)] if nm == 'r' else []
+            plane_holes(f'bwall_{nm}', wdt, H - 1.2, M['sheet'], x=cx, y=wy, z=-7.0, holes=holes)
             box(f'bcap_{nm}', wdt, 0.08, 0.06, M['steel'], x=cx, y=1.22, z=-6.99, bevel=0.01)
         plane('header', DOOR_W, H - DOOR_H, M['sheet'], x=DOOR_X, y=DOOR_H + (H - DOOR_H) / 2, z=-7.0, facing='wall')
         # The roller door: the curtain set back in its opening, its guides, the drum's box above.
@@ -210,8 +236,8 @@ def accent_strip(M):
 
 
 def windows(M):
-    for (x, y, z, ry, w) in ((6.4, 3.6, -6.98, 0.0, 1.8), (-7.98, 3.7, -1.5, PI / 2, 2.4), (7.98, 3.7, -1.5, -PI / 2, 2.4)):
-        h = 0.9
+    for (x, y, z, ry, w) in WINDOWS:
+        h = WIN_H
         with at(x, y, z, ry=ry):
             with group('shell'):
                 for sy in (-1, 1):
@@ -222,8 +248,13 @@ def windows(M):
                     box('win_mullion', 0.04, h, 0.05, M['steel'], x=-w / 2 + w / 3 * i, z=0.02)
                 box('win_transom', w, 0.04, 0.05, M['steel'], z=0.02)
                 box('win_sill', w + 0.24, 0.04, 0.16, M['steel'], y=-h / 2 - 0.1, z=0.05)
+                for sy in (-1, 1):
+                    box('win_reveal_h', w + 0.16, 0.02, 0.2, M['sheet'], y=sy * (h / 2 + 0.01), z=-0.1, bevel=0)
+                for sx in (-1, 1):
+                    box('win_reveal_v', 0.02, h, 0.2, M['sheet'], x=sx * (w / 2 + 0.01), z=-0.1, bevel=0)
             with group('glow'):
-                box('window', w, h, 0.01, M['window'], z=-0.02, bevel=0)
+                # The sky beyond the opening (it lights nothing: the sun and the sky lamps do).
+                box('window', w + 0.3, h + 0.3, 0.01, M['window'], z=-0.4, bevel=0)
 
 
 def floor_marks(M):
@@ -674,6 +705,11 @@ def proxies(M):
         box('px_stand', 1.2, 0.6, 0.6, M['proxy'], x=1.05, y=0.8, z=1.6, bevel=0)
         for (x, z) in ((-0.55, 0.9), (2.45, 1.9)):
             box('px_cart', 0.6, 0.9, 0.5, M['proxy'], x=x, y=0.55, z=z, bevel=0)
+        # The building carries on past the open front (the desk stands in it): its roof and
+        # walls keep the sun off the slab out there.
+        box('px_roof_front', 20.0, 0.1, 12.0, M['proxy'], x=0, y=5.3, z=13.0, bevel=0)
+        for sx in (-1, 1):
+            box('px_wall_front', 0.1, 5.3, 12.0, M['proxy'], x=sx * 8.4, y=2.65, z=13.0, bevel=0)
 
 
 # ---------------------------------------------------------------- light
@@ -692,17 +728,29 @@ def lights():
             sc.collection.objects.link(o)
             o.matrix_world = C @ __import__('mathutils').Matrix.Translation((x, 4.5, z)) @ __import__('mathutils').Matrix.Rotation(-PI / 2, 4, 'X')
     # Daylight through the high windows: cool, soft, coming in.
-    for (x, y, z, ry, w) in ((6.4, 3.6, -6.9, 0.0, 1.8), (-7.9, 3.7, -1.5, PI / 2, 2.4), (7.9, 3.7, -1.5, -PI / 2, 2.4)):
+    for (wx, y, wz, ry, w) in WINDOWS:
+        # Just inside the opening: the sky's light through it.
+        x, z = wx - math.copysign(0.08, wx) * (abs(wx) > 7), wz + 0.08 * (wz < -6.9)
         L = bpy.data.lights.new('day', 'AREA')
         L.shape = 'RECTANGLE'
         L.size = w
-        L.size_y = 0.9
-        L.energy = 90
+        L.size_y = WIN_H
+        L.energy = 160
         L.color = (0.8, 0.88, 1.0)
         o = bpy.data.objects.new('day', L)
         sc.collection.objects.link(o)
         import mathutils
         o.matrix_world = C @ mathutils.Matrix.Translation((x, y, z)) @ mathutils.Matrix.Rotation(ry + PI, 4, 'Y')
+    # The sun: in through the left window, a warm afternoon light (Cycles' W/m2).
+    d3 = mathutils.Vector(SUN_DIR).normalized()
+    db = mathutils.Vector((d3.x, -d3.z, d3.y))
+    S = bpy.data.lights.new('sun', 'SUN')
+    S.energy = 110.0
+    S.angle = math.radians(0.8)
+    S.color = (1.0, 0.84, 0.64)
+    so = bpy.data.objects.new('sun', S)
+    sc.collection.objects.link(so)
+    so.matrix_world = mathutils.Vector((0, 0, -1)).rotation_difference(db).to_matrix().to_4x4()
     # The sign's lamp: warm, on the back wall left of the door.
     import mathutils
     L = bpy.data.lights.new('sign', 'SPOT')
@@ -840,7 +888,8 @@ def bake_and_export(out, samples, sizes):
         p = m.node_tree.nodes['Principled BSDF']
         saved[m.name] = p.inputs['Metallic'].default_value
         p.inputs['Metallic'].default_value = 0.0
-    meta = {'lightmaps': {}}
+    # The windows and the sun, for the game's sky panes, glass and light shafts (bakedShop.js).
+    meta = {'lightmaps': {}, 'sun': list(SUN_DIR), 'windows': [list(w) for w in WINDOWS], 'winH': WIN_H}
     for g in ('shell', 'over', 'dress'):
         o = joined[g]
         S = sizes[g]
@@ -943,6 +992,10 @@ def main():
         for o in OBJS:
             if o.get('group') == 'proxy':
                 o.visible_camera = False
+            if o.get('group') == 'glow':
+                # As in the bake: a light's face is seen, never lit by or in the way of light.
+                o.visible_diffuse = False
+                o.visible_shadow = False
         sc.render.resolution_x = a.res
         sc.render.resolution_y = int(a.res * 860 / 1400)
         for pose in a.pose.split(','):
