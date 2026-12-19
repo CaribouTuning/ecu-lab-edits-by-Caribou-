@@ -30,7 +30,9 @@ describe('lift against the springs', () => {
     const base = ls1();
     const typical = S.deriveEngine(base).floatRpm;
     const high = S.deriveEngine({ ...base, intakeLiftMm: 15.5, exhaustLiftMm: 15.5 }).floatRpm;
-    const low = S.deriveEngine({ ...base, intakeLiftMm: 11, exhaustLiftMm: 11 }).floatRpm;
+    // Under what the head's valves normally carry on both sides (the LS1's 1.55 in exhaust
+    // valve normally lifts about 10.6 mm).
+    const low = S.deriveEngine({ ...base, intakeLiftMm: 11, exhaustLiftMm: 9.5 }).floatRpm;
     expect(high).toBeLessThan(typical);
     expect(low).toBeGreaterThan(typical);
     // A real high-lift cam on stock springs loses a few hundred RPM, not thousands.
