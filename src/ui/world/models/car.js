@@ -5,6 +5,8 @@
 
 import { world as W } from '../../tokens.js';
 import { THREE, box, cyl, edged, glow, loftMesh, mergeStatic, profileMesh, sign, toon, tyreGeometry } from '../gfx.js';
+import { CAR_MESHES } from './carMesh.js';
+import { makeMeshCar } from './meshCar.js';
 
 /**
  * Body shapes. Dimensions in metres; z is along the car, front positive. `belt` is the
@@ -115,6 +117,8 @@ function makeEngineBay(e, width, len) {
  * @param {CarSpec} spec
  */
 export function makeCar(spec = {}) {
+  // A body modelled in Blender (carMesh.js): the same rig on a sculpted shell.
+  if (CAR_MESHES[spec.body ?? '']) return makeMeshCar(spec, makeEngineBay);
   const S = BODY_STYLES[spec.body ?? 'coupe'] ?? BODY_STYLES.coupe;
   const paint = paintOf(spec.color ?? 'silver');
   const paintMat = toon(paint);

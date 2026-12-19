@@ -1,0 +1,90 @@
+/**
+ * Car bodies modelled in Blender (scripts/blender/cars.py), unpacked into three.js geometry.
+ *
+ * Each body comes as parts (the shell, and the bonnet that opens on the engine bay), each part
+ * as one triangle list per material, positions quantised to 16 bits over the part's bounds.
+ * Blender's axes (X right, Y forward, Z up) become the world's (x, y up, z forward) as
+ * x = -X, y = Z, z = Y, a rotation, so the triangles keep their winding.
+ */
+
+import { THREE } from '../gfx.js';
+import zcoupe from './meshes/zcoupe.js';
+import gtcoupe from './meshes/gtcoupe.js';
+
+/** @typedef {{n: number, p: string, i: string, wide: boolean}} PackedMaterial */
+/** @typedef {{lo: number[], hi: number[], mats: Record<string, PackedMaterial>}} PackedPart */
+/**
+ * @typedef {object} CarMeshData
+ * @property {string} id
+ * @property {string} label
+ * @property {number} len
+ * @property {number} wid
+ * @property {number} height
+ * @property {number} wheelbase
+ * @property {number} front front overhang, m
+ * @property {number} rear rear overhang, m
+ * @property {number[]} track front and rear, m
+ * @property {number[]} wheelR front and rear tyre radius, m
+ * @property {number[]} tyreW front and rear tyre width, m
+ * @property {number} cowl where the bonnet meets the windscreen, z from the axles' midpoint
+ * @property {number} hoodFront the bonnet's leading edge
+ * @property {number} nose
+ * @property {number} tail
+ * @property {number[]} plateFront [x, height]
+ * @property {number[]} plateRear [x, height]
+ * @property {Record<string, PackedPart>} parts
+ */
+
+/** @type {Record<string, CarMeshData>} */
+export const CAR_MESHES = { zcoupe, gtcoupe };
+
+/** @param {string} b64 @returns {ArrayBuffer} */
+function bytes(b64) {
+  const bin = globalThis.atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
+/** Decoded once per body and shared by every car that wears it. */
+const cache = new Map();
+
+/**
+ * The geometry of one body, per part and material.
+ * @param {string} id a CAR_MESHES key
+ * @returns {Record<string, Record<string, THREE.BufferGeometry>>|null}
+ */
+export function carGeometry(id) {
+  if (cache.has(id)) return cache.get(id);
+  const data = CAR_MESHES[id];
+  if (!data) return null;
+  /** @type {Record<string, Record<string, THREE.BufferGeometry>>} */
+  const parts = {};
+  for (const [name, part] of Object.entries(data.parts)) {
+    parts[name] = {};
+    const { lo, hi } = part;
+    const span = [0, 1, 2].map((k) => (hi[k] - lo[k]) / 65535);
+    for (const [mat, m] of Object.entries(part.mats)) {
+      const q = new Uint16Array(bytes(m.p));
+      const pos = new Float32Array(q.length);
+      for (let v = 0; v < m.n; v += 1) {
+        const X = lo[0] + q[v * 3] * span[0];
+        const Y = lo[1] + q[v * 3 + 1] * span[1];
+        const Z = lo[2] + q[v * 3 + 2] * span[2];
+        pos[v * 3] = -X;
+        pos[v * 3 + 1] = Z;
+        pos[v * 3 + 2] = Y;
+      }
+      const index = m.wide ? new Uint32Array(bytes(m.i)) : new Uint16Array(bytes(m.i));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      // Smooth within a material, crisp at its edges: each material is its own vertex set.
+      g.computeVertexNormals();
+      g.computeBoundingSphere();
+      parts[name][mat] = g;
+    }
+  }
+  cache.set(id, parts);
+  return parts;
+}
