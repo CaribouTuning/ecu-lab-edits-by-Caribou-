@@ -101,8 +101,24 @@ function setUp(mesh, group, scale) {
     src.lightMapIntensity = Math.PI * scale;
     const finish = /** @type {keyof typeof REFLECT} */ (finishOf(src.name));
     src.envMapIntensity = REFLECT[finish] ?? 0.5;
+    if (src.name.startsWith('floor_epoxy')) {
+      // The epoxy's look is its mirror: sharper and darker underneath than Blender's export
+      // makes it (its roughness map scaled down, its base a shade darker), so the battens
+      // stand in it as streaks the way they do in a sealed shop floor.
+      // One even roughness: the photo texture's scratches turned the windows' reflections
+      // into white scuffs.
+      src.roughnessMap = null;
+      src.roughness = 0.3;
+      src.color.multiplyScalar(0.8);
+      src.envMapIntensity = 1.1;
+    }
     src.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vBoxPos;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${BOX_PROJECT}`)
+        .replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n\t\t\treflectVec = boxProject( reflectVec );')
         .replace('#include <lights_fragment_maps>', NO_IBL_DIFFUSE)
         // The game's own lights are for what it draws into the room: the room's light is baked.
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n#undef RE_Direct\n#define RE_Direct(a, b, c, d, e, f, g)');
@@ -112,6 +128,27 @@ function setUp(mesh, group, scale) {
   });
   mesh.material = Array.isArray(mesh.material) ? out : out[0];
 }
+
+/**
+ * Reflections that land where the room is: the panorama was taken from one point, so a
+ * reflected ray is carried to the room's box first and looked up from the panorama's centre
+ * (box-projected environment mapping). Without it the battens mirrored in the epoxy floor
+ * slid with the camera as if they hung at infinity.
+ */
+// The room's box and where the panorama was taken from (shop.py: building() and the pano camera).
+const ROOM = { min: [-8, 0, -7.08], max: [8, 5, 7.2], eye: [0, 1.4, 0.5] };
+const fmt = (/** @type {number[]} */ v) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
+const BOX_PROJECT = `
+varying vec3 vBoxPos;
+vec3 boxProject( vec3 v ) {
+  vec3 bmin = ${fmt(ROOM.min)};
+  vec3 bmax = ${fmt(ROOM.max)};
+  vec3 rmax = ( bmax - vBoxPos ) / v;
+  vec3 rmin = ( bmin - vBoxPos ) / v;
+  vec3 r = mix( rmin, rmax, step( 0.0, v ) );
+  float t = min( min( r.x, r.y ), r.z );
+  return normalize( vBoxPos + v * t - ${fmt(ROOM.eye)} );
+}`;
 
 /** The finish shop.py gave a material, by its name. @param {string} name */
 function finishOf(name) {
