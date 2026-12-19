@@ -54,7 +54,7 @@ function SessionProbe({ onReady }) {
 
 const ROUTE_TUNE = { view: 'app', tab: 'tune', section: 'airflow' };
 /** The tabs CAREER's nav carries: every route but SANDBOX's two laptop reading apps. */
-const NAV_TABS = Object.keys(ROUTES).filter((t) => t !== 'learn' && t !== 'physics');
+const NAV_TABS = Object.keys(ROUTES).filter((t) => t !== 'learn' && t !== 'physics' && t !== 'challenges');
 
 /**
  * Mounts a bare `AppShell` in its own store, with a dispatch handed back through
@@ -83,7 +83,7 @@ describe('the section nav', () => {
     // Counted off ROUTES rather than written out, so the nav and the route table
     // cannot drift: a tab added to one and not the other fails here rather than
     // shipping as a destination with nothing behind it, or a screen with no way in.
-    // (LEARN and PHYSICS are SANDBOX's laptop apps, not nav tabs.)
+    // (LEARN, PHYSICS and CHALLENGES are SANDBOX's laptop apps, not nav tabs.)
     const tabCount = NAV_TABS.length;
     expect(items).toHaveLength(tabCount);
 
