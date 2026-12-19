@@ -467,7 +467,11 @@ export const ENGINE_PRESETS = [
       // Cams: GM 12561721, which Chevrolet Performance lists as the stock cam of the 2001-2004
       // LS1 as well as the LQ4 and LQ9: 196 / 201 degrees at 0.050 inch, 116 degree lobe
       // separation (Chevrolet Performance camshaft listing).
-      intakePortCfm: 243,
+      // Head: the 241 casting, 2.00 / 1.55 in valves, benched at 28 inches of water in Speed
+      // Parts Testing's LS cathedral-port head test (speedmaster79.com, 'The Ultimate Chevrolet
+      // LS Cylinder Head Test'): 244 cfm intake and 206 cfm exhaust at peak (193 exhaust at
+      // 0.500 in). Estimated from the valves, the model gave the exhaust port 154 cfm.
+      intakePortCfm: 243, exhaustPortCfm: 206, exhaustValveMm: 39.4,
       camDuration: 196, exhaustCamDuration: 201, springRate: 60,
       redline: 6000,
     },
@@ -502,7 +506,10 @@ export const ENGINE_PRESETS = [
       // 0.547 in lift, 117.5 degree lobe separation (GM's listing; the exhaust lift as
       // corrected by GM's engineers on ls1tech.com, 'LS6 camshaft specs').
       intakePortCfm: 278,
-      camDuration: 204, exhaustCamDuration: 218, springRate: 60,
+      // Springs: GM fitted the LS6 with a stiffer spring than the LS1's (the 'LS6 spring' LS1
+      // owners fit to rev past 6,000). The slider is set where it holds the valves on this cam
+      // COEFF.SPRING_MARGIN_RPM past the limiter on a pushrod valvetrain, as GM sized it.
+      camDuration: 204, exhaustCamDuration: 218, springRate: 74,
       redline: 6500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -639,7 +646,9 @@ export const ENGINE_PRESETS = [
       // Cams: the non-MDS 6.4 cam, 215 / 221 degrees at 0.050 inch, 0.574 / 0.541 in lift, 121
       // degree lobe separation (8020automotive.com, '6.4 HEMI Camshaft Upgrade Guide'; the
       // same figures on lxforums.com, '6.4L Stock Cam Specifications').
-      camDuration: 215, exhaustCamDuration: 221, springRate: 60,
+      // Springs: set where they hold this cam's valves COEFF.SPRING_MARGIN_RPM past the 6,400
+      // limiter on a pushrod valvetrain, as the factory sized them.
+      camDuration: 215, exhaustCamDuration: 221, springRate: 73,
       redline: 6400,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -1437,7 +1446,7 @@ export function validateCustomEngine(spec) {
       // the stock rate. A 9000-RPM engine on stock springs floats its valves at 8000, which
       // no one who chose that redline would build.
       camDuration, exhaustCamDuration,
-      springRate: springRateFor(/** @type {number} */ (redline), Math.max(camDuration, exhaustCamDuration)),
+      springRate: springRateFor(/** @type {number} */ (redline), Math.max(camDuration, exhaustCamDuration), null, valvetrain),
       redline: /** @type {number} */ (redline),
       valvetrain, valvesPerCyl, bottomEnd,
     },

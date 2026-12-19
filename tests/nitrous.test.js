@@ -182,8 +182,9 @@ describe('the controller', () => {
 
   it('keeps spraying while the torque limiter holds the engine to its limit', () => {
     // The limiter acts by its own calibrated method on top of the shot: the nitrous is
-    // still flowing, so the bottle still empties and the log still sees it.
-    const limitNm = 330;
+    // still flowing, so the bottle still empties and the log still sees it. The limit is set
+    // under what the engine makes on its metered air alone, the torque the ECU can see.
+    const limitNm = 250;
     const eng = makeEngine({ build: { ...FUELLED, nitrous: kit(150) } });
     const limited = makeEngine({
       build: { ...FUELLED, nitrous: kit(150) },
@@ -195,6 +196,17 @@ describe('the controller', () => {
       expect(x.protect).toContain('torque');
       expect(x.nitrousLbMin).toBeGreaterThan(0);
     }
+  });
+
+  it('adds its torque past a factory torque limit, which models only the metered air', () => {
+    // A factory torque model (Bosch ME7/MED17) works from the air it meters, so the oxygen a
+    // kit adds past the air meter is not trimmed back out: the shot still pays.
+    const eng = makeEngine({ build: { ...FUELLED } });
+    const limitNm = 330;
+    const cal = { 'torque.limitByRpm': { ...eng.cal.torque.limitByRpm, z: eng.cal.torque.limitByRpm.z.map(() => limitNm) } };
+    const dry = makeEngine({ build: { ...FUELLED }, cal }).pull(100);
+    const wet = makeEngine({ build: { ...FUELLED, nitrous: kit(150) }, cal }).pull(100);
+    expect(wet.peakHp).toBeGreaterThan(dry.peakHp * 1.2);
   });
 
   it('flags a big shot sprayed too low in the rev range', () => {

@@ -43,12 +43,12 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5500 | 0.959 | 15.6° | 0.363 | 11.7 | 785 | 92 | 21.0 |
 | VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 221 hp / 259 lb-ft | 4700–6200 / 4800 | 0.977 | 18.9° | 0.372 | 11.3 | 790 | 92 | 22.2 |
 | VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 293 hp / 280 lb-ft | 5400–6500 / 5600 | 0.947 | 18.0° | 0.363 | 11.9 | 784 | 101 | 24.1 |
-| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 356 hp / 402 lb-ft | 5600 / 5400 | 0.837 | 29.6° | 0.475 | 10.3 | 737 | 67 | 12.1 |
-| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 389 hp / 388 lb-ft | 6000 / 6400 | 0.846 | 24.4° | 0.498 | 9.7 | 765 | 66 | 11.7 |
+| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 348 hp / 398 lb-ft | 5600 / 5400 | 0.836 | 29.5° | 0.477 | 10.2 | 737 | 66 | 12.0 |
+| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 388 hp / 399 lb-ft | 6000 / 6300 | 0.848 | 24.3° | 0.496 | 9.7 | 764 | 66 | 12.0 |
 | GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 388 lb-ft | 5200 / 4800 | 0.834 | 17.0° | 0.520 | 9.4 | 783 | 43 | 11.1 |
 | GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 291 hp / 365 lb-ft | 5200 / 4800 | 0.794 | 19.9° | 0.519 | 9.9 | 742 | 49 | 11.7 |
 | GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 288 hp / 340 lb-ft | 5200 / 4900 | 0.832 | 24.3° | 0.477 | 10.3 | 741 | 58 | 12.0 |
-| Chrysler 6.4 HEMI (392) | 475 hp / 470 lb-ft | 496 hp / 482 lb-ft | 6000 / 6300 | 0.845 | 22.3° | 0.433 | 11.2 | 746 | 75 | 12.8 |
+| Chrysler 6.4 HEMI (392) | 475 hp / 470 lb-ft | 495 hp / 482 lb-ft | 6000 / 6300 | 0.845 | 22.3° | 0.434 | 11.2 | 746 | 76 | 12.8 |
 | Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 200 hp / 168 lb-ft | 7000 / 7400 | 0.841 | 26.5° | 0.427 | 11.4 | 696 | 83 | 14.3 |
 | Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 259 lb-ft | 5600 / 5900 | 0.795 | 18.1° | 0.457 | 11.3 | 751 | 88 | 22.1 |
 | Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 301 hp / 291 lb-ft | 6000 / 6000 | 0.770 | 24.3° | 0.533 | 10.0 | 811 | 69 | 20.1 |
@@ -134,6 +134,22 @@ closing:
   as the square root of spring force over lift. A high-lift cam on the same springs floats a
   few hundred RPM sooner, and the pull log's "raise the spring rate to N" is a rate that
   holds the valves with that lift.
+- **A pushrod valvetrain floats sooner** (December 2026). Its lifter, pushrod and rocker
+  add moving mass an overhead cam does not have, so on the same slider it floats at 0.76 of
+  the overhead cam's speed (`FLOAT_VALVETRAIN_SCALE`): a stock LS1 at about 6,600 RPM, where
+  owners report stock springs floating from about 5,600-6,000 RPM once tired (it read 8,650
+  before). The LS6 and the 6.4 HEMI carry the stiffer springs their factories fitted, sized
+  to hold their limiters, and a player's own pushrod engine gets springs sized for its own
+  valvetrain. The VE's float collapse and the pull log's float speed are now the same number
+  (a cam card's lift moved only the log's).
+- **A cam card that gives only the centreline keeps the model's lobe separation**
+  (December 2026), so the whole cam moves, exhaust with it. It used to drag the exhaust
+  lobe onto the intake's centreline, which tightened the lobe separation instead.
+- **A factory torque limit sees only the air it meters** (December 2026). The ECU's torque
+  model works from its air mass, as Bosch ME7/MED17's torque structure does, so a nitrous
+  kit's oxygen past the air meter is not trimmed back out by boost: a 75-shot on a
+  torque-limited turbo engine (B58, EA888, the Subarus) now pays about 60-65 wheel hp, where
+  the limiter used to cancel it.
 - **Headers and the catalyst** are parts too: header primary length and bore on the
   acoustic primary, and the converter's substrate. Its channels are laminar, so its
   restriction goes as 1 / (open frontal area x hydraulic diameter^2) from the cell density
@@ -541,10 +557,20 @@ so; the tutorials, missions and the career always run on it.
   the card readout on BUILD shows them as the model has them. The breathing and the presets'
   ratings are fitted on these events, so moving them means refitting every preset: after
   #15, with the presets' published lobe separations entered on their cam cards.
-- **The float speed does not know the valvetrain.** At the same slider a pushrod and an
-  overhead-cam engine float at the same speed (7950 RPM at 50, stock duration); a stock LS1
-  reads about 8650 RPM. The spring loads are scaled by valvetrain, but the float base is not,
-  for want of measured float speeds on stock springs to fit it to.
+- **The exhaust closing is priced several times too steeply at high speed.** Closing a stock
+  LS1's exhaust 9° earlier costs 8-13% of its filling at 5500-6500 RPM, and 9° later gains
+  5-9%; moving its opening by the same amount changes almost nothing. In the trace the
+  exhaust stroke cannot empty the cylinder through the closing flank: it is compressed to
+  450-530 kPa at gas-exchange TDC, about twice what an NA engine's cylinder sees there. So
+  degreeing a cam, which moves the exhaust lobe with the intake, moves peak power about 4-7%
+  for 4° on the LS family and HEMI (FA20D 2-4%, VQ35DE 2%), against about 1-3% on published
+  LS dyno tests (Street Muscle's 'Better In Time: LS Cam Timing'; a chassis-dyno swap of
+  10-12 hp at the ends of the range). The direction is right: advanced gains low-speed
+  torque and loses the top, retarded the reverse, a tighter lobe separation adds overlap and
+  midrange. The intake lobe alone behaves (4° advanced: about +2% at 2500 RPM, -1% at
+  6000). The fix is in the exhaust valve's closing flank (`liftShare`'s ramp and shape) or the
+  exhaust column's inertia, which the quasi-steady valve does not carry; it moves every
+  preset's top end, so it belongs with the refit after #15.
 - **Not modelled: piston-to-valve clearance, rocker ratio, lifter type, coil bind.** Lift,
   advance and compression can be stacked past what a real engine would clear; nothing hits.
   Each needs head and piston data (valve reliefs, installed height) the engines do not carry.

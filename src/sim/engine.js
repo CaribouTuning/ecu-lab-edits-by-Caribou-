@@ -37,16 +37,19 @@ export function camOverlapDeg(camDuration) {
  *
  * Springs must close the valve faster than the cam ramp as RPM climbs. Past their
  * limit the valve "floats" — it stops following the lobe, so the cylinder cannot fill
- * and power falls off a cliff. Bigger cams need stiffer springs.
+ * and power falls off a cliff. Bigger cams need stiffer springs, and a pushrod valvetrain,
+ * with its lifter, pushrod and rocker to move, floats sooner than an overhead cam on the
+ * same slider (`COEFF.FLOAT_VALVETRAIN_SCALE`).
  *
  * @param {number} springRate valve spring rate
  * @param {number} camDuration crank degrees
+ * @param {string} [valvetrain] 'ohv', 'sohc' or 'dohc'; undefined means dohc
  * @returns {number} float speed, RPM
  */
-export function valveFloatRpm(springRate, camDuration) {
-  return COEFF.FLOAT_BASE_RPM
+export function valveFloatRpm(springRate, camDuration, valvetrain) {
+  return (COEFF.FLOAT_BASE_RPM
     + (springRate - 50) * COEFF.FLOAT_PER_SPRING_RATE
-    - (camDuration - CAM_BASE_DURATION) * COEFF.FLOAT_PER_CAM_DEG;
+    - (camDuration - CAM_BASE_DURATION) * COEFF.FLOAT_PER_CAM_DEG) * (COEFF.FLOAT_VALVETRAIN_SCALE[valvetrain ?? 'dohc'] ?? 1);
 }
 
 /**
@@ -123,17 +126,19 @@ export const SPRING_RATE_MAX = 100;
  * @param {number} redline
  * @param {number} camDuration crank degrees, the longer of the two lobes
  * @param {CamLift|null} [lift] a cam card's lift (deriveEngine's `camLift`)
+ * @param {string} [valvetrain] 'ohv', 'sohc' or 'dohc'; undefined means dohc
  * @returns {number}
  */
-export function springRateFor(redline, camDuration, lift = null) {
-  const needed = 50 + (redline + COEFF.SPRING_MARGIN_RPM - valveFloatRpm(50, camDuration)) / COEFF.FLOAT_PER_SPRING_RATE;
+export function springRateFor(redline, camDuration, lift = null, valvetrain = lift?.valvetrain) {
+  const scale = COEFF.FLOAT_VALVETRAIN_SCALE[valvetrain ?? 'dohc'] ?? 1;
+  const needed = 50 + ((redline + COEFF.SPRING_MARGIN_RPM) / scale - valveFloatRpm(50, camDuration)) / COEFF.FLOAT_PER_SPRING_RATE;
   const linear = Math.max(50, Math.ceil(needed));
   if (!lift) return linear;
   // A cam card's lift moves the float speed with the spring's own load (liftFloatFactor), so
   // step up from the duration-only answer until the springs hold to the margin, or stop one
   // past the stiffest the build offers (the advice then says no spring is enough).
   for (let rate = linear; rate <= SPRING_RATE_MAX + 1; rate++) {
-    if (valveFloatRpm(rate, camDuration) * liftFactorOf(rate, lift) >= redline + COEFF.SPRING_MARGIN_RPM) return rate;
+    if (valveFloatRpm(rate, camDuration, valvetrain) * liftFactorOf(rate, lift) >= redline + COEFF.SPRING_MARGIN_RPM) return rate;
   }
   return SPRING_RATE_MAX + 1;
 }
@@ -398,7 +403,9 @@ export function deriveEngine(cfg) {
   // lobe separation) moves the trapped compression and the blowdown, not only the breathing
   // (breathing.js valveEvents places the lobes on the same centres).
   const intakeCentreDeg = cfg.iclDeg ?? impliedLsa;
-  const exhaustCentreDeg = cfg.lsaDeg != null ? 2 * cfg.lsaDeg - intakeCentreDeg : intakeCentreDeg;
+  // A centreline with no lobe separation keeps the model's own (`impliedLsa`), so the
+  // exhaust moves with the intake as when a one-piece cam is degreed.
+  const exhaustCentreDeg = cfg.lsaDeg != null || cfg.iclDeg != null ? 2 * (cfg.lsaDeg ?? impliedLsa) - intakeCentreDeg : intakeCentreDeg;
   // Without a cam card the model's own formulas, unchanged to the last bit.
   const ivcAbdcDeg = cfg.iclDeg != null ? intakeCentreDeg + camDuration / 2 - 180
     : COEFF.IVC_BASE_ABDC + (camDuration - COEFF.IVC_CAM_REF_DURATION) * COEFF.IVC_PER_CAM_DEG;
@@ -426,7 +433,7 @@ export function deriveEngine(cfg) {
     intakeLiftM: cfg.intakeLiftMm ? cfg.intakeLiftMm / 1000 : null, intakeTypicalM: COEFF.BREATH_LIFT_PER_DIA * intakeValveM,
     exhaustLiftM: cfg.exhaustLiftMm ? cfg.exhaustLiftMm / 1000 : null, exhaustTypicalM: COEFF.BREATH_LIFT_PER_DIA * exhaustValveM,
   } : null;
-  const floatBase = valveFloatRpm(springRate, Math.max(camDuration, exhaustCamDuration));
+  const floatBase = valveFloatRpm(springRate, Math.max(camDuration, exhaustCamDuration), valvetrain);
   const floatRpm = camLift ? floatBase * liftFactorOf(springRate, camLift) : floatBase;
   const character = ratio > 1.05
     ? 'Oversquare — revs and breathes higher'
