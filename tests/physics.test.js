@@ -795,6 +795,29 @@ describe('the engine cycle', () => {
     expect(wild.effectiveCr).toBeLessThan(mild.effectiveCr);
   });
 
+  it('reads the intake closing from where the cam is installed, so degreeing it moves the trapped compression', () => {
+    // A cam card's intake centreline places the lobe: installed 4° advanced the valve shuts
+    // 4° earlier on the compression stroke and traps more charge, 4° retarded it traps less.
+    // The breathing already moved; the closed cycle (knock, peak pressure) must move with it.
+    const card = { ...STOCK, camDuration: 224, exhaustCamDuration: 228, lsaDeg: 112 };
+    const at = (iclDeg) => S.deriveEngine({ ...card, iclDeg });
+    expect(at(108).ivcAbdcDeg - at(112).ivcAbdcDeg).toBeCloseTo(-4, 9);
+    const adv = cyc({ derived: at(108) }), up = cyc({ derived: at(112) }), ret = cyc({ derived: at(116) });
+    expect(adv.effectiveCr).toBeGreaterThan(up.effectiveCr);
+    expect(ret.effectiveCr).toBeLessThan(up.effectiveCr);
+    // The exhaust centreline follows as 2 × LSA − ICL: on a one-piece cam advancing it
+    // advances both lobes, so the exhaust opens 4° earlier too.
+    expect(adv.evoAtdc - up.evoAtdc).toBeCloseTo(-4, 9);
+    // A wider separation, same centreline, opens the exhaust earlier.
+    expect(cyc({ derived: S.deriveEngine({ ...card, lsaDeg: 116, iclDeg: 112 }) }).evoAtdc).toBeLessThan(up.evoAtdc);
+  });
+
+  it('keeps an engine without a cam card on the model\'s own valve events, to the bit', () => {
+    const d = S.deriveEngine(STOCK);
+    expect(d.ivcAbdcDeg).toBe(S.ivcAfterBdcDeg(d.camDuration));
+    expect(d.evoAtdcDeg).toBeNull();
+  });
+
   it('puts the pressure peak after TDC, and moves it with spark', () => {
     const early = S.runCycle({ ...cyc(), sparkBtdc: 30 });
     const late = S.runCycle({ ...cyc(), sparkBtdc: 12 });

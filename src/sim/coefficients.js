@@ -833,6 +833,15 @@ export const COEFF = {
   FLOAT_PER_CAM_DEG: 14,
   FLOAT_COLLAPSE_RPM: 1100,    // RPM band over which filling collapses past float
   FLOAT_COLLAPSE_FLOOR: 0.30,
+  // Valve spring loads for the spring-rate slider, so BUILD can say pounds, and so lift can
+  // move the float speed. At slider 50 on a pushrod valvetrain: 95 lb on the seat and
+  // 345 lb/in, about a stock GM LS beehive (about 100 lb seat, 280-300 lb open at 0.55 in).
+  // An overhead-cam valvetrain moves far less mass and runs lighter springs for the same
+  // float speed: a DOHC bucket spring is typically 50-70 lb seat, 180-230 lb open.
+  SPRING_SEAT_LB_BASE: 45,     // seat load = (base + slider) x valvetrain scale
+  SPRING_RATE_LBIN_BASE: 120,  // rate = (base + per x slider) x valvetrain scale
+  SPRING_RATE_LBIN_PER: 4.5,
+  SPRING_LOAD_SCALE: { ohv: 1.0, sohc: 0.75, dohc: 0.6 },
 
   // --- Mixture targets ---
   BEST_AFR_NA: 12.85,          // lambda ~0.87, mid of the published best-torque band
