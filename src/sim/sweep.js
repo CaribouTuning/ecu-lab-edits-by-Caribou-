@@ -185,13 +185,13 @@ const floatRpmOf = (derived) => derived.floatRpm || 99999;
 /**
  * What fixes valve float, with the spring rate to set: the one that keeps the valves on the
  * cam a margin past the redline (`springRateFor`), where the build offers a spring that stiff.
- * @param {{floatRpm?: number, camDuration?: number, exhaustCamDuration?: number}} derived
+ * @param {{floatRpm?: number, camDuration?: number, exhaustCamDuration?: number, camLift?: import('./engine.js').CamLift}} derived
  * @param {number} redline
  * @returns {string}
  */
 function floatFix(derived, redline) {
   const cam = Math.max(derived.camDuration ?? 0, derived.exhaustCamDuration ?? 0);
-  const rate = springRateFor(redline, cam);
+  const rate = springRateFor(redline, cam, derived.camLift ?? null);
   const below = `set the rev limiter below ${Math.round(floatRpmOf(derived))} RPM on TUNE → PROTECT`;
   return rate <= SPRING_RATE_MAX
     ? `On BUILD → HEADS AND CAM, raise the valve spring rate to ${rate}, which keeps the valves on this cam past your ${redline} RPM redline, or fit a milder cam. Or keep the engine under it: ${below}.`

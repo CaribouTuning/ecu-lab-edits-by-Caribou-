@@ -1202,7 +1202,7 @@ export function acousticDrive({
     ? evoPressureKpa({
       peakPressureBar: point.peakPressure, peakPressureDeg: point.peakPressureDeg,
       compression, displacementL, cyl,
-      evoAtdc: evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? 210, derived.camDuration ?? 210),
+      evoAtdc: derived.evoAtdcDeg ?? evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? 210, derived.camDuration ?? 210),
     })
     : BARO_KPA;
   // A borrowed wide-open point is scaled by throttle (see `throttle` above); the floor is
