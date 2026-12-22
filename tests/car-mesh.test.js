@@ -28,8 +28,10 @@ describe('the Blender-built car bodies', () => {
 
     it(`${id} has glass, lamps and a bonnet that is its own panel`, () => {
       const geo = carGeometry(id);
-      for (const m of ['paint', 'glass', 'headlamp', 'taillamp', 'trim']) expect(geo.body[m]).toBeDefined();
+      for (const m of ['paint', 'glass', 'lens', 'tail', 'tailled', 'trim']) expect(geo.body[m]).toBeDefined();
       expect(geo.hood.paint).toBeDefined();
+      for (const k of [0, 1]) for (const m of ['tyre', 'rim', 'disc']) expect(geo[`wheel${k}`][m]).toBeDefined();
+      expect(geo.cabin.seat).toBeDefined();
       for (const g of [...Object.values(geo.body), ...Object.values(geo.hood)]) {
         const p = g.attributes.position.array;
         for (let i = 0; i < p.length; i += 1) expect(Number.isFinite(p[i])).toBe(true);
