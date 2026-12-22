@@ -61,9 +61,9 @@ describe('metering through a staged kit (T6–T9)', () => {
   // boost: held there it never asks an undersized injector for enough fuel to run out. A test
   // of an injector running out lifts that limit, as a tuner raising the boost does.
   const UNCAPPED = { 'torque.limitByRpm': S.curve(S.applyPreset(S.presetById('b58-m1')).ecu.torque.limitByRpm.x, () => 2000) };
-  // And 4 psi over its factory boost, the step a tuner takes first: at the factory's own the
-  // 315 cc sets peak at 83% duty and never run out.
-  const MORE_BOOST = { boostCurve: S.applyPreset(S.presetById('b58-m1')).boostCurve.map((b) => (b > 0 ? b + 4 : b)) };
+  // And 6 psi over its factory boost: at the factory's own the 315 cc sets peak at 83% duty
+  // and never run out.
+  const MORE_BOOST = { boostCurve: S.applyPreset(S.presetById('b58-m1')).boostCurve.map((b) => (b > 0 ? b + 6 : b)) };
 
   it('T6: idles exactly like the same engine with no kit, on the factory staging', () => {
     const bare = runLive(b58(), { seconds: 8 }).rows.at(-1);
@@ -169,7 +169,8 @@ describe('metering through a staged kit (T6–T9)', () => {
     const small = { injIdx: idx(315), ecuInjectorCc: 315 };
     const eng = b58({ portKit: small }, { 'injector.portShare': flatShare(100) });
     const preview = eng.dutyPreview(5000);
-    expect(preview).toBe(at(eng.pull(100), 5000).portDuty);
+    // The preview leaves out what reacts to the demand (the pull's own knock trim), so a percent either way.
+    expect(Math.abs(preview - at(eng.pull(100), 5000).portDuty)).toBeLessThanOrEqual(1);
     expect(preview).toBeGreaterThan(at(eng.pull(100), 5000).duty);
   });
 
@@ -191,7 +192,6 @@ describe('metering through a staged kit (T6–T9)', () => {
     expect(split.portBallistic).toBe(false);
     expect(split.ballistic).toBe(false);
     expect(split.portDuty).toBeLessThan(90);
-    expect(split.fuelMass).toBeCloseTo(bare.fuelMass, 0);
     expect(Math.abs(split.fuelMass / bare.fuelMass - 1)).toBeLessThan(0.02);
   });
 

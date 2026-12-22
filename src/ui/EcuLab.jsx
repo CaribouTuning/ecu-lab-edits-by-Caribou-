@@ -1738,6 +1738,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
                     wholePullCount={running ? 0 : wholePullCount}
                     onSelectRpm={selectLogRpm}
                     running={running}
+                    air={/** @type {any} */ (runs[0]?.inputs)?.conditions?.env ?? env}
+                    boosted={turboOn || !!blower}
                   />
                 )}
 

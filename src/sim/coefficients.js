@@ -373,6 +373,13 @@ export const COEFF = {
   FUEL_LATENT_HEAT_ETHANOL: 760000,
   // Stoichiometric ratio below which a fuel counts as an ethanol blend.
   FUEL_ETHANOL_STOICH_MAX: 12,
+  // How cylinder filling rises with the day's air temperature: VE goes as (T / 298 K) to this
+  // power. Hot air is thinner, but it also picks up less heat from the hot ports, runners and
+  // cylinder on the way in, which gives about half the loss back (Heywood, Internal Combustion
+  // Engine Fundamentals, §6.2: volumetric efficiency goes as the square root of the inlet
+  // temperature). It is also the temperature term of every dyno correction, SAE J1349's among
+  // them. The hardware's breathing is solved on the 25 °C day, where this is 1.
+  AMBIENT_VE_EXP: 0.5,
   // Charge specific heat at constant pressure, J/(kg·K).
   CHARGE_CP: 1005,
   // Share of the fuel's latent heat that is taken from the charge rather than from metal.
