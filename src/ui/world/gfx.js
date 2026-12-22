@@ -467,6 +467,7 @@ export function mergeStatic(root) {
     mesh.receiveShadow = g.receive;
     mesh.matrixAutoUpdate = false;
     mesh.frustumCulled = false;
+    if (g.material.transparent) mesh.renderOrder = 2;
     root.add(mesh);
     merged += g.geoms.length - 1;
     for (const x of g.geoms) x.dispose();

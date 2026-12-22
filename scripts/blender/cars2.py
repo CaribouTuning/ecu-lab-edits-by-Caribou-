@@ -611,8 +611,8 @@ def render(cid, c, outdir, views=('front34', 'rear34', 'side')):
     sc.view_settings.view_transform = 'AgX'
     w = bpy.data.worlds.new('w')
     w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.55, 0.57, 0.6, 1)
-    w.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
+    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.12, 0.125, 0.135, 1)
+    w.node_tree.nodes['Background'].inputs['Strength'].default_value = 1.0
     sc.world = w
     floor = bpy.data.meshes.new('floor')
     bm = bmesh.new()
@@ -621,7 +621,7 @@ def render(cid, c, outdir, views=('front34', 'rear34', 'side')):
     bm.free()
     fo = bpy.data.objects.new('floor', floor)
     sc.collection.objects.link(fo)
-    for (loc, size, energy) in (((0, 0, 4.5), 4, 900), ((5, -4, 3), 3, 500), ((-5, 3, 3), 3, 300)):
+    for (loc, size, energy) in (((0, 0, 4.0), 3, 260), ((5, -4, 3), 2.5, 160), ((-5, 3, 3), 2.5, 120), ((5, 4, 3), 2, 120)):
         L = bpy.data.lights.new('l', 'AREA')
         L.size = size
         L.energy = energy
