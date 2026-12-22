@@ -176,7 +176,7 @@ export function charMultiplier(rpm, ratio) {
 
 /**
  * @typedef {object} EngineConfig
- * @property {'I4'|'I6'|'V6'|'V8'} configuration
+ * @property {'I3'|'I4'|'I5'|'I6'|'F4'|'F6'|'V6'|'V8'|'V8F'|'V10'|'V12'} configuration
  * @property {number} bore mm
  * @property {number} stroke mm
  * @property {number} compression static compression ratio

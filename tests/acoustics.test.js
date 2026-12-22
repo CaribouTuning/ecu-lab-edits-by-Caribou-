@@ -49,6 +49,8 @@ describe('firing geometry', () => {
     for (const { config, cyl } of [
       { config: 'I4', cyl: 4 }, { config: 'I6', cyl: 6 },
       { config: 'V6', cyl: 6 }, { config: 'V8', cyl: 8 },
+      { config: 'I3', cyl: 3 }, { config: 'I5', cyl: 5 }, { config: 'F4', cyl: 4 }, { config: 'F6', cyl: 6 },
+      { config: 'V8F', cyl: 8 }, { config: 'V10', cyl: 10 }, { config: 'V12', cyl: 12 },
     ]) {
       const events = S.firingEvents(config);
       expect(events).toHaveLength(cyl);
@@ -59,12 +61,12 @@ describe('firing geometry', () => {
     }
   });
 
-  it('spaces every layout but the cross-plane V8 evenly at the tailpipe', () => {
+  it('spaces every layout but the cross-plane V8 and the boxer four evenly at the tailpipe', () => {
     const gapsOf = (config) => {
       const ev = S.firingEvents(config);
       return ev.map((e, i) => ((ev[(i + 1) % ev.length].angleDeg - e.angleDeg + 720) % 720) || 720);
     };
-    for (const config of ['I4', 'I6', 'V6']) {
+    for (const config of ['I3', 'I4', 'I5', 'I6', 'F6', 'V6', 'V8F', 'V10', 'V12']) {
       const gaps = gapsOf(config);
       gaps.forEach((g) => expect(g).toBeCloseTo(720 / gaps.length, 6));
     }
@@ -89,14 +91,28 @@ describe('firing geometry', () => {
   });
 
   it('fires every other layout evenly within its bank, which is why none of them rumble', () => {
-    for (const config of ['I4', 'I6', 'V6']) {
+    for (const config of ['I3', 'I4', 'I5', 'I6', 'F6', 'V6', 'V8F', 'V10', 'V12']) {
       const intervals = S.bankFiringIntervalsDeg(config, 0);
       expect(new Set(intervals).size).toBe(1);
     }
   });
 
+  it('gives a boxer four the pair-and-wait of its far bank: 180 degrees, then 540', () => {
+    for (const bank of [0, 1]) {
+      const [pair, wait] = S.bankFiringIntervalsDeg('F4', bank);
+      expect(pair).toBeCloseTo(180, 6);
+      expect(wait).toBeCloseTo(540, 6);
+    }
+    const ev = S.firingEvents('F4');
+    const gaps = ev.map((e, i) => (ev[(i + 1) % ev.length].angleDeg - e.angleDeg + 720) % 720);
+    // Long and short gaps, once per cycle each: the half-order beat of a Subaru.
+    expect(gaps[1]).toBeGreaterThan(200);
+    expect(gaps[3]).toBeLessThan(160);
+    expect(gaps.reduce((a, b) => a + b, 0)).toBeCloseTo(720, 6);
+  });
+
   it('accounts for all 720 degrees in every bank', () => {
-    for (const config of ['I4', 'I6', 'V6', 'V8']) {
+    for (const config of S.CONFIG_OPTS) {
       for (const bank of [0, 1]) {
         const intervals = S.bankFiringIntervalsDeg(config, bank);
         if (intervals.length === 0) continue;

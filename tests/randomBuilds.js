@@ -26,7 +26,7 @@ export function rng(seed) {
   };
 }
 
-const CONFIGS = /** @type {const} */ (['I4', 'I6', 'V6', 'V8']);
+const CONFIGS = /** @type {const} */ (['I3', 'I4', 'I5', 'I6', 'F4', 'F6', 'V6', 'V8', 'V8F', 'V10', 'V12']);
 const MATERIALS = /** @type {const} */ (['Aluminum', 'Cast Iron']);
 
 /**

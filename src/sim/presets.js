@@ -1095,7 +1095,7 @@ export function validateCustomEngine(spec) {
     estimated,
     assumed,
     engine: {
-      configuration: /** @type {'I4'|'I6'|'V6'|'V8'} */ (spec.configuration),
+      configuration: /** @type {'I3'|'I4'|'I5'|'I6'|'F4'|'F6'|'V6'|'V8'|'V8F'|'V10'|'V12'} */ (spec.configuration),
       bore: /** @type {number} */ (bore), stroke: /** @type {number} */ (stroke),
       compression: /** @type {number} */ (compression),
       blockMaterial: /** @type {'Cast Iron'|'Aluminum'} */ (material(spec.blockMaterial)),

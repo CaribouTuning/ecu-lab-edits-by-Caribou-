@@ -328,11 +328,11 @@ export const ACOUSTIC = {
  * Which exhaust collector each cylinder fires into, in firing order.
  *
  * This is the single most important table in the file, and it is geometry rather than
- * taste. All four configurations here are EVEN-FIRING at the crank — a firing event
- * every 720/n degrees — so the raw rhythm at the tailpipe is identical for all of them.
+ * taste. Every configuration here is EVEN-FIRING at the crank — a firing event every
+ * 720/n degrees — so for one cylinder count the raw rhythm at the tailpipe is the same.
  * What differs is which BANK each event comes out of:
  *
- *   I4, I6   one bank. Every pulse takes the same path, so the train is uniform.
+ *   I3-I6    one bank. Every pulse takes the same path, so the train is uniform.
  *   V6       a 60-degree V with split crankpins alternates banks cleanly, so each bank
  *            gets three evenly spaced pulses 240 degrees apart.
  *   V8       a CROSS-PLANE crank (journals at 90 degrees, the American V8) cannot
@@ -340,14 +340,31 @@ export const ACOUSTIC = {
  *            bank the sequence is L,R,L,R,R,L,R,L — so each bank fires at intervals of
  *            180, 270, 180 and 90 degrees. THAT is the rumble. It is not a filter, an
  *            LFO or a chosen pattern: it is what a 90-degree crank does to an eight, and
- *            it is why a flat-plane V8 (which alternates perfectly, like the V6 here)
+ *            it is why a flat-plane V8 (`V8F`, which alternates perfectly, like the V6)
  *            screams instead of burbling.
+ *   F4       a boxer four fires R,R,L,L (Subaru: 1-3-2-4 with 1 and 3 on one side), so each bank
+ *            gets two pulses 180 degrees apart and then waits 540: R,R,L,L. With one
+ *            side's pipe longer than the other that is the Subaru rumble.
+ *   F6       a boxer six fires 1-6-2-4-3-5 with 1-3 on one side (Porsche): the banks
+ *            alternate and each is a perfect three-cylinder, 240 degrees apart.
+ *   V10      Audi's 5.2 fires 1-6-5-10-2-7-3-8-4-9: alternating, each bank an even
+ *            five-cylinder at 144 degrees. V12s alternate too, each bank an inline six.
+ *
+ * Orders: Audi SSP 923603 (V10), Audi media centre, TT RS (1-2-4-5-3), renndriver.com's
+ * flat-six guide, and Wikipedia's Firing order article (flat fours, inline sixes).
  */
 const BANK_ORDER = {
+  I3: [0, 0, 0],
   I4: [0, 0, 0, 0],
+  I5: [0, 0, 0, 0, 0],
   I6: [0, 0, 0, 0, 0, 0],
+  F4: [0, 0, 1, 1],
+  F6: [0, 1, 0, 1, 0, 1],
   V6: [0, 1, 0, 1, 0, 1],
   V8: [0, 1, 0, 1, 1, 0, 1, 0],
+  V8F: [0, 1, 0, 1, 0, 1, 0, 1],
+  V10: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+  V12: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
 };
 
 /**
@@ -365,8 +382,13 @@ const BANK_ORDER = {
  * The 60-degree V6's banks are even and short-coupled, so the same offset would only
  * smear an already-even train; it gets none. Inline engines have one bank and no offset
  * to have.
+ *
+ * The boxer four's far bank reaches the collector through a crossover under the engine, so
+ * it does have one. No measured figure for it was found: it is given the same 25 crank
+ * degrees as the V8 (0.14 of its 180-degree gap), an estimate for the unequal-length
+ * manifold of the EJ engines. An equal-length manifold (the 2015-on WRX) is smoother than this.
  */
-const BANK_OFFSET_FRAC = { I4: 0, I6: 0, V6: 0, V8: 0.28 };
+const BANK_OFFSET_FRAC = { F4: 0.14, V8: 0.28 };
 
 /**
  * @typedef {object} FiringEvent
@@ -943,7 +965,7 @@ export function exhaustGeometry({
 }
 
 /** Position along the head of each successive firing on one bank, by cylinders per bank. */
-const POSITION_ALONG_BANK = { 2: [0, 1], 3: [0, 2, 1], 4: [0, 2, 3, 1], 6: [0, 4, 2, 5, 1, 3] };
+const POSITION_ALONG_BANK = { 2: [0, 1], 3: [0, 2, 1], 4: [0, 2, 3, 1], 5: [0, 1, 3, 4, 2], 6: [0, 4, 2, 5, 1, 3] };
 
 /**
  * How far each cylinder's exhaust travels to its collector, m, in firing-event order.
@@ -966,7 +988,7 @@ export function primaryLengthsM(geometry) {
   return geometry.events.map((e) => {
     const bank = e.bank === 1 ? 1 : 0;
     // Where along the head each firing lands, from the conventional firing orders: a four
-    // fires 1-3-4-2, a six 1-5-3-6-2-4, a V6 bank 1-3-5 (positions 0, 2, 1 once the
+    // fires 1-3-4-2, a five 1-2-4-5-3, a six 1-5-3-6-2-4, a V6 bank 1-3-5 (positions 0, 2, 1 once the
     // crankshaft's throws are unfolded), a V8 bank like a four.
     const order = POSITION_ALONG_BANK[perBank] ?? [...Array(perBank).keys()];
     const slot = order[seen[bank]++ % perBank];

@@ -293,7 +293,10 @@ describe('whole pulls on random builds', () => {
         // fuel, not the table: the two paths saturate differently, and since a rich
         // flame's heat depends on how rich it is (thermo.js, heatReleasedShare) that shows.
         const ecuActed = (p.protect?.length ?? 0) > 0 || p.knockPull > 0 || l.knockPull > 0
-          || p.misfire > 0 || p.cutPct > 0 || p.duty >= 100;
+          || p.misfire > 0 || p.cutPct > 0 || p.duty >= 100
+          // A ten- or twelve-cylinder engine can outrun the stock fuel pump. Only the ECU
+          // path has a pump, so the rail sagging is a difference it is meant to show.
+          || p.fuelStarved;
         // One unit of rounding: the ECU prices the injector pulse through its own dead time,
         // which on a mis-scaled injector moves the charge by a hundredth of a percent.
         const off = (a, b) => Math.abs(a - b) > Math.max(1, 0.005 * b);

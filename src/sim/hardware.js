@@ -5,11 +5,28 @@
 
 import { clamp } from './math.js';
 
-/** Cylinder count per configuration. */
-export const CYL_COUNT = { I4: 4, I6: 6, V6: 6, V8: 8 };
+/**
+ * Cylinder count per configuration.
+ *
+ * `F` is a horizontally opposed engine (Subaru's four, Porsche's and Subaru's sixes), `V8`
+ * the cross-plane American V8 and `V8F` a flat-plane one (Ford's 5.2 Voodoo, GM's LT6,
+ * Ferrari). A narrow-angle VR6 has one head and one exhaust side, so it is an `I6` here.
+ */
+export const CYL_COUNT = { I3: 3, I4: 4, I5: 5, I6: 6, F4: 4, F6: 6, V6: 6, V8: 8, V8F: 8, V10: 10, V12: 12 };
 
 /** Selectable engine configurations. */
-export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8'];
+export const CONFIG_OPTS = ['I3', 'I4', 'I5', 'I6', 'F4', 'F6', 'V6', 'V8', 'V8F', 'V10', 'V12'];
+
+/**
+ * How many cylinder banks (heads) the layout has: one for an inline, two for a V or a
+ * boxer. What decides the number of head camshafts, and which exhaust side a cylinder is on.
+ *
+ * @param {string|undefined} configuration engine layout
+ * @returns {1|2}
+ */
+export function bankCount(configuration) {
+  return /^[VF]/.test(configuration ?? '') ? 2 : 1;
+}
 
 /**
  * Crankshaft main bearing count per configuration.
@@ -19,8 +36,11 @@ export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8'];
  * cylinders — so an I6 runs seven mains where a V6 runs four. Published breakdowns put
  * the crankshaft group at 9-25% of friction power, rising with speed, which is why the
  * I6's balance is not a free lunch.
+ *
+ * A boxer gives every cylinder its own crankpin, so it carries an inline's mains, not a
+ * V's: five in Subaru's EJ and FA fours, seven in its and Porsche's sixes.
  */
-export const MAIN_BEARINGS = { I4: 5, I6: 7, V6: 4, V8: 5 };
+export const MAIN_BEARINGS = { I3: 4, I4: 5, I5: 6, I6: 7, F4: 5, F6: 7, V6: 4, V8: 5, V8F: 5, V10: 6, V12: 7 };
 
 /** Main bearing count treated as the calibration baseline (the stock V6). */
 export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
@@ -31,14 +51,17 @@ export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
  * An I6 is balanced in both primary and secondary order and needs none — its genuine
  * mechanical advantage. A cross-plane V8 and a 60-degree V6 likewise. An I4 above ~1.8 L
  * has enough secondary imbalance that manufacturers fit counter-rotating shafts; the
- * EA888.3 has two. They cost real friction — see FMEP_BALANCE_SHAFT_FRAC.
+ * EA888.3 has two. They cost real friction — see FMEP_BALANCE_SHAFT_FRAC. A triple has a
+ * rocking couple instead, and the larger road ones (BMW's B38, Ford's 1.5, Toyota's
+ * G16E) carry one shaft against it; the 1.0 L class mostly uses an unbalanced flywheel. A
+ * boxer's opposed pistons cancel both forces, and it needs none.
  *
  * @param {string} configuration engine layout
  * @param {number} displacementL total displacement, litres
  * @returns {boolean}
  */
 export function hasBalanceShafts(configuration, displacementL) {
-  return configuration === 'I4' && displacementL >= 1.8;
+  return (configuration === 'I4' && displacementL >= 1.8) || (configuration === 'I3' && displacementL >= 1.4);
 }
 
 /**

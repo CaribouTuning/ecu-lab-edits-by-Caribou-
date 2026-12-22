@@ -63,7 +63,7 @@ describe('SANDBOX with no engine yet', () => {
     launchBlank();
     goTo(/^BUILD/i);
     const form = within(screen.getByRole('form', { name: 'Describe your engine' }));
-    fireEvent.click(form.getByRole('button', { name: /^V8/ }));
+    fireEvent.click(form.getByRole('button', { name: /^V8 / }));
     fireEvent.change(form.getByPlaceholderText('Cylinder diameter'), { target: { value: '96' } });
     fireEvent.change(form.getByPlaceholderText('Piston travel'), { target: { value: '92' } });
     fireEvent.change(form.getByPlaceholderText('Static, e.g. 10.5'), { target: { value: '10.1' } });

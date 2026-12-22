@@ -365,7 +365,8 @@ describe('superchargers and nitrous on random engines', () => {
         if (nums.some((v) => !Number.isFinite(v))) failures.push(`seed ${base.seed} ${blower.id} @${pt.rpm}: non-finite`);
         if (pt.boostPsi > 0.5 && !(pt.blowerHp > 0)) failures.push(`seed ${base.seed} ${blower.id} @${pt.rpm}: boost with no drive power`);
         if (pt.hp > 20 && Math.abs(pt.hp - (pt.torque * pt.rpm) / 5252) > 2) failures.push(`seed ${base.seed} @${pt.rpm}: hp ${pt.hp} vs ${(pt.torque * pt.rpm / 5252).toFixed(0)}`);
-        if (pt.lambda < 0.3 || pt.lambda > 2.5) failures.push(`seed ${base.seed} @${pt.rpm}: λ ${pt.lambda}`);
+        // A blown twelve past its stock pump runs as lean as the pump leaves it.
+        if (pt.lambda < 0.3 || (pt.lambda > 2.5 && !pt.fuelStarved)) failures.push(`seed ${base.seed} @${pt.rpm}: λ ${pt.lambda}`);
       }
     }
     expect(failures).toEqual([]);

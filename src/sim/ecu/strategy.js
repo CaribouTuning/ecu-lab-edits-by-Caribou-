@@ -18,7 +18,7 @@
 
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA } from '../constants.js';
 import { trappedAirGrams } from '../cycle.js';
-import { OCTANE_OPTS } from '../hardware.js';
+import { OCTANE_OPTS, bankCount } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
 import { clamp } from '../math.js';
 import { evaluatePoint } from '../point.js';
@@ -122,7 +122,7 @@ export function ecuFuelBelief(cal, hw, sensedEthanol) {
  */
 export function cylinderDistribution(derived, configuration) {
   const n = derived.cyl;
-  const banks = configuration?.startsWith('V') ? 2 : 1;
+  const banks = bankCount(configuration);
   const perBank = n / banks;
   const out = [];
   for (let i = 0; i < n; i++) {
