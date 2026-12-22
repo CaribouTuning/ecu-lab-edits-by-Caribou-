@@ -121,6 +121,12 @@ export const ENGINE_PRESETS = [
       // stock-size exhaust valve is 31.35). Ports: no Rev-Up head on a bench was found, so the
       // earlier DE head's 283 / 185 cfm (the vq35hr's source), which the Rev-Up's is no worse than.
       intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
+      // The runner length that puts both of Nissan's published peaks where it rates them; no
+      // measured total was found (the Rev-Up's upper half alone is about 150 mm).
+      runnerMm: 400,
+      // Phasers on both cams, hydraulic on the intake and electromagnetic on the exhaust (Ward's
+      // Auto; Nissan's CVTCS). Their range is not published: the model's usual (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -158,6 +164,8 @@ export const ENGINE_PRESETS = [
       // valves instead, the model gave the HR the DE's ports, 200 and 141 cfm, and the HR fell
       // about 9% short of its rating.
       intakePortCfm: 304, exhaustPortCfm: 208,
+      // Runner and phasers as the Rev-Up's.
+      runnerMm: 400, vvt: 'dual',
       redline: 7500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -196,6 +204,9 @@ export const ENGINE_PRESETS = [
       camDuration: 184, exhaustCamDuration: 206, intakeLiftMm: 9.6, exhaustLiftMm: 9.7, springRate: 58,
       // Valves 31.4 / 28.0 mm (BMW's N54 technical data, workshop-manuals.com).
       intakeValveMm: 31.4, exhaustValveMm: 28,
+      // Double VANOS. BMW gives the later N55 50 / 50 degrees and calls it more than the N54's
+      // without a figure for this one, so the model's usual range (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: {
@@ -245,6 +256,8 @@ export const ENGINE_PRESETS = [
       camDuration: 204, exhaustCamDuration: 204, springRate: 60,
       // Valves 30.1 / 28.5 mm (Supertech's standard-size B58 listing).
       intakeValveMm: 30.1, exhaustValveMm: 28.5,
+      // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: {
@@ -311,6 +324,8 @@ export const ENGINE_PRESETS = [
       camDuration: 190, exhaustCamDuration: 190, springRate: 62,
       // Valves 30.1 / 28.5 mm (Supertech's standard-size B58 listing).
       intakeValveMm: 30.1, exhaustValveMm: 28.5,
+      // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: {
@@ -384,6 +399,9 @@ export const ENGINE_PRESETS = [
       // Direct injection only: the North American EA888.3 has no port injectors (the European
       // one is dual-injected).
       camDuration: 210, exhaustCamDuration: 210, springRate: 54,
+      // Phasers on both cams (Audi self-study programme 606); 60 degrees on the intake, as VW gives
+      // the generation before (automotivetechinfo.com, '2.0L EA888 TSI Engine').
+      vvt: 'dual', intakePhaserDeg: 60,
       redline: 6500,
     },
     induction: {
@@ -422,6 +440,9 @@ export const ENGINE_PRESETS = [
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Direct injection only, as the GTI.
       camDuration: 190, exhaustCamDuration: 190, springRate: 54,
+      // Phasers on both cams (Audi self-study programme 606); 60 degrees on the intake, as VW gives
+      // the generation before (automotivetechinfo.com, '2.0L EA888 TSI Engine').
+      vvt: 'dual', intakePhaserDeg: 60,
       redline: 6800,
     },
     induction: {
@@ -488,6 +509,9 @@ export const ENGINE_PRESETS = [
       intakePortCfm: 243, exhaustPortCfm: 206, exhaustValveMm: 39.4,
       camDuration: 196, exhaustCamDuration: 201, intakeLiftMm: 11.86, exhaustLiftMm: 12.17,
       lsaDeg: 116, iclDeg: 116, springRate: 60,
+      // Runner: 262 mm in the LS1 / LS6 car intake (corvetteforum.com, 'Intake specifications') and
+      // about 90 mm of port to the valve.
+      runnerMm: 350,
       redline: 6000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -527,6 +551,9 @@ export const ENGINE_PRESETS = [
       // COEFF.SPRING_MARGIN_RPM past the limiter on a pushrod valvetrain, as GM sized it.
       camDuration: 204, exhaustCamDuration: 218, intakeLiftMm: 13.97, exhaustLiftMm: 13.89,
       lsaDeg: 117.5, iclDeg: 117.5, springRate: 74,
+      // Runner: 262 mm in the LS1 / LS6 car intake (corvetteforum.com, 'Intake specifications') and
+      // about 90 mm of port to the valve.
+      runnerMm: 350,
       redline: 6500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -650,10 +677,11 @@ export const ENGINE_PRESETS = [
     years: '2015',
     blurb: 'A modern pushrod V8 with two spark plugs per cylinder and big 2.14 in intake valves. The twin plugs burn the charge fast, so it needs less spark advance than a one-plug engine.',
     factory: {
-      // 2015 Jeep Grand Cherokee SRT: 475 hp @ 6000, 470 lb-ft @ 4300 (Jeep's launch
-      // release; cars.com specifications).
-      crankHp: 475, crankHpRpm: 6000,
-      crankTq: 470, crankTqRpm: 4300,
+      // 2015 Dodge Challenger SRT 392, six-speed manual: 485 hp @ 6100, 475 lb-ft @ 4200
+      // (manufacturer figures on cars.com and carbuzz.com). The manual car is the one without
+      // cylinder deactivation, whose cam this is; the automatic Jeep's 475 hp is another grind.
+      crankHp: 485, crankHpRpm: 6100,
+      crankTq: 475, crankTqRpm: 4200,
       displacementL: 6.42,
     },
     engine: {
@@ -932,6 +960,9 @@ export function benchEngineOf(preset) {
   return {
     ...e,
     ...(e.runnerTuneRpm == null && !preset.induction.turboOn && preset.factory?.crankTqRpm ? { runnerTuneRpm: preset.factory.crankTqRpm } : {}),
+    // A boosted engine's intake is made for its own redline and stays the length it is when the
+    // rev limit is raised.
+    ...(e.runnerTuneRpm == null && preset.induction.turboOn ? { runnerTuneRpm: Math.round((e.redline ?? 7000) * COEFF.BREATH_TUNE_SHARE_OF_REDLINE) } : {}),
     manifoldCam: e.manifoldCam ?? { camDuration: e.camDuration, exhaustCamDuration: e.exhaustCamDuration ?? e.camDuration },
   };
 }

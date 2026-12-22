@@ -144,7 +144,7 @@ function pullEcuHardware({
  * case. Read on the table's own breakpoints either way, never clamped at a grid's edge.
  *
  * @param {object} input `simulateSweep`'s tables, `veTruth` and `layout`
- * @returns {{tables: object, truthAt: ((rpm: number, mapKpa: number) => number)|null,
+ * @returns {{tables: object, truthAt: import('./airflow.js').VeReader|null,
  *   flowAt: (rpm: number, mapKpa: number) => number}}
  */
 function pullBreathing({ ve, veTruth, timing, afr, layout = null }) {
