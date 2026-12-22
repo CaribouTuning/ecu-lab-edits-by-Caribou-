@@ -39,7 +39,7 @@ import { blendFuel } from './fuelBlend.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { readSensor, widebandTrueFor } from './sensors.js';
-import { camTargets, veAtPhase } from './vvt.js';
+import { camTargets, valveLossAtPhase, veAtPhase } from './vvt.js';
 
 
 /**
@@ -415,6 +415,7 @@ export function resolveEcuPoint({
     input: {
       rpm, mapKpa, boostPsi,
       veVal, veActualVal: veActual * (dist?.air ?? 1),
+      valveLossKpa: valveLossAtPhase(hw.veTruthByPhase, rpm, mapKpa, cam.intakeAdvDeg),
       timingVal: timing, afrCommanded: afrCmd,
       fuel: hw.fuel, mods: { ...hw.mods, turboFitted: hw.turboOn },
       mafScalar: hw.mafScalar, mafErrorBase: hw.mafErrorBase,

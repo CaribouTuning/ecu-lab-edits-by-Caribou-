@@ -116,7 +116,11 @@ export const ENGINE_PRESETS = [
       // 10.5 mm lift (maxima.org, 'VQ OEM and Aftermarket Cam data'), where the earlier DE's
       // 238 / 240 is the same cam as 208 / 208 at 0.050 inch (my350z.com, 'VQ35 Camshaft Spec
       // Thread').
-      camDuration: 218, exhaustCamDuration: 218, springRate: 60,
+      camDuration: 218, exhaustCamDuration: 218, intakeLiftMm: 10.5, exhaustLiftMm: 10.5, springRate: 60,
+      // Valves 37.0-37.3 / 31.2-31.5 mm (engine-specs.net, from Nissan's service data; Ferrea's
+      // stock-size exhaust valve is 31.35). Ports: no Rev-Up head on a bench was found, so the
+      // earlier DE head's 283 / 185 cfm (the vq35hr's source), which the Rev-Up's is no worse than.
+      intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
       redline: 7000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -143,7 +147,9 @@ export const ENGINE_PRESETS = [
       // Cams: 248 / 248 degrees, 10.5 mm lift, as the Rev-Up's (maxima.org, 'VQ OEM and
       // Aftermarket Cam data'), so 218 / 218 at 0.050 inch the same way (see vq35de-revup).
       // The spring rate carries the 7500 redline with margin to spare.
-      camDuration: 218, exhaustCamDuration: 218, springRate: 68,
+      camDuration: 218, exhaustCamDuration: 218, intakeLiftMm: 10.5, exhaustLiftMm: 10.5, springRate: 68,
+      // Valves 36.6-36.9 / 30.2-30.5 mm, the later VQ35's (engine-specs.net).
+      intakeValveMm: 36.75, exhaustValveMm: 30.35,
       // Ports on a flow bench: the HR head flows about 304 cfm intake and 208 cfm exhaust per
       // cylinder at full lift, against about 283 and 185 for a stock (non-Rev-Up) DE head (Gord
       // Bush's HR vs DE flow test, data credited to SGSash / onpointdyno, my4dsc.com "VQ35 HR vs
@@ -187,7 +193,9 @@ export const ENGINE_PRESETS = [
       // Cams: the OEM figures Cat Cams lists against its N54 set are 239 degrees intake and
       // 263 exhaust at 0.1 mm valve lift, 9.6 / 9.7 mm maximum lift (5150autosport.com, 'Cat
       // Cams camshaft set BMW N54').
-      camDuration: 184, exhaustCamDuration: 206, springRate: 58,
+      camDuration: 184, exhaustCamDuration: 206, intakeLiftMm: 9.6, exhaustLiftMm: 9.7, springRate: 58,
+      // Valves 31.4 / 28.0 mm (BMW's N54 technical data, workshop-manuals.com).
+      intakeValveMm: 31.4, exhaustValveMm: 28,
       redline: 7000,
     },
     induction: {
@@ -235,6 +243,8 @@ export const ENGINE_PRESETS = [
       // the published power and torque; the exhaust lobe is given the intake's for want of a
       // source.
       camDuration: 204, exhaustCamDuration: 204, springRate: 60,
+      // Valves 30.1 / 28.5 mm (Supertech's standard-size B58 listing).
+      intakeValveMm: 30.1, exhaustValveMm: 28.5,
       redline: 7000,
     },
     induction: {
@@ -299,6 +309,8 @@ export const ENGINE_PRESETS = [
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Same short block and head as the M0.
       camDuration: 190, exhaustCamDuration: 190, springRate: 62,
+      // Valves 30.1 / 28.5 mm (Supertech's standard-size B58 listing).
+      intakeValveMm: 30.1, exhaustValveMm: 28.5,
       redline: 7000,
     },
     induction: {
@@ -466,13 +478,16 @@ export const ENGINE_PRESETS = [
       frictionLevel: 'older',
       // Cams: GM 12561721, which Chevrolet Performance lists as the stock cam of the 2001-2004
       // LS1 as well as the LQ4 and LQ9: 196 / 201 degrees at 0.050 inch, 116 degree lobe
-      // separation (Chevrolet Performance camshaft listing).
+      // separation, 0.467 / 0.479 in lift (Chevrolet Performance camshaft listing). Installed
+      // straight up on that separation, as for every pushrod engine here: no ground-in advance
+      // is published.
       // Head: the 241 casting, 2.00 / 1.55 in valves, benched at 28 inches of water in Speed
       // Parts Testing's LS cathedral-port head test (speedmaster79.com, 'The Ultimate Chevrolet
       // LS Cylinder Head Test'): 244 cfm intake and 206 cfm exhaust at peak (193 exhaust at
       // 0.500 in). Estimated from the valves, the model gave the exhaust port 154 cfm.
       intakePortCfm: 243, exhaustPortCfm: 206, exhaustValveMm: 39.4,
-      camDuration: 196, exhaustCamDuration: 201, springRate: 60,
+      camDuration: 196, exhaustCamDuration: 201, intakeLiftMm: 11.86, exhaustLiftMm: 12.17,
+      lsaDeg: 116, iclDeg: 116, springRate: 60,
       redline: 6000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -505,11 +520,13 @@ export const ENGINE_PRESETS = [
       // Cams: GM 12565308, the 2002-2004 LS6 cam, 204 / 218 degrees at 0.050 inch, 0.550 /
       // 0.547 in lift, 117.5 degree lobe separation (GM's listing; the exhaust lift as
       // corrected by GM's engineers on ls1tech.com, 'LS6 camshaft specs').
-      intakePortCfm: 278,
+      // Exhaust: 195 cfm at 0.550 in, the 1.55 in valve (ls1tech.com, '862/706 vs 243').
+      intakePortCfm: 278, exhaustPortCfm: 195, exhaustValveMm: 39.4,
       // Springs: GM fitted the LS6 with a stiffer spring than the LS1's (the 'LS6 spring' LS1
       // owners fit to rev past 6,000). The slider is set where it holds the valves on this cam
       // COEFF.SPRING_MARGIN_RPM past the limiter on a pushrod valvetrain, as GM sized it.
-      camDuration: 204, exhaustCamDuration: 218, springRate: 74,
+      camDuration: 204, exhaustCamDuration: 218, intakeLiftMm: 13.97, exhaustLiftMm: 13.89,
+      lsaDeg: 117.5, iclDeg: 117.5, springRate: 74,
       redline: 6500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -546,8 +563,10 @@ export const ENGINE_PRESETS = [
       // Head: the 317 casting, which the Sloppy Mechanics LS head wiki ('LSX Head cast numbers /
       // flow / swap info') benches beside the LS1's 241 on one table: 240 cfm peak intake against the
       // 241's 227. Carried onto the 28 inch bench the LS1's 243 cfm comes from by that ratio.
-      intakePortCfm: 257,
-      camDuration: 196, exhaustCamDuration: 201, springRate: 60,
+      // Exhaust as the 243 casting's, whose large-chamber version it is.
+      intakePortCfm: 257, exhaustPortCfm: 195, exhaustValveMm: 39.4,
+      camDuration: 196, exhaustCamDuration: 201, intakeLiftMm: 11.86, exhaustLiftMm: 12.17,
+      lsaDeg: 116, iclDeg: 116, springRate: 60,
       redline: 5600,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -581,8 +600,10 @@ export const ENGINE_PRESETS = [
       // Head: the 706 / 862 casting, which the Sloppy Mechanics LS head wiki ('LSX Head cast numbers /
       // flow / swap info') benches beside the LS1's 241 on one table: 226 cfm peak intake against the
       // 241's 227. Carried onto the 28 inch bench the LS1's 243 cfm comes from by that ratio.
-      intakePortCfm: 243,
-      camDuration: 191, exhaustCamDuration: 190, springRate: 60,
+      // The same 1.55 in exhaust valve as the LS1's, through a port no bench table was found for.
+      intakePortCfm: 243, exhaustValveMm: 39.4,
+      camDuration: 191, exhaustCamDuration: 190, intakeLiftMm: 11.61, exhaustLiftMm: 11.84,
+      lsaDeg: 114, iclDeg: 114, springRate: 60,
       redline: 5800,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -612,8 +633,10 @@ export const ENGINE_PRESETS = [
       // Cams: the 4.8 shares the LM7's truck cam, 191 / 190 degrees at 0.050 inch, 0.457 /
       // 0.466 in lift (cartipsdaily.com, '4.8 LS Engine Specs').
       // Head: the 706 / 862 truck casting, as the LM7 (243 cfm on the LS1's bench).
-      intakePortCfm: 243,
-      camDuration: 191, exhaustCamDuration: 190, springRate: 60,
+      // The same 1.55 in exhaust valve as the LS1's, through a port no bench table was found for.
+      intakePortCfm: 243, exhaustValveMm: 39.4,
+      camDuration: 191, exhaustCamDuration: 190, intakeLiftMm: 11.61, exhaustLiftMm: 11.84,
+      lsaDeg: 114, iclDeg: 114, springRate: 60,
       redline: 6000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -648,7 +671,11 @@ export const ENGINE_PRESETS = [
       // same figures on lxforums.com, '6.4L Stock Cam Specifications').
       // Springs: set where they hold this cam's valves COEFF.SPRING_MARGIN_RPM past the 6,400
       // limiter on a pushrod valvetrain, as the factory sized them.
-      camDuration: 215, exhaustCamDuration: 221, springRate: 73,
+      // Head: 2.14 / 1.65 in valves, the intake port about 340 cfm (challengerforum.com, 'Hemi
+      // heads'). Rockers 1.65:1 (Brian Tooley Racing's 6.4 cam sheet).
+      intakePortCfm: 340, exhaustValveMm: 41.9, rockerRatio: 1.65,
+      camDuration: 215, exhaustCamDuration: 221, intakeLiftMm: 14.58, exhaustLiftMm: 13.74,
+      lsaDeg: 121, iclDeg: 121, springRate: 73,
       redline: 6400,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -696,6 +723,9 @@ export const ENGINE_PRESETS = [
       // at 0.1 mm (see above): 201 / 198 at 0.050 inch. Not fitted: power lands on the rating
       // with these.
       camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 11, exhaustLiftMm: 11,
+      // Ports at full lift on a flow bench: 265 / 180 cfm (dsportmag.com, 'WRX vs BRZ FA20
+      // Cylinder Heads', which also measures the 35 mm valve).
+      intakePortCfm: 265, exhaustPortCfm: 180,
       springRate: 64,
       // Dual AVCS: phasers on both cams, 60 degrees of intake advance and 54 of exhaust retard
       // (crank degrees; australiancar.reviews, 'Subaru FA20D engine'). The factory schedule
@@ -734,6 +764,9 @@ export const ENGINE_PRESETS = [
       // Cams: 236 / 246 degrees seat to seat, 10.24 / 10.14 mm lift (comeanddriveit.com,
       // 'FA20DIT specifications'), converted at 0.1 mm (see above): 183 / 191 at 0.050 inch.
       camDuration: 183, exhaustCamDuration: 191, intakeLiftMm: 10.24, exhaustLiftMm: 10.14,
+      // Ports: the same DSPORT test as the FA20D's. The exhaust within 5 cfm of the BRZ's 180
+      // and 80% of the intake, so 221 / 177.
+      intakePortCfm: 221, exhaustPortCfm: 177,
       springRate: 58,
       // Dual AVCS, as the FA20D; its range is not published for the turbo engine, so the
       // model's usual phaser range (phaserRangeOf in ecu/vvt.js).

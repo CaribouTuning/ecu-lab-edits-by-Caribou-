@@ -237,6 +237,7 @@ export function intakeValveAreaRatio(cfg) {
  *   inches of water, cfm
  * @property {number} [lsaDeg] lobe separation angle, cam degrees (the cam card's)
  * @property {number} [iclDeg] installed intake centreline, crank degrees after TDC
+ * @property {number} [rockerRatio] a pushrod valvetrain's rocker ratio (default COEFF.ROCKER_RATIO_OHV)
  * @property {number} [headerPrimaryMm] long-tube header primary length, mm, when headers are fitted
  * @property {number} [headerPrimaryIdMm] header primary inside diameter, mm
  * @property {number} [runnerTuneRpm] the speed the intake runners are tuned to (breathing.js); default a share of the redline

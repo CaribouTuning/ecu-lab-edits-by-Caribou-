@@ -57,6 +57,8 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
  *   exhaust stream, if any. Null means no turbine, which is the correct state for a
  *   naturally aspirated engine — it sets exhaust backpressure, so it is not a cosmetic
  *   omission
+ * @property {number} [valveLossKpa] the gas exchange's work beyond exhaust less intake manifold
+ *   pressure, kPa (airflow.js `VeReader`); none charged without it
  * @property {number} [empKpa] exhaust manifold pressure, when the caller has already
  *   solved the induction system and knows it. Omitted, it is computed here from this
  *   point's own exhaust flow
@@ -150,7 +152,7 @@ export function evaluatePoint(input) {
     rpm, mapKpa, boostPsi, veVal, veActualVal, timingVal, afrCommanded,
     fuel, mods, mafScalar, mafErrorBase,
     injectorCc, ecuInjectorCc, derived, compressor, turbine = null, traceCycle = false, compressorEff = null,
-    empKpa: empOverride, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
+    empKpa: empOverride, valveLossKpa = 0, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
     exhaustDia = null,
   } = input;
   // A port kit on a direct-injected engine carries this share of the fuel; the direct
@@ -368,7 +370,7 @@ export function evaluatePoint(input) {
   // The engine must pay for its own rubbing friction, and for the gas-exchange loop.
   // Pumping is exhaust manifold pressure minus intake: a loss when throttled, and
   // genuinely negative — work returned to the piston — when boost exceeds backpressure.
-  const pmepPa = pumpingFmepPa(mapKpa, empKpa);
+  const pmepPa = pumpingFmepPa(mapKpa, empKpa, valveLossKpa);
   const rubbingPa = rubbingFmepPa(rpm, derived.springPa || 0, derived, mapKpa);
   // A supercharger is driven off the crank, so the power it takes to compress the air is
   // a load on the engine like friction: FMEP = power ÷ (displacement × firing rate).
