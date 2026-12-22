@@ -5,66 +5,43 @@
  */
 
 import { world as W } from '../../tokens.js';
-import { THREE, box, cyl, glow, mergeStatic, sign, toon, tyreGeometry } from '../gfx.js';
-import { CAR_MESHES, carGeometry } from './carMesh.js';
+import { THREE, box, glow, mergeStatic, sign } from '../gfx.js';
+import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
 
 const paintOf = (k) => W.paint[k] ?? W.paint.silver;
 
 /**
- * A multi-spoke alloy wheel facing +x: a barrel, a lip, tapered spokes and a centre cap, its
- * face set in from the tyre's wall as a real wheel's offset puts it.
- * @param {number} r tyre radius, m
- * @param {number} w tyre width, m
- * @param {number} spokes
- * @param {boolean} split spokes in pairs (a split five-spoke)
- * @param {string} color
+ * What a car is made of, as physically based materials: metallic paint under a clear coat, tinted
+ * glass over a real cabin, lamp units behind clear covers, alloy, rubber.
+ * @param {string} paint @param {string} rim
  */
-function alloy(r, w, spokes, split, color) {
-  const g = new THREE.Group();
-  const rimR = r * 0.69;
-  const metal = toon(color);
-  const dark = toon(W.rimDark);
-  // The barrel, seen through the spokes, and the dark well behind them.
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rimR, rimR, w * 0.92, 40, 1, true).rotateZ(Math.PI / 2), dark);
-  g.add(barrel);
-  const back = new THREE.Mesh(new THREE.CircleGeometry(rimR, 40).rotateY(Math.PI / 2), toon(W.black));
-  back.position.x = -w * 0.2;
-  g.add(back);
-  // The lip: a polished ring at the face.
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(rimR - 0.006, 0.011, 8, 48).rotateY(Math.PI / 2), metal);
-  lip.position.x = w * 0.42;
-  g.add(lip);
-  const face = w * 0.36;
-  const pairs = split ? 2 : 1;
-  for (let i = 0; i < spokes; i += 1) {
-    for (let k = 0; k < pairs; k += 1) {
-      const a = (i / spokes) * Math.PI * 2 + (split ? (k - 0.5) * 0.16 : 0);
-      // Tapered: wider at the hub than at the rim, and dished back toward the hub.
-      const len = rimR - r * 0.13;
-      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.022, len, split ? 0.028 : 0.042), metal);
-      const pos = sp.geometry.attributes.position;
-      for (let v = 0; v < pos.count; v += 1) {
-        const y = pos.getY(v);
-        const t = (y + len / 2) / len; // 0 at the hub, 1 at the rim
-        pos.setZ(v, pos.getZ(v) * (1.35 - 0.55 * t));
-        pos.setX(v, pos.getX(v) - (1 - t) * 0.03);
-      }
-      sp.geometry.computeVertexNormals();
-      sp.position.y = r * 0.13 + len / 2;
-      const pivot = new THREE.Group();
-      pivot.rotation.x = a;
-      pivot.position.x = face;
-      pivot.add(sp);
-      g.add(pivot);
-    }
-  }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.16, r * 0.19, 0.05, 24).rotateZ(Math.PI / 2), metal);
-  hub.position.x = face - 0.02;
-  g.add(hub);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.08, r * 0.08, 0.012, 20).rotateZ(Math.PI / 2), toon(W.black));
-  cap.position.x = face + 0.008;
-  g.add(cap);
-  return g;
+function carMaterials(paint, rim) {
+  const std = (color, roughness, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
+  const clear = (color, opacity, o = {}) => new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.03, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.02, ...o,
+  });
+  return {
+    paint: new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.025, envMapIntensity: 1.25 }),
+    glass: clear(W.glassDark, 0.78),
+    lens: clear(W.headlight, 0.14),
+    tail: clear(W.taillight, 0.72),
+    trim: std(W.plastic, 0.5, 0, { envMapIntensity: 0.7 }),
+    gloss: std(W.black, 0.08, 0, { envMapIntensity: 1.3 }),
+    gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
+    grille: std(W.black, 0.6, 0, { envMapIntensity: 0.4 }),
+    under: std(W.black, 0.95, 0, { envMapIntensity: 0.15 }),
+    reflector: std(W.metalLight, 0.16, 0.95, { envMapIntensity: 1.3 }),
+    chrome: std(W.metalLight, 0.1, 1, { envMapIntensity: 1.4 }),
+    mirror: std(W.metalLight, 0.03, 1, { envMapIntensity: 1.3 }),
+    led: std(W.headlight, 0.4, 0, { emissive: W.headlight, emissiveIntensity: 0.9 }),
+    tailled: std(W.taillight, 0.4, 0, { emissive: W.taillight, emissiveIntensity: 0.9 }),
+    cabin: std(W.black, 0.75, 0, { envMapIntensity: 0.5 }),
+    seat: std(W.plastic, 0.7, 0, { envMapIntensity: 0.6 }),
+    tyre: std(W.tyre, 0.88, 0, { envMapIntensity: 0.35 }),
+    rim: std(rim, 0.3, 0.9, { envMapIntensity: 1.25 }),
+    disc: std(W.brake, 0.38, 0.9, { envMapIntensity: 1 }),
+    caliper: std(W.toolRed, 0.35, 0.1, { envMapIntensity: 1 }),
+  };
 }
 
 /** Where a ray from `from` along `dir` first meets the shell, or null. */
@@ -82,20 +59,10 @@ export function makeMeshCar(spec, makeEngineBay) {
   const M = CAR_MESHES[spec.body ?? ''];
   const geo = carGeometry(spec.body ?? '');
   const paint = paintOf(spec.color ?? 'silver');
-  const paintMat = toon(paint);
-  // Lamps as glass over a reflector; the tail lamps are this car's own, so braking lights them.
-  const headMat = new THREE.MeshStandardMaterial({ color: W.headlight, metalness: 0.85, roughness: 0.08, emissive: W.headlight, emissiveIntensity: 0.05 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: W.taillight, metalness: 0.25, roughness: 0.12, emissive: W.taillight, emissiveIntensity: 0.18 });
+  const rimCol = spec.wheelColor === 'black' ? W.black : spec.wheelColor && W.paint[spec.wheelColor] ? W.paint[spec.wheelColor] : W.rim;
   /** @type {Record<string, THREE.Material>} */
-  const mats = {
-    paint: paintMat,
-    glass: toon(W.glassDark, { opacity: 0.93 }),
-    trim: toon(W.plastic),
-    headlamp: headMat,
-    taillamp: tailMat,
-    grille: toon(W.black),
-    chrome: toon(W.metalLight),
-  };
+  const mats = carMaterials(paint, rimCol);
+  const paintMat = mats.paint;
   const drop = (spec.lowered ?? 0) * 0.07;
   const wr = M.wheelR;
   const rig = {
@@ -111,12 +78,17 @@ export function makeMeshCar(spec, makeEngineBay) {
   body.position.y = -drop;
   car.add(body);
   const shell = [];
-  for (const [name, g] of Object.entries(geo?.body ?? {})) {
-    const m = new THREE.Mesh(g, mats[name] ?? paintMat);
-    m.castShadow = true;
-    m.receiveShadow = name !== 'glass';
-    body.add(m);
-    if (name === 'paint') shell.push(m);
+  for (const part of ['body', 'extra', 'cabin']) {
+    for (const [name, g] of Object.entries(geo?.[part] ?? {})) {
+      const m = new THREE.Mesh(g, mats[name] ?? paintMat);
+      const see = name === 'glass' || name === 'lens' || name === 'tail';
+      m.castShadow = !see;
+      m.receiveShadow = !see;
+      // Clear covers draw after what stands behind them.
+      if (see) m.renderOrder = 2;
+      body.add(m);
+      if (part === 'body' && (name === 'paint' || name === 'trim')) shell.push(m);
+    }
   }
   body.updateMatrixWorld(true);
 
@@ -143,19 +115,7 @@ export function makeMeshCar(spec, makeEngineBay) {
   bayGroup.add(bay);
   car.add(bayGroup);
 
-  // ---- the cabin, seen through the glass ----
-  const belt = 0.86 - drop;
-  const seatZ = M.cowl - 0.95;
-  for (const s of [-1, 1]) {
-    body.add(box(0.46, 0.55, 0.12, W.wallBlack, { x: s * 0.38, y: belt - 0.05, z: seatZ - 0.12, edge: false }));
-    body.add(box(0.46, 0.12, 0.5, W.wallBlack, { x: s * 0.38, y: belt - 0.3, z: seatZ + 0.12, edge: false }));
-  }
-  body.add(box(M.wid * 0.78, 0.16, 0.3, W.wallBlack, { y: belt - 0.04, z: M.cowl - 0.25, edge: false }));
-  const steering = cyl(0.17, 0.17, 0.03, W.black, { axis: 'z', x: 0.38, y: belt + 0.02, z: M.cowl - 0.5, edge: false, seg: 18 });
-  steering.rotation.x = -0.9;
-  body.add(steering);
-
-  // ---- plates and exhaust, placed on the shell where it actually is ----
+  // ---- plates, placed on the shell where it actually is ----
   const front = surface(shell, new THREE.Vector3(0, M.plateFront[1] - drop, M.nose + 1), new THREE.Vector3(0, 0, -1));
   const platef = sign(spec.plate ?? 'ECU LAB', { w: 0.52, h: 0.11, bg: W.plate, fg: W.black });
   platef.position.set(0, M.plateFront[1] - drop, (front?.z ?? M.nose) + 0.012);
@@ -165,15 +125,6 @@ export function makeMeshCar(spec, makeEngineBay) {
   plate.position.set(0, M.plateRear[1] - drop, (rear?.z ?? M.tail) - 0.012);
   plate.rotation.y = Math.PI;
   car.add(plate);
-  const ex = spec.exhaust ?? 'dual';
-  const tipR = ex === 'big' ? 0.055 : 0.042;
-  const tips = ex === 'single' ? [0.55] : [-0.55, 0.55];
-  for (const x of tips) {
-    const at = surface(shell, new THREE.Vector3(x * M.wid / 2 * 0.95, 0.3 - drop, M.tail - 1), new THREE.Vector3(0, 0, 1));
-    const z = (at?.z ?? M.tail) - 0.02;
-    car.add(cyl(tipR, tipR, 0.12, W.metalLight, { axis: 'z', x: x * M.wid / 2 * 0.95, y: 0.3 - drop, z, edge: false }));
-    car.add(cyl(tipR * 0.8, tipR * 0.8, 0.13, W.black, { axis: 'z', x: x * M.wid / 2 * 0.95, y: 0.3 - drop, z: z - 0.002, edge: false }));
-  }
 
   // ---- a rear wing, standing on the deck ----
   const sp = spec.spoiler ?? 'none';
@@ -191,31 +142,21 @@ export function makeMeshCar(spec, makeEngineBay) {
 
   // ---- wheels: track and tyres per axle, as the car's own ----
   const wheels = [];
-  const rimCol = spec.wheelColor === 'black' ? W.black : spec.wheelColor && W.paint[spec.wheelColor] ? W.paint[spec.wheelColor] : W.rim;
-  const spokes = spec.body === 'gtcoupe' ? 5 : 6;
-  const split = spec.body === 'gtcoupe';
   /** @type {[number, number, boolean][]} */
   const corners = [[1, 1, true], [-1, 1, true], [1, -1, false], [-1, -1, false]];
   for (const [sx, sz, isFront] of corners) {
     const k = isFront ? 0 : 1;
     const r = wr[k];
-    const tw = M.tyreW[k];
     const hub = new THREE.Group();
     hub.position.set(sx * (M.track[k] / 2), r, sz * M.wheelbase / 2);
     const steer = new THREE.Group();
     const spin = new THREE.Group();
-    const tyre = new THREE.Mesh(tyreGeometry(r, tw, 40).rotateZ(Math.PI / 2), toon(W.tyre));
-    tyre.castShadow = true;
-    spin.add(tyre);
-    const wheel = alloy(r, tw, spokes, split, rimCol);
-    if (sx < 0) wheel.rotation.y = Math.PI;
-    spin.add(wheel);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, 0.026, 28).rotateZ(Math.PI / 2), toon(W.brake));
-    disc.position.x = sx * 0.02;
-    spin.add(disc);
+    // Modelled for the right side (the world's -x); the left's are its mirror image.
+    const side = (g) => (sx < 0 ? g : mirroredX(g));
+    for (const [name, g] of Object.entries(geo?.[`wheel${k}`] ?? {})) spin.add(new THREE.Mesh(side(g), mats[name]));
     steer.add(spin);
     // The caliper does not turn with the wheel.
-    steer.add(box(0.05, r * 0.36, r * 0.5, W.toolRed, { x: sx * 0.055, y: r * 0.3, z: -sz * 0.02, edge: false }));
+    for (const [name, g] of Object.entries(geo?.[`caliper${k}`] ?? {})) steer.add(new THREE.Mesh(side(g), mats[name]));
     hub.add(steer);
     car.add(hub);
     wheels.push({ hub, steer, spin, front: isFront });
@@ -235,11 +176,12 @@ export function makeMeshCar(spec, makeEngineBay) {
   let hoodTarget = 0;
   rig.setHood = (open) => { hoodTarget = open ? 1 : 0; };
   rig.hoodOpen = () => hoodTarget === 1;
+  const brakeMat = /** @type {THREE.MeshStandardMaterial} */ (mats.tailled);
   let brake = false;
   rig.setBrake = (on) => {
     if (on === brake) return;
     brake = on;
-    tailMat.emissiveIntensity = on ? 1.4 : 0.18;
+    brakeMat.emissiveIntensity = on ? 3 : 0.9;
   };
   /** @param {number} angle front-wheel steering angle, radians */
   rig.steer = (angle) => { for (const w of wheels) if (w.front) w.steer.rotation.y = angle; };
@@ -252,7 +194,7 @@ export function makeMeshCar(spec, makeEngineBay) {
   };
   rig.hoodHinge = hoodHinge;
 
-  car.traverse((o) => { const m = /** @type {THREE.Mesh} */ (o); if (m.isMesh) m.castShadow = true; });
+  car.traverse((o) => { const m = /** @type {THREE.Mesh} */ (o); if (m.isMesh && !/** @type {THREE.Material} */ (m.material).transparent) m.castShadow = true; });
   for (const w of wheels) mergeStatic(w.spin);
   for (const w of wheels) w.hub.userData.dynamic = true;
   hoodHinge.userData.dynamic = true;
