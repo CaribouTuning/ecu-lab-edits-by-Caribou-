@@ -186,10 +186,13 @@ export function exhaustManifoldKpa({
  *
  * @param {number} mapKpa manifold absolute pressure, kPa
  * @param {number} [empKpa] exhaust manifold pressure, kPa; defaults to barometric
+ * @param {number} [valveLossKpa] what the loop costs beyond that difference, kPa: the cylinder
+ *   held above the exhaust and below the intake by its own valves, less the blowdown's work
+ *   before bottom dead centre (airflow.js `VeReader`). It grows with the square of speed
  * @returns {number} pumping MEP, Pa — positive is a loss
  */
-export function pumpingFmepPa(mapKpa, empKpa = BARO_KPA) {
-  return (empKpa - mapKpa) * 1000;
+export function pumpingFmepPa(mapKpa, empKpa = BARO_KPA, valveLossKpa = 0) {
+  return (empKpa - mapKpa + valveLossKpa) * 1000;
 }
 
 /**

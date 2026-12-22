@@ -15,7 +15,7 @@ import { baroAtAltitude } from './ecuHardware.js';
 import { blendFuel } from './fuelBlend.js';
 import { clamp } from '../math.js';
 import { read2 } from './ecuTables.js';
-import { VVT_OPTS, phaseSamplesOf, phaserRangeOf, veAtPhase } from './vvt.js';
+import { VVT_OPTS, phaseSamplesOf, phaserRangeOf, valveLossAtPhase, veAtPhase } from './vvt.js';
 
 /**
  * The ECU-side hardware a build starts with. Chosen so that no existing build is
@@ -153,7 +153,10 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
   const phases = veTruthByPhaseFor(cfg, mods, hwForVe);
   const camAt = intakeCamAt(cfg, vvtCal);
   if (phases.length === 1 || !camAt) return phases[0];
-  return (rpm, kpa) => veAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
+  /** @type {import('../airflow.js').VeReader} */
+  const at = (rpm, kpa) => veAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
+  at.valveLossKpa = (rpm, kpa) => valveLossAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
+  return at;
 }
 
 /**

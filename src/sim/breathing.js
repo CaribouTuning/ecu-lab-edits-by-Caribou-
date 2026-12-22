@@ -54,19 +54,21 @@ export const DURATION_CHECK_LIFT_M = 0.050 * 0.0254;
  * exhaust opens before the bottom of the power stroke and closes after TDC, the intake opens
  * before TDC and closes after the bottom of the intake stroke.
  * @param {{ivcAbdc: number, durationDeg: number, exhaustDurationDeg?: number, exhaustRetardDeg?: number,
- * maxLiftM?: number, exhaustMaxLiftM?: number, iclDeg?: number|null, lsaDeg?: number|null, intakeAdvanceDeg?: number}} cam each lobe's duration at 0.050 inch and
- * @returns {{ivo: number, ivc: number, evo: number, evc: number, evoCheck: number, rampShare: number, rampLiftShare: number,
+ * maxLiftM?: number, exhaustMaxLiftM?: number, iclDeg?: number|null, lsaDeg?: number|null, intakeAdvanceDeg?: number, rockerRatio?: number}} cam each lobe's duration at 0.050 inch and
+ * @returns {{ivo: number, ivc: number, evo: number, evc: number, evoCheck: number, ivcCheck: number, rampShare: number, rampLiftShare: number,
  * exhaustRampShare: number, exhaustRampLiftShare: number}} seat-to-seat events, the exhaust
  */
-export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = durationDeg, exhaustRetardDeg = 0, maxLiftM = 0, exhaustMaxLiftM = maxLiftM, iclDeg = null, lsaDeg = null, intakeAdvanceDeg = 0 }) {
+export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = durationDeg, exhaustRetardDeg = 0, maxLiftM = 0, exhaustMaxLiftM = maxLiftM, iclDeg = null, lsaDeg = null, intakeAdvanceDeg = 0, rockerRatio = 1 }) {
+  // The checking height is at the lifter; a pushrod's rocker opens the valve further there.
+  const checkLift = DURATION_CHECK_LIFT_M * rockerRatio;
   /** One lobe from its duration at 0.050 inch: its seat-to-seat length and its ramps. */
   const lobe = (dur, maxLift) => {
     const rampLift = Math.min(COEFF.BREATH_RAMP_LIFT_M, 0.5 * DURATION_CHECK_LIFT_M);
-    const hasLift = maxLift > DURATION_CHECK_LIFT_M;
+    const hasLift = maxLift > checkLift;
     const rampDeg = hasLift ? rampLift / COEFF.BREATH_RAMP_VELOCITY_M_PER_DEG : 0;
     // Share of the flank at each end spent below the checking height, on the flank's curve.
     const below = hasLift
-      ? Math.asin(((DURATION_CHECK_LIFT_M - rampLift) / (maxLift - rampLift)) ** (1 / COEFF.BREATH_LIFT_SHAPE_EXP)) / Math.PI : 0;
+      ? Math.asin(((checkLift - rampLift) / (maxLift - rampLift)) ** (1 / COEFF.BREATH_LIFT_SHAPE_EXP)) / Math.PI : 0;
     const seat = dur / (1 - 2 * below) + 2 * rampDeg;
     return { seat, rampShare: rampDeg / seat, rampLiftShare: hasLift ? rampLift / maxLift : 0 };
   };
@@ -85,6 +87,8 @@ export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = duratio
     // Where the exhaust lobe passes the checking height on its way up: the closed cycle's
     // exhaust opening (cycle.js evoAtdcDeg), which the blowdown's starting pressure is read at.
     evoCheck: exCentre - exhaustDurationDeg / 2,
+    // And the intake lobe on its way down: where the closed cycle starts (cycle.js).
+    ivcCheck: centre + durationDeg / 2,
     rampShare: inLobe.rampShare, rampLiftShare: inLobe.rampLiftShare,
     exhaustRampShare: exLobe.rampShare, exhaustRampLiftShare: exLobe.rampLiftShare,
   };
@@ -115,7 +119,7 @@ export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = duratio
  *   from a flow bench, m^2; without it the throat times the universal Cd
  * @property {number} [runnerReflection] pressure reflection coefficient where the intake
  *   runner opens into the plenum, (A1 - A2)/(A1 + A2): close to -1, the plenum being large
- * @property {{ivo: number, ivc: number, evo: number, evc: number, evoCheck?: number, rampShare?: number, rampLiftShare?: number,
+ * @property {{ivo: number, ivc: number, evo: number, evc: number, evoCheck?: number, ivcCheck?: number, rampShare?: number, rampLiftShare?: number,
  *   exhaustRampShare?: number, exhaustRampLiftShare?: number}} events
  */
 
@@ -125,6 +129,9 @@ export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = duratio
  * @property {number} residualFrac burned gas in the trapped charge, share of its mass
  * @property {number} trappedK charge temperature at IVC, K
  * @property {number} freshKg fresh charge trapped, kg per cylinder per cycle
+ * @property {number} openWorkKpa work the gas does on the piston from the closed cycle's exhaust
+ *   opening to its intake closing (the lobes' checking heights), per unit of displacement, kPa;
+ *   negative, a loss, but under strong boost
  * @property {number} backflowShare intake charge pushed back out before IVC, share of the fresh air taken in
  * @property {{deg: number[], cylKpa: number[], exPortKpa: number[], inPortKpa: number[], exFlowGs: number[], inFlowGs: number[], exAreaMm2: number[], inAreaMm2: number[], freshShare: number[]}} [trace]
  *   the crank-angle record, when `op.trace` asked for it
@@ -182,11 +189,13 @@ export function gasExchange(g, op) {
   const valveArea = (deg, open, close, n, dia, ramp = g.events, portAreaM2 = 0, maxLiftM = 0) => {
     const lift = (maxLiftM > 0 ? maxLiftM : g.liftPerDia * dia) * liftShare((deg - open) / (close - open), ramp);
     if (lift <= 0) return 0;
-    const curtain = n * COEFF.BREATH_VALVE_CD * Math.PI * dia * lift;
+    const curtain = n * COEFF.BREATH_CURTAIN_CD * Math.PI * dia * lift;
     // The port behind the seat: its flow-bench area where the head has been measured,
     // otherwise the throat with the universal discharge coefficient.
     const port = portAreaM2 > 0 ? portAreaM2 : n * COEFF.BREATH_VALVE_CD * (Math.PI / 4) * (COEFF.BREATH_THROAT_SHARE * dia) ** 2;
-    return Math.min(curtain, port);
+    // Neither is a wall: as a bench's lift curve shows, flow bends over from one to the other.
+    const e = COEFF.BREATH_CURTAIN_PORT_EXP;
+    return port * (1 + (port / curtain) ** e) ** (-1 / e);
   };
   const { ivo, ivc, evo, evc } = g.events;
   const step = COEFF.BREATH_STEP_DEG;
@@ -292,6 +301,10 @@ export function gasExchange(g, op) {
   let runnerBurned = 0;
   let taken = 0;
   let pushedBack = 0;
+  // The open period's work on the piston, between the angles the closed cycle leaves it
+  // (cycle.js `runCycle` integrates from the intake's checking height to the exhaust's).
+  let openWork = 0;
+  const ivcCheck = g.events.ivcCheck ?? ivc;
   // The crank-angle record the Physics page draws from, only when asked for (op.trace): the
   // model's own numbers at every step, nothing recomputed for the picture.
   /** @type {{deg: number[], cylKpa: number[], exPortKpa: number[], inPortKpa: number[], exFlowGs: number[], inFlowGs: number[], exAreaMm2: number[], inAreaMm2: number[], freshShare: number[]}|null} */
@@ -407,6 +420,11 @@ export function gasExchange(g, op) {
     if (dmEx < 0) fresh += dmEx * freshShare;
     fresh = clamp(fresh, 0, m);
 
+    if (next > evoCheck && theta < ivcCheck) {
+      const share = (Math.min(next, ivcCheck) - Math.max(theta, evoCheck)) / (next - theta);
+      openWork += share * ((p + (m * R_AIR * t) / vNext) / 2) * (vNext - v);
+    }
+
     theta = next;
     v = vNext;
     k += 1;
@@ -421,6 +439,7 @@ export function gasExchange(g, op) {
     residualFrac: clamp(1 - freshKg / Math.max(m, 1e-12), 0, 1),
     trappedK: t,
     freshKg,
+    openWorkKpa: openWork / swept / 1000,
     backflowShare: taken > 0 ? pushedBack / taken : 0,
     ...(trace ? { trace } : {}),
   };

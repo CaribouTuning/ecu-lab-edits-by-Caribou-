@@ -93,9 +93,22 @@ export const COEFF = {
   // Heywood 1988, ch. 12), against 2.28 during compression and expansion.
   WOSCHNI_GAS_EXCHANGE_C1: 6.18,
 
-  // --- Breathing (breathing.js): the valves and the runner --- Discharge coefficient of a
-  // poppet valve on its open area (the lesser of curtain and throat).
-  BREATH_VALVE_CD: 0.61,
+  // --- Breathing (breathing.js): the valves and the runner --- Effective flow area of a port
+  // as a share of its throat area, for a head whose port has not been on a flow bench. The mean
+  // of the benched heads in presets.js on their own valves: intake 0.68-0.83, four-valve exhaust
+  // 0.68-0.81. It was 0.61, below every one of them.
+  BREATH_VALVE_CD: 0.75,
+  // Discharge coefficient of a poppet valve on its curtain area, and how sharply the port takes
+  // over from the curtain as the valve lifts (breathing.js `valveArea`). Fitted to lift-by-lift
+  // flow at 28 inches of water of eleven LS heads, both valves, 0.050 to 0.600 inch (154
+  // points; Speed Parts Testing's LS head test, stock 241 castings among them): 5% rms. A
+  // single 0.61 on the lesser of the two areas read 16-19% low from 0.100 to 0.300 inch.
+  BREATH_CURTAIN_CD: 0.72,
+  BREATH_CURTAIN_PORT_EXP: 6.75,
+  // Rocker ratio of a pushrod valvetrain that does not give its own (GM's LS family: 1.7).
+  // Cam duration at 0.050 inch is measured at the lifter, so the valve is this much further
+  // open there. An overhead cam's duration is taken at the valve.
+  ROCKER_RATIO_OHV: 1.7,
   // The port throat behind the valve seat, as a share of the valve head diameter. The open
   // area is the lesser of the curtain and this throat, which caps what lift can buy.
   BREATH_THROAT_SHARE: 0.88,

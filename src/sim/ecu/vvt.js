@@ -99,3 +99,18 @@ export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
   const vals = tables.map(at);
   return interp1(vals.map((_, i) => i * PHASE_STEP_DEG), vals, intakeAdvDeg);
 }
+
+/**
+ * The gas exchange's valve loss at an intake cam phase, kPa (airflow.js `VeReader`): 0 where
+ * the breathing is a bare table, which does not carry it.
+ * @param {Parameters<typeof veAtPhase>[0]} tables
+ * @param {number} rpm
+ * @param {number} mapKpa
+ * @param {number} intakeAdvDeg
+ */
+export function valveLossAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
+  if (!tables) return 0;
+  const vals = (tables.length === 1 || !intakeAdvDeg ? tables.slice(0, 1) : tables)
+    .map((t) => /** @type {any} */ (t).valveLossKpa?.(rpm, mapKpa) ?? 0);
+  return vals.length === 1 ? vals[0] : interp1(vals.map((_, i) => i * PHASE_STEP_DEG), vals, intakeAdvDeg);
+}
