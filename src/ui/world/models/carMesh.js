@@ -1,8 +1,10 @@
 /**
  * Car bodies modelled in Blender (scripts/blender/cars.py), unpacked into three.js geometry.
  *
- * Each body comes as parts (the shell, and the bonnet that opens on the engine bay), each part
- * as one triangle list per material, positions quantised to 16 bits over the part's bounds.
+ * Each body comes as parts (the shell, and the bonnet that opens on the engine bay), its cabin, the
+ * lamp units and trim, and a wheel for each axle), each part as one triangle list per material:
+ * positions quantised to 16 bits over the part's bounds, normals as 16-bit octahedra. The
+ * normals are the uncut surface's own, so a panel gap never shows in the reflections.
  * Blender's axes (X right, Y forward, Z up) become the world's (x, y up, z forward) as
  * x = -X, y = Z, z = Y, a rotation, so the triangles keep their winding.
  */
@@ -11,7 +13,7 @@ import { THREE } from '../gfx.js';
 import zcoupe from './meshes/zcoupe.js';
 import gtcoupe from './meshes/gtcoupe.js';
 
-/** @typedef {{n: number, p: string, i: string, wide: boolean}} PackedMaterial */
+/** @typedef {{n: number, p: string, q: string, i: string, wide: boolean}} PackedMaterial */
 /** @typedef {{lo: number[], hi: number[], mats: Record<string, PackedMaterial>}} PackedPart */
 /**
  * @typedef {object} CarMeshData
@@ -75,16 +77,47 @@ export function carGeometry(id) {
         pos[v * 3 + 1] = Z;
         pos[v * 3 + 2] = Y;
       }
+      const oct = new Int16Array(bytes(m.q));
+      const nor = new Float32Array(q.length);
+      for (let v = 0; v < m.n; v += 1) {
+        let x = oct[v * 2] / 32767;
+        let y = oct[v * 2 + 1] / 32767;
+        const z = 1 - Math.abs(x) - Math.abs(y);
+        if (z < 0) [x, y] = [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)];
+        const k = Math.hypot(x, y, z) || 1;
+        nor[v * 3] = -x / k;
+        nor[v * 3 + 1] = z / k;
+        nor[v * 3 + 2] = y / k;
+      }
       const index = m.wide ? new Uint32Array(bytes(m.i)) : new Uint16Array(bytes(m.i));
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setIndex(new THREE.BufferAttribute(index, 1));
-      // Smooth within a material, crisp at its edges: each material is its own vertex set.
-      g.computeVertexNormals();
+      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       g.computeBoundingSphere();
       parts[name][mat] = g;
     }
   }
   cache.set(id, parts);
   return parts;
+}
+
+/**
+ * The same geometry seen in a mirror across the car's middle: the wheels of its other side.
+ * @param {THREE.BufferGeometry} g
+ * @returns {THREE.BufferGeometry}
+ */
+export function mirroredX(g) {
+  const m = g.clone();
+  for (const k of ['position', 'normal']) {
+    const a = m.attributes[k];
+    for (let v = 0; v < a.count; v += 1) a.setX(v, -a.getX(v));
+  }
+  const i = /** @type {THREE.BufferAttribute} */ (m.index);
+  for (let t = 0; t < i.count; t += 3) {
+    const b = i.getX(t + 1);
+    i.setX(t + 1, i.getX(t + 2));
+    i.setX(t + 2, b);
+  }
+  return m;
 }
