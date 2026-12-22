@@ -42,3 +42,6 @@
 .cursorTq { font-size: 15px; font-weight: 700; color: var(--data2); }
 .cursorPrev { font-size: 12px; color: var(--ink2); }
 .cursorSlider { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--acc); }
+
+/* The weather the pull was made in, and what SAE J1349 would report. */
+.correction { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--ink2); }

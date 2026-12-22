@@ -14,6 +14,8 @@
  * inputs. Nothing here adds torque — the phaser only moves valve events.
  */
 
+import { COEFF } from '../coefficients.js';
+import { AMBIENT_K, BARO_KPA } from '../constants.js';
 import { clamp, interp1, interp2 } from '../math.js';
 import { read2 } from './ecuTables.js';
 
@@ -99,6 +101,38 @@ export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
   const vals = tables.map(at);
   return interp1(vals.map((_, i) => i * PHASE_STEP_DEG), vals, intakeAdvDeg);
 }
+
+/**
+ * How the day's air temperature moves cylinder filling (coefficients.js `AMBIENT_VE_EXP`).
+ * @param {{ambientK?: number}} [env]
+ * @returns {number} a multiplier on VE; 1 on the 25 °C day
+ */
+export const ambientVeScale = (env) => ((env?.ambientK ?? AMBIENT_K) / AMBIENT_K) ** COEFF.AMBIENT_VE_EXP;
+
+/**
+ * A manifold pressure as a share of the day's outside air: the pressure on a sea-level day
+ * with the same throttle opening. Filling follows the ratio of manifold to exhaust pressure,
+ * and at altitude the tailpipe empties into the thinner air too.
+ * @param {number} mapKpa
+ * @param {number} baroKpa
+ * @returns {{mapKpa: number, scale: number}}
+ */
+export function ambientNormalized(mapKpa, baroKpa) {
+  if (!(baroKpa < BARO_KPA)) return { mapKpa, scale: 1 };
+  const scale = BARO_KPA / baroKpa;
+  return mapKpa <= baroKpa ? { mapKpa: mapKpa * scale, scale } : { mapKpa: BARO_KPA + (mapKpa - baroKpa), scale: 1 };
+}
+
+/**
+ * {@link veAtPhase} on the day's air: hot, cold or thin.
+ * @param {Parameters<typeof veAtPhase>[0]} tables
+ * @param {number} rpm
+ * @param {number} mapKpa
+ * @param {number} intakeAdvDeg
+ * @param {{ambientK?: number, baroKpa?: number}} [env]
+ */
+export const veOnTheDay = (tables, rpm, mapKpa, intakeAdvDeg, env) => ambientVeScale(env)
+  * veAtPhase(tables, rpm, ambientNormalized(mapKpa, env?.baroKpa ?? BARO_KPA).mapKpa, intakeAdvDeg);
 
 /**
  * The gas exchange's valve loss at an intake cam phase, kPa (airflow.js `VeReader`): 0 where

@@ -394,10 +394,11 @@ export function deriveEngine(cfg) {
   const camDuration = cfg.camDuration ?? CAM_BASE_DURATION;
   const exhaustCamDuration = cfg.exhaustCamDuration ?? camDuration;
   const springRate = cfg.springRate ?? 50;
-  // Overlap is shared between the two lobes, each bringing half of its duration to TDC; the
+  // Overlap is shared between the two lobes, each bringing half of its duration to TDC, and
+  // read from below none for a short cam, which a tighter separation has to make up first; the
   // more aggressive lobe is the one whose valve floats first.
   const impliedLsa = 180 + COEFF.IVC_BASE_ABDC + (camDuration - COEFF.IVC_CAM_REF_DURATION) * COEFF.IVC_PER_CAM_DEG - camDuration / 2;
-  const overlapDeg = Math.max(0, camOverlapDeg((camDuration + exhaustCamDuration) / 2) + (cfg.lsaDeg != null ? 2 * (impliedLsa - cfg.lsaDeg) : 0));
+  const overlapDeg = Math.max(0, ((camDuration + exhaustCamDuration) / 2 - CAM_BASE_DURATION) * COEFF.CAM_OVERLAP_PER_DEG + (cfg.lsaDeg != null ? 2 * (impliedLsa - cfg.lsaDeg) : 0));
   // Where the cam is installed: the cam card's intake centreline, or (with none) where the
   // model's own IVC puts it. The closed cycle reads the intake closing and exhaust opening
   // from here, at 0.050 inch, so degreeing the cam (advanced or retarded, a tighter or wider

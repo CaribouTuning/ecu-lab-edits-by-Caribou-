@@ -40,7 +40,7 @@ import { knockDetection, knockNoiseV, knockSignalPerDegV, knockThresholdAt } fro
 import { nitrousFraction } from './nitrousControl.js';
 import { readSensor, readTps } from './sensors.js';
 import { ambientNormalized, resolveEcuPoint } from './strategy.js';
-import { VVT_OPTS, phaserRangeOf, veAtPhase } from './vvt.js';
+import { VVT_OPTS, phaserRangeOf, veOnTheDay } from './vvt.js';
 
 /**
  * A fresh ECU state for the live engine.
@@ -384,7 +384,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       ? BARO_KPA * clamp(E.CRANKING_MAP_FRAC - (s.rpm / 1000) * E.CRANKING_MAP_FALL_PER_KRPM, E.CRANKING_MAP_MIN_FRAC, E.CRANKING_MAP_MAX_FRAC)
       : throttledMapKpa({
         throttleFrac: aFrac, boreM: throttleBoreM(derived), coldAirIntake: !!mods.intake, baroKpa: BARO_KPA, inletK,
-        engineFlowAt: (m) => (veAtPhase(hw.veTruthByPhase, rpmC, m, e.camIn) / 100) * (derived.displacementL / 1000)
+        engineFlowAt: (m) => (veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }) / 100) * (derived.displacementL / 1000)
           * ((m * 1000) / (R_AIR * inletK)) * (rpmC / 120),
       });
     // MANIFOLD FILLING. The plenum is a volume the throttle fills and the engine empties,
@@ -442,7 +442,7 @@ export function liveStepEcu(st, dt, input, cfg) {
 
     const steady = solveInduction({
       rpm: rpmC, loadKpa, turboOn, boostTargetPsi: gateHold, targetIsFinal: true, turbine, compressor,
-      veAt: (m) => veAtPhase(hw.veTruthByPhase, rpmC, m, e.camIn), derived,
+      veAt: (m) => veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env), derived,
       intakeKAt: (b) => chargeTempK(b, mods.intercooler, env),
       // The turbine is priced at the reference full-load exhaust temperature the dyno
       // uses, unless the exhaust is running hotter than that — retarded or afterburning
@@ -526,7 +526,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // Knock control: retard in steps on each event heard, recover slowly.
     const idleSpark = s.running && idleZone && pedal < 3 && s.rpm < E.IDLE_SPARK_MAX_RPM
       ? clamp((idleTarget - s.rpm) * cal.idle.sparkGain, -cal.idle.sparkLimit, cal.idle.sparkLimit) : 0;
-    const veActual = veAtPhase(hw.veTruthByPhase, rpmC, mapKpa, e.camIn);
+    const veActual = veOnTheDay(hw.veTruthByPhase, rpmC, mapKpa, e.camIn, env);
     const crankingPct = s.cranking ? read1(cal.fuel.cranking, e.sEct) : 0;
     // Target lookup delay: a move to a richer target is eased in over the delay; a move
     // leaner is immediate.

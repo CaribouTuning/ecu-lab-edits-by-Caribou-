@@ -33,6 +33,8 @@ import { Panel } from '../../primitives/Panel.jsx';
 
 import styles from './ResultScreen.module.css';
 import { useUnits } from '../../units.js';
+import { KELVIN_OFFSET, saeJ1349Factor } from '../../../sim/index.js';
+import { envFrom } from '../../../sim/ecu/index.js';
 
 /**
  * One event band. Rendered through `ReferenceArea`'s `shape` so it can carry the
@@ -159,9 +161,11 @@ const TOOLTIP = {
  * @param {number} [props.wholePullCount] how many findings have no RPM at all
  * @param {(rpm: number|null) => void} [props.onSelectRpm]
  * @param {boolean} [props.running] a pull is drawing: the cursor follows the sweep
+ * @param {{ambientC?: number, altitudeM?: number}} [props.air] the air the pull was made in
+ * @param {boolean} [props.boosted] a turbo or supercharger is fitted
  * @returns {React.ReactElement}
  */
-export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [], wholePullCount = 0, onSelectRpm = () => {}, running = false }) {
+export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [], wholePullCount = 0, onSelectRpm = () => {}, running = false, air, boosted = false }) {
   // The live tach needle and this chart's RPM axis both used to top out at a
   // hardcoded 7500 — correct only for the one preset whose redline happened to
   // match it. 1.05x redline gives the sweep's last point a little headroom
@@ -182,6 +186,10 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
   const peakAt = chartData.reduce((b, d) => (d.hp > (b?.hp ?? -Infinity) ? d : b), null)?.rpm ?? last;
   const sweeping = !!running;
   const cursorRpm = sweeping ? last : Math.min(last, Math.max(first, picked ?? peakAt));
+  // Dyno sheets state their correction. The curve here is what the wheels made that day.
+  const airDay = envFrom(air);
+  const cf = saeJ1349Factor(airDay);
+  const peakHp = Math.max(...chartData.map((d) => d.hp).filter(Number.isFinite), 0);
   const afrAxis = useMemo(() => afrScale(chartData), [chartData]);
   const at = chartData.reduce((b, d) => (!b || Math.abs(d.rpm - cursorRpm) < Math.abs(b.rpm - cursorRpm) ? d : b), null);
   const moveTo = (state) => { const r = Number(state?.activeLabel); if (Number.isFinite(r)) setPicked(r); };
@@ -245,6 +253,12 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             value={at?.rpm ?? first} onChange={(e) => setPicked(Number(e.target.value))}
             aria-label="Dyno cursor" aria-valuetext={at ? `${at.rpm} rpm, ${Math.round(at.hp)} ${U.metric ? 'kilowatts' : 'wheel horsepower'}, ${Math.round(at.torque)} ${U.torqueUnit}` : undefined}
           />
+        )}
+        {!sweeping && peakHp > 0 && (
+          <div className={styles.correction} data-testid="dyno-correction">
+            Uncorrected, {Math.round(airDay.ambientK - KELVIN_OFFSET)} °C and {airDay.baroKpa.toFixed(1)} kPa. SAE J1349 correction ×{cf.toFixed(3)}: peak {Math.round(peakHp * cf)} {U.metric ? 'kW' : 'whp'}.
+            {boosted && Math.abs(cf - 1) > 0.03 && ' SAE over-corrects a boosted engine, which holds its boost whatever the weather.'}
+          </div>
         )}
       </Panel>
 

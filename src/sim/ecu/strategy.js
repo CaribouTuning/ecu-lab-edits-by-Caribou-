@@ -39,7 +39,7 @@ import { blendFuel } from './fuelBlend.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { readSensor, widebandTrueFor } from './sensors.js';
-import { camTargets, valveLossAtPhase, veAtPhase } from './vvt.js';
+import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
 
 
 /**
@@ -93,19 +93,9 @@ import { camTargets, valveLossAtPhase, veAtPhase } from './vvt.js';
  *   switch and the bottle's temperature, which sets its pressure
  */
 
-/**
- * A manifold pressure, read against the table as a factory ECU's "normalized load" does: as a
- * share of the air pressure outside, so a wide-open throttle is a wide-open throttle at any
- * altitude.
- * @param {number} mapKpa sensed manifold pressure
- * @param {number} baroKpa the barometric pressure the ECU saw at key-on
- * @returns {{mapKpa: number, scale: number}} the pressure to read at, and the factor it
- */
-export function ambientNormalized(mapKpa, baroKpa) {
-  if (!(baroKpa < BARO_KPA)) return { mapKpa, scale: 1 };
-  const scale = BARO_KPA / baroKpa;
-  return mapKpa <= baroKpa ? { mapKpa: mapKpa * scale, scale } : { mapKpa: BARO_KPA + (mapKpa - baroKpa), scale: 1 };
-}
+// A manifold pressure is read against the mixture table as a factory ECU's "normalized load"
+// does: as a share of the outside air, so a wide-open throttle is wide open at any altitude.
+export { ambientNormalized } from './vvt.js';
 
 /**
  * The fuel the ECU believes is in the tank.
@@ -235,7 +225,8 @@ export function resolveEcuPoint({
   const airSumKpa = alphaN ? env.baroKpa : sMap;
   const veBase = readEcuTable(tables, 've', rpm, { mapKpa: ecuLoadKpa });
   const camVe = read2(cal.airflow.camVeCorr, rpm, cam.intakeAdvDeg);
-  const veVal = veBase * (1 + camVe / 100);
+  // The table is built on the 25 °C day; the ECU's charge-temperature model carries it to today's.
+  const veVal = veBase * (1 + camVe / 100) * ambientVeScale(env);
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
@@ -768,7 +759,7 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
     man = solveInduction({
       rpm, loadKpa, turboOn: hw.turboOn, boostTargetPsi: gate.ceiling, targetIsFinal: true,
       turbine: hw.turbine, compressor: hw.compressor,
-      veAt: (m) => veAtPhase(hw.veTruthByPhase, rpm, m, camNow.intakeAdvDeg),
+      veAt: (m) => veOnTheDay(hw.veTruthByPhase, rpm, m, camNow.intakeAdvDeg, env),
       derived: hw.derived,
       intakeKAt: (b) => chargeTempK(b, hw.mods.intercooler, env),
       lambda: 1, exhaustK: INDUCTION_REF_EXHAUST_K, baroKpa: env.baroKpa,
@@ -783,7 +774,7 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
     cam = next;
   }
   if (hw.turboOn) steps.push({ label: 'Achieved', value: man.boostPsi });
-  const veActual = veAtPhase(hw.veTruthByPhase, rpm, man.mapKpa, cam.intakeAdvDeg);
+  const veActual = veOnTheDay(hw.veTruthByPhase, rpm, man.mapKpa, cam.intakeAdvDeg, env);
   return { man, target, gate, steps, cam, veActual };
 }
 

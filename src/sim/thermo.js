@@ -486,6 +486,21 @@ export function measuredVePct({ airMgPerCyl, mapKpa, chargeK, cylL }) {
   return ((airMgPerCyl / 1e6) / (airDensityKgM3(mapKpa, chargeK) * (cylL / 1000))) * 100;
 }
 
+/**
+ * SAE J1349's correction factor: what a dyno multiplies a full-throttle pull by to report the
+ * power the same engine makes on the standard day (25 °C, 99 kPa of dry air). Air pressure
+ * scales the work the gas does, temperature by its square root, and the 0.18 is the friction
+ * the standard assumes, 15% of the gas's work, which the weather does not change. The model's
+ * air is dry. The standard is written for engines breathing outside air directly: a turbo
+ * whose ECU holds its boost makes up part of the weather itself, so on one this over-corrects.
+ * @param {{ambientK?: number, baroKpa?: number}} [env]
+ * @returns {number}
+ */
+export function saeJ1349Factor(env) {
+  const { ambientK = AMBIENT_K, baroKpa = BARO_KPA } = env ?? {};
+  return 1.18 * (99 / baroKpa) * Math.sqrt(ambientK / 298) - 0.18;
+}
+
 /** kg/kWh in one lb/hp·h. */
 export const KG_KWH_PER_LB_HPH = 0.608277;
 
