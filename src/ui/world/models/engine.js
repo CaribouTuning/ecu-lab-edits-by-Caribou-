@@ -5,7 +5,7 @@
 
 import { world as W } from '../../tokens.js';
 import { THREE, box, cyl, rbox, toon } from '../gfx.js';
-import { alternator, at, belt as beltRound, coneFilter, pipe, plate, pulley, throttleBody, turbo as makeTurbo, turned } from './engineParts.js';
+import { alternator, at, belt as beltRound, camCover, coneFilter, pipe, plate, pulley, throttleBody, turbo as makeTurbo, turned } from './engineParts.js';
 import { makeDebris, makeFlash, makeSmoke } from './damageFx.js';
 
 const E = W.engine;
@@ -142,11 +142,11 @@ export function makeEngine(spec = {}) {
     bank.add(rbox(hw, headH, len - 0.02, spec.headMaterial === 'Cast Iron' ? E.headIron : E.head, { y: headH / 2, r: 0.012 }));
     const coverH = vt === 'ohv' ? 0.05 : 0.07;
     const cover = COVER[layout];
-    // The cam cover: a rounded casting on a gasket, painted, its fins milled back to bright
-    // metal along the top, held down by a row of bolts each side.
-    const coverMesh = rbox(hw - 0.02, coverH, len - 0.06, cover, { y: headH + coverH / 2, r: 0.02, seg: 4 });
-    const finX = vt === 'dohc' ? [-0.062, -0.05, -0.038, 0.038, 0.05, 0.062] : [-0.03, -0.018, -0.006, 0.006, 0.018];
-    for (const fx of finX) coverMesh.add(rbox(0.005, 0.009, len - 0.14, E.polished, { x: fx, y: coverH / 2 + 0.002, r: 0.002 }));
+    // The cam cover: a crinkle-finished casting on a gasket, held down by a row of bolts each side.
+    const coverMesh = camCover(hw - 0.014, coverH, len - 0.05, vt === 'dohc', cover);
+    coverMesh.position.y = headH + coverH / 2;
+    // Two ribs cast along each hump, in its own colour.
+    for (const fx of vt === 'dohc' ? [-0.058, -0.046, 0.046, 0.058] : [-0.02, 0, 0.02]) coverMesh.add(rbox(0.004, 0.005, len - 0.15, cover, { x: fx, y: coverH / 2 - (vt === 'dohc' ? 0.0015 : 0), r: 0.002 }));
     coverMesh.userData.dynamic = true;
     bank.add(coverMesh);
     bank.add(rbox(hw - 0.004, 0.009, len - 0.045, E.head, { y: headH + 0.003, r: 0.003 }));
@@ -168,7 +168,7 @@ export function makeEngine(spec = {}) {
     for (let k = 0; k <= per; k += 1) for (const bx of [-1, 1]) bank.add(cyl(0.007, 0.007, 0.014, E.bolt, { x: bx * (hw / 2 - 0.018), y: headH + coverH * 0.35, z: -len / 2 + 0.05 + pitch * k, seg: 6 }));
     // A coil (or a plug lead) for every cylinder on the bank: two a cylinder on a twin-plug head.
     const coils = spec.sparkPlugs === 2 ? [-0.035, 0.035] : [0];
-    for (let k = 0; k < per; k += 1) for (const dz of coils) bank.add(rbox(0.032, 0.045, 0.032, E.plug, { r: 0.008, x: vt === 'ohv' ? b.out * 0.06 : 0, y: headH + coverH + (vt === 'ohv' ? 0.03 : 0.012), z: -len / 2 + 0.05 + pitch * (k + 0.5) + dz * pitch * 2.4 }));
+    for (let k = 0; k < per; k += 1) for (const dz of coils) bank.add(rbox(0.032, 0.045, 0.032, E.plug, { r: 0.008, x: vt === 'ohv' ? b.out * 0.06 : 0, y: headH + (vt === 'dohc' ? coverH * 0.6 + 0.016 : coverH + (vt === 'ohv' ? 0.03 : 0.012)), z: -len / 2 + 0.05 + pitch * (k + 0.5) + dz * pitch * 2.4 }));
     // A pushrod engine's leads: from each coil over the cover's edge and down to its plug.
     if (vt === 'ohv') {
       for (let k = 0; k < per; k += 1) {
@@ -182,8 +182,8 @@ export function makeEngine(spec = {}) {
     }
     // The coils' loom: one harness along the bank, a lead down to each coil's plug.
     if (vt !== 'ohv') {
-      bank.add(box(0.012, 0.01, len - 0.12, E.belt, { x: b.out * 0.03, y: headH + coverH + 0.038 }));
-      for (let k = 0; k < per; k += 1) bank.add(box(0.016, 0.01, 0.008, E.belt, { x: b.out * 0.02, y: headH + coverH + 0.036, z: -len / 2 + 0.05 + pitch * (k + 0.5) }));
+      bank.add(rbox(0.011, 0.011, len - 0.12, E.belt, { x: b.out * 0.014, y: headH + (vt === 'dohc' ? coverH * 0.6 : coverH) + 0.042, r: 0.004 }));
+      for (let k = 0; k < per; k += 1) bank.add(box(0.016, 0.01, 0.008, E.belt, { x: b.out * 0.01, y: headH + (vt === 'dohc' ? coverH * 0.6 : coverH) + 0.04, z: -len / 2 + 0.05 + pitch * (k + 0.5) }));
     }
     // Cam phasers: a disc on the nose of each cam, at the belt end.
     if (spec.vvt && vt !== 'ohv') for (const cx of vt === 'dohc' ? [-0.045, 0.045] : [0]) bank.add(cyl(0.05, 0.05, 0.03, E.pulley, { axis: 'z', x: cx, y: headH * 0.6, z: len / 2 + 0.01, seg: 24 }));
@@ -263,14 +263,18 @@ export function makeEngine(spec = {}) {
       }
       add(at(turned([[0.038, 0.012], [0.044, 0.01], [0.044, -0.02], [0.034, -0.1], [0.034, -0.15], [0.05, -0.152], [0.05, -0.162], [0.03, -0.162]], E.steel), cxx, cyy, czz));
     } else {
-      // A cast log manifold: a round log along the head, a short port to each cylinder, a bolt
-      // each side of every port, and the heat shield's stand-offs.
-      add(at(turned([[0, -len * 0.4], [0.024, -len * 0.4], [0.033, -len * 0.38], [0.033, len * 0.38], [0.024, len * 0.4], [0, len * 0.4]], E.pipe), ex, exY, 0));
+      // A cast manifold: a runner from each port sweeping down and back into a log that grows
+      // toward its outlet, a flange with its two studs at every port, and the outlet's own.
+      const lx = ex + s * 0.008;
+      const ly = exY - 0.05;
+      add(at(turned([[0, len * 0.37], [0.018, len * 0.365], [0.023, len * 0.34], [0.034, -len * 0.4], [0.034, -len * 0.46], [0, -len * 0.46]], E.pipe), lx, ly, 0));
+      add(rbox(0.09, 0.09, 0.012, E.pipe, { x: lx, y: ly, z: -len * 0.46, r: 0.005 }));
+      for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(cyl(0.007, 0.007, 0.016, E.bolt, { axis: 'z', x: lx + qx * 0.034, y: ly + qy * 0.034, z: -len * 0.46 + 0.01, seg: 6, edge: false }));
       for (let k = 0; k < per; k += 1) {
         const z = -len / 2 + 0.05 + pitch * (k + 0.5);
-        add(pipe([[ex - s * 0.055, exY + 0.014, z], [ex - s * 0.025, exY + 0.012, z], [ex, exY, z]], 0.023, E.pipe, 8));
+        add(pipe([[ex - s * 0.056, exY + 0.014, z], [ex - s * 0.016, exY + 0.014, z], [ex + s * 0.008, exY - 0.004, z - pitch * 0.1], [lx, ly, z - pitch * 0.42]], 0.0205, E.pipe, 18));
         add(rbox(0.012, 0.05, pitch * 0.72, E.pipe, { x: ex - s * 0.052, y: exY + 0.012, z, r: 0.004 }));
-        for (const q of [-1, 1]) add(cyl(0.006, 0.006, 0.014, E.bolt, { axis: 'x', x: ex - s * 0.044, y: exY + 0.03, z: z + q * pitch * 0.28, seg: 6, edge: false }));
+        for (const q of [-1, 1]) add(cyl(0.006, 0.006, 0.014, E.bolt, { axis: 'x', x: ex - s * 0.042, y: exY + 0.012, z: z + q * pitch * 0.29, seg: 6, edge: false }));
       }
     }
   }
@@ -362,6 +366,11 @@ const coverTop = flat ? 0.1 + caseH : deckY - (vee ? 0.03 : 0);
   // The thermostat housing on the front of the head, its outlet for the radiator hose.
   add(cyl(0.03, 0.03, 0.04, E.blockDark, { x: vee ? 0 : 0.06, y: deckY + 0.03, z: len / 2 - 0.01, seg: 12 }));
   add(cyl(0.02, 0.02, 0.05, E.blockDark, { axis: 'z', x: vee ? 0 : 0.06, y: deckY + 0.04, z: len / 2 + 0.03, seg: 10 }));
+  // The radiator's top hose off it, a coolant bypass, and the main loom down the back of the block.
+  const hx = vee ? 0 : 0.06;
+  if (!spec.supercharger) add(pipe([[hx, deckY + 0.04, len / 2 + 0.05], [hx + 0.01, deckY + 0.042, len / 2 + 0.1], [hx + 0.05, deckY + 0.02, len / 2 + 0.15], [hx + 0.12, deckY - 0.05, len / 2 + 0.17]], 0.021, E.hose, 26));
+  const lm = caseW / 2 + 0.018;
+  if (!flat) add(pipe([[-lm, deckY - 0.03, len * 0.36], [-lm - 0.006, deckY - 0.06, len * 0.1], [-lm, deckY - 0.045, -len * 0.2], [-lm + 0.02, deckY - 0.01, -len / 2 - 0.01], [-0.03, deckY + 0.05, -len / 2 - 0.03]], 0.0085, E.belt, 40));
   // The belt round them. The tensioner presses on it from outside its line, so it is left out.
   add(beltRound([[0, pulleyY, 0.08], [0, pulleyY + 0.16, 0.05], [altX, altY, 0.034]], front + 0.004, 0.026));
   // Core plugs along the block's sides, pressed in where the casting sand came out.

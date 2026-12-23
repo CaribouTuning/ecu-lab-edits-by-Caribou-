@@ -32,8 +32,8 @@ vec4 mirrorAt( vec3 at ) {
   vec4 c = vec4( 0.0 );
   for ( int i = 0; i < 8; i ++ ) {
     float a = float( i ) * 2.39996;
-    float r = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * 3.0;
-    c += textureLod( tMirror, uv + vec2( cos( a ), sin( a ) ) * r * px, 1.0 );
+    float r = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * 5.0;
+    c += textureLod( tMirror, uv + vec2( cos( a ), sin( a ) ) * r * px, 2.0 );
   }
   return c / 8.0;
 }`;
@@ -57,6 +57,18 @@ export function createFloorMirror(stage, hidden) {
   const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.012);
   const clear = new THREE.Color();
   MIRROR.tMirror.value = target.texture;
+  // A lit screen's reflection is a coloured smear with nothing to say what made it: it reads as
+  // a stain on the floor. The screens are left out, and found again now and then as the
+  // engines and cars are swapped.
+  /** @type {THREE.Object3D[]} */
+  let lit = [];
+  let sinceLook = 0;
+  const findLit = () => {
+    if (sinceLook > 0) { sinceLook -= 1; return; }
+    sinceLook = 90;
+    lit = [];
+    scene.traverse((o) => { if (/** @type {any} */ (o).material?.type === 'MeshBasicMaterial') lit.push(o); });
+  };
   return {
     draw() {
       renderer.getDrawingBufferSize(size);
@@ -72,6 +84,9 @@ export function createFloorMirror(stage, hidden) {
       MIRROR.uMirror.value.multiplyMatrices(bias, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
       const was = hidden.map((o) => o.visible);
       hidden.forEach((o) => { o.visible = false; });
+      findLit();
+      const shown = lit.filter((o) => o.visible);
+      shown.forEach((o) => { o.visible = false; });
       const back = scene.background;
       const planes = renderer.clippingPlanes;
       const auto = renderer.shadowMap.autoUpdate;
@@ -91,6 +106,7 @@ export function createFloorMirror(stage, hidden) {
       renderer.clippingPlanes = planes;
       scene.background = back;
       hidden.forEach((o, i) => { o.visible = was[i]; });
+      shown.forEach((o) => { o.visible = true; });
       MIRROR.uOn.value = 1;
     },
     /** Nothing in it: the floor shows the room's own reflection alone. */
