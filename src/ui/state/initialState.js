@@ -192,7 +192,7 @@ import {
  *   and `tune` while it is open); SANDBOX is free play. See ENTER_CAREER in reducer.js.
  * @property {{ambientC: number, altitudeM: number}} env the air the engine breathes, on
  *   the dyno and in LIVE. Session state: it is the day, not the build
- * @property {{ac: boolean, lights: boolean, launch?: boolean, nitrous?: boolean, bottleFills?: number, trimResets?: number}} liveAux accessory loads switched
+ * @property {{ac: boolean, lights: boolean, launch?: boolean, nitrous?: boolean, bottleFills?: number, trimResets?: number, dtcClears?: number}} liveAux accessory loads switched
  *   on in LIVE, whether the clutch is in with launch control armed, the nitrous arming
  *   switch, how many fresh bottles the driver has fitted (each one starts full), and how
  *   many times the fuel trims have been reset from TUNE

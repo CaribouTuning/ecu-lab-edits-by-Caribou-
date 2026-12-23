@@ -326,6 +326,22 @@ export const ECU_COEFF = Object.freeze({
   /** Dead time this close to the injector's own is right: finer than its data is given, ms. */
   DEADTIME_TOLERANCE_MS: 0.03,
 
+  // ---- Fault codes (faultCodes.js). Every maker sets its own thresholds; these are round
+  // numbers in the usual range, chosen for the lesson, and touch nothing the engine does.
+  /** How long a test has to keep failing before its code is stored, s. */
+  DTC_CONFIRM_S: 2,
+  /** Total fuel trim that sets lean or rich, percent; never past nine tenths of the trims' own range. */
+  DTC_TRIM_PCT: 25,
+  /** Coolant this hot is an overheat, °C: a pressurised system boils a little above it. */
+  DTC_OVERHEAT_C: 118,
+  /** Past the hard cut by this much is an overspeed, RPM: a cut overshoots it a little. */
+  DTC_OVERSPEED_RPM: 300,
+  /** Firing events lost, percent. */
+  DTC_MISFIRE_PCT: 5,
+  /** Boost short of the target by this much, psi, once the turbo has the speed to spool. */
+  DTC_UNDERBOOST_PSI: 4,
+  DTC_UNDERBOOST_FROM_RPM: 4000,
+
   // ---- Ethanol.
   /** Octane gained from E85 to pure ethanol. */
   ETHANOL_OCTANE_PAST_E85: 2,

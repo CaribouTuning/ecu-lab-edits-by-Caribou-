@@ -38,6 +38,7 @@ import { oilPressureKpa } from './ecuHardware.js';
 import { read1, read2 } from './ecuTables.js';
 import { knockDetection, knockNoiseV, knockSignalPerDegV, knockThresholdAt } from './knockSensor.js';
 import { nitrousFraction } from './nitrousControl.js';
+import { circuitCode, failingTests, makeDtcState, stepFaultCodes } from './faultCodes.js';
 import { readSensor, readTps } from './sensors.js';
 import { ambientNormalized, resolveEcuPoint } from './strategy.js';
 import { VVT_OPTS, phaserRangeOf, veOnTheDay } from './vvt.js';
@@ -54,7 +55,7 @@ export function makeEcuLiveState() {
     afterStartPct: 0, volts: 12.6, throttle: 0, extraFuelPct: 0, torqueRetard: 0,
     leanT: 0, oilT: 0, sMap: BARO_KPA, sIat: 25, sLambda: 1, sTps: 0, sEct: 20,
     protect: [], faultsSeen: [], railKpa: 300, oilKpa: 0, log: [],
-    afrTargetF: null, highDet: false, launchCut: false, egtK: INDUCTION_REF_EXHAUST_K,
+    dtc: makeDtcState(), afrTargetF: null, highDet: false, launchCut: false, egtK: INDUCTION_REF_EXHAUST_K,
   };
 }
 
@@ -186,6 +187,8 @@ export function liveStepEcu(st, dt, input, cfg) {
   // Fuel trims reset from the tuning software — done after a VE correction takes the
   // error the long-term trim had learned into the table.
   const trimResets = aux.trimResets ?? 0;
+  const dtcClears = aux.dtcClears ?? 0;
+  if ((s.dtcClears ?? 0) !== dtcClears) { e.dtc = makeDtcState(); s.dtcClears = dtcClears; }
   if ((s.trimResets ?? 0) !== trimResets) { s.stft = 0; s.ltft = 0; s.trimResets = trimResets; }
   // A nitrous bottle, carried between steps. A full one — at the heater's set point or the
   // day's temperature — the first time the engine sees the kit, whenever the driver swaps
@@ -246,7 +249,9 @@ export function liveStepEcu(st, dt, input, cfg) {
   const trueLambda = lastPt && s.running && !(s.fuelCut && e.cutType !== 'spark') ? (lastPt.lambdaExhaust ?? lastPt.lambda) : 1.6;
   const wbRd = readSensor({ kind: 'wideband', value: trueLambda, part: hw.sensorHw?.wideband ?? 'lambda-0.5-1.5', scale: cal.sensors.wideband, fault: faults.wideband, fallback: 1 });
   e.sLambda += (wbRd.value - e.sLambda) * f(cal.sensors.widebandFilterS);
-  const faultList = [tps.fault && 'TPS', mapRd.fault && 'MAP', iatRd.fault && 'IAT', ectRd.fault && 'Coolant', wbRd.fault && 'Wideband'].filter(Boolean);
+  const oilRd = readSensor({ kind: 'oilPressure', value: e.oilKpa, part: '100psi', scale: cal.sensors.oilPressure, fault: faults.oilPressure });
+  const fuelRd = readSensor({ kind: 'fuelPressure', value: e.railKpa, part: '100psi', scale: cal.sensors.fuelPressure, fault: faults.fuelPressure });
+  const faultList = [tps.fault && 'TPS', mapRd.fault && 'MAP', iatRd.fault && 'IAT', ectRd.fault && 'Coolant', wbRd.fault && 'Wideband', fuelRd.fault && 'Fuel pressure', oilRd.fault && 'Oil pressure'].filter(Boolean);
   e.faultsSeen = faultList;
 
   // ---- BATTERY AND ALTERNATOR.
@@ -610,7 +615,8 @@ export function liveStepEcu(st, dt, input, cfg) {
     const knockV = noiseV + actualKnockDeg * knockSignalPerDegV(pt.peakPressure);
     const thresholdV = knockThresholdAt(cal.ignition.knockThreshold, s.rpm, derived);
     const det = knockDetection({ rpm: s.rpm, peakBar: pt.peakPressure, thresholdV, derived, maxRetardDeg: cal.ignition.knockMaxRetard });
-    const heard = cal.ignition.knockEnabled && s.running && (knockV > thresholdV || det.falseRetardDeg > 0.5 && liveRandom(s) < det.falseRetardDeg / cal.ignition.knockMaxRetard);
+    const listening = cal.ignition.knockEnabled && s.running && s.rpm >= cal.ignition.knockMinRpm && e.sMap >= cal.ignition.knockMinKpa;
+    const heard = listening && (knockV > thresholdV || det.falseRetardDeg > 0.5 && liveRandom(s) < det.falseRetardDeg / cal.ignition.knockMaxRetard);
     // Timing past what this engine tolerates at this instant — as opposed to retard
     // the controller is still giving back after an earlier event, or noise it
     // mistook for knock. That is what makes a timing gauge worth colouring.
@@ -677,9 +683,11 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.railKpa = rail.railGaugeKpa;
     if (P.fuelPressEnabled && rail.deltaKpa < P.fuelMinDeltaKpa && s.running) { prot.push('fuel pressure'); e.limp = e.limp ?? 'Low fuel pressure'; }
     e.oilKpa = oilKpa;
-    if (P.oilEnabled && s.running && oilKpa < read1(P.oilMinKpa, s.rpm)) e.oilT += dt; else e.oilT = 0;
+    // On the sensor's word, not the pump's: with its signal gone the ECU cannot tell a dry sump
+    // from a broken wire, so the protection stands down and the fault code says so.
+    if (P.oilEnabled && s.running && !oilRd.fault && oilRd.value < read1(P.oilMinKpa, s.rpm)) e.oilT += dt; else e.oilT = 0;
     if (e.oilT > E.OIL_CONFIRM_S) { prot.push('oil pressure'); e.fuelCutProt = true; }
-    const limitNm = read1(cal.torque.limitByRpm, s.rpm);
+    const limitNm = Math.min(read1(cal.torque.limitByRpm, s.rpm), read1(cal.torque.limitByGear, DYNO_GEAR));
     if (crankNm > limitNm) {
       prot.push('torque');
       e.torqueRetard = Math.min(E.TORQUE_RETARD_MAX_DEG, e.torqueRetard + E.TORQUE_RETARD_RATE_DEG_S * dt);
@@ -692,7 +700,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.protect = prot;
 
     log = {
-      map: pt.map, boost: s.boostPsi, boostTarget: e.boostTargetRamped, wgDuty: duty, lambda: pt.lambdaExhaust ?? pt.lambda,
+      map: pt.map, boost: s.boostPsi, boostTarget: e.boostTargetRamped, boostWanted: steps.length ? target + e.boostCutPsi : 0, wgDuty: duty, lambda: pt.lambdaExhaust ?? pt.lambda,
       lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
       timing: pt.timing, egt: pt.egt, misfire: pt.misfire, afterfire: pt.afterfire ?? 0, filmFactor: filmFactor * 100, bfs: pt.bfs,
       torque: crankNm, breakdown: res.breakdown, boostSteps: steps, closedLoopRegion: res.sensed.closedLoopRegion,
@@ -807,6 +815,17 @@ export function liveStepEcu(st, dt, input, cfg) {
     // The MAF's error the ECU applied to that fuel, so a VE correction can leave it out.
     mafPct: log ? Number(log.mafPct.toFixed(2)) : 0,
   };
+  // ---- DIAGNOSTICS. The wires are watched whenever the key is on; the rest needs a running engine.
+  e.dtc = stepFaultCodes(e.dtc ?? makeDtcState(), {
+    dt, row, started: s.running && !wasRunning,
+    failing: [
+      circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
+      circuitCode('wideband', wbRd), circuitCode('fuelPressure', fuelRd), circuitCode('oilPressure', oilRd),
+      ...(s.running && log ? failingTests({
+        cal, protect: e.protect, closedLoop, row, hardCutRpm: redline + cal.limiter.offsetRpm, boostWanted: log.boostWanted, turboOn,
+      }) : []),
+    ].filter(Boolean),
+  });
   e.log = [...(st.ecu?.log ?? []), row].slice(-LOG_LENGTH);
   e.breakdown = log?.breakdown ?? null;
   e.boostSteps = log?.boostSteps ?? null;
