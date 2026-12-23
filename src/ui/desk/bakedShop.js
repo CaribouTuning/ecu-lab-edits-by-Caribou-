@@ -120,8 +120,8 @@ function setUp(mesh, group, scale) {
       // One even roughness: the photo texture's scratches turned the windows' reflections
       // into white scuffs.
       src.roughnessMap = null;
-      src.roughness = 0.22;
-      src.envMapIntensity = 1.1;
+      src.roughness = 0.46;
+      src.envMapIntensity = 0.55;
     }
     const polished = src.name.startsWith('floor_epoxy');
     src.onBeforeCompile = (shader) => {
@@ -132,7 +132,7 @@ function setUp(mesh, group, scale) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${BOX_PROJECT}${polished ? MIRROR_PARS : ''}`)
         .replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n\t\t\treflectVec = boxProject( reflectVec );')
-        .replace('#include <lights_fragment_maps>', polished ? `${NO_IBL_DIFFUSE}\n\tvec4 live = mirrorAt( vBoxPos );\n\tradiance = radiance * ( 1.0 - live.a ) + live.rgb * 1.5;` : NO_IBL_DIFFUSE)
+        .replace('#include <lights_fragment_maps>', polished ? `${NO_IBL_DIFFUSE}\n\tvec4 live = mirrorAt( vBoxPos );\n\tradiance = radiance * ( 1.0 - live.a ) + live.rgb * 0.7;` : NO_IBL_DIFFUSE)
         // The game's own lights are for what it draws into the room: the room's light is baked.
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n#undef RE_Direct\n#define RE_Direct(a, b, c, d, e, f, g)');
     };
