@@ -12,4 +12,17 @@ gt webp "$d/p2.glb" "$d/p3.glb" --slots "{baseColorTexture,normalTexture,metalli
 gt resize "$d/p3.glb" "$d/p4.glb" --width 512 --height 512 --pattern "*_1k*"
 gt meshopt "$d/p4.glb" "$d/shop.glb"
 rm -f "$d"/p[1-4].glb
+# The reflection panorama at half size: a quarter of the download, and no sharper reflection is
+# ever asked of it. BPY_PYTHON is the Python that has bpy, as shop.py runs under.
+if [ -n "${BPY_PYTHON:-}" ]; then
+  "$BPY_PYTHON" - "$d/shop_env.hdr" <<'PY'
+import sys, bpy
+im = bpy.data.images.load(sys.argv[1])
+if im.size[0] > 1024:
+    im.scale(1024, 512)
+    im.file_format = 'HDR'
+    im.filepath_raw = sys.argv[1]
+    im.save()
+PY
+fi
 ls -la "$d/shop.glb"
