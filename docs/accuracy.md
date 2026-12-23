@@ -324,8 +324,8 @@ Each of these is measured, written down in the code where it arises, and taught 
 Learn article 34. None of them changes the direction of any lesson.
 
 1. **Air per horsepower is close; fuel per horsepower is in the real band except on the
-   stoichiometric direct-injection turbo engines.** The presets burn 0.36–0.53 lb/hp·h at peak
-   power and make 9.4–11.9 crank hp per lb/min of air, against 0.45–0.60 and about 10–11 for
+   stoichiometric direct-injection turbo engines.** The presets burn 0.38–0.57 lb/hp·h at peak
+   power and make 8.9–11.1 crank hp per lb/min of air, against 0.45–0.60 and about 10–11 for
    real engines of their kind. The GM trucks, on GM's own rich enrichment and retarded spark,
    burn the most with the EJ257 (the LQ4 and LM7 0.52; the EJ257 0.53, on 8.2:1 and the rich
    full-throttle fuel owners report from Subaru's map). The B58 M1, GTI and Golf R, which hold near
@@ -362,7 +362,7 @@ Learn article 34. None of them changes the direction of any lesson.
    2010-09-14) against 295 rated at the crank.
 3. **Exhaust temperature reads low at full throttle.** The gauge reads about 695–785 °C (NA;
    the LQ4, on GM's retarded truck spark, the hottest, the FA20D on 12.5:1 the coolest) and
-   750–810 °C (boosted; the EJ257, port-injected on 8.2:1, the hottest, then the
+   720–815 °C (boosted; the EJ257, port-injected on 8.2:1, the hottest, then the
    direct-injection engines near stoichiometric) at peak power. Production turbo engines run up to about 950 °C
    at the turbine inlet before enrichment holds them there (ASME source above). The
    exhaust-port cooling that sets it is fitted to the cruise and part-throttle bands, and
@@ -399,7 +399,7 @@ Learn article 34. None of them changes the direction of any lesson.
    cylinder is trapped exhaust, the hot residual sets the end-gas temperature and an
    intercooler barely lowers it, so the denser charge can knock slightly sooner. With any
    sensible turbine the intercooler buys margin, as it does on a real engine.
-7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 69–101 bar
+7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 70–100 bar
    (the EJ257 on 8.2:1 the lowest; NA presets 43–83: the LQ4 on GM's retarded truck spark the
    lowest, the FA20D on 12.5:1 the highest) against about 100–120 bar quoted for production turbo engines (the weakest source
    here); they read 69–82 before the knock model was anchored to real calibrations. The model's mechanical limit, `PEAK_PRESSURE_LIMIT_BAR`

@@ -585,7 +585,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       dyn: {
         steadyTrims: false, sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.aePct + (e.filmCompPct ?? 0),
-        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), chargeHeat: heatSensed,
+        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
         cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
           ? clamp((E.IDLE_SPARK_MAX_RPM - s.rpm) / Math.max(100, E.IDLE_SPARK_MAX_RPM - idleTarget - 200), 0, 1) : 0,
@@ -630,7 +630,10 @@ export function liveStepEcu(st, dt, input, cfg) {
     // takes a part's last life, the engine fails here and stops making power.
     if (s.running && health) {
       s.wear = liveWear({
-        pt, dt, rpm: s.rpm, oilKpa, healthyOilKpa: oilPressureKpa(s.rpm, s.oilC, 1), coolantC: s.coolantC,
+        // The first firings after a cut run a little lean while the port walls take up their
+        // film again: a cycle or two in a cooled cylinder, not the sustained lean running
+        // that melts a crown.
+        pt: e.cutQuiet > E.CUT_SETTLE_S ? pt : { ...pt, leanRisk: false }, dt, rpm: s.rpm, oilKpa, healthyOilKpa: oilPressureKpa(s.rpm, s.oilC, 1), coolantC: s.coolantC,
         ratedRpm: derived.bottomEnd?.ratedRpm ?? 0,
         bearingFreeBar: derived.bearingFreeBar ?? COEFF.BEARING_PRESSURE_FREE_BAR,
         bearingWearMult: derived.bearingWearMult ?? 1,

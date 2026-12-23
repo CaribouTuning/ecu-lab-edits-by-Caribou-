@@ -242,7 +242,7 @@ describe('the safe base map follows a tuner\'s order of work', () => {
 
   it('stops raising the boost at a step no map can make clean, and says the last clean one', () => {
     // A 12.5:1 VQ35HR at 12 psi with no intercooler on 87: past 9 psi its charge runs hot enough
-    // that no map holds it clean. (A factory turbo engine is no test of this: its own torque
+    // that only spark after top dead centre holds knock off, which is no tune. (A factory turbo engine is no test of this: its own torque
     // limit trims the boost back, as a B58's does at +4 psi.)
     let st = preset('vq35hr');
     st = reducer(st, { type: ACTIONS.SET_ENGINE_CONFIG_PATCH, patch: { compression: 12.5 } });
@@ -251,7 +251,7 @@ describe('the safe base map follows a tuner\'s order of work', () => {
     const m = safeBaseMap(st);
     expect(m.clean).toBe(false);
     const last = m.steps[m.steps.length - 1];
-    expect(last).toMatch(/it still (knocks with the spark as low as the map can take it|runs lean where|runs its exhaust hot enough|misses the mixture)/);
+    expect(last).toMatch(/it still (knocks with the spark as low as the map can take it|runs lean where|runs its exhaust hot enough|misses the mixture|stays off knock only with the spark fired after top dead centre)/);
     expect(m.cleanAt).toBeGreaterThan(0);
     expect(last).toMatch(new RegExp(`highest step it ran clean was ${m.cleanAt} psi`));
   }, 300_000);

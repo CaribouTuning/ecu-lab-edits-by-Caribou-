@@ -280,6 +280,13 @@ export const ECU_COEFF = Object.freeze({
   FLAME_RICH_PER_RESIDUAL: 0.25,
   FLAME_LEAN_SPREAD: 0.25,
   FLAME_RICH_SPREAD: 0.15,
+  /**
+   * Flooding: the mixture of ALL the fuel in a cranking cylinder, liquid and vapour, under which
+   * the plugs wet and stop sparking. A correct start at -15 °C puts in about three times the
+   * fuel that burns (lambda about 0.3); no measured threshold was found, so this sits under it.
+   */
+  FLOOD_LAMBDA: 0.22,
+  FLOOD_SPREAD: 0.04,
 
   // ---- Oil pump.
   OIL_VISCOSITY_REF_C: 90,
