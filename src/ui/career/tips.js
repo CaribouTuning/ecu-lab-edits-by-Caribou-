@@ -6,14 +6,14 @@
 
 /** @type {{text: string, topic: string}[]} */
 const TIPS = [
-  { topic: 'AFR', text: 'Stoichiometric petrol mixture is 14.7:1, just enough air to burn every drop of fuel. Under load an engine runs richer, around 12.5 to 13, because the extra fuel cools the chamber and protects the pistons.' },
+  { topic: 'AFR', text: 'Stoichiometric petrol mixture is 14.7:1, just enough air to burn every drop of fuel. At full throttle an engine without boost runs richer, around 12.5 to 13, and a boosted one richer still, around 12 or less, because the extra fuel cools the chamber and protects the pistons.' },
   { topic: 'Spark', text: 'There is a spark advance called MBT, minimum advance for best torque. Past it you gain nothing but cylinder pressure and knock risk. The art is finding it, then backing off if the engine pings.' },
   { topic: 'Knock', text: 'Knock is the unburnt end of the mixture igniting by itself before the flame arrives. It sounds like marbles rattling and it can melt a piston in seconds, so a good tune always leaves a margin.' },
   { topic: 'Boost', text: 'Compressing air heats it, and hot air is thin and knock-prone. An intercooler takes that heat back out, which is why boosted cars run more timing with one.' },
   { topic: 'Injectors', text: 'Fit bigger injectors and the ECU still pulses them for the old size unless you tell it the new flow rate. The engine drowns in fuel until the table is corrected.' },
   { topic: 'MAF', text: 'A mass airflow sensor measures air by how much heat it loses. A new intake changes the pipe around it, so the reading shifts. Rescale the sensor instead of bending the fuel table to hide it.' },
   { topic: 'VE', text: 'Volumetric efficiency is how much air the cylinders really take compared with their size. Around 85 to 95 percent is a good naturally aspirated engine at peak torque; boost and tuned intakes push it past 100.' },
-  { topic: 'Power', text: 'Horsepower is torque times rpm divided by 5252. Torque is what you feel; power is how fast you can deliver it. That is why a high-revving engine can be quicker than a torquey one with the same peak.' },
+  { topic: 'Power', text: 'Horsepower is torque times rpm divided by 5252. Torque is what you feel; power is how fast you can deliver it. So of two engines with the same peak torque, the one that holds it to higher revs makes more power.' },
   { topic: 'Mixture', text: 'Too rich and the fuel washes oil off the cylinder walls and fouls plugs. Too lean and it burns hot enough to hurt pistons. Neither shows up on the power graph until it is too late.' },
   { topic: 'E85', text: 'Ethanol has a stoichiometric ratio of about 9.8:1 against petrol’s 14.7, so it needs around 50 percent more fuel by mass, and it resists knock far better. That is why it suits boost, and why it needs bigger injectors.' },
   { topic: 'Octane', text: 'Octane is knock resistance, not energy. Higher octane lets you run more timing or boost before the engine pings; it does not add power on its own.' },
@@ -24,7 +24,7 @@ const TIPS = [
   { topic: 'Weight transfer', text: 'Accelerating moves weight to the rear axle, which is why rear-drive cars launch better than their weight split suggests. Under braking it goes forward, which is why front brakes do most of the work.' },
   { topic: 'Tyres', text: 'A road tyre holds about 0.8 to 0.9 g. A sticky race slick can hold well over 1.5. Everything a tune does is limited by those four contact patches.' },
   { topic: 'Closed loop', text: 'At light load the ECU watches the oxygen sensor and trims the mixture to stoichiometric. At full throttle it stops listening and trusts the table, which is exactly where a wrong table hurts.' },
-  { topic: 'Fuel trims', text: 'Long-term fuel trim is the ECU’s memory of how wrong its fuel table is. A large number is a clue that something about air or fuel metering is off.' },
+  { topic: 'Fuel trims', text: 'Long-term fuel trim is the ECU’s memory of how far its fuelling has been off. A large number is a clue that something about air or fuel metering is off.' },
   { topic: 'Idle', text: 'A big cam keeps both valves open together for longer, so some exhaust leaks back into the intake at idle. That is the lumpy idle you hear, and why wild cams idle high.' },
   { topic: 'Cams', text: 'More cam duration moves the power peak up the rev range and costs low-speed torque and idle quality. There is no free lunch: the engine just breathes best at a different speed.' },
   { topic: 'Rev limit', text: 'The rev limiter is not only for the crankshaft. Past a certain speed valve springs cannot close the valves in time, the valves float, and a piston meets one.' },
