@@ -32,7 +32,8 @@ export function EngineViewer({ spec, rpm = 0, label = 'The engine as built', cap
   const key = JSON.stringify(spec);
   useEffect(() => { live.current.spec = spec; live.current.dirty = true; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the content: the object is new every render, and re-sending it would rebuild the 3D model each frame
 
-  const { canvasRef, failed } = useStage((stage, { THREE, makeEngine }) => {
+  const { canvasRef, failed, canvasKey } = useStage((stage, { THREE, makeEngine }) => {
+    live.current.dirty = true;
     stage.setTime(0, true);
     stage.scene.fog = null;
     stage.scene.background = new THREE.Color(W.engine.backdrop);
@@ -97,7 +98,7 @@ export function EngineViewer({ spec, rpm = 0, label = 'The engine as built', cap
 
   return (
     <div className={styles.viewer} role="img" aria-label={label} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}>
-      {failed ? <div className={styles.viewerFallback}>{label}</div> : <canvas ref={canvasRef} />}
+      {failed ? <div className={styles.viewerFallback}>{label}</div> : <canvas key={canvasKey} ref={canvasRef} />}
       {caption && <span className={styles.viewerCaption} aria-hidden="true">{caption}</span>}
     </div>
   );

@@ -67,10 +67,29 @@ function scanOf(kind) {
   return u;
 }
 
+/** A phone reads the scan once a pixel, from the side the part mostly faces; a computer blends all three. */
+const ONE_SIDE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
 const HEAD = `
 uniform sampler2D surfaceScan;
+uniform vec4 surfaceSet;
 varying vec3 vSurfAt;
-varying vec3 vSurfN;`;
+varying vec3 vSurfN;
+uniform mat3 normalMatrix;`;
+
+const READ = ONE_SIDE ? `
+vec3 surfA = abs(surfN);
+vec3 surfW = surfA.x > surfA.y && surfA.x > surfA.z ? vec3(1., 0., 0.) : surfA.y > surfA.z ? vec3(0., 1., 0.) : vec3(0., 0., 1.);
+vec3 surfDx = dFdx(surfP); vec3 surfDy = dFdy(surfP);
+vec3 surfX = surfW.x > .5 ? textureGrad(surfaceScan, surfP.zy, surfDx.zy, surfDy.zy).xyz
+  : surfW.y > .5 ? textureGrad(surfaceScan, surfP.xz, surfDx.xz, surfDy.xz).xyz
+  : textureGrad(surfaceScan, surfP.xy, surfDx.xy, surfDy.xy).xyz;
+vec3 surfY = surfX; vec3 surfZ = surfX;` : `
+vec3 surfW = pow(abs(surfN), vec3(6.0));
+surfW /= surfW.x + surfW.y + surfW.z;
+vec3 surfX = texture2D(surfaceScan, surfP.zy).xyz;
+vec3 surfY = texture2D(surfaceScan, surfP.xz).xyz;
+vec3 surfZ = texture2D(surfaceScan, surfP.xy).xyz;`;
 
 /**
  * @template {import('three').MeshStandardMaterial} M
@@ -82,29 +101,26 @@ export function grained(m, kind) {
   m.userData.grain = kind;
   m.onBeforeCompile = (s) => {
     s.uniforms.surfaceScan = scanOf(kind);
+    s.uniforms.surfaceSet = { value: new THREE.Vector4(1 / g.tile, g.bump * 2, g.rough, g.shade) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSurfAt;\nvarying vec3 vSurfN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfAt = position;\nvSurfN = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${HEAD}\nuniform mat3 normalMatrix;`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${HEAD}`)
       // Seen from its three sides, each weighted by how squarely the part faces it.
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 surfN = normalize(vSurfN);
-vec3 surfW = pow(abs(surfN), vec3(6.0));
-surfW /= surfW.x + surfW.y + surfW.z;
-vec3 surfP = vSurfAt * ${(1 / g.tile).toFixed(3)};
-vec3 surfX = texture2D(surfaceScan, surfP.zy).xyz;
-vec3 surfY = texture2D(surfaceScan, surfP.xz).xyz;
-vec3 surfZ = texture2D(surfaceScan, surfP.xy).xyz;
+vec3 surfP = vSurfAt * surfaceSet.x;${READ}
 float surfR = (dot(surfW, vec3(surfX.z, surfY.z, surfZ.z)) - 0.5) * 2.0;
-diffuseColor.rgb *= clamp(1.0 - surfR * ${g.shade.toFixed(3)}, 0.6, 1.3);`)
+diffuseColor.rgb *= clamp(1.0 - surfR * surfaceSet.w, 0.6, 1.3);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor * (1.0 + surfR * ${g.rough.toFixed(3)}), 0.05, 1.0);`)
+roughnessFactor = clamp(roughnessFactor * (1.0 + surfR * surfaceSet.z), 0.05, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 a = (surfX.xy - 0.5) * surfW.x; vec2 b = (surfY.xy - 0.5) * surfW.y; vec2 c = (surfZ.xy - 0.5) * surfW.z;
-  vec3 tip = vec3(b.x + c.x, a.y + c.y, a.x + b.y) * ${(g.bump * 2).toFixed(3)};
+  vec3 tip = vec3(b.x + c.x, a.y + c.y, a.x + b.y) * surfaceSet.y;
   normal = normalize(normal + normalMatrix * tip * faceDirection);
 }`);
   };
-  m.customProgramCacheKey = () => `surface-${kind}`;
+  // One shader for every finish: what differs is in the uniforms, so there is one to build.
+  m.customProgramCacheKey = () => 'surface';
   return m;
 }

@@ -58,7 +58,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   /** @type {React.MutableRefObject<Record<string, HTMLButtonElement|null>>} */
   const spots = useRef({});
 
-  const { canvasRef, failed } = useStage((stage, { THREE, buildShopScene, baked }) => {
+  const { canvasRef, failed, canvasKey } = useStage((stage, { THREE, buildShopScene, baked }) => {
     const v = new THREE.Vector3();
     const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
@@ -230,7 +230,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
   return (
     <div className={styles.backdrop} data-mode={mode}>
-      {failed ? <div className={styles.backdropFallback} /> : <canvas ref={canvasRef} className={styles.backdropCanvas} />}
+      {failed ? <div className={styles.backdropFallback} /> : <canvas key={canvasKey} ref={canvasRef} className={styles.backdropCanvas} />}
       {mode === 'desk' && (
         <button type="button" className={styles.lookUp} onClick={onLook} aria-label="Look up at the shop" />
       )}
