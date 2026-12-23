@@ -1,0 +1,10 @@
+--- a/np_cli.c
++++ b/np_cli.c
+@@ -1874,7 +1874,6 @@
+ 
+ badexit:
+ 	(void) diag_l2_ioctl(global_l2_conn, DIAG_IOCTL_IFLUSH, NULL);
+-	fclose(fpl);
+ 	return -1;
+ }
+ 

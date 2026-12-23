@@ -1,0 +1,50 @@
+name: Garage Bridge
+on:
+  push:
+    paths: ['bridge/**', '.github/workflows/garage-bridge.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24', cache: false }
+      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-i686 g++-mingw-w64-i686
+      - run: bridge/build.sh
+      - run: cd bridge && NISPROG=$PWD/dist/work/build-here/nisprog go test -timeout 8m .
+      - run: bridge/build.sh windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GarageBridge
+          path: |
+            bridge/dist/GarageBridge.exe
+            bridge/dist/LICENSE.txt
+            bridge/dist/SOURCE.txt
+            bridge/payload/*
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24', cache: false }
+      - uses: actions/download-artifact@v4
+        with: { name: GarageBridge, path: got }
+      - shell: pwsh
+        run: |
+          Copy-Item got/payload/* bridge/payload/
+          $env:NISPROG = (Resolve-Path bridge/payload/nisprog.exe).Path
+          cd bridge
+          go test -v -timeout 3m .
+      - name: The finished program starts and answers
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem got -Recurse -Filter GarageBridge.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -PassThru -RedirectStandardOutput out.txt
+          Start-Sleep 5
+          Get-Content out.txt
+          $code = (Select-String -Path out.txt -Pattern 'app:\s+(\S+)').Matches[0].Groups[1].Value
+          Invoke-RestMethod http://127.0.0.1:8347/status -Headers @{ 'x-bridge-code' = $code } | ConvertTo-Json -Depth 5
+          Stop-Process $p

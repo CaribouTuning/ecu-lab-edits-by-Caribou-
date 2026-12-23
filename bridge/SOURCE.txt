@@ -1,0 +1,11 @@
+Garage Bridge is free software under the GNU General Public License, version 3 or later.
+See LICENSE.txt. It comes without any warranty.
+
+It carries and runs these programs by fenugrec, also under the GPL, version 3:
+  nisprog    https://github.com/fenugrec/nisprog    commit 6ee14cd
+  npkern     https://github.com/fenugrec/npkern     commit 00c0415 (precompiled kernels)
+  freediag   https://github.com/fenugrec/freediag   the commit nisprog names
+  nissutils  https://github.com/fenugrec/nissutils  the commit nisprog names
+
+Its own source, the change made to nisprog and the script that builds everything are in the
+folder "bridge" of https://github.com/CaribouTuning/ecu-lab-edits-by-Caribou-
