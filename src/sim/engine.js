@@ -116,6 +116,21 @@ export function liftFactorOf(springRate, lift) {
     lift.exhaustLiftM ? liftFloatFactor(springRate, lift.valvetrain, lift.exhaustLiftM, lift.exhaustTypicalM) : 1);
 }
 
+/**
+ * The duration the float speed is read at. With no cam card a longer cam stands for the
+ * catalogue's bigger cam: more duration and the extra lift ground with it, so it floats
+ * sooner. Where the card states the lift, the lift is counted itself (`liftFactorOf`), and
+ * duration alone is no harder on the springs: spread over more degrees, the same lift
+ * accelerates the valve less, not more.
+ *
+ * @param {number} camDuration crank degrees, the longer of the two lobes
+ * @param {CamLift|null} lift
+ * @returns {number}
+ */
+function floatDuration(camDuration, lift) {
+  return lift ? CAM_BASE_DURATION : camDuration;
+}
+
 /** The stiffest valve spring the build offers (BUILD → HEADS AND CAM). */
 export const SPRING_RATE_MAX = 100;
 
@@ -134,11 +149,12 @@ export function springRateFor(redline, camDuration, lift = null, valvetrain = li
   const needed = 50 + ((redline + COEFF.SPRING_MARGIN_RPM) / scale - valveFloatRpm(50, camDuration)) / COEFF.FLOAT_PER_SPRING_RATE;
   const linear = Math.max(50, Math.ceil(needed));
   if (!lift) return linear;
+  const lobe = floatDuration(camDuration, lift);
   // A cam card's lift moves the float speed with the spring's own load (liftFloatFactor), so
-  // step up from the duration-only answer until the springs hold to the margin, or stop one
+  // step up from the stock rate until the springs hold to the margin, or stop one
   // past the stiffest the build offers (the advice then says no spring is enough).
-  for (let rate = linear; rate <= SPRING_RATE_MAX + 1; rate++) {
-    if (valveFloatRpm(rate, camDuration, valvetrain) * liftFactorOf(rate, lift) >= redline + COEFF.SPRING_MARGIN_RPM) return rate;
+  for (let rate = 50; rate <= SPRING_RATE_MAX + 1; rate++) {
+    if (valveFloatRpm(rate, lobe, valvetrain) * liftFactorOf(rate, lift) >= redline + COEFF.SPRING_MARGIN_RPM) return rate;
   }
   return SPRING_RATE_MAX + 1;
 }
@@ -435,7 +451,7 @@ export function deriveEngine(cfg) {
     intakeLiftM: cfg.intakeLiftMm ? cfg.intakeLiftMm / 1000 : null, intakeTypicalM: COEFF.BREATH_LIFT_PER_DIA * intakeValveM,
     exhaustLiftM: cfg.exhaustLiftMm ? cfg.exhaustLiftMm / 1000 : null, exhaustTypicalM: COEFF.BREATH_LIFT_PER_DIA * exhaustValveM,
   } : null;
-  const floatBase = valveFloatRpm(springRate, Math.max(camDuration, exhaustCamDuration), valvetrain);
+  const floatBase = valveFloatRpm(springRate, floatDuration(Math.max(camDuration, exhaustCamDuration), camLift), valvetrain);
   const floatRpm = camLift ? floatBase * liftFactorOf(springRate, camLift) : floatBase;
   const character = ratio > 1.05
     ? 'Oversquare — revs and breathes higher'
