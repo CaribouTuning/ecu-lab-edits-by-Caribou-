@@ -53,14 +53,14 @@ export const CHAPTERS = [
   {
     id: 'fuel', focus: ['intake', 'injectors', 'headers'], title: 'Fuel first', subject: 'What Ray said about fuel',
     body: [
-      'Your dad used to say a tuner earns his money in the fuel table. Get the mixture wrong and nothing else you do matters.',
+      'Your dad used to say a tuner earns his money in the fuelling. Get the mixture wrong and nothing else you do matters.',
       'Do a few more jobs. Watch the air-fuel ratio in every log you pull.',
     ],
     lesson: {
       title: 'The mixture',
       points: [
         'Petrol burns completely at about 14.7 parts air to 1 of fuel: stoichiometric, lambda 1. At light load the ECU holds it there with the oxygen sensor.',
-        'Under full load an engine runs richer, around lambda 0.83 to 0.87 (about 12.5 to 13:1), because the extra fuel cools the chamber and protects the pistons.',
+        'Under full load an engine runs richer, around lambda 0.85 to 0.88 (about 12.5 to 13:1), and richer still under boost, because the extra fuel cools the chamber and protects the pistons.',
         'Too rich washes oil off the bores and fouls plugs; too lean burns hot enough to hurt a piston. Neither shows on a power graph until it is too late.',
       ],
       sources: ['Learn, articles 3 and 8: lambda, and the fuel each cylinder needs', 'Pops’s tips: AFR, Mixture', 'Learn, article 34: full-throttle mixture checked against real engines'],
@@ -136,7 +136,7 @@ export const CHAPTERS = [
       title: 'Correct it from the log',
       points: [
         'A mass airflow sensor measures air by how much heat it loses. A new intake changes the pipe around it, so the reading shifts: rescale the sensor instead of bending the fuel table to hide it.',
-        'Long-term fuel trim is the ECU’s memory of how wrong its fuel table is. A big number is a clue that air or fuel metering is off.',
+        'Long-term fuel trim is the ECU’s memory of how far its fuelling has been off. A big number is a clue that air or fuel metering is off.',
         'Production ECUs are calibrated the same way: base fuel from airflow, a compensation table, injector latency against voltage (UpRev, “Nissan Tuning Guide”).',
       ],
       sources: ['Learn, articles 37 and 38: VE from logs, MAF and speed-density', 'UpRev, Nissan Tuning Guide (Learn, article 33)', 'Pops’s tips: MAF, Fuel trims'],
@@ -156,7 +156,7 @@ export const CHAPTERS = [
       title: 'Torque and power',
       points: [
         'Horsepower is torque times rpm divided by 5252. Torque is what you feel; power is how fast you can deliver it.',
-        'That is why a high-revving engine can be quicker than a torquey one with the same peak, and why the shape of the curve matters more than its top.',
+        'So of two engines with the same peak torque, the one that holds it to higher revs makes more power, and the shape of the curve matters more than its top.',
       ],
       sources: ['Pops’s tips: Power', 'HP Tuners, A Beginner’s Guide to Engine Tuning (Learn, article 33)', 'Learn, article 32: horsepower and torque'],
     },
