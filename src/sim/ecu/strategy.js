@@ -36,9 +36,10 @@ import {
 } from './ecuHardware.js';
 import { read1, read2 } from './ecuTables.js';
 import { blendFuel } from './fuelBlend.js';
+import { fuelErrorsAt } from './fuelCauses.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
-import { readSensor, widebandTrueFor } from './sensors.js';
+import { readSensor } from './sensors.js';
 import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
 
 
@@ -277,18 +278,15 @@ export function resolveEcuPoint({
   // Closed loop stands down while nitrous flows, as it does on a real controller: the
   // wideband is reading a mixture the base tune is not responsible for, and trimming to
   // it would learn the nitrous into the fuelling it goes back to when the spray stops.
-  const closedLoopRegion = cal.fuel.closedLoop && sMap < cal.fuel.openLoopKpa && sEctC >= cal.fuel.clMinEctC
-    && (!cal.fuel.clStoichOnly || stoichTarget) && !nitrous;
-  let afrCmd = dyn.afrTarget ?? afrBase;
+  // It also needs a wideband it can believe: with the signal gone the ECU runs its tables alone.
+  const wbRead = (value) => readSensor({ kind: 'wideband', value, part: hw.sensorHw?.wideband ?? 'lambda-0.5-1.5', scale: cal.sensors.wideband, fault: faults.wideband });
+  const closedLoopAllowed = cal.fuel.closedLoop && sEctC >= cal.fuel.clMinEctC
+    && (!cal.fuel.clStoichOnly || stoichTarget) && !nitrous && !wbRead(1).fault;
+  const closedLoopRegion = closedLoopAllowed && ecuLoadKpa < cal.fuel.openLoopKpa;
+  const afrCmd = dyn.afrTarget ?? afrBase;
   const fuelSteps = [{ label: 'Target (AFR table)', value: afrBase / 14.7, unit: 'λ' }];
   if (dyn.afrTarget != null && Math.abs(dyn.afrTarget - afrBase) > 0.01) {
     fuelSteps.push({ label: 'Target lookup delay (still moving)', value: dyn.afrTarget / 14.7, unit: 'λ' });
-  }
-  const wbPart = hw.sensorHw?.wideband ?? 'lambda-0.5-1.5';
-  if (dyn.steadyTrims && closedLoopRegion && wbPart !== cal.sensors.wideband) {
-    // Settled closed loop holds the READING on target, not the mixture.
-    afrCmd = widebandTrueFor(afrBase / 14.7, wbPart, cal.sensors.wideband) * 14.7;
-    fuelSteps.push({ label: 'Closed loop on a mis-scaled wideband', value: afrCmd / 14.7, unit: 'λ' });
   }
   const mults = [];
   const addF = (label, pct) => { if (pct) mults.push({ label, pct }); };
@@ -386,9 +384,10 @@ export function resolveEcuPoint({
     mafNetFactor,
     // Closed loop only where the ECU would actually be trimming; everywhere else it
     // runs open loop and the whole airflow error reaches the cylinder.
-    openLoopKpa: cal.fuel.closedLoop && !nitrous && (!cal.fuel.clStoichOnly || stoichTarget) ? cal.fuel.openLoopKpa : -1,
-    trimResidual: dyn.steadyTrims === false ? 1 : cal.fuel.trimResidual,
-    trimLimitPct: cal.fuel.stftLimit + cal.fuel.ltftLimit,
+    openLoopKpa: closedLoopAllowed ? cal.fuel.openLoopKpa : -1,
+    // The whole airflow error reaches the fuel sum. Taking it back out is the trims' job, off
+    // the wideband, in `settledTrims` here and step by step in LIVE.
+    trimResidual: 1,
     ecuFuel,
     fuelMult,
     cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1, vapourShare: dyn.vapourShare ?? 1,
@@ -425,7 +424,7 @@ export function resolveEcuPoint({
     },
     sensed: {
       mapKpa: sMap, iatC: sIatC, ectC: sEctC, ethanol: sEthanol, fault: sensorFault,
-      closedLoopRegion, dwell, coilMj: co.mj, rail, knockNoiseV: det.noiseV,
+      closedLoopRegion, chargeK, dwell, coilMj: co.mj, rail, knockNoiseV: det.noiseV,
       knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps,
     },
     breakdown: { timing: timingSteps, fuel: fuelSteps, ve: [{ label: 'VE table', value: veBase }, ...(camVe ? [{ label: 'Cam-angle correction', value: veVal }] : [])] },
@@ -565,8 +564,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     // ---- PROTECTIONS. Each acts on what the ECU can measure.
     let changed = false;
     const P = cal.protect;
-    const wbPart = hw.sensorHw?.wideband ?? 'lambda-0.5-1.5';
-    const sensedLambda = readSensor({ kind: 'wideband', value: pt.lambdaExhaust ?? pt.lambda, part: wbPart, scale: cal.sensors.wideband }).value;
+    const sensedLambda = sensedLambdaOf(pt, cal, hw, cond);
     // A lean reading while spraying shuts the nitrous off before anything else acts: it is
     // the likeliest cause, and the one that melts pistons.
     if (mod.nitrousFrac > 0 && cal.nitrous.leanCutEnabled && sensedLambda > cal.nitrous.leanCutLambda) {
@@ -575,7 +573,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
       mod.nitrousFrac = 0;
       changed = true;
     }
-    if (hw.turboOn && cal.boost.overboostEnabled && pt.boostPsi > solved.target + cal.boost.overboostMarginPsi) {
+    // On the boost the ECU can see: a MAP sensor that tops out below it never trips this.
+    if (hw.turboOn && cal.boost.overboostEnabled && (resolved.sensed.mapKpa - cond.env.baroKpa) / PSI_TO_KPA > solved.target + cal.boost.overboostMarginPsi) {
       protect.add('overboost');
       if (cal.boost.overboostAction === 'fuel-cut') { if (mod.cutFrac < 1) { mod.cutFrac = 1; changed = true; } } else if (mod.boostCutPsi < E.BOOST_CUT_ALL_PSI) { mod.boostCutPsi = E.BOOST_CUT_ALL_PSI; changed = true; }
     }
@@ -619,7 +618,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     if (!changed) break;
   }
 
-  const { pt, resolved, solved } = last;
+  const { pt, resolved, solved, trims } = last;
+  const fuelErr = fuelErrorsAt({ cal, hw, pt, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
   // Intake-temperature protection acts inside the spark resolve, not in the loop above,
   // so it is named here — a retard the player cannot see the reason for teaches nothing.
   if (cal.protect.iatEnabled && pt.sensedIat > cal.protect.iatLimitC) protect.add('iat');
@@ -638,7 +638,11 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     knockNoise: Number(resolved.sensed.knockNoiseV.toFixed(3)),
     knockFalse: Number(resolved.sensed.knockFalse.toFixed(1)),
     oilKpa: Math.round(oil),
-    sensedLambda: Number(readSensor({ kind: 'wideband', value: pt.lambdaExhaust ?? pt.lambda, part: hw.sensorHw?.wideband ?? 'lambda-0.5-1.5', scale: cal.sensors.wideband }).value.toFixed(3)),
+    sensedLambda: Number(sensedLambdaOf(pt, cal, hw, cond).toFixed(3)),
+    // The trims, only where the ECU is trimming: open loop has none to show.
+    ...(trims ? { stft: Number(trims.stftPct.toFixed(1)), ltft: Number(trims.ltftPct.toFixed(1)) } : {}),
+    ...(fuelErr ? { fuelErr } : {}),
+    sensedEct: Math.round(resolved.sensed.ectC), ect: Math.round(cond.ectC),
     ecuStoich: Number(resolved.sensed.ecuFuel.stoich.toFixed(2)),
     torqueLimitNm: Math.round(Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm))),
     protect: [...protect],
@@ -664,28 +668,68 @@ const NO_INTERVENTION = Object.freeze({
 });
 
 /**
+ * Where the fuel trims settle in closed loop, on what the wideband READS: short-term trim walks
+ * the reading onto the target, and long-term learns it until the short-term one rests at zero or
+ * the long-term one runs out of authority and leaves the rest to it. They correct everything the
+ * reading shows, whatever caused it (VE, MAF, dead time, pressure, the wrong fuel), which is
+ * why a tuner reads them as the size of the base error; and an error past both their limits is
+ * left in the mixture. A mis-scaled wideband is trimmed to a target it only appears to reach.
+ *
+ * @param {(trims: {stftPct: number, ltftPct: number}) => {pt: object, resolved: ReturnType<typeof resolveEcuPoint>}} run
+ *   the point with those trims applied
+ * @param {(pt: object) => number} readLambda the wideband as the ECU reads it
+ * @param {{stftLimit: number, ltftLimit: number}} fuel
+ */
+function settledTrims(run, readLambda, fuel) {
+  let trims = { stftPct: 0, ltftPct: 0 };
+  let at = run(trims);
+  if (!at.resolved.sensed.closedLoopRegion) return { ...at, trims: null };
+  // The fuel is not quite in proportion to the trim (dead time, a ballistic injector), so it
+  // takes a few steps, as the controller does.
+  for (let i = 0; i < 4; i += 1) {
+    const errPct = (readLambda(at.pt) / (at.resolved.input.afrCommanded / 14.7) - 1) * 100;
+    if (Math.abs(errPct) < E.TRIM_DEADBAND_PCT) break;
+    const total = (1 + trims.stftPct / 100) * (1 + trims.ltftPct / 100) * (1 + errPct / 100);
+    const ltftPct = clamp((total - 1) * 100, -fuel.ltftLimit, fuel.ltftLimit);
+    const stftPct = clamp((total / (1 + ltftPct / 100) - 1) * 100, -fuel.stftLimit, fuel.stftLimit);
+    if (ltftPct === trims.ltftPct && stftPct === trims.stftPct) break;
+    trims = { stftPct, ltftPct };
+    at = run(trims);
+  }
+  return { ...at, trims };
+}
+
+/**
  * One pass of a settled point: the operating point the hardware reaches with these
  * interventions in force, and the ECU's resolve of it.
  *
  * @param {object} at the point: `{cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear}`
  * @param {Interventions} m the interventions in force
- * @returns {{pt: object, resolved: ReturnType<typeof resolveEcuPoint>, solved: ReturnType<typeof solveOperatingPoint>}}
+ * @returns {{pt: object, resolved: ReturnType<typeof resolveEcuPoint>, solved: ReturnType<typeof solveOperatingPoint>,
+ *   trims: {stftPct: number, ltftPct: number}|null}} `trims` null in open loop
  */
 function settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m) {
   const solved = solveOperatingPoint({ cal, hw, cond, rpm, loadKpa: loadKpa * m.loadScale, throttlePct, gear, boostCutPsi: m.boostCutPsi });
-  const { pt, resolved } = evaluateEcu({
+  const run = (trims) => evaluateEcu({
     cal, hw, cond, tables, rpm, mapKpa: solved.man.mapKpa, boostPsi: solved.man.boostPsi,
     veActual: solved.veActual, cam: solved.cam, empKpa: solved.man.empKpa,
     dyn: {
-      steadyTrims: true, sensedTpsPct: clamp(throttlePct * m.loadScale, 0, 100),
+      ...trims, sensedTpsPct: clamp(throttlePct * m.loadScale, 0, 100),
       extraFuelPct: m.extraFuelPct, extraRetardDeg: m.extraRetardDeg, cutFrac: m.cutFrac,
       cutType: m.cutType, highDet: m.highDet, nitrousFrac: m.nitrousFrac,
     },
     ...(solved.man.blower ? { blower: solved.man.blower } : {}),
     ...(hw.turboOn ? { compressorEff: solved.man.compressorEff } : {}),
   });
-  return { pt, resolved, solved };
+  const { pt, resolved, trims } = settledTrims(run, (p) => sensedLambdaOf(p, cal, hw, cond), cal.fuel);
+  return { pt, resolved, solved, trims };
 }
+
+/** What the ECU reads on its wideband at a solved point. */
+const sensedLambdaOf = (pt, cal, hw, cond) => readSensor({
+  kind: 'wideband', value: pt.lambdaExhaust ?? pt.lambda, part: hw.sensorHw?.wideband ?? 'lambda-0.5-1.5', scale: cal.sensors.wideband,
+  fault: /** @type {any} */ (cond.faults ?? {}).wideband, fallback: 1,
+}).value;
 
 /**
  * What the tune asks of the engine at one settled point, before anything answers it.

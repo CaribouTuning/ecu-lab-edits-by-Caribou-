@@ -206,27 +206,6 @@ export const FAULTABLE_SENSORS = [
 ];
 
 /**
- * The true lambda at which a wideband, read through the ECU's scaling, reports a given
- * value. Closed loop trims until the READING is on target, so this is where the mixture
- * actually settles.
- *
- * @param {number} readLambda what closed loop is aiming the reading at
- * @param {string} part the controller fitted
- * @param {string} scale the scaling the ECU applies
- * @returns {number} true lambda
- */
-export function widebandTrueFor(readLambda, part, scale) {
-  if (part === scale) return readLambda;
-  const t = LINEAR_SCALES.wideband;
-  const ecu = t[scale] ?? t['lambda-0.5-1.5'];
-  const hw = t[part] ?? t['lambda-0.5-1.5'];
-  const [e0, e1] = WIDEBAND_WINDOW[scale] ?? [0, 5];
-  const [h0, h1] = WIDEBAND_WINDOW[part] ?? [0, 5];
-  const volts = e0 + ((readLambda - ecu.min) / (ecu.max - ecu.min)) * (e1 - e0);
-  return hw.min + ((volts - h0) / (h1 - h0)) * (hw.max - hw.min);
-}
-
-/**
  * Every place the ECU's sensor settings disagree with the parts fitted on BUILD — the
  * silent mistake behind most of what the sensor lesson teaches, listed so the player
  * can see it and fix it in one move instead of discovering it on the dyno.

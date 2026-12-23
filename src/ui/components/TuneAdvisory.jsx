@@ -15,7 +15,7 @@
 
 import React from 'react';
 
-import { KNOCK_SAFETY_DEG } from '../../sim/index.js';
+import { KNOCK_SAFETY_DEG, SETUP_CAUSES } from '../../sim/index.js';
 
 import { VE_LOG_GOOD_PCT } from './advisorReports.js';
 import styles from './TuneAdvisory.module.css';
@@ -36,7 +36,9 @@ export function TuneAdvisory({ kind, report }) {
 }
 
 /** Where each cause of a missed mixture is fixed, for the spark page's fuel-first note. */
-const FIX_PAGE = { injectors: 'BUILD › FUEL SYSTEM', pump: 'BUILD › FUEL SYSTEM', injscale: 'TUNE › INJECTORS', maf: 'TUNE › SENSORS', ve: 'TUNE › AIRFLOW', float: 'BUILD › HEADS AND CAM, the valve springs' };
+const FIX_PAGE = {
+  ...Object.fromEntries(Object.entries(SETUP_CAUSES).map(([id, c]) => [id, c.page.replace('→', '›')])),
+  injectors: 'BUILD › FUEL SYSTEM', pump: 'BUILD › FUEL SYSTEM', injscale: 'TUNE › INJECTORS', maf: 'TUNE › SENSORS', ve: 'TUNE › AIRFLOW', float: 'BUILD › HEADS AND CAM, the valve springs' };
 
 /**
  * The nitrous's trouble, on the page a player would otherwise look at: knock or a missed
@@ -266,11 +268,12 @@ function AfrAdvisory({ report }) {
     case 'table-missed': {
       const w = detail.worst;
       const pct = Math.round(Math.abs(w.afr / w.afrCommanded - 1) * 100);
-      const fix = {
+      const setup = SETUP_CAUSES[w.cause];
+      const fix = setup && w.cause !== 'maf' ? <>{setup.name.charAt(0).toUpperCase() + setup.name.slice(1)} does not match the parts fitted: set it on <b className={styles.emInk}>{setup.page.replace('→', '›')}</b> first, as the pull log says, then pull again.</> : {
         injectors: <>The injectors are at their limit there: fit larger ones on <b className={styles.emInk}>BUILD › FUEL SYSTEM</b>, then set their flow on TUNE › INJECTORS.</>,
         pump: <>The pump cannot hold rail pressure at that demand: fit a bigger one on <b className={styles.emInk}>BUILD › FUEL SYSTEM</b>.</>,
         injscale: <>The ECU is set for a different injector than the one fitted: set the flow on <b className={styles.emInk}>TUNE › INJECTORS</b> first, then pull again.</>,
-        maf: <>The MAF is mis-scaled for the parts fitted: set the MAF scalar on <b className={styles.emInk}>TUNE › SENSORS</b> first, then pull again.</>,
+        maf: <>The MAF scalar is wrong for the parts fitted: set the MAF scalar on <b className={styles.emInk}>TUNE › SENSORS</b> first, then pull again.</>,
         ve: <>The ECU&apos;s air estimate is about {pct}% {w.lean ? 'low' : 'high'} there: on <b className={styles.emInk}>TUNE › AIRFLOW</b>, use Correct VE from logs (or {w.lean ? 'raise' : 'lower'} those VE cells by about {pct}%).</>,
         float: <>The valves float above {(w.floatRpm ?? 0).toLocaleString('en-US')} RPM (Hardware, in the pull log): the filling falls off a cliff there, more steeply than the VE table can bend between its breakpoints, so no VE edit settles it. Fix the float first, on <b className={styles.emInk}>BUILD › HEADS AND CAM</b> (the pull log gives the spring rate), then pull again.</>,
       }[w.cause ?? 've'];

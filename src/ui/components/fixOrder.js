@@ -18,8 +18,8 @@
 
 /** @type {{id: string, label: string, types: string[]}[]} */
 export const FIX_STEPS = [
-  { id: 'setup', label: 'Setup', types: ['pastTable', 'injscale', 'mapsensor', 'maf', 'wideband', 'fueltype'] },
-  { id: 'fuel', label: 'Fuel', types: ['missedmix', 'rich', 'lean', 'valve', 'fuel', 'rail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
+  { id: 'setup', label: 'Setup', types: ['pastTable', 'injscale', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
+  { id: 'fuel', label: 'Fuel', types: ['missedmix', 'trims', 'rich', 'lean', 'valve', 'fuel', 'rail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
   { id: 'spark', label: 'Spark', types: ['knock', 'unheardknock', 'falseknock', 'knockprot', 'iatprot', 'egtprot', 'timing'] },
   { id: 'boost', label: 'Boost', types: ['underboost', 'backpressure', 'overboost', 'boostctl', 'compressor', 'blower'] },
   { id: 'nitrous', label: 'Nitrous', types: ['nitrouslean', 'nitrousknock', 'bottle', 'nitrouswindow'] },
@@ -75,20 +75,23 @@ export function inFixOrder(events) {
     .map(({ e }) => e);
 }
 
+/** The entries for a constant that does not describe the part fitted: each moves every pulse. */
+const SETUP = ['injscale', 'portscale', 'maf', 'mapsensor', 'tempsensor', 'fuelpress', 'deadtime'];
+
 /**
  * What can cause what, among the pull log's own entries: for each kind of entry, the kinds
  * that, logged over the same RPM, explain it.
  * @type {Record<string, string[]>}
  */
 const CAUSED_BY = {
-  lean: ['missedmix', 'pastTable', 'injscale', 'maf', 'mapsensor', 'fueltype', 'wideband', 'rail', 'fuel'],
-  rich: ['missedmix', 'pastTable', 'injscale', 'maf', 'mapsensor', 'fueltype', 'wideband'],
+  lean: ['missedmix', 'pastTable', ...SETUP, 'fueltype', 'wideband', 'rail', 'fuel'],
+  rich: ['missedmix', 'pastTable', ...SETUP, 'fueltype', 'wideband'],
   fuel: ['injscale'],
   dutyprot: ['fuel', 'injscale'],
-  leanprot: ['lean', 'pastTable', 'injscale', 'maf', 'mapsensor', 'rail', 'fuel', 'dutyprot'],
-  valve: ['lean', 'pastTable'],
+  leanprot: ['lean', 'pastTable', ...SETUP, 'rail', 'fuel', 'dutyprot'],
+  valve: ['lean', 'pastTable', ...SETUP],
   misfire: ['missedmix', 'lean', 'rich'],
-  knock: ['missedmix', 'pastTable', 'lean', 'injscale', 'maf', 'mapsensor', 'fueltype'],
+  knock: ['missedmix', 'pastTable', 'lean', ...SETUP, 'fueltype'],
   unheardknock: ['pastTable', 'lean', 'knock'],
   knockprot: ['knock', 'unheardknock', 'pastTable', 'lean'],
   egtprot: ['missedmix', 'lean', 'knock', 'pastTable'],

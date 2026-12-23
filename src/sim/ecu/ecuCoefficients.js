@@ -306,6 +306,26 @@ export const ECU_COEFF = Object.freeze({
   WEAK_PUMP_HEALTH: 0.55,
   LOW_OIL_HEALTH: 0.25,
 
+  // ---- Closed-loop fuelling on a settled point.
+  /**
+   * Reading error the trims leave alone, percent. A switching O2 controller walks the mixture
+   * a little either side of target for ever; inside this the average is on target.
+   */
+  TRIM_DEADBAND_PCT: 0.5,
+
+  /** Trims past this are worth a pull log entry, percent: tuners aim for single figures. */
+  TRIM_REPORT_PCT: 10,
+
+  // ---- Naming the setup mistake behind a missed mixture (fuelCauses.js). Reporting choices.
+  /** A setup error smaller than this is not carried on the point, percent of the fuel. */
+  SETUP_ERROR_MIN_PCT: 0.5,
+  /** Below this it is not worth an entry, or the blame for a miss, percent. */
+  SETUP_CAUSE_MIN_PCT: 1.5,
+  /** The share of a miss a setup error must make up to be named as its cause. */
+  SETUP_CAUSE_SHARE: 0.2,
+  /** Dead time this close to the injector's own is right: finer than its data is given, ms. */
+  DEADTIME_TOLERANCE_MS: 0.03,
+
   // ---- Ethanol.
   /** Octane gained from E85 to pure ethanol. */
   ETHANOL_OCTANE_PAST_E85: 2,

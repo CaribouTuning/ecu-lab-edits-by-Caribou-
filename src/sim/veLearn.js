@@ -68,8 +68,8 @@ const sample = (parts) => ({ ...parts, ratio: parts.lambdaRatio * parts.trim * p
 const fuelledByProtection = (protect) => (protect ?? []).some((k) => k === 'egt' || k === 'fuelpressure' || k === 'nitrous lean');
 
 /**
- * Samples from a dyno pull. A pull runs at full throttle, open loop, so its mixture
- * error is all the ECU's air estimate. Only valid while the tables it was taken with are
+ * Samples from a dyno pull. At full throttle, open loop, its mixture error is all the ECU's air
+ * estimate; in closed loop the error is in the trims the point logged, as it is on LIVE. Only valid while the tables it was taken with are
  * the ones on screen — the caller drops a stale pull.
  *
  * @param {object[]} points the pull's points
@@ -78,12 +78,12 @@ const fuelledByProtection = (protect) => (protect ?? []).some((k) => k === 'egt'
 export function veSamplesFromPull(points) {
   const out = [];
   for (const p of points ?? []) {
-    if (!p.openLoop || !(p.sensedLambda > 0) || !(p.afrCommanded > 0)) continue;
+    if ((!p.openLoop && p.stft == null) || !(p.sensedLambda > 0) || !(p.afrCommanded > 0)) continue;
     if ((p.nitrousLbMin ?? 0) > 0 || p.fuelLimited || p.fuelStarved || fuelledByProtection(p.protect)) continue;
     if ((p.cutPct ?? 0) > 0 || (p.misfire ?? 0) > 0) continue;
     const s = sample({
       rpm: p.rpm, mapKpa: p.ecuLoad ?? p.sensedMap ?? p.map, lambdaRatio: p.sensedLambda / (p.afrCommanded / 14.7),
-      trim: 1, maf: 1 + (p.trimPct ?? 0) / 100, rescale: 1, source: 'pull',
+      trim: (1 + (p.stft ?? 0) / 100) * (1 + (p.ltft ?? 0) / 100), maf: 1 + (p.trimPct ?? 0) / 100, rescale: 1, source: 'pull',
     });
     if (!(s.ratio > 0.6 && s.ratio < 1.6)) continue;
     out.push(s);

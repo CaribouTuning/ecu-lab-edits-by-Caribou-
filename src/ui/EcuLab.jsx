@@ -1340,7 +1340,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   /** @type {{state: 'none'|'stale'|'part-load'|'unused'|'ok', changed?: string[]}} */
   const pullInfo = !veLogOpen || !result ? { state: 'none' }
     : !pullFresh ? { state: 'stale', changed: runs?.[0]?.inputs ? diffMeasuredInputs(runs[0].inputs, measuredInputs(build, tune, loadKpa)) : [] }
-      : result.points.every((p) => !p.openLoop) ? { state: 'part-load' }
+      : result.points.every((p) => !p.openLoop && p.stft == null) ? { state: 'part-load' }
         : veLogPull.length === 0 ? { state: 'unused' } : { state: 'ok' };
   const veLog = veLogOpen ? {
     pull: veLogPull, live: veLogLive, airModel, pullInfo,

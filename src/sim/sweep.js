@@ -27,6 +27,7 @@ import { loadFor, needsAirmass, readEcuTable, truthReader } from './layouts.js';
 import { CURVE_RPM, IDLE_COLUMN_MAX_RPM, LOAD, OPEN_LOOP_KPA, RPM, SPARK_MIN_DEG } from './tables.js';
 import { ecuSweepEvents } from './ecu/ecuEvents.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
+import { setupCause, setupFixText } from './ecu/fuelCauses.js';
 import { ecuDemandPoint, ecuSteadyPoint } from './ecu/strategy.js';
 import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
 
@@ -84,6 +85,9 @@ export function mafErrorFactor(mods, turboOn) {
   if (turboOn) base *= COEFF.MAF_ERROR_TURBO;
   return base;
 }
+
+/** This far richer than best power, maxed injectors are being asked for fuel nobody needs, AFR. */
+const FUEL_EXCESS_AFR = 0.7;
 
 /** Knock separated by no more than this much quiet is reported as one band. */
 const KNOCK_MERGE_GAP_RPM = 600;
@@ -513,11 +517,13 @@ export function simulateSweep({
     const lean = deliveryLean > 0;
     const pct = Math.max(1, Math.round(Math.abs(peak.afr / peak.afrCommanded - 1) * 100));
     const where = `${tableRowsAt(peak.map, layout, peak.airCharge)} around ${peak.rpm} RPM`;
-    switch (missedMixCause(run, { injectorCc, ecuInjectorCc })) {
+    const cause = missedMixCause(run, { injectorCc, ecuInjectorCc });
+    switch (cause) {
       case 'injectors': return `Fuel first: the injectors are at their limit here, so the table's mixture cannot be delivered. On BUILD → FUEL SYSTEM fit larger injectors, then set their flow on TUNE → INJECTORS.`;
       case 'pump': return `Fuel first: the pump cannot hold rail pressure at this demand. Fit a bigger pump on BUILD → FUEL SYSTEM.`;
       case 'injscale': return `Fuel first: the ECU is set for ${ecuInjectorCc} cc injectors and ${injectorCc} cc are fitted, so every pulse is ${(injectorCc / ecuInjectorCc).toFixed(2)}× what it means to give. Set the flow on TUNE → INJECTORS (its own entry in this log), then pull again before touching the tables.`;
-      case 'maf': return `Fuel first: the MAF is mis-scaled for the parts fitted, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
+      case 'maf': return `Fuel first: the MAF scalar is wrong, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
+      case 'map': case 'iat': case 'ect': case 'stoich': case 'portscale': case 'press': case 'dead': return `Fuel first: ${setupFixText(cause)}`;
       default: {
         // Boost past the last load row reads that row, and so does full throttle without it:
         // one number cannot be right for both, so correcting it for one pull undoes the other.
@@ -666,13 +672,18 @@ export function simulateSweep({
     // The direct bank is "not the one out of room" only if it is under its own limit too:
     // both can saturate at once (small direct injectors AND a small kit).
     const directHasRoom = peak.duty <= (ecu?.cal?.injector?.maxDutyPct ?? 90);
+    // Out of time while already richer than best power: the injectors are asked for fuel the engine
+    // does not need, and larger ones would only deliver more of it.
+    const overFuelled = !spraying(peak) && peak.afr < peak.bestAfr - FUEL_EXCESS_AFR;
+    const excess = overFuelled ? injMismatch ? 'injscale' : setupCause(run) : null;
     const impact = Math.max(4, Math.round(10 * (0.3 + 0.7 * rangeFrac(run))));
     events.push({
       type: 'fuel', severity: 2, impact,
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
       msg: `${portLimited ? 'Port injectors' : 'Injectors'} maxed across ${rangeLabel(run)} (up to ${peakDuty}% duty) — mixture leaned to ${peak.afr.toFixed(1)}:1`,
       cause: `Required pulse width (${peakPw} ms) exceeds 90% of the ${(120000 / peak.rpm).toFixed(1)} ms available per engine cycle at ${peak.rpm} RPM, so the ${portLimited ? 'port kit' : `${injectorLabel} injectors`} physically cannot deliver the commanded fuel.${portLimited ? ` ${directHasRoom ? 'The direct injectors are not the ones out of room: the port share table is sending the kit more of the fuel than it can flow.' : 'The direct injectors are out of room too, so moving fuel between the banks cannot fix this on its own.'}` : ''}${fuel.stoich < 12 ? ` ${octaneLabel} needs roughly ${(14.7 / fuel.stoich).toFixed(2)}× the fuel volume of gasoline at the same lambda — a big part of why you ran out here.` : ''}`,
-      fix: `${portLimited ? `On BUILD → FUEL SYSTEM, fit a larger port injection kit (then enter its flow rate on TUNE → INJECTORS)${directHasRoom ? ', or lower the port share where it runs out so the direct injectors carry more.' : ' and larger direct injectors, since both banks are out of room.'}` : 'On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 80–85% duty at peak — then enter their flow rate on TUNE → INJECTORS.'} Or ${turboOn || blower ? `${blower ? 'fit a larger blower pulley in this range on BUILD → INDUCTION' : 'lower the boost target in this range on TUNE → BOOST'}` : 'lower the rev limit'} so demand fits the injectors you have.${fuel.stoich < 12 ? ` ${octaneLabel} needs about ${(14.7 / fuel.stoich).toFixed(1)}× gasoline's fuel volume; gasoline would fit these injectors, but gives up knock margin.` : ''}`,
+      fix: overFuelled ? `${excess === 'injscale' ? 'Set the injector flow rate on TUNE → INJECTORS first (its own entry in this log).' : excess ? setupFixText(excess) : peak.afrCommanded < peak.bestAfr - FUEL_EXCESS_AFR ? `The AFR target asks for more fuel than makes power: on TUNE → FUEL, lean it in this range to about ${peak.bestAfr.toFixed(1)}:1.` : 'The engine is getting more fuel than its AFR table asks for: correct the VE table on TUNE → AIRFLOW with Correct VE from logs.'} The mixture is already richer than best power here, so larger injectors are not the fix: with the fuel right, check the duty again.`
+        : `${portLimited ? `On BUILD → FUEL SYSTEM, fit a larger port injection kit (then enter its flow rate on TUNE → INJECTORS)${directHasRoom ? ', or lower the port share where it runs out so the direct injectors carry more.' : ' and larger direct injectors, since both banks are out of room.'}` : 'On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 80–85% duty at peak — then enter their flow rate on TUNE → INJECTORS.'} Or ${turboOn || blower ? `${blower ? 'fit a larger blower pulley in this range on BUILD → INDUCTION' : 'lower the boost target in this range on TUNE → BOOST'}` : 'lower the rev limit'} so demand fits the injectors you have.${fuel.stoich < 12 ? ` ${octaneLabel} needs about ${(14.7 / fuel.stoich).toFixed(1)}× gasoline's fuel volume; gasoline would fit these injectors, but gives up knock margin.` : ''}`,
     });
   });
 
@@ -695,6 +706,8 @@ export function simulateSweep({
         : spraying(peak)
           ? baseVeOff(peak) < -0.08 ? baseFuelFix(peak) : nitrousFuelFix(peak, 'more')
           : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR && afterFloat(run, peak) ? floatMixFix()
+          : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR && missedMixCause(run, { injectorCc, ecuInjectorCc }) !== 've'
+          ? deliveryFix(peak, run, peak.afr - peak.afrCommanded)
           : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR
           ? `Fuel delivery isn't hitting the target, so don't ask for a richer number to make up for it. Correct the VE table in this range on TUNE → AIRFLOW (log a pull and accept the suggested cells), then check the injector flow rate on TUNE → INJECTORS and the MAF and sensor scaling on TUNE → SENSORS match the parts on BUILD.`
           : `On TUNE → FUEL, richen the AFR target in these cells to about ${peak.bestAfr.toFixed(1)}:1 (λ ${(peak.bestAfr / 14.7).toFixed(2)})${peak.boostPsi > 1 ? ' — richer than the NA best-power mixture, because boost needs the charge cooling' : ''}.${missedTarget(peak) ? ' Then correct the VE table there on TUNE → AIRFLOW, so the engine gets what the target asks for.' : ''}`,
@@ -722,6 +735,26 @@ export function simulateSweep({
         msg: `Mixture ${lean ? 'leaner' : 'richer'} than the AFR table asks for across ${rangeLabel(run)}: ${peak.afr.toFixed(1)}:1 where it asks for ${peak.afrCommanded.toFixed(1)}:1`,
         cause: `The AFR table asks for ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(peak.map)} kPa and the engine got ${peak.afr.toFixed(1)}:1. What reaches the cylinder is not what the ECU meant to give it, so the fuelling is what to fix.${targetNote(peak)} ${lean ? 'Lean under load runs hotter and knocks sooner.' : 'Rich past best power costs torque and washes the bores.'}`,
         fix: afterFloat(run, peak) ? floatMixFix() : deliveryFix(peak, run, miss).replace(/^Fuel first: (.)/, (m, c) => c.toUpperCase()),
+      });
+    });
+  }
+
+  // Closed loop hides a fuelling error in its trims: the mixture reads right, and the number to
+  // read is the correction. Large ones are the same fault full throttle shows with no trims to
+  // cover it. A constant that explains them has its own entry.
+  const trimOf = (p) => ((1 + (p.stft ?? 0) / 100) * (1 + (p.ltft ?? 0) / 100) - 1) * 100;
+  for (const add of [true, false]) {
+    groupRuns(points, (p) => p.stft != null && !spraying(p) && (add ? trimOf(p) : -trimOf(p)) >= ECU_COEFF.TRIM_REPORT_PCT).forEach((run) => {
+      if (missedMixCause(run, { injectorCc, ecuInjectorCc }) !== 've') return;
+      const peak = run.reduce((a, b) => (Math.abs(trimOf(b)) > Math.abs(trimOf(a)) ? b : a));
+      const pct = Math.round(Math.abs(trimOf(peak)));
+      const railed = missesTarget(peak);
+      events.push({
+        type: 'trims', severity: railed ? 2 : 1, impact: Math.max(3, Math.round((railed ? 10 : 6) * (0.3 + 0.7 * rangeFrac(run)))),
+        rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
+        msg: `Fuel trims are ${add ? 'adding' : 'pulling'} ${pct}% across ${rangeLabel(run)} to ${railed ? 'chase the target, and have run out of range' : 'hold the target'} (short-term ${peak.stft > 0 ? '+' : ''}${peak.stft}%, long-term ${peak.ltft > 0 ? '+' : ''}${peak.ltft}%)`,
+        cause: `In closed loop the ECU corrects its fuel until the wideband reads the target, so ${railed ? 'even its full correction does not reach it' : 'the mixture looks right'} and the trims show what the base tune is off by. Healthy trims sit within a few percent. The VE table here says ${add ? 'less' : 'more'} air than the engine takes in, and with the throttle open far enough for open loop nothing covers for it.`,
+        fix: `On TUNE → AIRFLOW, use Correct VE from logs, which reads the trims of this pull, or ${add ? 'raise' : 'lower'} the VE cells in ${tableRowsAt(peak.map, layout, peak.airCharge)} around ${peak.rpm} RPM by about ${pct}%.`,
       });
     });
   }
@@ -769,27 +802,37 @@ export function simulateSweep({
       fix: spraying(peak) && baseVeOff(peak) > 0.08 ? baseFuelFix(peak)
         : spraying(peak) ? nitrousFuelFix(peak, 'less')
         : peak.afrCommanded / 14.7 >= COEFF.RICH_DAMAGE_LAMBDA && afterFloat(run, peak) && !injMismatch ? floatMixFix()
+        : peak.afrCommanded / 14.7 >= COEFF.RICH_DAMAGE_LAMBDA && !injMismatch && setupCause(run)
+        ? `The AFR target asked for ${peak.afrCommanded.toFixed(1)}:1 and the engine got ${peak.afr.toFixed(1)}:1. ${setupFixText(setupCause(run))}`
         : peak.afrCommanded / 14.7 >= COEFF.RICH_DAMAGE_LAMBDA
         ? `The AFR target asked for ${peak.afrCommanded.toFixed(1)}:1 and the engine got ${peak.afr.toFixed(1)}:1, so the fuelling is off.${targetNote(peak)} ${injMismatch ? `Fix the injector flow rate on TUNE → INJECTORS first (its own entry in this log) — it alone makes every pulse ${(injectorCc / ecuInjectorCc).toFixed(1)}× too big. Then correct` : 'Correct'} the VE table on TUNE → AIRFLOW, and check the MAF scalar on TUNE → SENSORS matches the parts on BUILD.`
         : `The AFR target itself asks for this much fuel. On TUNE → FUEL, lean the target in these cells back to about ${peak.bestAfr.toFixed(1)}:1 (λ ${(peak.bestAfr / 14.7).toFixed(2)}).${missedTarget(peak) ? ' Then check the VE table on TUNE → AIRFLOW and the injector flow rate on TUNE → INJECTORS, because the engine is getting even more than the target.' : ''}`,
     });
   });
 
-  groupRuns(points, (p) => p.mafFlag).forEach((run) => {
+  groupRuns(points, (p) => p.mafFlag || Math.abs(p.fuelErr?.maf ?? 0) > MIXTURE_TOLERANCE_PCT).forEach((run) => {
     const avgTrim = run.reduce((s, p) => s + p.trimPct, 0) / run.length;
     // `trimPct` is the MAF reading's error: below zero the MAF under-reads the air, the
     // ECU fuels for less air than there is, and the engine runs LEAN (point.js divides
     // the commanded lambda by this factor). This was once the other way round, and the
     // log told a player with a lean cold-air intake to expect a rich one.
     const direction = avgTrim < 0 ? 'lean' : 'rich';
-    const source = mods.intake && turboOn ? 'the bigger intake and turbo plumbing'
+    const trimmed = run.every((p) => p.stft != null);
+    // A part that moves the reading, and still explains it at this scalar; otherwise the number is just wrong.
+    const partErr = mafErrorFactor(mods, turboOn) - 1;
+    // The parts explain it where the error is the size they make: all of them, or the intake alone
+    // on a turbo engine whose scalar already covers its own plumbing.
+    const madeBy = (err) => Math.abs(err) > 0.01 && Math.abs(avgTrim / 100 - err) < 0.02;
+    const intakeOnly = mods.intake && madeBy(COEFF.MAF_ERROR_INTAKE - 1);
+    const byParts = intakeOnly || madeBy(partErr);
+    const source = mods.intake && turboOn && !intakeOnly ? 'the bigger intake and turbo plumbing'
       : mods.intake ? 'the bigger intake' : 'the turbo plumbing';
     const impact = Math.round(8 * (0.3 + 0.7 * rangeFrac(run)));
     events.push({
       type: 'maf', severity: 1, impact,
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
-      msg: `MAF reading about ${Math.abs(avgTrim).toFixed(0)}% ${avgTrim < 0 ? 'low' : 'high'} across ${rangeLabel(run)} — running ${direction}`,
-      cause: `${source.charAt(0).toUpperCase() + source.slice(1)} changed how much air reads across the MAF sensor at a given flow rate, and the ECU has not been rescaled for it. It sees ${avgTrim < 0 ? 'less' : 'more'} air than the engine really takes in, so it fuels ${avgTrim < 0 ? 'too little' : 'too much'}.`,
+      msg: `MAF reading about ${Math.abs(avgTrim).toFixed(0)}% ${avgTrim < 0 ? 'low' : 'high'} across ${rangeLabel(run)} — ${trimmed ? `the fuel trims are ${avgTrim < 0 ? 'adding' : 'pulling'} fuel to cover it` : `running ${direction}`}`,
+      cause: `${byParts ? `${source.charAt(0).toUpperCase() + source.slice(1)} changed how much air reads across the MAF sensor at a given flow rate, and the ECU has not been rescaled for it.` : `The MAF scalar (${mafScalar.toFixed(2)}) does not suit the air meter and pipework fitted.`} An airflow error is the same share at every speed, which is what tells it from a VE table that is off in places. The ECU sees ${avgTrim < 0 ? 'less' : 'more'} air than the engine really takes in, so it fuels ${avgTrim < 0 ? 'too little' : 'too much'}.${run.some((p) => p.stft != null) ? ' In closed loop the trims hide it; at full throttle, in open loop, nothing does.' : ''}`,
       fix: `On TUNE → SENSORS, ${avgTrim < 0 ? 'raise' : 'lower'} the MAF scalar from ${mafScalar.toFixed(2)} to about ${(mafScalar * 100 / (100 + avgTrim)).toFixed(2)}, which cancels this. Re-pull and check the actual AFR trace sits on the commanded one.`,
     });
   });
@@ -954,11 +997,18 @@ export function simulateSweep({
   }
 
   if (ecu) {
-    events.push(...ecuSweepEvents(points, { cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler }));
+    events.push(...ecuSweepEvents(points, { cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts }));
     // One cause, one fix. Where this log already names a sensor or injector scaling error,
     // that error IS the lean the protection caught: the airflow or the fuel the ECU computes
     // is off by it everywhere.
+    // A smaller setup error gives the same lean where it is the biggest cause of it.
     const scaling = events.find((e) => e.type === 'maf' || e.type === 'injscale');
+    const told = scaling ? null : setupCause(points.filter((p) => (p.protect ?? []).includes('lean')).map((p) => ({ ...p, afr: (p.leanTripLambda ?? p.lambda) * 14.7 })));
+    if (told) {
+      for (const e of events) {
+        if (e.type === 'leanprot' && /raise the VE cells/.test(String(e.fix ?? ''))) e.fix = `${setupFixText(told)} The protection saved the engine; it is not the fix.`;
+      }
+    }
     if (scaling) {
       for (const e of events) {
         if (e.type !== 'leanprot' || !/raise the VE cells/.test(String(e.fix ?? ''))) continue;

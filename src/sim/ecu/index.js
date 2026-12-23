@@ -14,6 +14,7 @@ export * from './ecuEvents.js';
 export * from './ecuHardware.js';
 export * from './ecuTables.js';
 export * from './fuelBlend.js';
+export * from './fuelCauses.js';
 export * from './knockSensor.js';
 export * from './liveEcu.js';
 export * from './sensors.js';
