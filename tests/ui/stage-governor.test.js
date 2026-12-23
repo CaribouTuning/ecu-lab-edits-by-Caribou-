@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { CRAWL_FRAME_MS, DPR_LADDER, LOOKS, SLOW_FRAME_MS, SLOW_RUN, STALL_MS, WARMUP_FRAMES, createGovernor } from '../../src/ui/desk/stageGovernor.js';
+import { CRAWL_FRAME_MS, DPR_LADDER, LOOKS, SLOW_FRAME_MS, SLOW_RUN, STALL_MS, WARMUP_FRAMES, WARMUP_MS, createGovernor } from '../../src/ui/desk/stageGovernor.js';
 
 /** A governor past its warm-up, as it is a few seconds into a scene. */
 function warm(start) {
@@ -71,11 +71,25 @@ describe('the stage governor', () => {
   it('does not judge a scene while it is compiling its shaders: slow first frames never step it down', () => {
     const g = createGovernor();
     // A fast device's first second or two: every frame slow, none of them its real speed.
-    expect(feed(g, WARMUP_FRAMES, 120)).toBe(0);
+    expect(feed(g, Math.floor(WARMUP_MS / 120), 120)).toBe(0);
     expect(g.rung).toBe(0);
     // Then it holds its frame rate, and stays at full resolution.
     expect(feed(g, 2000, 14)).toBe(0);
     expect(g.rung).toBe(0);
+  });
+
+  it('a machine too slow for any of it is told so in seconds, not left crawling', () => {
+    const g = createGovernor();
+    let ms = 0;
+    while (!g.hopeless && ms < 60000) { g.frame(200, true); ms += 200; }
+    expect(g.hopeless).toBe(true);
+    expect(ms).toBeLessThan(20000);
+  });
+
+  it('one that manages on the last rung keeps its 3D', () => {
+    const g = createGovernor(DPR_LADDER.length - 1);
+    feed(g, 2000, 90);
+    expect(g.hopeless).toBe(false);
   });
 
   it('starts where a previous visit settled, clamped to the ladder', () => {

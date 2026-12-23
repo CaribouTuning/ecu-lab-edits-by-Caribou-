@@ -3,7 +3,7 @@
 import { world as W } from '../tokens.js';
 import { THREE, box, cyl, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
 import { createFloorMirror } from './floorMirror.js';
-import { concreteFloor, realize, roomReflections, shopFilm } from './realize.js';
+import { concreteFloor, realize, roomReflections, shopFilm, carReflections, contactShadow } from './realize.js';
 import { makeCar } from '../world/models/car.js';
 import { makeEngine } from '../world/models/engine.js';
 import { dressShop } from './shopDetail.js';
@@ -873,6 +873,15 @@ export function buildShopScene(stage, init) {
     settleMachine(dyno, [dyno.userData.fan, dyno.userData.fan?.parent, ...(dyno.userData.rollers ?? [])]);
     settleMachine(lift, [lift.userData.carriage]);
   };
+  const carRoom = baked ? carReflections(stage.renderer) : null;
+  /** @param {ReturnType<typeof makeCar>|null} car */
+  const showroom = (car) => {
+    if (!car || !carRoom) return;
+    car.group.traverse((o) => {
+      const m = /** @type {THREE.MeshStandardMaterial} */ (/** @type {THREE.Mesh} */ (o).material);
+      if (m?.isMeshStandardMaterial) m.envMap = carRoom;
+    });
+  };
   const placeCars = (cars) => {
     shadowDue = 3;
     const rollers = cars.rollers !== false;
@@ -908,6 +917,14 @@ export function buildShopScene(stage, init) {
       root.add(liftCar.group);
     }
     realize(root);
+    showroom(dynoCar);
+    showroom(liftCar);
+    if (dynoCar && baked) {
+      const { wheelbase, wid } = dynoCar.dims;
+      const under = contactShadow(wid * 0.8, wheelbase * 1.25, 0.35, 0.6);
+      under.position.y = 0.03;
+      dynoCar.group.add(under);
+    }
   };
   placeCars(init.cars ?? { dyno: {}, lift: {} });
 
@@ -966,6 +983,10 @@ export function buildShopScene(stage, init) {
     standMonitor: standCart.monitor, standConsole: standCart.console,
     buildMonitor: buildCart.monitor,
   };
+  if (baked) {
+    for (const c of [dynoCart, standCart, buildCart]) c.group.add(contactShadow(0.72, 0.5));
+    for (const st of [buildStand, runStand]) { const c = contactShadow(1.1, 0.7, 0.2, 0.5); c.position.x = 0.35; st.group.add(c); }
+  }
   // ---- your desk, and the laptop on it ----
   const desk = new THREE.Group();
   desk.userData.spot = 'laptop';

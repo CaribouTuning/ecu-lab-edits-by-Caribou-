@@ -20,7 +20,7 @@ const E = W.engine;
  */
 const FINISHES = [
   // As cast: blocks, heads, plenums, housings. A pebbled grey with a soft sheen.
-  [[E.block, E.head, E.plenum, E.turboCold, W.metal], { metalness: 0.65, roughness: 0.56, env: 0.85, deep: 0.5, grain: 'cast' }],
+  [[E.block, E.head, E.plenum, E.turboCold, W.metal], { metalness: 0.55, roughness: 0.6, env: 0.8, deep: 0.46, grain: 'cast' }],
   // Machined and painted alloy: a rim, a disc, trim.
   [[W.metalLight, W.rim, W.brake, E.pulleyBright], { metalness: 0.8, roughness: 0.42, env: 0.85, deep: 0.55, grain: 'machined' }],
   [[E.polished, E.bolt], { metalness: 0.85, roughness: 0.4, env: 0.85, deep: 0.48, grain: 'machined' }],
@@ -193,6 +193,67 @@ export function roomReflections(renderer) {
   const tex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   pm.dispose();
   return tex;
+}
+
+/**
+ * What the cars mirror: a dark room with a few long narrow lamps in it, as a car is lit to be
+ * looked at. The shop's own panorama is an even grey from where a car stands, and a clear coat
+ * over an even grey is satin plastic: it is the strips running along a panel that show its shape.
+ * @param {THREE.WebGLRenderer} renderer
+ */
+export function carReflections(renderer) {
+  const s = new THREE.Scene();
+  const flat = (/** @type {number} */ v, warm = 0) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)), side: THREE.DoubleSide });
+  const add = (/** @type {THREE.BufferGeometry} */ g, /** @type {THREE.Material} */ m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); s.add(o); return o; };
+  add(new THREE.BoxGeometry(16, 6, 15), flat(0.05), 0, 2);
+  // The slab throws a little back up: the sills and the tail are never quite black.
+  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.16, 0.08), 0, -0.9);
+  // The rows of tubes, along the room.
+  for (const x of [-4.4, -1.4, 1.4, 4.4]) add(new THREE.BoxGeometry(0.34, 0.05, 9), flat(6, 0.05), x, 3.6, 0);
+  // Each wall washed from above, brightest at the top: a horizon for the flanks.
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.05, 0.5, 11), flat(1.1, 0.06), sx * 7.6, 2.5);
+    add(new THREE.BoxGeometry(0.05, 1.2, 12), flat(0.22, 0.1), sx * 7.7, 1.3);
+  }
+  for (const sz of [-1, 1]) {
+    add(new THREE.BoxGeometry(7, 0.4, 0.05), flat(1.6, 0.08), 0, 2.3, sz * 7);
+    add(new THREE.BoxGeometry(12, 1.2, 0.05), flat(0.24, 0.12), 0, 1.0, sz * 7.2);
+  }
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(s, 0.012).texture;
+  pm.dispose();
+  s.traverse((o) => { const m = /** @type {THREE.Mesh} */ (o); if (m.isMesh) { m.geometry.dispose(); /** @type {THREE.Material} */ (m.material).dispose(); } });
+  return tex;
+}
+
+/** One soft round-cornered dab, drawn once, for every contact shadow. @type {THREE.Texture|null} */
+let dab = null;
+/**
+ * The dark where a thing meets the floor, that neither the lamps' shadows nor the bake has:
+ * densest at its foot, gone a hand's width out.
+ * @param {number} w @param {number} d what stands there, metres @param {number} [reach] how far past it the dark runs
+ */
+export function contactShadow(w, d, reach = 0.16, strength = 0.62) {
+  if (!dab) {
+    const n = 64;
+    const px = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
+      const u = Math.max(0, Math.abs((x + 0.5) / n * 2 - 1) - 0.45) / 0.55;
+      const v = Math.max(0, Math.abs((y + 0.5) / n * 2 - 1) - 0.45) / 0.55;
+      const t = Math.max(0, 1 - Math.hypot(u, v));
+      px[(y * n + x) * 4 + 3] = Math.round(255 * t * t * (3 - 2 * t));
+    }
+    dab = new THREE.DataTexture(px, n, n);
+    dab.magFilter = THREE.LinearFilter;
+    dab.minFilter = THREE.LinearFilter;
+    dab.needsUpdate = true;
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w + reach * 2, d + reach * 2).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: dab, transparent: true, opacity: strength, depthWrite: false, toneMapped: false }));
+  m.position.y = 0.014;
+  m.renderOrder = 1;
+  m.userData.dynamic = true;
+  return m;
 }
 
 /**
