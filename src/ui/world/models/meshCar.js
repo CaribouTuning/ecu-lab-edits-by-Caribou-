@@ -140,7 +140,7 @@ export function makeMeshCar(spec, makeEngineBay) {
       const m = new THREE.Mesh(g, mats[name] ?? paintMat);
       const see = name === 'glass' || name === 'lens' || name === 'tail';
       m.castShadow = !see;
-      m.receiveShadow = !see;
+      m.receiveShadow = true;
       // Clear covers draw after what stands behind them.
       if (see) m.renderOrder = 2;
       body.add(m);
@@ -158,6 +158,7 @@ export function makeMeshCar(spec, makeEngineBay) {
     const m = new THREE.Mesh(g, mats[name] ?? paintMat);
     m.position.set(0, -hb.max.y, -hb.min.z);
     m.castShadow = true;
+    m.receiveShadow = true;
     hoodHinge.add(m);
   }
   car.add(hoodHinge);
@@ -248,6 +249,9 @@ export function makeMeshCar(spec, makeEngineBay) {
   rig.hoodHinge = hoodHinge;
 
   car.traverse((o) => { const m = /** @type {THREE.Mesh} */ (o); if (m.isMesh && !/** @type {THREE.Material} */ (m.material).transparent) m.castShadow = true; });
+  // Everything on it takes the shop's shade: a part left out shines in the sun under a roof.
+  car.traverse((o) => { if (/** @type {THREE.Mesh} */ (o).isMesh) o.receiveShadow = true; });
+  for (const w of wheels) w.spin.traverse((o) => { o.castShadow = true; });
   for (const w of wheels) mergeStatic(w.spin);
   for (const w of wheels) w.hub.userData.dynamic = true;
   hoodHinge.userData.dynamic = true;

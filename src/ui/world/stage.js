@@ -281,7 +281,14 @@ export function createStage(canvas, opts = {}) {
       // Mipmaps are only for the glow; the picture is not read smaller without it.
       target.texture.generateMipmaps = look.glow;
       if (!look.glow) target.texture.minFilter = THREE.LinearFilter;
-      if (!look.shadows) scene.traverse((o) => { if (/** @type {THREE.Light} */ (o).isLight) o.castShadow = false; });
+      if (!look.shadows) {
+        scene.traverse((o) => {
+          const light = /** @type {THREE.Light} */ (o);
+          if (!light.isLight) return;
+          light.castShadow = false;
+          if (light.userData.onlyShadowed) light.intensity = 0;
+        });
+      }
       stage.setMaxDpr(look.dpr);
     },
 
