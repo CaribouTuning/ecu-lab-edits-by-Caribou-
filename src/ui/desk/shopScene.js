@@ -58,7 +58,7 @@ function idleScreen(kind, aspect) {
     g.fillText({ dyno: 'Caribou Dyno', stand: 'Engine stand', build: 'Build bench' }[kind], pad, 17);
     // Its job, drawn the way the program shows it.
     const top = 52;
-    const bot = h - 70;
+    const bot = h - 52;
     g.lineWidth = 4;
     if (kind === 'dyno') {
       // A power and a torque curve over a grid.
@@ -96,16 +96,9 @@ function idleScreen(kind, aspect) {
         g.fillStyle = i === 0 ? W.screen : W.white; g.fillText(name, pad + 30, y);
       });
     }
-    // The one thing to do here, as the program's own button.
-    g.font = '600 22px system-ui, sans-serif';
-    const label = { dyno: 'Run a pull', stand: 'Start engine', build: 'Build' }[kind];
-    const bw = g.measureText(label).width + 44;
-    g.fillStyle = W.screen;
-    g.beginPath();
-    g.roundRect(w - pad - bw, h - 56, bw, 38, 8);
-    g.fill();
-    g.fillStyle = W.screenOff;
-    g.fillText(label, w - pad - bw + 22, h - 37);
+    // A status line, as a program left running shows.
+    g.fillStyle = W.metal; g.font = '500 17px system-ui, sans-serif';
+    g.fillText({ dyno: 'Last pull', stand: 'Key off', build: 'Work order' }[kind], pad, h - 28);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -232,7 +225,7 @@ function makeCart(kind, bare = false) {
   const consoleAt = new THREE.Object3D();
   g.add(monitorAt);
   const monitor = { at: monitorAt, w: 1, h: 1 };
-  const idleMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const idleMat = new THREE.MeshBasicMaterial({ toneMapped: false, color: new THREE.Color().setScalar(0.8) });
   const idle = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), idleMat);
   idle.position.z = 0.001;
   monitorAt.add(idle);
@@ -303,7 +296,7 @@ function makeCart(kind, bare = false) {
     settleMeshes(body);
   };
   /** Pointed at from across the shop: the screen brightens, the way a hovered thing does. @param {boolean} on */
-  const hover = (on) => { idleMat.color.setScalar(on ? 1.35 : 1); };
+  const hover = (on) => { idleMat.color.setScalar(on ? 1.25 : 0.8); };
   // Where the next step is: the whole station outlined (OUTLINE_UNIFORMS), rebuilt whenever
   // its shape changes so the outline follows it.
   let marked = false;
@@ -323,9 +316,9 @@ const CART_SIZES = {
   // Real sizes: a 32-inch screen and a control box under it. Walked up to, the view fits
   // whatever size the cart is, so a TV-sized one only made the shop floor a wall of screens.
   dyno: { short: { mw: 0.82, mh: 0.5, cw: 0.25, ch: 0.41, side: true }, wide: { mw: 0.82, mh: 0.5, cw: 0.57, ch: 0.19 }, tall: { mw: 0.42, mh: 0.7, cw: 0.45, ch: 0.16 } },
-  // The bench's computer has no control box under it, so its monitor takes that room: bigger.
-  build: { short: { mw: 1.5, mh: 1.12 }, wide: { mw: 1.6, mh: 1.1 }, tall: { mw: 0.8, mh: 1.3 } },
-  stand: { short: { mw: 1.24, mh: 0.86, cw: 0.4, ch: 0.7, side: true }, wide: { mw: 1.24, mh: 0.86, cw: 0.78, ch: 0.26 }, tall: { mw: 0.68, mh: 1.12, cw: 0.72, ch: 0.26 } },
+  // The bench's computer has no control box under it, so its monitor is a size up.
+  build: { short: { mw: 0.9, mh: 0.67 }, wide: { mw: 0.96, mh: 0.66 }, tall: { mw: 0.48, mh: 0.78 } },
+  stand: { short: { mw: 0.82, mh: 0.57, cw: 0.265, ch: 0.463, side: true }, wide: { mw: 0.82, mh: 0.57, cw: 0.516, ch: 0.172 }, tall: { mw: 0.45, mh: 0.741, cw: 0.476, ch: 0.172 } },
 };
 
 /**
@@ -675,12 +668,13 @@ export function buildShopScene(stage, init) {
   if (baked) {
     // ---- the room, as baked: its light is in its lightmaps, so nothing here lights it ----
     stage.hemi.intensity = 0;
+    stage.sun.intensity = 0;
+    stage.sun.castShadow = false;
     if (baked.sun) {
       // The low sun, on what the game draws: through the windows it was baked through.
       const dir = new THREE.Vector3().fromArray(baked.sun).normalize();
-      const { sun } = stage;
-      sun.color.set(W.shopSun);
-      sun.intensity = 5.5;
+      // Its own light: the stage's sun is an outdoor one, and follows whoever walks under it.
+      const sun = new THREE.DirectionalLight(W.shopSun, 5.5);
       sun.target.position.set(0, 1, 0);
       sun.position.copy(sun.target.position).addScaledVector(dir, -14);
       sun.castShadow = true;
@@ -689,6 +683,9 @@ export function buildShopScene(stage, init) {
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.normalBias = 0.02;
       sun.shadow.radius = 2;
+      // Without its shadow it would shine through the walls, so it goes when the shadows do.
+      sun.userData.onlyShadowed = true;
+      scene.add(sun, sun.target);
       root.add(sunBlocker(baked));
     }
     const pm = new THREE.PMREMGenerator(stage.renderer);
