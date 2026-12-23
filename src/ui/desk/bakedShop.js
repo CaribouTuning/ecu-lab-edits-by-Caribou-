@@ -38,6 +38,10 @@ const NO_IBL_DIFFUSE = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradi
  * @property {THREE.Group} shell the slab, the walls, the door, the frames' columns: always drawn
  * @property {THREE.Group} over what spans the room overhead (roof, rafters, lights): lifted off for the view from above
  * @property {THREE.Group} dress the benches, racking, tools and the rest
+ * @property {{carts: THREE.Group, desk: THREE.Group, lift: THREE.Group, dyno: THREE.Group}} stations the furniture
+ *   the game stands its screens and cars on, each lit with the room
+ * @property {number[]|null} sun the way the late sun travels, as baked
+ * @property {number[][]} windows each window's centre, turn and width @property {number} winH
  * @property {THREE.Texture} env the room seen from its middle, as an equirectangular HDR
  */
 
@@ -52,7 +56,7 @@ export async function loadBakedShop() {
     env.mapping = THREE.EquirectangularReflectionMapping;
     /** @type {Record<string, THREE.Group>} */
     const groups = {};
-    for (const name of ['shell', 'over', 'dress', 'glow']) {
+    for (const name of ['shell', 'over', 'dress', 'carts', 'desk', 'lift', 'dyno', 'glow']) {
       const node = gltf.scene.getObjectByName(name);
       const g = new THREE.Group();
       g.name = `baked-${name}`;
@@ -61,7 +65,7 @@ export async function loadBakedShop() {
         node.traverse((o) => {
           const mesh = /** @type {THREE.Mesh} */ (o);
           if (!mesh.isMesh) return;
-          setUp(mesh, name, meta.lightmaps[name]?.scale ?? 1);
+          setUp(mesh, name, meta.lightmaps[/** @type {keyof typeof meta.lightmaps} */ (name)]?.scale ?? 1);
         });
         g.add(node);
       }
@@ -69,11 +73,15 @@ export async function loadBakedShop() {
     }
     // The lights' faces belong with what hangs them.
     groups.over.add(groups.glow);
-    // The windows: the evening sky beyond, and the glass. They stay with the walls, drawn in
+    // The windows: the afternoon sky beyond, and the glass. They stay with the walls, drawn in
     // every view.
     const m = /** @type {any} */ (meta);
     if (m.windows) groups.shell.add(windows(m));
-    return { shell: groups.shell, over: groups.over, dress: groups.dress, env };
+    return {
+      shell: groups.shell, over: groups.over, dress: groups.dress, env,
+      stations: { carts: groups.carts, desk: groups.desk, lift: groups.lift, dyno: groups.dyno },
+      sun: m.sun ?? null, windows: m.windows ?? [], winH: m.winH ?? 1,
+    };
   } catch {
     return null;
   }
@@ -98,7 +106,7 @@ function setUp(mesh, group, scale) {
     if (group === 'glow') {
       // A light's face: as bright as the panel it is, drawn without light falling on it.
       const c = src.emissive.clone();
-      return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(3), toneMapped: true });
+      return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(src.name.startsWith('glow_roof') ? 2.2 : 3), toneMapped: true });
     }
     // shop.py writes each lightmap as the emissive texture on the second UV set (glTF keeps
     // a second set only for a texture that uses it): it is the light map, not a glow.
@@ -120,8 +128,8 @@ function setUp(mesh, group, scale) {
       // One even roughness: the photo texture's scratches turned the windows' reflections
       // into white scuffs.
       src.roughnessMap = null;
-      src.roughness = 0.46;
-      src.envMapIntensity = 0.55;
+      src.roughness = 0.34;
+      src.envMapIntensity = 0.8;
     }
     const polished = src.name.startsWith('floor_epoxy');
     src.onBeforeCompile = (shader) => {
@@ -163,14 +171,14 @@ vec3 boxProject( vec3 v ) {
   return normalize( vBoxPos + v * t - ${fmt(ROOM.eye)} );
 }`;
 
-/** The last light of the evening, darkest overhead: what stands outside the windows. */
-function duskSky() {
+/** The late afternoon: what stands outside the windows. */
+function afternoonSky() {
   const cv = document.createElement('canvas');
   cv.width = 4; cv.height = 128;
   const g = cv.getContext('2d');
   if (g) {
     const grad = g.createLinearGradient(0, 0, 0, 128);
-    for (const [at, c] of /** @type {Array<[number, string]>} */ (W.windowDusk)) grad.addColorStop(at, c);
+    for (const [at, c] of /** @type {Array<[number, string]>} */ (W.windowSky)) grad.addColorStop(at, c);
     g.fillStyle = grad;
     g.fillRect(0, 0, 4, 128);
   }
@@ -180,14 +188,14 @@ function duskSky() {
 }
 
 /**
- * Each window as the room sees it: the dusk beyond the opening, and a pane of glass that
+ * Each window as the room sees it: the sky beyond the opening, and a pane of glass that
  * mirrors the room.
  * @param {{windows: number[][], winH: number}} m
  */
 function windows(m) {
   const g = new THREE.Group();
   g.name = 'windows';
-  const sky = new THREE.MeshBasicMaterial({ map: duskSky(), fog: false });
+  const sky = new THREE.MeshBasicMaterial({ map: afternoonSky(), fog: false });
   const clear = new THREE.MeshPhysicalMaterial({
     color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 1, depthWrite: false,
   });
@@ -212,7 +220,37 @@ function finishOf(name) {
   if (/chrome/.test(name)) return 'chrome';
   if (/glass/.test(name)) return 'glass';
   if (/steel_bright|aluminium|galvanised|cast_alloy|tread/.test(name)) return 'metal';
-  if (/paint_red|paint_black|paint_blue|bottle/.test(name)) return 'gloss';
+  if (/paint_red|paint_black|paint_blue|paint_yellow|bottle|mug/.test(name)) return 'gloss';
   if (/rubber|tyre|cardboard|wall_block|wall_brick|wall_plaster|ceiling/.test(name)) return 'matte';
   return 'satin';
+}
+
+/**
+ * The room's shell as the sun meets it: the wall it comes over, with its window openings and
+ * their glazing bars, the roof and the wall's run past the open front. Never seen; it is there
+ * so the live sun falls on the cars and the engine through the same panes it was baked through.
+ * @param {BakedShop} shop
+ */
+export function sunBlocker(shop) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+  const add = (/** @type {THREE.BufferGeometry} */ geo, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.userData.dynamic = true;
+    g.add(m);
+  };
+  // Drawn in the wall's own plane, z along the room, then stood up at x = -8.
+  const wall = new THREE.Shape([[-7.2, 0], [19, 0], [19, 5.4], [-7.2, 5.4]].map(([a, b]) => new THREE.Vector2(a, b)));
+  for (const [x, y, z, , w] of shop.windows) {
+    if (x > -7) continue;
+    const h = shop.winH;
+    wall.holes.push(new THREE.Path([[z - w / 2, y - h / 2], [z + w / 2, y - h / 2], [z + w / 2, y + h / 2], [z - w / 2, y + h / 2]].map(([a, b]) => new THREE.Vector2(a, b))));
+    for (const i of [1, 2]) add(new THREE.BoxGeometry(0.05, h, 0.04), -7.97, y, z - w / 2 + (w / 3) * i);
+    add(new THREE.BoxGeometry(0.05, 0.04, w), -7.97, y, z);
+  }
+  add(new THREE.ShapeGeometry(wall).rotateY(-Math.PI / 2), -8);
+  add(new THREE.PlaneGeometry(17, 27).rotateX(-Math.PI / 2), 0, 5.05, 6);
+  return g;
 }

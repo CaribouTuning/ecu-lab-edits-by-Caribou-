@@ -6,14 +6,14 @@ glass, lamps, intakes, doors and wheels (carve.py), packed as a module the game 
 
 import argparse, math, os, sys
 import bpy, bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils.bvhtree import BVHTree
 from mathutils.interpolate import poly_3d_calc
 import carcage as C2
 from carve import cut, recess, skin, offset, strip, smooth_closed, smooth_open, circle, VIEWS
 
-MATS = ['paint', 'trim', 'gloss', 'glass', 'gap', 'grille', 'under', 'reflector', 'lens', 'led', 'tail', 'tailled', 'chrome', 'rim', 'tyre', 'disc', 'caliper', 'cabin', 'seat', 'mirror', 'amber', 'lensball']
+MATS = ['paint', 'trim', 'gloss', 'glass', 'gap', 'grille', 'under', 'reflector', 'lens', 'led', 'tail', 'tailled', 'chrome', 'rim', 'tyre', 'disc', 'caliper', 'cabin', 'seat', 'mirror', 'amber', 'lensball', 'slat']
 MI = {m: i for i, m in enumerate(MATS)}
 C2.MAT_ORDER[:] = MATS
 
@@ -66,12 +66,12 @@ def plain_region(c, s0, s1, row):
     if row <= C2.R_UEDGE:
         return 'under'
     if row == C2.R_ROCKB:
-        return 'trim'
+        return c.get('rocker', 'trim')
     return 'paint'
 
 
 C2.region = plain_region
-C2.cap_region = lambda c, front, row: 'under' if row < C2.R_ROCKB else 'trim' if row == C2.R_ROCKB else 'paint'
+C2.cap_region = lambda c, front, row: 'under' if row < C2.R_ROCKB else c.get('rocker', 'trim') if row == C2.R_ROCKB else 'paint'
 _mat = C2.material
 COL = {
     'paint': (.62, .13, .015), 'trim': (.02, .02, .022), 'gloss': (.004, .004, .005), 'glass': (.012, .014, .017), 'gap': (.002, .002, .002),
@@ -246,6 +246,20 @@ def build(cid):
     window('top', smooth_closed(B.xs(q['screen']), 8), above, .02)
     window('top', smooth_closed(B.xs(q['back']), 8), above, .025)
 
+    # The wipers, parked across the foot of the screen.
+    shell = BVHTree.FromBMesh(bm)
+    for x0, x1 in ((-.50, .02), (.02, .50)):
+        rings = []
+        for i in range(13):
+            t = i / 12
+            x = x0 + (x1 - x0) * t
+            yb = -abs(q['screen'][2][1] + (q['screen'][0][1] - q['screen'][2][1]) * (x / .665) ** 2) + ny - .05 - .09 * t
+            hit = shell.ray_cast(Vector((x, yb, 2)), Vector((0, 0, -1)))
+            if hit[0]:
+                p = hit[0] + hit[1] * .012
+                rings.append([p + Vector((0, .009, -.009)), p + Vector((0, .006, .005)), p + Vector((0, -.006, .007)), p + Vector((0, -.009, -.007))])
+        loft(extra, rings, 'gloss')
+
     # --- lamps ---
     def lamp(vw, pts, sg, wh):
         f = B.cut(vw, offset(pts, .003), wh)
@@ -297,6 +311,7 @@ def build(cid):
         recess(bm, f, depth, MI['trim'], MI[floor], shrink=.06, along=along)
         return p0
 
+    shell = BVHTree.FromBMesh(bm)
     for m in q['mouth']:
         pts = smooth_closed(m, 8)
         f = B.cut('front', pts, front)
@@ -308,13 +323,15 @@ def build(cid):
         while zz < max(zs) - .01:
             xsn = [p[0] for p in pts if abs(p[1] - zz) < .03] or [0]
             w = max(xsn) * .97
-            bmesh.ops.scale(extra, vec=(2 * w, .016, .009), verts=(vv := bmesh.ops.create_cube(extra, size=1)['verts']))
-            bmesh.ops.translate(extra, vec=(0, ymin - .035, zz), verts=vv)
-            for v in vv:
-                v.co.y -= .05 * (v.co.x / .45) ** 2
-                for g in v.link_faces:
-                    g.material_index = MI['gloss']
-            zz += .03
+            # Each bar follows the nose round, a finger's width inside the mouth.
+            rings = []
+            for i in range(17):
+                x = -w + 2 * w * i / 16
+                hit = shell.ray_cast(Vector((x, ny + 1, zz)), Vector((0, -1, 0)))
+                y = (hit[0].y if hit[0] else ymin) - .022
+                rings.append([Vector((x, y, zz - .006)), Vector((x, y, zz + .003)), Vector((x, y - .022, zz + .008)), Vector((x, y - .022, zz - .002))])
+            loft(extra, rings, 'slat')
+            zz += .027
     for m in q['side_in']:
         B.both('front', smooth_closed(m, 8), lambda vw, pts, sg, wh: hole(vw, pts, wh, .07, Vector((sg * .3, .95, 0)), .008), front)
     pts = smooth_closed(q['diff'], 8)
@@ -739,7 +756,65 @@ def render(cid, B, obs, outdir, views):
     C2.render(cid, c, outdir, views)
 
 
-def pack(ob):
+def occlusion(B, obs):
+    """How shut in each vertex is, 0 (open) to 1, seen by the rest of the car and the floor under it:
+    the soft dark in an arch, under a sill, in a mouth, that no lamp in the game would find."""
+    c = B.c
+    V, F = [], []
+
+    def put(ob, m=None):
+        n = len(V)
+        V.extend((m @ v.co) if m else v.co.copy() for v in ob.data.vertices)
+        F.extend([n + i for i in p.vertices] for p in ob.data.polygons)
+    for k in ('body', 'hood', 'extra', 'cabin'):
+        put(obs[k])
+    where = {}
+    for k in (0, 1):
+        y = B.nose - c['front'] - c['wheelbase'] * k
+        for sg in (1, -1):
+            m = Matrix.Translation((sg * c['track'][k] / 2, y, c['wheelR'][k])) @ Matrix.Scale(sg, 4, (1, 0, 0))
+            put(obs[f'wheel{k}'], m)
+            if sg > 0:
+                where[f'wheel{k}'] = where[f'caliper{k}'] = m
+    tree = BVHTree.FromPolygons(V, F)
+    # A cosine-weighted hemisphere, the same for every vertex so neighbours agree.
+    N = 40
+    dirs = []
+    for i in range(N):
+        r, a = math.sqrt((i + .5) / N), i * 2.399963
+        dirs.append((r * math.cos(a), r * math.sin(a), math.sqrt(1 - r * r)))
+    reach = .75
+    out = {}
+    for name, ob in obs.items():
+        m = where.get(name)
+        at_ = ob.data.attributes.get('nrm')
+        vals = []
+        for v in ob.data.vertices:
+            n = Vector(at_.data[v.index].vector) if at_ else Vector((0, 0, 0))
+            if n.length < .5:
+                n = v.normal.copy()
+            p = v.co.copy()
+            if m:
+                p, n = m @ p, (m.to_3x3() @ n)
+            n.normalize()
+            t = n.orthogonal().normalized()
+            b = n.cross(t)
+            o = p + n * .004
+            shut = 0.0
+            for (x, y, z) in dirs:
+                d = t * x + b * y + n * z
+                hit = tree.ray_cast(o, d, reach)
+                if hit[0] is not None:
+                    shut += 1 - .6 * hit[3] / reach
+                elif d.z < 0 and o.z > 0 and o.z / -d.z < reach:
+                    # The floor is lit, so it only half hides the light; close to it, less gets under.
+                    shut += .55 * (1 - .8 * (o.z / -d.z) / reach)
+            vals.append(min(1.0, shut / N))
+        out[name] = vals
+    return out
+
+
+def pack(ob, occ):
     """Per material: positions (16 bit over the bounds), normals (16-bit octahedral) and triangles."""
     import array
     import base64
@@ -759,7 +834,7 @@ def pack(ob):
         return [int(round(max(-1, min(1, a)) * 32767)) for a in (x, y)]
     for mi, mat in enumerate(me.materials):
         remap = {}
-        P, N, T = array.array('H'), array.array('h'), []
+        P, N, T, A = array.array('H'), array.array('h'), [], array.array('B')
         for t in me.loop_triangles:
             if t.material_index != mi:
                 continue
@@ -777,10 +852,11 @@ def pack(ob):
                     co = me.vertices[vi].co
                     P.extend(int(round((co[i] - lo[i]) / ((hi[i] - lo[i]) or 1) * 65535)) for i in range(3))
                     N.extend(octa(n))
+                    A.append(int(round(occ[vi] * 255)))
                 T.append(remap[key])
         if T:
             wide = len(remap) >= 65536
-            out[mat.name] = {'n': len(remap), 'p': b64(P), 'q': b64(N), 'i': b64(array.array('I' if wide else 'H', T)), 'wide': wide}
+            out[mat.name] = {'n': len(remap), 'p': b64(P), 'q': b64(N), 'a': b64(A), 'i': b64(array.array('I' if wide else 'H', T)), 'wide': wide}
     return {'lo': lo, 'hi': hi, 'mats': out}
 
 
@@ -789,12 +865,13 @@ def export(cid, B, obs, outdir):
     c, hw = B.c, B.c['wheelbase'] / 2
     q = SHAPES[cid]
     r3 = lambda v: round(v, 4)
+    occ = occlusion(B, obs)
     data = {
         'id': cid, 'label': c['label'], 'len': c['L'], 'wid': c['W'], 'height': c['H'], 'wheelbase': c['wheelbase'],
         'front': c['front'], 'rear': c['rear'], 'track': c['track'], 'wheelR': c['wheelR'], 'tyreW': c['tyreW'],
         'cowl': r3(B.nose - max(p[1] for p in q['hood'])), 'hoodFront': r3(B.nose - min(p[1] for p in q['hood'])),
         'nose': r3(hw + c['front']), 'tail': r3(-(hw + c['rear'])), 'plateRear': [0.0, r3((q['plate'][1] + q['plate'][2]) / 2)],
-        'parts': {k: pack(o) for k, o in obs.items()},
+        'parts': {k: pack(o, occ[k]) for k, o in obs.items()},
     }
     path = os.path.join(outdir, f'{cid}.js')
     with open(path, 'w') as fh:
