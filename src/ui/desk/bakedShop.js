@@ -14,6 +14,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 import { THREE } from '../world/gfx.js';
+import { MIRROR, MIRROR_PARS } from './floorMirror.js';
 
 import glbUrl from './shop/shop.glb?url';
 import envUrl from './shop/shop_env.hdr?url';
@@ -97,7 +98,7 @@ function setUp(mesh, group, scale) {
     if (group === 'glow') {
       // A light's face: as bright as the panel it is, drawn without light falling on it.
       const c = src.emissive.clone();
-      return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(1.6), toneMapped: true });
+      return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(src.name.startsWith('glow_accent') ? 3.2 : 5), toneMapped: true });
     }
     // shop.py writes each lightmap as the emissive texture on the second UV set (glTF keeps
     // a second set only for a texture that uses it): it is the light map, not a glow.
@@ -118,22 +119,23 @@ function setUp(mesh, group, scale) {
       // One even roughness: the photo texture's scratches turned the windows' reflections
       // into white scuffs.
       src.roughnessMap = null;
-      src.roughness = 0.3;
-      src.color.multiplyScalar(0.8);
-      src.envMapIntensity = 1.1;
+      src.roughness = 0.14;
+      src.envMapIntensity = 1.5;
     }
+    const polished = src.name.startsWith('floor_epoxy');
     src.onBeforeCompile = (shader) => {
+      if (polished) Object.assign(shader.uniforms, MIRROR);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vBoxPos;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${BOX_PROJECT}`)
+        .replace('#include <common>', `#include <common>\n${BOX_PROJECT}${polished ? MIRROR_PARS : ''}`)
         .replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n\t\t\treflectVec = boxProject( reflectVec );')
-        .replace('#include <lights_fragment_maps>', NO_IBL_DIFFUSE)
+        .replace('#include <lights_fragment_maps>', polished ? `${NO_IBL_DIFFUSE}\n\tvec4 live = mirrorAt( vBoxPos );\n\tradiance = radiance * ( 1.0 - live.a ) + live.rgb * 1.5;` : NO_IBL_DIFFUSE)
         // The game's own lights are for what it draws into the room: the room's light is baked.
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n#undef RE_Direct\n#define RE_Direct(a, b, c, d, e, f, g)');
     };
-    src.customProgramCacheKey = () => 'baked';
+    src.customProgramCacheKey = () => (polished ? 'baked-floor' : 'baked');
     return src;
   });
   mesh.material = Array.isArray(mesh.material) ? out : out[0];
@@ -164,7 +166,7 @@ vec3 boxProject( vec3 v ) {
  * Each window as the room sees it: a sky beyond the opening (a photographed sky, Poly Haven's
  * CC0 "Kloofendal 48d partly cloudy"), a pane of glass that mirrors the room, and where the sun
  * comes in, a shaft of light from the opening to where it lands (the patch itself is baked).
- * @param {{windows: number[][], winH: number, sun: number[]}} m
+ * @param {{windows: number[][], winH: number, sun: number[], skylights?: number[][]}} m
  * @param {THREE.Texture} sky
  */
 function windows(m, sky) {
@@ -196,6 +198,11 @@ function windows(m, sky) {
     g.add(glass);
     if (sun.dot(inward) > 0.05) g.add(sunShaft(centre, right, w, h, sun, shaft));
   });
+  // The skylights: the same sun, coming down through the roof.
+  const [across, back] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
+  for (const [x, y, z, w, d] of m.skylights ?? []) {
+    g.add(sunShaft(new THREE.Vector3(x, y, z), across, w, d, sun, shaft, back));
+  }
   return g;
 }
 
@@ -214,9 +221,9 @@ function exitT(/** @type {THREE.Vector3} */ p, /** @type {THREE.Vector3} */ d) {
  * reads as light in dusty air rather than as a solid.
  * @param {THREE.Vector3} centre @param {THREE.Vector3} right @param {number} w @param {number} h
  * @param {THREE.Vector3} sun @param {THREE.Material} material
+ * @param {THREE.Vector3} [up] the opening's other edge: level for a skylight
  */
-function sunShaft(centre, right, w, h, sun, material) {
-  const up = new THREE.Vector3(0, 1, 0);
+function sunShaft(centre, right, w, h, sun, material, up = new THREE.Vector3(0, 1, 0)) {
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) =>
     centre.clone().addScaledVector(right, (a * w) / 2).addScaledVector(up, (b * h) / 2));
   const ends = corners.map((c) => c.clone().addScaledVector(sun, exitT(c, sun)));
