@@ -96,7 +96,7 @@ breathing turns on it, so this is not yet evidence against the physics.
   ([LSX head cast numbers / flow](https://sites.google.com/site/sloppywiki/everything-ls/lsx-head-cast-numbers-flow-swap-info)):
   706 / 862 226 cfm, 317 240, against the LS1's 241 at 227 and the LS6's 243 at 257. Carried by that
   ratio onto the bench the LS1's 243 cfm comes from: 243 and 257 cfm. Stock now: LM7 291 hp (rated 295),
-  LQ4 314 (325), LR4 288 (285).
+  LQ4 314 (325), LR4 288 (285) at the time; docs/accuracy.md has today's.
 - **Spool knock split between rows** (`KNOCK_LIMIT_DEG_PER_PSI`). A knock met between two load rows,
   as a turbo spools through 100–150 kPa, came out of both rows to the same number, leaving the
   atmospheric row with a notch (14° at 2500 rpm between 16° and 26° on a turbo LS1). The limit is now
@@ -113,9 +113,10 @@ breathing turns on it, so this is not yet evidence against the physics.
 
 ## What is open
 
-- **GM truck torque**: with GM's own spark and the bench head flow, the LM7 reads 9% over its torque
-  rating, the LQ4 5% and the LR4 15%, peaking 600–800 rpm before the published 4000. Stock LM7 trucks
-  measured 253–295 lb-ft at the wheels; no stock LR4 curve was found (tests/presets.test.js, `KNOWN_GAPS`).
+- **GM truck torque**: with GM's own spark, the bench head flow and the one intake manifold the three
+  truck engines share, the LM7 reads 9% over its torque rating, the LQ4 5% and the LR4 15% (9% over on
+  power). Stock LM7 trucks measured 253–295 lb-ft at the wheels; no stock LR4 curve was found
+  (tests/presets.test.js, `KNOWN_GAPS`).
 - **High-rpm knock limit.** Still above what tuners report: LS tuners on 93 say past about 26–28° at
   full throttle only knocks ([LS1Tech](https://ls1tech.com/forums/dynamometer-results-comparisons/282225-how-much-timing-you-seeing-wot-tuned.html)),
   where the LS6's limit on 91 reads 38.5° at 5600 rpm; a stock B58 logs about 17.5° at 6500 rpm and
@@ -132,6 +133,4 @@ breathing turns on it, so this is not yet evidence against the physics.
   changed for it.
 - **Part load on a turbo build** runs 3–6° more spark than the same engine naturally aspirated, from
   the exhaust backpressure the turbine adds (more residual gas, a slower burn). Not checked against data.
-- **Golf R**: 261 lb-ft at 1800 rpm, where its torque plateau starts; the curve's breakpoints are spaced
-  too far apart there.
 - No base LS1 calibration is in the source (its "2004 Corvette" image states 5.7L HO, the Z06's LS6).
