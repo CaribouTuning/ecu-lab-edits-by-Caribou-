@@ -7,5 +7,5 @@ It carries and runs these programs by fenugrec, also under the GPL, version 3:
   freediag   https://github.com/fenugrec/freediag   the commit nisprog names
   nissutils  https://github.com/fenugrec/nissutils  the commit nisprog names
 
-Its own source, the change made to nisprog and the script that builds everything are in the
+Its own source, the changes made to nisprog and the script that builds everything are in the
 folder "bridge" of https://github.com/CaribouTuning/ecu-lab-edits-by-Caribou-

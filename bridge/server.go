@@ -15,6 +15,8 @@ import (
 
 const version = "1.0.0"
 
+var listPorts = ports
+
 // newCode is what the person types into the app to pair it with this program.
 func newCode() string {
 	const letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -48,7 +50,7 @@ func handler(s *Session, code string) http.Handler {
 		reply(w, http.StatusAccepted, s.status())
 	}
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
-		reply(w, 200, map[string]any{"version": version, "ports": ports(), "devices": devices, "session": s.status()})
+		reply(w, 200, map[string]any{"version": version, "ports": listPorts(), "devices": devices, "session": s.status()})
 	})
 	mux.HandleFunc("POST /read", func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Port, Device string }
