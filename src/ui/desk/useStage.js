@@ -15,6 +15,8 @@ import { createGovernor } from './stageGovernor.js';
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
 // (every frame, under a full-screen app) kept the lowest resolution for two weeks, and the
 // shop came back blurry.
+/** Times a lost picture is drawn afresh in one visit before the flat shop shows instead. */
+const MAX_REVIVES = 3;
 const RUNG_KEY = 'ecu-lab-stage-rung-3';
 /** A remembered rung is trusted for this long (ms): a phone changes, an update changes the scene. */
 const RUNG_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -37,7 +39,8 @@ function saveRung(n) {
  * @param {(stage: ReturnType<typeof import('../world/stage.js').createStage>, mods: M) => {update?: (dt: number) => (boolean|void), dispose?: () => void}} setup
  * @param {{shadows?: boolean, hatch?: boolean, real?: boolean, load?: () => Promise<M>}} [opts] `load`: the
  *   modules `setup` draws with, fetched with the stage and handed to it
- * @returns {{canvasRef: React.MutableRefObject<HTMLCanvasElement|null>, failed: boolean, stageRef: React.MutableRefObject<any>}}
+ * @returns {{canvasRef: React.MutableRefObject<HTMLCanvasElement|null>, failed: boolean, stageRef: React.MutableRefObject<any>, canvasKey: number}}
+ *   `canvasKey`: the canvas's React key; a lost one is replaced, since its context cannot be had again
  */
 export function useStage(setup, opts = {}) {
   const canvasRef = useRef(/** @type {HTMLCanvasElement|null} */ (null));
@@ -45,6 +48,7 @@ export function useStage(setup, opts = {}) {
   const setupRef = useRef(setup);
   setupRef.current = setup;
   const [failed, setFailed] = useState(false);
+  const [canvasKey, setCanvasKey] = useState(0);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
@@ -71,7 +75,18 @@ export function useStage(setup, opts = {}) {
         return;
       }
       // Whatever stops it drawing from here is the same answer for this visit: the flat shop.
-      const giveUp = () => setFailed(true);
+      // But a phone takes the picture away when it needs the memory (Safari does as you switch
+      // apps), and gives it back when asked: ask again once the page is in view.
+      const revive = () => {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', revive);
+        setCanvasKey((k) => k + 1);
+      };
+      const giveUp = () => {
+        if (canvasKey >= MAX_REVIVES) { setFailed(true); return; }
+        document.addEventListener('visibilitychange', revive);
+        revive();
+      };
       const shaderFailed = () => { write3d('off'); setFailed(true); };
       canvas.addEventListener('webglcontextlost', giveUp);
       if (opts.real) stage.renderer.debug.onShaderError = shaderFailed;
@@ -102,6 +117,7 @@ export function useStage(setup, opts = {}) {
       teardown = () => {
         cancelAnimationFrame(raf);
         canvas.removeEventListener('webglcontextlost', giveUp);
+        document.removeEventListener('visibilitychange', revive);
         ro?.disconnect();
         scene.dispose?.();
         stage.dispose();
@@ -109,8 +125,8 @@ export function useStage(setup, opts = {}) {
       };
     }).catch(() => { if (!gone) setFailed(true); });
     return () => { gone = true; teardown(); };
-    // The stage is made once per mount; what changes is fed through refs.
+    // The stage is made once per canvas; what changes is fed through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return { canvasRef, failed, stageRef };
+  }, [canvasKey]);
+  return { canvasRef, failed, stageRef, canvasKey };
 }
