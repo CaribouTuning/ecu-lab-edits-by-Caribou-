@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 // Device is an ECU processor nisprog can read and write.
@@ -58,7 +60,99 @@ func findChecksum(rom []byte) (sumAt, xorAt int, ok bool) {
 	return sumAt, xorAt, ns == 1 && nx == 1 && sumAt != xorAt
 }
 
-// checksumHolds says whether the sum and exclusive-or stored at those places are right.
+// block is a part of the ROM with a sum and exclusive-or of its own, kept outside it.
+type block struct{ from, to, sumAt, xorAt int }
+
+// findBlocks finds such parts. The ROM holds the block's first and last address side by side,
+// so every pair of neighbouring words that could be one is tried: it is one if the sum and
+// the exclusive-or of what lies between both stand somewhere outside it. Where a block ends
+// is not always on a word, so the word the last address is in, and the next, are both tried.
+func findBlocks(rom []byte) (list []block, clear bool) {
+	n := len(rom) / 4
+	sums, xors := make([]uint32, n+1), make([]uint32, n+1)
+	at := make(map[uint32][]int, n)
+	words(rom, func(o int, w uint32) {
+		k := o / 4
+		sums[k+1], xors[k+1] = sums[k]+w, xors[k]^w
+		at[w] = append(at[w], o)
+	})
+	outside := func(w uint32, from, to int) (one, count int) {
+		for _, o := range at[w] {
+			if o < from || o >= to {
+				one = o
+				count++
+			}
+		}
+		return
+	}
+	clear = true
+	seen := map[block]bool{}
+	for k := 0; k+1 < n; k++ {
+		a, b := int(binary.BigEndian.Uint32(rom[4*k:])), int(binary.BigEndian.Uint32(rom[4*k+4:]))
+		if a%4 != 0 || b >= len(rom) || b-a < 0x1000 {
+			continue
+		}
+		for _, end := range []int{b/4 + 1, (b + 1) / 4, (b+1)/4 + 1} {
+			if end > n {
+				continue
+			}
+			sum, xor := sums[end]-sums[a/4], xors[end]^xors[a/4]
+			s, ns := outside(sum, a, 4*end)
+			x, nx := outside(xor, a, 4*end)
+			if ns == 0 || nx == 0 || sum == 0 || sum == xor {
+				continue
+			}
+			f := block{a, 4 * end, s, x}
+			if ns > 1 || nx > 1 {
+				clear = false
+			} else if !seen[f] {
+				seen[f] = true
+				list = append(list, f)
+			}
+			break
+		}
+	}
+	return list, clear
+}
+
+// seals is every checksum of a ROM: the blocks' and the whole file's.
+type seals struct {
+	blocks       []block
+	sumAt, xorAt int
+}
+
+func findSeals(rom []byte) (*seals, error) {
+	s, x, ok := findChecksum(rom)
+	if !ok {
+		return nil, fmt.Errorf("the whole-file checksum in the ECU's own file could not be found, so a tuned file's cannot be made right, and an ECU does not start on a wrong one")
+	}
+	blocks, clear := findBlocks(rom)
+	if !clear || len(blocks) == 0 {
+		return nil, fmt.Errorf("the second checksum in the ECU's own file could not be found, so a tuned file's cannot be made right, and an ECU may not start on a wrong one")
+	}
+	return &seals{blocks, s, x}, nil
+}
+
+// put makes every checksum right, the blocks' first because the whole file's covers them.
+func (c *seals) put(rom []byte) {
+	for _, b := range c.blocks {
+		var sum, xor uint32
+		words(rom[b.from:b.to], func(_ int, w uint32) { sum += w; xor ^= w })
+		binary.BigEndian.PutUint32(rom[b.sumAt:], sum)
+		binary.BigEndian.PutUint32(rom[b.xorAt:], xor)
+	}
+	var sum, xor uint32
+	words(rom, func(at int, w uint32) {
+		if at != c.sumAt && at != c.xorAt {
+			sum += w
+			xor ^= w
+		}
+	})
+	binary.BigEndian.PutUint32(rom[c.sumAt:], sum)
+	binary.BigEndian.PutUint32(rom[c.xorAt:], xor)
+}
+
+// checksumHolds says whether the whole-file sum and exclusive-or at those places are right.
 func checksumHolds(rom []byte, sumAt, xorAt int) bool {
 	var sum, xor uint32
 	words(rom, func(at int, w uint32) {
@@ -88,34 +182,49 @@ func looksRead(rom []byte, d *Device) error {
 	return nil
 }
 
-// checkTune compares a tuned file with what the ECU holds and refuses any this program
-// should not write. It returns how many bytes differ.
-func checkTune(original, tuned []byte, d *Device) (int, error) {
+// checkTune compares a tuned file with what the ECU holds, refuses any this program should
+// not write, and returns the file to write, with every checksum right, and how many bytes of
+// it differ.
+func checkTune(original, tuned []byte, d *Device) ([]byte, int, error) {
 	if len(tuned) != d.Size || len(original) != d.Size {
-		return 0, fmt.Errorf("the file is %d bytes and this ECU holds %d: it is not this ECU's file", len(tuned), d.Size)
+		return nil, 0, fmt.Errorf("the file is %d bytes and this ECU holds %d: it is not this ECU's file", len(tuned), d.Size)
 	}
-	changed := 0
-	for i := range tuned {
-		if tuned[i] != original[i] {
-			if i < d.Boot {
-				return 0, fmt.Errorf("the file changes the ECU's boot code (byte 0x%X). A mistake there cannot be put right over the OBD port, so it is not written", i)
-			}
-			changed++
-		}
+	c, err := findSeals(original)
+	if err != nil {
+		return nil, 0, err
 	}
+	changed := differ(original, tuned)
 	if changed == 0 {
-		return 0, fmt.Errorf("the file is the same as what the ECU already holds")
+		return nil, 0, fmt.Errorf("the file is the same as what the ECU already holds")
 	}
 	// A tune changes tables. More than this is another car's file or a damaged one.
 	if changed > d.Size/10 {
-		return 0, fmt.Errorf("%d bytes differ from what the ECU holds, far more than a tune changes. This looks like another car's file", changed)
+		return nil, 0, fmt.Errorf("%d bytes differ from what the ECU holds, far more than a tune changes. This looks like another car's file", changed)
 	}
-	sumAt, xorAt, ok := findChecksum(original)
-	if !ok {
-		return 0, fmt.Errorf("the checksum in the ECU's own file could not be found, so the tuned file's cannot be checked, and an ECU does not start on a wrong one")
+	// A whole-file checksum that is wrong as it came means a damaged file or an unfinished one.
+	if !checksumHolds(tuned, c.sumAt, c.xorAt) {
+		return nil, 0, fmt.Errorf("the tuned file's checksum is wrong, so it is damaged or unfinished. Save it again from the app that made it")
 	}
-	if !checksumHolds(tuned, sumAt, xorAt) {
-		return 0, fmt.Errorf("the tuned file's checksum is wrong, and the ECU would not start on it. Save it again from the app that made it")
+	out := bytes.Clone(tuned)
+	c.put(out)
+	// The proof: the places found in the original must be found again in what will be written.
+	again, err := findSeals(out)
+	if err != nil || again.sumAt != c.sumAt || again.xorAt != c.xorAt || !slices.Equal(again.blocks, c.blocks) {
+		return nil, 0, fmt.Errorf("the tuned file's checksums could not all be made right at once, so it is not written")
 	}
-	return changed, nil
+	for i := range d.Boot {
+		if out[i] != original[i] {
+			return nil, 0, fmt.Errorf("the file changes the ECU's boot code (byte 0x%X). A mistake there cannot be put right over the OBD port, so it is not written", i)
+		}
+	}
+	return out, differ(original, out), nil
+}
+
+func differ(a, b []byte) (n int) {
+	for i := range a {
+		if a[i] != b[i] {
+			n++
+		}
+	}
+	return n
 }

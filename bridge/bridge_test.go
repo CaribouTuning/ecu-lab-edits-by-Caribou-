@@ -235,7 +235,7 @@ func TestRefusesFiles(t *testing.T) {
 	rom, d := madeUpROM(), deviceByName("7058")
 	bad := func(want string, change func(b []byte) []byte) {
 		t.Helper()
-		if _, err := checkTune(rom, change(bytes.Clone(rom)), d); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := checkTune(rom, change(bytes.Clone(rom)), d); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
 	}
@@ -243,6 +243,9 @@ func TestRefusesFiles(t *testing.T) {
 	bad("not this ECU's file", func(b []byte) []byte { return b[:1<<19] })
 	bad("boot code", func(b []byte) []byte { b[4]++; seal(b); return b })
 	bad("checksum is wrong", func(b []byte) []byte { b[0x9000]++; return b })
+	if _, _, err := checkTune(func() []byte { b := bytes.Clone(rom); b[0x9000]++; sealWhole(b); return b }(), rom, d); err == nil || !strings.Contains(err.Error(), "second checksum") {
+		t.Fatal(err)
+	}
 	bad("another car's", func(b []byte) []byte {
 		for i := 0x9000; i < 0x80000; i++ {
 			b[i] ^= 0x55
@@ -250,8 +253,45 @@ func TestRefusesFiles(t *testing.T) {
 		seal(b)
 		return b
 	})
-	if n, err := checkTune(rom, tuneOf(rom), d); err != nil || n < 3 {
+	// An app that knows only the whole-file checksum: the block's is put right here.
+	half := bytes.Clone(rom)
+	half[0x9100] ^= 1
+	want := bytes.Clone(half)
+	seal(want)
+	sealWhole(half)
+	if out, n, err := checkTune(rom, half, d); err != nil || n < 3 || !bytes.Equal(out, want) {
 		t.Fatal(n, err)
+	}
+}
+
+// nisrom, by the author of nisprog, must agree about every checksum, before and after.
+func TestNisromAgrees(t *testing.T) {
+	bin := os.Getenv("NISROM")
+	if bin == "" {
+		t.Skip("set NISROM to a built nisrom")
+	}
+	rom := madeUpROM()
+	half := bytes.Clone(rom)
+	half[0x9100] ^= 1
+	sealWhole(half)
+	out, _, err := checkTune(rom, half, deviceByName("7058"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, f := range map[string][]byte{"original": rom, "tune as it came": half, "tune as written": out} {
+		dir := t.TempDir()
+		_ = os.WriteFile(filepath.Join(dir, "f.bin"), f, 0o600)
+		c := exec.Command(bin, "f.bin")
+		c.Dir = dir
+		text, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v %s", err, text)
+		}
+		said := strings.Join(strings.Fields(string(text)), " ")
+		std, alt := strings.Contains(said, "std cks? 1"), strings.Contains(said, "alt cks? 1")
+		if !std || alt == (name == "tune as it came") {
+			t.Fatalf("%s: whole %v, block %v\n%s", name, std, alt, text)
+		}
 	}
 }
 

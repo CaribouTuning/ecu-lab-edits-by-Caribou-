@@ -433,7 +433,7 @@ func (s *Session) write(rom []byte) (int, error) {
 	if base == nil {
 		return 0, errors.New("read the ECU first")
 	}
-	n, err := checkTune(base, rom, dev)
+	rom, n, err := checkTune(base, rom, dev)
 	if err != nil {
 		return 0, err
 	}

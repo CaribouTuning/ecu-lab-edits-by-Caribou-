@@ -25,6 +25,11 @@ simulated ECU, on Linux. The simulated ECU does not check the unlock key or run 
 It refuses a file of the wrong size, one that changes the boot code (the first 4 KB), one with
 a wrong whole-file checksum, and one where more than a tenth of the bytes changed.
 
+**Checksums.** These ECUs keep a sum and exclusive-or of the whole file and another pair of one
+block of it. The bridge finds both in the car's own original, puts both right in what it
+writes, and does not write if either cannot be found and proved. That leaves out files with
+other kinds, such as many from 2007 on.
+
 ## Use
 
 Start it, type the code it shows into the app, and leave its window open. It listens on
@@ -41,6 +46,7 @@ Start it, type the code it shows into the app, and leave its window open. It lis
 
 ```bash
 NISPROG=/path/to/nisprog go test .    # Linux: about two minutes
+NISROM=/path/to/nisrom go test -run Nisrom .    # nissutils' checker agrees on checksums
 ```
 
 ## Requests

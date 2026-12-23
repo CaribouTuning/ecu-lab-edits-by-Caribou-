@@ -58,14 +58,39 @@ func madeUpROM() []byte {
 	for i := range rom {
 		rom[i] = byte(r.Uint32())
 	}
+	// The headers nisrom knows a 2005 to 2006 SH7058 file by.
+	for at, text := range map[int]string{
+		0x7000:  "LOADER13\x00\x00\x00\x00\x00\x00\x00\x00\x00DATABASE\x00\x00\x00Y\x00SH705823N\x00",
+		0xf8000: "1CF43DMADEUP\x00\x00\x00\x00\x00DATABASE\x00\x00\x00Y\x00SH705823N\x00",
+	} {
+		copy(rom[at:], text)
+	}
+	for at, w := range map[int]uint32{0: 0xffff8000, 0x4c: blockFrom, 0x50: blockLast, 0x54: 0x2000} {
+		binary.BigEndian.PutUint32(rom[0xf8050+at:], w)
+	}
 	seal(rom)
 	return rom
 }
 
-const sumAt, xorAt = 0xffe00, 0xffe80
+const (
+	sumAt, xorAt           = 0xffe00, 0xffe80
+	blockSumAt, blockXorAt = 0x1400, 0x1404
+	blockFrom, blockLast   = 0x8000, 0xf7ffd
+)
 
-func seal(rom []byte) {
+// sealWhole makes only the whole-file checksum right, as an app that knows no other would.
+func sealWhole(rom []byte) { sealAt(rom, nil) }
+
+func seal(rom []byte) { sealAt(rom, rom[blockFrom:blockLast/4*4+4]) }
+
+func sealAt(rom, part []byte) {
 	var sum, xor uint32
+	if part != nil {
+		words(part, func(_ int, w uint32) { sum += w; xor ^= w })
+		binary.BigEndian.PutUint32(rom[blockSumAt:], sum)
+		binary.BigEndian.PutUint32(rom[blockXorAt:], xor)
+		sum, xor = 0, 0
+	}
 	words(rom, func(at int, w uint32) {
 		if at != sumAt && at != xorAt {
 			sum += w
