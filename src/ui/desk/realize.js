@@ -4,6 +4,7 @@
  */
 
 import { world as W } from '../tokens.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { THREE } from '../world/gfx.js';
 
@@ -16,9 +17,9 @@ const E = W.engine;
  */
 const FINISHES = [
   // Machined and cast aluminium, bright steel, chrome-ish trim.
-  [[W.metal, W.metalLight, W.rim, W.brake, E.block, E.head, E.plenum, E.turbo, E.turboCold], { metalness: 0.75, roughness: 0.42, env: 1.1 }],
+  [[W.metal, W.metalLight, W.rim, W.brake, E.block, E.head, E.plenum, E.turbo, E.turboCold], { metalness: 0.9, roughness: 0.34, env: 1.2 }],
   // Dull steel, cast iron, pulleys, a flywheel, a radiator core: metal, but dirty and rough.
-  [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler], { metalness: 0.6, roughness: 0.62, env: 0.8 }],
+  [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler], { metalness: 0.75, roughness: 0.48, env: 0.95 }],
   // Exhaust: heat-coloured mild steel.
   [[E.pipe, E.pipeHot], { metalness: 0.5, roughness: 0.7, env: 0.6 }],
   // Rubber: tyres, belts, hoses, casters, the black of things.
@@ -26,7 +27,7 @@ const FINISHES = [
   // Moulded plastic: a sheen rubber does not have.
   [[W.plastic, E.plug], { metalness: 0, roughness: 0.42, env: 0.7 }],
   // Powder-coated equipment: the stands, the tool chests, the dyno's frame.
-  [[E.stand, E.standDark, W.toolRed, W.toolBlue, W.toolYellow, W.hazard, W.floorStripe, E.cover, E.coverDark, E.coverOhv, E.filter], { metalness: 0.05, roughness: 0.55, env: 0.6 }],
+  [[E.stand, E.standDark, W.toolRed, W.toolBlue, W.toolYellow, W.hazard, W.floorStripe, E.cover, E.coverDark, E.coverOhv, E.filter, W.cone], { metalness: 0.05, roughness: 0.36, env: 0.9, clearcoat: 0.35 }],
   // A sealed epoxy floor: a dull sheen, not a mirror.
   [[W.floorEpoxy, W.floorEpoxyAlt, W.floorGrout, W.floorShop], { metalness: 0, roughness: 0.6, env: 0.6 }],
   // Glass.
@@ -74,6 +75,36 @@ function realMaterial(m) {
   return r;
 }
 
+/** Turned once per size, and shared. @type {Map<string, THREE.BufferGeometry>} */
+const turned = new Map();
+/**
+ * A cylinder as a lathe leaves it: round, its ends' edges broken so they catch the light.
+ * @param {THREE.CylinderGeometry} g
+ */
+function turnedCylinder(g) {
+  const { radiusTop: a, radiusBottom: b, height: h, radialSegments: n } = g.parameters;
+  const axis = g.userData.axis;
+  const big = Math.max(a, b);
+  const c = Math.min(0.006, big * 0.14, h * 0.2);
+  const seg = n <= 8 ? n : Math.min(40, Math.max(n, Math.round(16 + big * 160)));
+  const key = [a, b, h, seg, axis].map((x) => (typeof x === 'number' ? x.toFixed(4) : x)).join();
+  let t = turned.get(key);
+  if (!t) {
+    // Each face its own ring of points, so the flats stay flat and the bevels sharp.
+    const p = (x, y) => new THREE.Vector2(Math.max(0, x), y);
+    const y = h / 2;
+    const rings = [[p(0, -y), p(b - c, -y)], [p(b - c, -y), p(b, -y + c)], [p(b, -y + c), p(a, y - c)], [p(a, y - c), p(a - c, y)], [p(a - c, y), p(0, y)]];
+    t = /** @type {THREE.BufferGeometry} */ (mergeGeometries(rings.map((r) => new THREE.LatheGeometry(r, seg))));
+    if (axis === 'x') t.rotateZ(Math.PI / 2);
+    if (axis === 'z') t.rotateX(Math.PI / 2);
+    turned.set(key, t);
+  }
+  const out = t.clone();
+  // Kept for code that asks a part how big it is.
+  Object.assign(out, { parameters: g.parameters });
+  return out;
+}
+
 /**
  * Swap every toon material under `root` for its real one. Cheap to call again after parts
  * of the scene are rebuilt: what is already real is passed over.
@@ -83,6 +114,11 @@ export function realize(root) {
   root.traverse((o) => {
     const mesh = /** @type {THREE.Mesh} */ (o);
     if (!mesh.isMesh) return;
+    const cy = /** @type {THREE.CylinderGeometry} */ (mesh.geometry);
+    if (cy.type === 'CylinderGeometry' && cy.userData.axis && !cy.parameters.openEnded && cy.parameters.radiusTop > 0.012) {
+      mesh.geometry = turnedCylinder(cy);
+      cy.dispose();
+    }
     if (Array.isArray(mesh.material)) mesh.material = mesh.material.map((m) => (m.type === 'MeshToonMaterial' ? realMaterial(m) : m));
     else if (mesh.material?.type === 'MeshToonMaterial') mesh.material = realMaterial(mesh.material);
   });
