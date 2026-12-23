@@ -503,6 +503,12 @@ export function simulateSweep({
     const both = new Set(veDone.thinConflicted(p).map((c) => `${c.ri}|${c.ci}`));
     return cells.filter(({ ri, ci }) => veFit.ratio[ri]?.[ci] == null && !both.has(`${ri}|${ci}`)).map(cellName);
   };
+  const kpaAxes = [layout?.ve, layout?.timing, layout?.afr].filter((a) => a && a.loadUnit === 'kPa');
+  const topKpa = layout ? (kpaAxes.length ? Math.min(...kpaAxes.map((a) => a.load[0])) : Infinity) : LOAD[0];
+  // Above atmospheric only: a naturally aspirated engine at full throttle reaches the
+  // barometer less what the intake and the throttle lose, which can sit a kPa over a table
+  // topped at 100. That is the full-throttle row, not boost nobody has tuned.
+  const pastKpa = Math.max(topKpa, (ecu?.cond?.env?.baroKpa ?? BARO_KPA)) + 0.5;
   const deliveryFix = (peak, run, deliveryLean) => {
     const lean = deliveryLean > 0;
     const pct = Math.max(1, Math.round(Math.abs(peak.afr / peak.afrCommanded - 1) * 100));
@@ -513,6 +519,9 @@ export function simulateSweep({
       case 'injscale': return `Fuel first: the ECU is set for ${ecuInjectorCc} cc injectors and ${injectorCc} cc are fitted, so every pulse is ${(injectorCc / ecuInjectorCc).toFixed(2)}× what it means to give. Set the flow on TUNE → INJECTORS (its own entry in this log), then pull again before touching the tables.`;
       case 'maf': return `Fuel first: the MAF is mis-scaled for the parts fitted, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
       default: {
+        // Boost past the last load row reads that row, and so does full throttle without it:
+        // one number cannot be right for both, so correcting it for one pull undoes the other.
+        if (peak.map > pastKpa) return `Fuel first: the engine is not getting the mixture the AFR table asks for, and no VE cell can fix it yet: the tables stop at ${topKpa} kPa and it ran at ${Math.round(peak.map)} kPa, so the ${topKpa} kPa row is read both here and at full throttle without boost, and one number cannot be right for both. On TUNE → SPARK, press Extend the axes to this engine first. Then pull again and use Correct VE from logs, which fills the new boost rows of the VE table on TUNE → AIRFLOW.`;
         // A miss just under a column the pull never reaches (past the redline) is that
         // column's doing: the engine blends toward it, and a log cannot correct a cell it
         // has no samples for. A tuner carries the trend of the cells before it on by hand.
@@ -825,12 +834,6 @@ export function simulateSweep({
   }
 
   // Manifold pressure past the top of the tables.
-  const kpaAxes = [layout?.ve, layout?.timing, layout?.afr].filter((a) => a && a.loadUnit === 'kPa');
-  const topKpa = layout ? (kpaAxes.length ? Math.min(...kpaAxes.map((a) => a.load[0])) : Infinity) : LOAD[0];
-  // Above atmospheric only: a naturally aspirated engine at full throttle reaches the
-  // barometer less what the intake and the throttle lose, which can sit a kPa over a table
-  // topped at 100. That is the full-throttle row, not boost nobody has tuned.
-  const pastKpa = Math.max(topKpa, (ecu?.cond?.env?.baroKpa ?? BARO_KPA)) + 0.5;
   groupRuns(points, (p) => p.map > pastKpa).forEach((run) => {
     const peak = run.reduce((a, b) => (b.map > a.map ? b : a));
     events.push({

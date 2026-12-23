@@ -338,7 +338,7 @@ Learn article 34. None of them changes the direction of any lesson.
    model got 10–15% more power from each pound of air than a real engine; most of that was
    the rich flame credited with heat its CO and H₂ never release (see "Rich flames" above),
    and it went with it. Friction before October 2026 was the rest (src/sim/friction.js).
-   Generic builds: 0.51–0.57 on a 9:1 turbo build on pump fuel, the upper end without an
+   Generic builds: 0.51–0.59 on a 9:1 turbo build on pump fuel, the upper end without an
    intercooler.
 2. **Turbo torque at low speed is close.** At 1500–2000 RPM the turbo presets make from 1%
    more to 24% less torque than the makers' published plateaus (the N54 at 2000 RPM on its

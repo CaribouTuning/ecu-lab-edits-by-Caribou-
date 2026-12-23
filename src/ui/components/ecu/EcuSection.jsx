@@ -14,7 +14,7 @@ import { AlertTriangle, ChevronDown, RotateCcw } from 'lucide-react';
 import React from 'react';
 
 import {
-  ECU_META, GAME_LAYOUT, defaultEcuCalibration, deriveEngine, ecuHardwareOf, engineLayout, factoryTorqueLimit, fitsGameGrid, getCal, peakMapKpaOf, presetById, setCal, setupMismatches,
+  ECU_META, GAME_LAYOUT, defaultEcuCalibration, deriveEngine, ecuHardwareOf, engineLayout, factoryTorqueLimit, factoryVvtOf, fitsGameGrid, getCal, peakMapKpaOf, presetById, presetLayout, setCal, setupMismatches,
 } from '../../../sim/index.js';
 import { Eyebrow } from '../../primitives/Eyebrow.jsx';
 import { Info } from '../../primitives/Info.jsx';
@@ -62,13 +62,16 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
     const f = build.factoryInduction ?? null;
     const redline = build.engineConfig.redline ?? 7000;
     const peakMapKpa = peakMapKpaOf({ turboOn: !!f?.turboOn, boostCurve: f?.boostCurve ?? [] });
-    const stock = fitsGameGrid({ redline, peakMapKpa }) ? GAME_LAYOUT : engineLayout({ redline, peakMapKpa });
+    const origin = presetById(build.originPresetId ?? build.presetId ?? '');
+    const stock = origin ? presetLayout(origin) : fitsGameGrid({ redline, peakMapKpa }) ? GAME_LAYOUT : engineLayout({ redline, peakMapKpa });
     const d = defaultEcuCalibration({ derived: deriveEngine(build.engineConfig), gate: ecuHardwareOf(build).gate, axes: stock.timing });
     // A factory turbo engine rated as a torque plateau left the factory with its torque limit
     // set (presets.js factoryTorqueLimit): that is its factory setting, not a change.
-    const origin = presetById(build.originPresetId ?? build.presetId ?? '');
-    return origin ? { ...d, torque: factoryTorqueLimit(origin, d.torque) } : d;
-  }, [build]);
+    if (!origin) return d;
+    // So did one with cam phasers, with the schedule its tables were written for.
+    const phased = section === 'vvt' && origin.engine.vvt && origin.engine.vvt !== 'none';
+    return { ...d, torque: factoryTorqueLimit(origin, d.torque), ...(phased ? { vvt: factoryVvtOf(origin) } : {}) };
+  }, [build, section]);
   const hwNow = ecuHardwareOf(build);
   // A field that only means something with a part fitted (the port share table needs a
   // port kit) is not offered without it; nor is a field for one kind of nitrous kit only (a

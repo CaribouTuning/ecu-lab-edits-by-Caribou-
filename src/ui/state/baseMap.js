@@ -49,7 +49,7 @@ export function changedParts(build, preset) {
   const pm = preset.mods ?? {};
   if (differs(BLOCK_KEYS)) out.add('block');
   if (differs(HEAD_KEYS)) out.add('head');
-  if (differs(['sparkPlugs']) || (build.coil ?? 'stock') !== 'stock' || (build.plugGapMm ?? 1.0) !== 1.0) out.add('ignition');
+  if (differs(['sparkPlugs']) || (build.coil ?? 'stock') !== 'stock' || (build.plugGapMm ?? 1.0) !== (preset.parts.plugGapMm ?? 1.0)) out.add('ignition');
   const ind = preset.induction;
   const factoryBoost = build.factoryInduction?.boostCurve ?? null;
   if (!!build.turboOn !== !!ind.turboOn || !!build.blowerId || !!build.nitrous || !!mods.intercooler !== !!pm.intercooler
