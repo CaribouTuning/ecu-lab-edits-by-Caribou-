@@ -122,8 +122,21 @@ breathing turns on it, so this is not yet evidence against the physics.
 
 - **GM truck torque**: with GM's own spark, the bench head flow and the one intake manifold the three
   truck engines share, the LM7 reads 9% over its torque rating, the LQ4 5% and the LR4 15% (9% over on
-  power). Stock LM7 trucks measured 253–295 lb-ft at the wheels; no stock LR4 curve was found
-  (tests/presets.test.js, `KNOWN_GAPS`).
+  power). Stock LM7 trucks measured 253–295 lb-ft at the wheels
+  (tests/presets.test.js, `KNOWN_GAPS`). Engine-dyno tests of the same engines, stock inside with
+  long-tube headers, an electric water pump and no accessories, say the ratings are the low side:
+
+  | Engine | Measured | Game, same parts |
+  |---|---|---|
+  | 4.8 LR4 | 335 hp @ 5200, 344 lb-ft @ 4900 ([EngineLabs](https://www.enginelabs.com/news/making-an-easy-500-horsepower-from-a-junkyard-4-8-ls-with-comp-cams/)); 335 and 345 ([Street Muscle](https://www.streetmusclemag.com/?p=8891)) | 352 @ 5700, 360 @ 3700 |
+  | 5.3 LM7 | 345 hp @ 5100, 381 lb-ft @ 4300 ([Street Muscle](https://www.streetmusclemag.com/?p=8990)) | 361 @ 5400, 398 @ 3600 |
+  | 6.0 | 404 hp ([Street Muscle](https://www.streetmusclemag.com/?p=6159)) | 401 @ 5300 |
+  | 4.8, Comp 212/218 cam | 382 hp, 359 lb-ft (the EngineLabs test above) | 389, 361 |
+  | 5.3, 11 psi, stock cam | 603 hp @ 5600, 612 lb-ft @ 4600 ([Street Muscle](https://www.streetmusclemag.com/?p=3650)) | 587 @ 5600, 640 @ 3500 |
+
+  Peaks are within 6%. What is still wrong is where torque peaks: 700–1200 rpm too early on
+  every one, because the model fills the cylinder too well below 4000 rpm. That is the curve-shape
+  problem of #15. `tests/published-dyno.test.js` holds the truck engines to these tests.
 - **High-rpm knock limit.** Still above what tuners report: LS tuners on 93 say past about 26–28° at
   full throttle only knocks ([LS1Tech](https://ls1tech.com/forums/dynamometer-results-comparisons/282225-how-much-timing-you-seeing-wot-tuned.html)),
   where the LS6's limit on 91 reads 38.5° at 5600 rpm; a stock B58 logs about 17.5° at 6500 rpm and
@@ -135,7 +148,12 @@ breathing turns on it, so this is not yet evidence against the physics.
 - **LR4 on 87**: the physics puts its knock limit up to 5° under GM's most advanced LR4 cell, where the LM7,
   the same engine with 9 mm more stroke, has 3.5° in hand.
 - **Low-speed part load.** At 1000–2000 rpm and mid load, GM runs 3–5° under the game's spark on every
-  LS family, more toward idle. Whether that is emissions and drivability strategy (retard for NOx, tip-in
+  LS family, more toward idle. The burn's speed dependence is not the cause: MIT's
+  [2.61 lecture notes](https://web.mit.edu/2.61/www/Lecture%20notes/Lec.%2009%20SI%20engine%20combustion%20I.pdf)
+  give burn duration as about rpm^0.2, steeper than the model's line, and putting that in lowers
+  low-speed spark 1–4°, but at full load it takes best-power timing on the LR4 to 6–9° *under* GM's
+  own spark at 2000–3200 rpm (4–9° before) and the LS6's factory spark to 2° under. It was tried
+  and taken out. Whether that is emissions and drivability strategy (retard for NOx, tip-in
   feel) or the physics' best-power timing running early at low speed, the data cannot say; nothing was
   changed for it.
 - **Part load on a turbo build** runs 3–6° more spark than the same engine naturally aspirated, from
