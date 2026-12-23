@@ -13,7 +13,7 @@ from mathutils.interpolate import poly_3d_calc
 import carcage as C2
 from carve import cut, recess, skin, offset, strip, smooth_closed, smooth_open, circle, VIEWS
 
-MATS = ['paint', 'trim', 'gloss', 'glass', 'gap', 'grille', 'under', 'reflector', 'lens', 'led', 'tail', 'tailled', 'chrome', 'rim', 'tyre', 'disc', 'caliper', 'cabin', 'seat', 'mirror', 'amber']
+MATS = ['paint', 'trim', 'gloss', 'glass', 'gap', 'grille', 'under', 'reflector', 'lens', 'led', 'tail', 'tailled', 'chrome', 'rim', 'tyre', 'disc', 'caliper', 'cabin', 'seat', 'mirror', 'amber', 'lensball']
 MI = {m: i for i, m in enumerate(MATS)}
 C2.MAT_ORDER[:] = MATS
 
@@ -262,12 +262,12 @@ def build(cid):
         # front left the projectors standing out of it.
         face = sum((h.normal * h.calc_area() for h in f), Vector()).normalized()
         inn = (face + Vector((sg * .35, .94, 0)) * .8).normalized()
-        recess(bm, f, .062, MI['trim'], MI['trim'] if q['led'] else MI['reflector'], shrink=.12, along=inn)
+        recess(bm, f, .062, MI['trim'], MI['trim'], shrink=.12, along=inn)
         for p in cen:
             at = p - inn * .058
             r = .031
-            add_lathe(extra, [(r * .8, -.03), (r, -.004), (r * 1.08, 0), (r * 1.04, .006), (r * .92, .002)], 28, 'chrome', at, 'y')
-            add_lathe(extra, [(r * .92, .0), (r * .8, .010), (r * .5, .018), (.001, .021)], 28, 'gloss', at, 'y')
+            add_lathe(extra, [(r * .9, -.03), (r * 1.22, -.004), (r * 1.28, .002), (r * 1.2, .009), (r * .98, .002), (r * .94, -.006)], 32, 'chrome', at, 'y')
+            add_lathe(extra, [(r * .95, -.006), (r * .84, .006), (r * .55, .015), (.001, .019)], 32, 'lensball', at, 'y')
     B.both('front', smooth_closed(q['head'], 8), lamp, front)
 
     def tail(vw, pts, sg, wh):
@@ -308,7 +308,7 @@ def build(cid):
         while zz < max(zs) - .01:
             xsn = [p[0] for p in pts if abs(p[1] - zz) < .03] or [0]
             w = max(xsn) * .97
-            bmesh.ops.scale(extra, vec=(2 * w, .012, .006), verts=(vv := bmesh.ops.create_cube(extra, size=1)['verts']))
+            bmesh.ops.scale(extra, vec=(2 * w, .016, .009), verts=(vv := bmesh.ops.create_cube(extra, size=1)['verts']))
             bmesh.ops.translate(extra, vec=(0, ymin - .035, zz), verts=vv)
             for v in vv:
                 v.co.y -= .05 * (v.co.x / .45) ** 2
@@ -376,6 +376,16 @@ def build(cid):
                 rows.append([Vector((p.x + sg * (.002 + b * k), ny - s + w, z)) for w, k in ((-.013, .2), (-.011, 1), (.011, 1), (.013, .2))])
             loft(extra, rows, 'chrome')
         B.both('side', pts, vh)
+
+    # The bumpers' joins, from each lamp down to its arch, and the filler flap.
+    fr, zr = c['front'], c['wheelR'][0]
+    r = zr * 1.12 + .014
+    B.both('side', smooth_open(B.sz([(fr - r * .74, zr + r * .67), (fr - r * .80, zr + r * .80), (fr - r * .84, .665)]), 8), lambda vw, p, sg, wh: B.seam(vw, p, wh))
+    ra, zr = fr + c['wheelbase'], c['wheelR'][1]
+    r = zr * 1.12 + .014
+    B.both('side', smooth_open(B.sz([(ra + r * .74, zr + r * .67), (ra + r * .82, zr + r * .86), (ra + r * .98, .70), (ra + r * 1.25, .735)]), 8), lambda vw, p, sg, wh: B.seam(vw, p, wh))
+    flap = circle(*B.sz([(ra + .02, .815)])[0], .068, 32)
+    B.seam('right', flap + flap[:1], None, .004)
 
     # --- the bonnet, a panel of its own ---
     hp = smooth_closed(B.xs(q['hood']), 8)
