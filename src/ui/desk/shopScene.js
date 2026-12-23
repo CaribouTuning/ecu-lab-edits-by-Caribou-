@@ -606,7 +606,14 @@ function makeEngineStand(at, run, turn) {
     duct,
     get engine() { return /** @type {ReturnType<typeof makeEngine>} */ (engine); },
     /** Once its finishes are final. */
-    settleMeshes() { if (engine) settleMeshes(engine.group); settleMeshes(fitted); settleMeshes(duct); },
+    settleMeshes() {
+      if (engine) settleMeshes(engine.group);
+      settleMeshes(fitted);
+      settleMeshes(duct);
+      // Then the stand's own frame, less what hangs on it and is swapped with the engine.
+      for (const o of [mount, fitted]) o.userData.dynamic = true;
+      settleMeshes(group);
+    },
     /** @param {import('../world/models/engine.js').EngineSpec} spec @param {boolean} [jolt] */
     setSpec(spec, jolt = false) {
       if (engine) mount.remove(engine.group);
