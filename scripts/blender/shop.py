@@ -40,7 +40,7 @@ def srgb(h):
 
 def materials():
     M = {}
-    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=3.2, rough=0.2, tint=(0.05, 0.053, 0.058), contrast=0.2, nstr=0.15, finish='floor')
+    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=3.2, rough=0.42, tint=(0.062, 0.063, 0.065), contrast=0.5, nstr=0.25, finish='floor')
     # The dado: concrete block painted the shop's charcoal, its joints showing through the paint
     # (440 x 215 mm blocks, half-bonded).
     def blocks(x, y):
@@ -49,10 +49,10 @@ def materials():
         bx = (x * 2 + 0.5 * (row % 2)) % 1
         by = (y * 4) % 1
         joint = (bx < 0.022) | (by < 0.045)
-        v = np.where(joint, 0.02, 0.031) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
+        v = np.where(joint, 0.10, 0.155) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
         return v, v * 1.02, v * 1.06
     M['block'] = pattern_material('wall_block', 512, blocks, tile=0.88, rough=0.7, finish='matte')
-    M['sheet'] = mat('wall_plaster', tex='painted_plaster_wall', tile=2.6, rough=0.8, tint=(0.062, 0.064, 0.068), contrast=0.4, finish='matte')
+    M['sheet'] = mat('wall_plaster', tex='painted_plaster_wall', tile=2.6, rough=0.8, tint=(0.085, 0.087, 0.09), contrast=0.4, finish='matte')
     M['slat'] = mat('wall_slat', tex='plywood', tile=1.1, rough=0.42, tint=(0.085, 0.056, 0.040), contrast=0.9, finish='satin')
     M['brick'] = mat('wall_brick', tex='red_brick', tile=2.0, rough=0.75, tint=(0.05, 0.046, 0.043), contrast=0.9, finish='matte')
     M['ceil'] = mat('ceiling', tex='box_profile_metal_sheet', tile=2.2, rough=0.7, tint=(0.012, 0.012, 0.012), contrast=0.6, finish='matte')
@@ -201,9 +201,9 @@ SPOTS = (
     ((-2.3, 2.6), (-2.0, 0.9, 0.6), 38, 260),      # the build bench
     ((0.9, 3.6), (1.05, 0.9, 1.6), 38, 260),       # the run stand
     ((-0.6, 9.8), (0.0, 0.76, 5.2), 30, 420),      # the desk
-    ((-6.5, -5.35), (-6.5, 2.9, -7.0), 80, 210),   # down the timber wall
-    ((-4.85, -5.35), (-4.85, 2.9, -7.0), 80, 230),
-    ((-3.2, -5.35), (-3.2, 2.9, -7.0), 80, 210),
+    ((-6.5, -5.35), (-6.5, 2.9, -7.0), 80, 145),   # down the timber wall
+    ((-4.85, -5.35), (-4.85, 2.9, -7.0), 80, 165),
+    ((-3.2, -5.35), (-3.2, 2.9, -7.0), 80, 145),
     ((1.6, -4.9), (1.6, 1.6, -7.0), 70, 90),       # the door
     ((6.3, -5.1), (6.5, 1.2, -6.7), 54, 110),      # the racking
     ((-6.0, 3.4), (-7.5, 0.9, 3.5), 58, 150),      # the tool chests
@@ -303,6 +303,11 @@ def floor_marks(M):
             for s in (-1, 1):
                 box('bay_line', 0.04, 0.004, 6.2, M['line'], x=cx + s * 2.1, y=0.002, z=cz, bevel=0)
                 box('bay_line', 4.24, 0.004, 0.04, M['line'], x=cx, y=0.002, z=cz + s * 3.1, bevel=0)
+        # Saw-cut joints: a slab this size is cut into panels, or it cracks where it likes.
+        for x in (-6.8, -2.3, 2.3, 6.8):
+            box('saw_cut', 0.006, 0.002, 22, M['mat_rubber'], x=x, y=0.0012, z=4.0, bevel=0)
+        for z in (-5.0, 1.9, 5.6, 9.3):
+            box('saw_cut', 16.6, 0.002, 0.006, M['mat_rubber'], x=0, y=0.0012, z=z, bevel=0)
         # The drain: a grated channel across the middle of the floor.
         box('drain_frame', 0.66, 0.012, 0.66, M['galv'], x=0, y=0.004, z=-1.2, bevel=0.002)
         for i in range(9):
@@ -316,13 +321,14 @@ def floor_marks(M):
 def tyre(name, r, w, M, x=0.0, y=0.0, z=0.0, axis='y', ry=0.0, rx=0.0, rim=None):
     """A tyre: rounded shoulders, a tread band, the bead; on a rim if given one."""
     rb = r * 0.62
-    prof = []
-    n = 10
-    for k in range(n + 1):  # outer: shoulder to shoulder over the tread
-        t = -1 + 2 * k / n
-        bulge = 1 - 0.06 * t ** 4
-        prof.append((r * bulge - (0.02 if abs(t) > 0.85 else 0), t * w / 2))
-    prof = [(rb, -w / 2 + 0.02)] + [(r * 0.86, -w / 2)] + prof + [(r * 0.86, w / 2), (rb, w / 2 - 0.02)]
+    h = w / 2
+    side = [(rb, h - .02), (rb + .012, h - .004), (rb + .03, h + .003), (r - .045, h + .005), (r - .026, h + .001), (r - .01, h - .012), (r - .003, h - .024)]
+    tread = []
+    span = h - .028
+    for i in range(4):  # four grooves round the tread
+        c = span - (i + .5) * span / 2
+        tread += [(r, c + .0055), (r - .008, c + .0045), (r - .008, c - .0045), (r, c - .0055)]
+    prof = [(a, -b) for a, b in side] + [(a, -b) for a, b in tread] + side[::-1]
     prof.append(prof[0])
     o = lathe(name, prof, M['tyre'], seg=64, x=x, y=y, z=z, axis=axis, ry=ry, rx=rx)
     if rim:
@@ -794,9 +800,16 @@ def lights():
         L = bpy.data.lights.new('fill', 'AREA')
         L.shape = 'RECTANGLE'
         L.size, L.size_y = 9.0, 4.0
-        L.energy = 70
+        L.energy = 95
         L.color = (0.93, 0.96, 1.0)
         put(L, (0, 4.6, z), (0, 0, z))
+        # And a little up at the roof, or its steel is lost in the dark.
+        L = bpy.data.lights.new('uplight', 'AREA')
+        L.shape = 'RECTANGLE'
+        L.size, L.size_y = 10.0, 3.0
+        L.energy = 34
+        L.color = (0.95, 0.96, 1.0)
+        put(L, (0, 3.9, z), (0, 6, z))
     # Dusk outside: a little blue from the high windows, against all that is warm.
     for (wx, y, wz, ry, w) in WINDOWS:
         n = V((math.sin(ry), 0, math.cos(ry)))

@@ -425,6 +425,19 @@ export function sign(text, o = {}) {
 }
 
 /**
+ * What tells one material from another when things are merged: two that look the same are the
+ * same, whichever model made them.
+ * @param {THREE.Material} m
+ */
+function lookOf(m) {
+  if (m.type !== 'MeshStandardMaterial' && m.type !== 'MeshPhysicalMaterial') return m.uuid;
+  const s = /** @type {THREE.MeshPhysicalMaterial} */ (m);
+  const maps = [s.map, s.normalMap, s.roughnessMap, s.metalnessMap, s.aoMap, s.emissiveMap, s.lightMap, s.alphaMap, s.bumpMap].map((t) => t?.uuid ?? '').join();
+  return [s.type, s.color.getHex(), s.roughness, s.metalness, s.envMapIntensity, s.emissive.getHex(), s.emissiveIntensity, s.transparent, s.opacity, s.side, s.depthWrite,
+    s.vertexColors, s.clearcoat, s.clearcoatRoughness, s.transmission, s.flatShading, s.userData.grain ?? '', maps].join();
+}
+
+/**
  * Merge a group of scenery that never moves into a handful of meshes: one per material (and
  * shadow setting), and one line set for every edge.
  * @param {THREE.Object3D} root
@@ -446,7 +459,7 @@ export function mergeStatic(root) {
     const isLine = /** @type {any} */ (o).isLineSegments;
     if (!(m.isMesh || isLine) || Array.isArray(m.material) || !m.geometry || /** @type {any} */ (m.geometry).isInstancedBufferGeometry) return;
     if (!m.visible) return;
-    const key = `${m.material.uuid}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${isLine ? 'L' : 'M'}`;
+    const key = `${lookOf(m.material)}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${isLine ? 'L' : 'M'}`;
     let g = groups.get(key);
     if (!g) { g = { material: m.material, cast: m.castShadow, receive: m.receiveShadow, geoms: [], lines: !!isLine }; groups.set(key, g); }
     const geo = m.geometry.clone();

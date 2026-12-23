@@ -16,7 +16,7 @@ const REDUCED_MOTION = () => !!REDUCED_MOTION_QUERY?.matches;
 
 const POSES = {
   desk: { pos: new THREE.Vector3(0, 1.75, 7.6), look: new THREE.Vector3(0, 1.55, -6), fov: 50 },
-  bay: { pos: new THREE.Vector3(0, 4.2, 9.6), look: new THREE.Vector3(0, 0.9, -1.4), fov: 58 },
+  bay: { pos: new THREE.Vector3(-0.4, 2.5, 9.4), look: new THREE.Vector3(-0.3, 1.0, -1.4), fov: 46 },
   // The same, on a screen taller than wide (a phone held upright): above the front of the
   // room, its ceiling and rafters lifted off, looking down and in at the floor.
   bayTall: { pos: new THREE.Vector3(0, 13, 10.6), look: new THREE.Vector3(0, 0.4, 0.5), fov: 60, hfov: 33 },
@@ -154,7 +154,7 @@ function softShadowMaterial(opacity) {
  * drawn again from the inside, pushed out along its normals, in one bright colour that pulses,
  * so the whole station stands outlined against the shop.
  */
-const OUTLINE_UNIFORMS = { uTime: { value: 0 }, uColor: { value: new THREE.Color(W.nextOutline) }, uWidth: { value: 0.009 } };
+const OUTLINE_UNIFORMS = { uTime: { value: 0 }, uColor: { value: new THREE.Color(W.nextOutline) }, uWidth: { value: 0.0035 } };
 const outlineMaterial = new THREE.ShaderMaterial({
   uniforms: OUTLINE_UNIFORMS,
   side: THREE.BackSide,
@@ -192,9 +192,31 @@ function outlineOf(root) {
 function settleMeshes(g) {
   if (g.userData.settled) return;
   g.userData.settled = true;
+  // A part that moves (a pulley, a cover that can come off) keeps to itself, but what is fixed to
+  // it moves with it: merged into it, not left as its own dozen meshes.
+  const moving = [];
+  g.traverse((o) => { if (o !== g && o.userData.dynamic && o.children.length > 1) moving.push(o); });
+  for (const o of moving) {
+    // Smoke, and anything else drawn plain, is moved piece by piece.
+    if (o.children.some((c) => /** @type {any} */ (c).material?.type === 'MeshBasicMaterial')) continue;
+    const fixed = new THREE.Group();
+    fixed.add(...o.children.filter((c) => !c.userData.dynamic));
+    o.add(fixed);
+    mergeStatic(fixed);
+  }
   mergeStatic(g);
   // Merged, a thing has bounds of its own again: leave it out when it is off the screen.
   for (const o of g.children) if (/** @type {THREE.Mesh} */ (o).isMesh) o.frustumCulled = true;
+}
+
+/**
+ * The same for a machine with moving parts: each part that moves is merged into itself, and
+ * the rest into the machine. @param {THREE.Object3D} g @param {(THREE.Object3D|null|undefined)[]} moving
+ */
+function settleMachine(g, moving) {
+  if (g.userData.settled) return;
+  for (const m of moving) if (m) { m.userData.dynamic = true; settleMeshes(m); }
+  settleMeshes(g);
 }
 
 function makeCart(kind) {
@@ -341,6 +363,47 @@ function woodTop() {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   return new THREE.MeshPhysicalMaterial({ map, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+}
+
+/**
+ * The paperwork on the desk, as a shop's is: a work order with its boxes filled in, or a
+ * printed pull with its two curves. The figures are the page's furniture, not the player's.
+ * @param {'order'|'pull'} kind
+ */
+function paperwork(kind) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 344;
+  const g = cv.getContext('2d');
+  if (!g) return undefined;
+  const ink = W.engine.coverDark;
+  g.fillStyle = W.plaster;
+  g.fillRect(0, 0, 256, 344);
+  g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 1;
+  g.font = 'bold 17px sans-serif';
+  g.fillText(kind === 'order' ? 'WORK ORDER' : 'DYNO SHEET', 18, 32);
+  g.fillRect(18, 40, 220, 2);
+  if (kind === 'order') {
+    g.font = '9px sans-serif';
+    ['Customer', 'Car', 'Engine', 'Fuel', 'Work'].forEach((t, i) => { const y = 62 + i * 26; g.fillText(t, 18, y); g.strokeRect(76, y - 13, 162, 19); });
+    for (let i = 0; i < 7; i += 1) { g.strokeRect(18, 200 + i * 18, 9, 9); g.globalAlpha = 0.45; g.fillRect(36, 204 + i * 18, 120 + ((i * 53) % 70), 2); g.globalAlpha = 1; }
+  } else {
+    g.globalAlpha = 0.25;
+    for (let i = 0; i <= 6; i += 1) { g.strokeRect(22, 60 + i * 26, 212, 0.5); g.strokeRect(22 + i * 35.3, 60, 0.5, 156); }
+    g.globalAlpha = 1; g.lineWidth = 2.4;
+    const line = (color, f) => { g.strokeStyle = color; g.beginPath(); for (let i = 0; i <= 40; i += 1) g.lineTo(22 + i * 5.3, 216 - 150 * f(i / 40)); g.stroke(); };
+    line(W.paint.red, (t) => 0.12 + 0.8 * t ** 0.9 - 0.12 * t ** 6);
+    line(W.paint.blue, (t) => 0.55 + 0.3 * Math.sin(t * 2.6) - 0.22 * t ** 3);
+    g.fillStyle = ink; g.globalAlpha = 0.45;
+    for (let i = 0; i < 6; i += 1) g.fillRect(22, 240 + i * 14, 212 - ((i * 37) % 60), 2);
+    g.globalAlpha = 1;
+  }
+  const map = new THREE.CanvasTexture(cv);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.282), new THREE.MeshStandardMaterial({ map, roughness: 0.9, envMapIntensity: 0.4 }));
+  m.rotation.x = -Math.PI / 2;
+  m.receiveShadow = true;
+  return m;
 }
 
 /** Where things are in the shop. */
@@ -635,14 +698,20 @@ export function buildShopScene(stage, init) {
       key.position.set(x, 4.45, z);
       key.target.position.set(tx, 0, tz);
       key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024);
-      key.shadow.bias = -0.0004;
-      key.shadow.normalBias = 0.03;
-      key.shadow.radius = 6;
-      key.shadow.camera.near = 0.5;
-      key.shadow.camera.far = 8;
+      const fine = !window.matchMedia?.('(pointer: coarse)').matches;
+      key.shadow.mapSize.setScalar(fine ? 2048 : 1024);
+      key.shadow.bias = -0.0001;
+      key.shadow.normalBias = 0.025;
+      key.shadow.radius = 8;
+      key.shadow.camera.near = 1.5;
+      key.shadow.camera.far = 6.5;
       scene.add(key, key.target);
     }
+    // The bounce off the walls and slab, which the panorama alone leaves too dark in the
+    // shade: cool from above, warm off the floor.
+    stage.hemi.color.set(W.sky.day.sun);
+    stage.hemi.groundColor.set(W.shopLamp);
+    stage.hemi.intensity = 0.28;
     // Laid a centimetre over the baked floor and pulled toward the camera, or the floor's own
     // depth hides it (at 4 mm it never showed, and nothing in the shop stood on the ground).
     const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), softShadowMaterial(0.5));
@@ -793,6 +862,10 @@ export function buildShopScene(stage, init) {
   // The shadows are drawn again only when something that casts one has moved.
   stage.renderer.shadowMap.autoUpdate = false;
   let shadowDue = 3;
+  const settleMachines = () => {
+    settleMachine(dyno, [dyno.userData.fan, dyno.userData.fan?.parent, ...(dyno.userData.rollers ?? [])]);
+    settleMachine(lift, [lift.userData.carriage]);
+  };
   const placeCars = (cars) => {
     shadowDue = 3;
     const rollers = cars.rollers !== false;
@@ -823,7 +896,8 @@ export function buildShopScene(stage, init) {
     lift.userData.setHeight?.(liftCar ? 1.5 : 0.1);
     if (liftCar) {
       liftCar.group.position.set(AT.lift.x, 1.6, AT.lift.z);
-      liftCar.group.rotation.y = Math.PI;
+      // Its nose to the room: with the dyno car seen from behind, each shows its best side.
+      liftCar.group.rotation.y = 0;
       root.add(liftCar.group);
     }
     realize(root);
@@ -852,7 +926,7 @@ export function buildShopScene(stage, init) {
     const pose = POSES.dyno;
     const f = new THREE.Vector3(pose.look.x - pose.pos.x, 0, pose.look.z - pose.pos.z).normalize();
     const l = new THREE.Vector3(f.z, 0, -f.x);
-    dynoCart.group.position.copy(pose.pos).addScaledVector(f, 1.75).addScaledVector(l, 0.62).setY(0);
+    dynoCart.group.position.copy(pose.pos).addScaledVector(f, 1.75).addScaledVector(l, -0.62).setY(0);
     dynoCart.group.rotation.y = Math.atan2(-f.x, -f.z);
     root.add(dynoCart.group);
   }
@@ -899,13 +973,20 @@ export function buildShopScene(stage, init) {
   for (const y of [0.62, 0.42, 0.2]) desk.add(box(0.26, 0.02, 0.02, W.metalLight, { x: 0.74, y, z: 0.37, edge: false }));
   // A work order on a clipboard, and a printed dyno sheet beside it.
   desk.add(box(0.24, 0.012, 0.32, W.woodDark, { x: -0.62, y: 0.826, z: 0.12 }));
-  desk.add(box(0.21, 0.004, 0.28, W.white, { x: -0.62, y: 0.834, z: 0.13, edge: false }));
+  const order = paperwork('order');
+  if (order) { order.position.set(-0.62, 0.8335, 0.13); desk.add(order); }
   desk.add(box(0.08, 0.02, 0.03, W.metalLight, { x: -0.62, y: 0.84, z: -0.01, edge: false }));
-  const sheet = box(0.21, 0.003, 0.29, W.white, { x: -0.92, y: 0.822, z: 0.06, edge: false });
-  sheet.rotation.y = 0.25;
-  desk.add(sheet);
-  const mug = cyl(0.045, 0.04, 0.1, W.plaster, { x: 0.82, y: 0.87, z: -0.1, edge: false });
-  desk.add(mug);
+  const sheet = paperwork('pull');
+  if (sheet) { sheet.position.set(-0.92, 0.8225, 0.06); sheet.rotation.z = 0.25; desk.add(sheet); }
+  // A steel mug, its handle, and the coffee in it; a pen by the work order; a tape measure.
+  desk.add(cyl(0.043, 0.04, 0.1, W.engine.standDark, { x: 0.82, y: 0.87, z: -0.1, seg: 32, edge: false }));
+  desk.add(cyl(0.037, 0.037, 0.002, W.black, { x: 0.82, y: 0.9205, z: -0.1, seg: 32, edge: false }));
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 10, 24, Math.PI), new THREE.MeshStandardMaterial({ color: W.engine.standDark, roughness: 0.4, metalness: 0.3 }));
+  handle.position.set(0.862, 0.87, -0.1);
+  handle.rotation.z = -Math.PI / 2;
+  desk.add(handle);
+  desk.add(strut([-0.47, 0.8265, 0.2], [-0.45, 0.8265, 0.07], 0.008, 0.008, W.paint.blue, { round: true }));
+  desk.add(rbox(0.07, 0.034, 0.062, W.engine.coverDark, { x: 0.6, y: 0.837, z: 0.24, r: 0.012 }));
   // A desk lamp: a weighted foot, two arms on a sprung elbow, the head turned to the paperwork.
   const metal = W.metalDark;
   desk.add(cyl(0.085, 0.09, 0.022, metal, { x: -0.96, y: 0.832, z: -0.28, seg: 32, edge: false }));
@@ -925,7 +1006,11 @@ export function buildShopScene(stage, init) {
   // Space grey aluminium, lit like everything else on the desk.
   const black = new THREE.MeshStandardMaterial({ color: W.engine.coverDark, metalness: 0.6, roughness: 0.38 });
   const slab = (w, h, d, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), black); m.position.z = z; return m; };
-  laptop.add(slab(0.7, 0.03, 0.48));
+  laptop.add(slab(0.7, 0.026, 0.48));
+  // The bright machined line round the case, where the lid meets it.
+  const line = new THREE.Mesh(new THREE.BoxGeometry(0.702, 0.003, 0.482), new THREE.MeshStandardMaterial({ color: W.metalLight, metalness: 0.9, roughness: 0.25 }));
+  line.position.y = 0.0125;
+  laptop.add(line);
   const hinge = new THREE.Group();
   hinge.position.set(0, 0.015, -0.24);
   hinge.add(slab(0.7, 0.02, 0.46, 0.23));
@@ -1169,6 +1254,7 @@ export function buildShopScene(stage, init) {
       realize(root);
       buildStand.settleMeshes();
       runStand.settleMeshes();
+      settleMachines();
       shadowDue = 3;
       // A bigger or smaller engine changes what the stands' views have to fit.
       for (const k of [...poseCache.keys()]) if (k.startsWith('station:stand') || k.startsWith('station:build')) poseCache.delete(k);
@@ -1240,5 +1326,6 @@ export function buildShopScene(stage, init) {
   realize(scene);
   buildStand.settleMeshes();
   runStand.settleMeshes();
+  settleMachines();
   return api;
 }

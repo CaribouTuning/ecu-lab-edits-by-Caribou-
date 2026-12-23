@@ -9,6 +9,7 @@ import bpy, bmesh
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 import carcage as C2
 from carve import cut, recess, skin, offset, strip, smooth_closed, smooth_open, circle, VIEWS
 
@@ -126,8 +127,27 @@ class Body:
         bpy.data.objects.remove(cage)
         bm.normal_update()
         nrm = bm.verts.layers.float_vector.new('nrm')
+        # Laid on the faired body, and shaded as it is: the arches' own rings leave ripples.
+        _, plain = C2.build_cage(cid, plain=True)
+        ref = bmesh.new()
+        ref.from_mesh(plain.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
+        bpy.data.objects.remove(plain)
+        ref.normal_update()
+        ref.faces.ensure_lookup_table()
+        tree = BVHTree.FromBMesh(ref)
+        under = C2.MAT_ORDER.index('under')
         for v in bm.verts:
             v[nrm] = v.normal
+            if all(f.material_index == under for f in v.link_faces):
+                continue
+            co, _n, fi, d = tree.find_nearest(v.co)
+            if co is None or d > .05:
+                continue
+            vs = ref.faces[fi].verts
+            ws = poly_3d_calc([w.co for w in vs], co)
+            v.co = co
+            v[nrm] = sum((w.normal * k for w, k in zip(vs, ws)), Vector()).normalized()
+        ref.free()
         for f in bm.faces:
             f.smooth = True
         self.bm = bm
@@ -670,8 +690,27 @@ def custom_normals(ob):
     me.normals_split_custom_set(out)
 
 
+def zebra():
+    """Paint and glass as mirrors under a striped sky: stripes that kink show where a panel is not fair."""
+    for n in ('paint', 'glass'):
+        nt = bpy.data.materials[n].node_tree
+        N = nt.nodes
+        g = N.new('ShaderNodeNewGeometry')
+        # Stripes across the reflected direction.
+        r = N.new('ShaderNodeVectorMath'); r.operation = 'REFLECT'
+        nt.links.new(g.outputs['Incoming'], r.inputs[0]); nt.links.new(g.outputs['Normal'], r.inputs[1])
+        x = N.new('ShaderNodeSeparateXYZ'); nt.links.new(r.outputs[0], x.inputs[0])
+        m = N.new('ShaderNodeMath'); m.operation = 'MULTIPLY'; m.inputs[1].default_value = 40; nt.links.new(x.outputs[2], m.inputs[0])
+        si = N.new('ShaderNodeMath'); si.operation = 'SINE'; nt.links.new(m.outputs[0], si.inputs[0])
+        gt = N.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0; nt.links.new(si.outputs[0], gt.inputs[0])
+        e = N.new('ShaderNodeEmission'); nt.links.new(gt.outputs[0], e.inputs['Color'])
+        nt.links.new(e.outputs[0], N['Material Output'].inputs['Surface'])
+
+
 def render(cid, B, obs, outdir, views):
     c = B.c
+    if os.environ.get('ZEBRA'):
+        zebra()
     for ob in obs.values():
         custom_normals(ob)
     for k in (0, 1):

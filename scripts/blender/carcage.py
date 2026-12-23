@@ -170,6 +170,35 @@ def section(c, s):
     P[R_TOP] = (0.0, top - bub * cab)
     return P
 
+def faired(c):
+    """The section as a function of s with every row's line faired along the car: the guide curves
+    are only as smooth as their keys, and a wobble too small to see in the shape shows as a kink
+    in what the paint reflects. Averaged over a Gaussian that closes up toward the two ends."""
+    if '_fair' in c:
+        return c['_fair']
+    L, h = c['L'], .01
+    n = int(L / h) + 1
+    raw = [section(c, min(L, i * h)) for i in range(n + 1)]
+    out = []
+    for i in range(n + 1):
+        s = min(L, i * h)
+        sg = max(1e-3, min(c.get('fair', .095), .30 * min(s, L - s)))
+        m = int(3 * sg / h)
+        ws = [(j, math.exp(-.5 * (j * h / sg) ** 2)) for j in range(-m, m + 1) if 0 <= i + j <= n]
+        # Balanced about s, so a straight run stays where it was.
+        k = min(-ws[0][0], ws[-1][0]) if ws else 0
+        ws = [(j, w) for j, w in ws if abs(j) <= k] or [(0, 1.0)]
+        t = sum(w for _, w in ws)
+        out.append([(sum(raw[i + j][r][0] * w for j, w in ws) / t, sum(raw[i + j][r][1] * w for j, w in ws) / t) for r in range(NROW)])
+
+    def at(s):
+        u = min(max(s / h, 0), n - 1e-6)
+        i = int(u)
+        t = u - i
+        return [tuple(a + (b - a) * t for a, b in zip(p, q)) for p, q in zip(out[i], out[i + 1])]
+    c['_fair'] = at
+    return at
+
 def region(c, s0, s1, row):
     """The material of the cage face between rings at s0, s1 and rows row, row+1."""
     sm = (s0 + s1) / 2
@@ -215,14 +244,20 @@ def sweep(c, s, x):
         out += tf * t * (1 - (c['L'] - s) / tl) ** 2
     return out
 
-def build_cage(cid):
+def build_cage(cid, plain=False):
+    """`plain` is the body with no arches on evenly spaced rings: the smooth surface the real one
+    is laid on and shaded from. Rings bunched round an arch pull the subdivided skin about."""
     c = CARS[cid]
     nose = c['wheelbase'] / 2 + c['front']
     S = stations(c)
+    if plain:
+        n = round((c['L'] - .28) / .09)
+        S = [0.0, .025, .07] + [.14 + (c['L'] - .28) * i / n for i in range(n + 1)] + [c['L'] - .07, c['L'] - .025, c['L']]
+    at = faired(c)
     bm = bmesh.new()
     rings = []
     for s in S:
-        P = section(c, s)
+        P = at(s)
         y = nose - s
         right = [bm.verts.new((x, y + sweep(c, s, x), z)) for (x, z) in P]
         left = [right[0]] + [bm.verts.new((-x, y + sweep(c, s, x), z)) for (x, z) in P[1:-1]] + [right[-1]]
@@ -232,7 +267,7 @@ def build_cage(cid):
     faces_meta = []
     # Wheel arches: the cage faces they take out.
     arches = []
-    for k, ax in enumerate((c['front'], c['front'] + c['wheelbase'])):
+    for k, ax in enumerate(() if plain else (c['front'], c['front'] + c['wheelbase'])):
         r = c['wheelR'][k] * 1.12
         arches.append((ax - r + 1e-3, ax + r - 1e-3, ax, r))
 
