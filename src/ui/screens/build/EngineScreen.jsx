@@ -509,8 +509,8 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
         )}
           <ExpandableInfo title="Why springs decide how far a cam can go">
           The cam pushes the valve open; only the spring closes it. As RPM rises the valve has less and less time to follow the closing ramp, and past the spring's limit it stops following the lobe entirely — <b className={styles.em}>valve float</b>. The cylinder cannot fill, and power falls off a cliff rather than tapering.
-          <br /><br />Bigger cams open valves further and faster, so they need stiffer springs. That is why "cam and springs" are sold together: fit an aggressive cam on stock springs and you will make <i>less</i> power than stock up top, because you float before you reach the RPM the cam was designed for.
-          <br /><br />Lift asks the same of the spring: more lift over the same duration means the valve has to be accelerated harder, so a <b className={styles.em}>high-lift cam floats sooner</b> on the same springs. The rate here reads as a catalogue lists it: the load on the seat, the load at full lift, and pounds per inch.
+          <br /><br />A bigger cam in a catalogue usually brings more lift with its duration, so it needs stiffer springs. That is why "cam and springs" are sold together: fit an aggressive cam on stock springs and you will make <i>less</i> power than stock up top, because you float before you reach the RPM the cam was designed for.
+          <br /><br />It is the lift that asks more of the spring: more lift over the same duration means the valve has to be accelerated harder, so a <b className={styles.em}>high-lift cam floats sooner</b> on the same springs. More duration at the same lift does not; the valve has longer to make the trip. The rate here reads as a catalogue lists it: the load on the seat, the load at full lift, and pounds per inch.
           <br /><br />Stiffness is not free either — every cycle the engine compresses those springs, and that parasitic loss shows up in FMEP. Over-spring a mild cam and you simply lose a little power for nothing.
         </ExpandableInfo>
         </SpecGroup>

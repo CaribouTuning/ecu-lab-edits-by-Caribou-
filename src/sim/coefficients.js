@@ -853,11 +853,11 @@ export const COEFF = {
   FLOAT_PER_CAM_DEG: 14,
   // A pushrod valvetrain floats sooner on the same spring slider: its lifter, pushrod and
   // rocker add moving mass an overhead cam does not have. Set so a stock GM LS1 (slider 60,
-  // 196/201 cam) floats at about 6,600 RPM: owners report stock LS1 springs floating from
+  // its own 0.467 in lift) floats at about 6,600 RPM: owners report stock LS1 springs floating from
   // about 5,600-6,000 RPM once tired, GM's limiter sits at 6,200, and the cheap fix to rev
   // past it is the stiffer LS6 spring (LS1Tech / CorvetteForum valve-float threads). An
   // overhead cam keeps the model's own figure (DOHC presets float 8-28% past their limiters).
-  FLOAT_VALVETRAIN_SCALE: { ohv: 0.76, sohc: 1, dohc: 1 },
+  FLOAT_VALVETRAIN_SCALE: { ohv: 0.805, sohc: 1, dohc: 1 },
   FLOAT_COLLAPSE_RPM: 1100,    // RPM band over which filling collapses past float
   FLOAT_COLLAPSE_FLOOR: 0.30,
   // Valve spring loads for the spring-rate slider, so BUILD can say pounds, and so lift can

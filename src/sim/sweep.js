@@ -892,7 +892,7 @@ export function simulateSweep({
       type: 'float', severity: 3, impact: Math.round(clamp((reachedRpm - floatRpm) / 45, 8, 34)),
       rpmStart: Math.round(floatRpm), rpmEnd: reachedRpm,
       msg: `Valve float above ${Math.round(floatRpm)} RPM — cylinder filling collapsing over the last ${lost.length * SWEEP_STEP_RPM} RPM of the pull`,
-      cause: `The camshaft opens the valves but only the springs close them. Above ${Math.round(floatRpm)} RPM the valves stop following the lobe, so the cylinder cannot fill and power falls off a cliff instead of tapering. A ${derived.camDuration}° cam opens further and faster, which is exactly why it demands stiffer springs than stock.`,
+      cause: `The camshaft opens the valves but only the springs close them. Above ${Math.round(floatRpm)} RPM the valves stop following the lobe, so the cylinder cannot fill and power falls off a cliff instead of tapering. ${derived.camLift ? 'More lift asks more of the same spring; more duration at the same lift does not.' : `A ${derived.camDuration}° cam comes with more lift, which asks more of the spring than stock.`}`,
       fix: `${floatFix(derived, endRpm)} No table change fixes valve float.`,
     });
   }

@@ -59,8 +59,20 @@ describe('lift against the springs', () => {
     }
   });
 
+  it('does not float a cam sooner for more duration at the same stated lift', () => {
+    // The same lift spread over more degrees accelerates the valve less: a grinder calls the
+    // longer cam the easier one on the springs. Only with no lift stated does a longer cam
+    // stand for the bigger cam that comes with more lift.
+    const base = ls1();
+    const long = { ...base, camDuration: base.camDuration + 16, exhaustCamDuration: base.exhaustCamDuration + 16 };
+    expect(S.deriveEngine(long).floatRpm).toBeGreaterThanOrEqual(S.deriveEngine(base).floatRpm);
+    const bare = (c) => ({ ...c, intakeLiftMm: undefined, exhaustLiftMm: undefined });
+    expect(S.deriveEngine(bare(long)).floatRpm).toBeLessThan(S.deriveEngine(bare(base)).floatRpm);
+  });
+
   it('leaves an engine without a cam card lift exactly as it was', () => {
-    const d = S.deriveEngine(ls1());
+    const { intakeLiftMm: _i, exhaustLiftMm: _e, ...bare } = ls1();
+    const d = S.deriveEngine(bare);
     expect(d.camLift).toBeUndefined();
     expect(d.floatRpm).toBe(S.valveFloatRpm(d.springRate, Math.max(d.camDuration, d.exhaustCamDuration), d.valvetrain));
   });
@@ -85,9 +97,10 @@ describe('valve float by valvetrain', () => {
 
   it('sizes a pushrod engine\'s springs for its own valvetrain', () => {
     const cfg = { ...S.presetById('ls1').engine, redline: 7000 };
-    const rate = S.springRateFor(cfg.redline, Math.max(cfg.camDuration, cfg.exhaustCamDuration), null, 'ohv');
+    const { camLift } = S.deriveEngine(cfg);
+    const rate = S.springRateFor(cfg.redline, Math.max(cfg.camDuration, cfg.exhaustCamDuration), camLift, 'ohv');
     expect(S.deriveEngine({ ...cfg, springRate: rate }).floatRpm).toBeGreaterThanOrEqual(cfg.redline + S.COEFF.SPRING_MARGIN_RPM);
-    expect(rate).toBeGreaterThan(S.springRateFor(cfg.redline, Math.max(cfg.camDuration, cfg.exhaustCamDuration), null, 'dohc'));
+    expect(rate).toBeGreaterThan(S.springRateFor(cfg.redline, Math.max(cfg.camDuration, cfg.exhaustCamDuration), camLift && { ...camLift, valvetrain: 'dohc' }, 'dohc'));
   });
 });
 
