@@ -154,6 +154,8 @@ export function cyl(rTop, rBot, h, color, o = {}) {
   const g = new THREE.CylinderGeometry(rTop, rBot, h, o.seg ?? (Math.max(rTop, rBot) > 0.06 ? 20 : 12));
   if (o.axis === 'x') g.rotateZ(Math.PI / 2);
   if (o.axis === 'z') g.rotateX(Math.PI / 2);
+  // Which way it lies, for whoever redraws it finer (desk/realize.js).
+  g.userData.axis = o.axis ?? 'y';
   const m = new THREE.Mesh(g, o.mat ?? toon(color));
   m.position.set(o.x ?? 0, o.y ?? 0, o.z ?? 0);
   m.castShadow = o.cast !== false;
