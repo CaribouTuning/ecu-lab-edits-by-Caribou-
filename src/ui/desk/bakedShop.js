@@ -69,8 +69,8 @@ export async function loadBakedShop() {
     }
     // The lights' faces belong with what hangs them.
     groups.over.add(groups.glow);
-    // The windows: the sky beyond, the glass, and the sun's shafts through them. They stay
-    // with the walls, drawn in every view.
+    // The windows: the evening sky beyond, and the glass. They stay with the walls, drawn in
+    // every view.
     const m = /** @type {any} */ (meta);
     if (m.windows) groups.shell.add(windows(m, sky));
     return { shell: groups.shell, over: groups.over, dress: groups.dress, env };
@@ -98,7 +98,7 @@ function setUp(mesh, group, scale) {
     if (group === 'glow') {
       // A light's face: as bright as the panel it is, drawn without light falling on it.
       const c = src.emissive.clone();
-      return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(src.name.startsWith('glow_accent') ? 3.2 : 5), toneMapped: true });
+      return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(3), toneMapped: true });
     }
     // shop.py writes each lightmap as the emissive texture on the second UV set (glTF keeps
     // a second set only for a texture that uses it): it is the light map, not a glow.
@@ -119,8 +119,8 @@ function setUp(mesh, group, scale) {
       // One even roughness: the photo texture's scratches turned the windows' reflections
       // into white scuffs.
       src.roughnessMap = null;
-      src.roughness = 0.14;
-      src.envMapIntensity = 1.5;
+      src.roughness = 0.22;
+      src.envMapIntensity = 1.1;
     }
     const polished = src.name.startsWith('floor_epoxy');
     src.onBeforeCompile = (shader) => {
@@ -163,29 +163,26 @@ vec3 boxProject( vec3 v ) {
 }`;
 
 /**
- * Each window as the room sees it: a sky beyond the opening (a photographed sky, Poly Haven's
- * CC0 "Kloofendal 48d partly cloudy"), a pane of glass that mirrors the room, and where the sun
- * comes in, a shaft of light from the opening to where it lands (the patch itself is baked).
- * @param {{windows: number[][], winH: number, sun: number[], skylights?: number[][]}} m
+ * Each window as the room sees it: the last blue of the evening beyond the opening (a
+ * photographed sky, Poly Haven's CC0 "Kloofendal 48d partly cloudy", darkened to dusk) and a
+ * pane of glass that mirrors the room.
+ * @param {{windows: number[][], winH: number}} m
  * @param {THREE.Texture} sky
  */
 function windows(m, sky) {
   const g = new THREE.Group();
   g.name = 'windows';
   sky.colorSpace = THREE.SRGBColorSpace;
-  const sun = new THREE.Vector3(...m.sun).normalize();
-  const shaft = shaftMaterial();
   m.windows.forEach(([x, y, z, ry, w], i) => {
     const h = m.winH;
     const inward = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
-    const right = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
     const centre = new THREE.Vector3(x, y, z);
     // The sky, half a metre out, a little larger than the opening so its edges never show.
     const t = sky.clone();
     t.offset.x = (i * 0.31) % 1;
     t.repeat.x = 0.55;
     t.wrapS = THREE.RepeatWrapping;
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.2, h + 0.9), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.9, 1.9, 1.9), fog: false }));
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.2, h + 0.9), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.16, 0.26, 0.5), fog: false }));
     pane.position.copy(centre).addScaledVector(inward, -0.55);
     pane.rotation.y = ry;
     g.add(pane);
@@ -196,90 +193,8 @@ function windows(m, sky) {
     glass.position.copy(centre).addScaledVector(inward, -0.06);
     glass.rotation.y = ry;
     g.add(glass);
-    if (sun.dot(inward) > 0.05) g.add(sunShaft(centre, right, w, h, sun, shaft));
   });
-  // The skylights: the same sun, coming down through the roof.
-  const [across, back] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
-  for (const [x, y, z, w, d] of m.skylights ?? []) {
-    g.add(sunShaft(new THREE.Vector3(x, y, z), across, w, d, sun, shaft, back));
-  }
   return g;
-}
-
-/** Where a ray from p along d leaves the room (the floor, the side walls, the open front). */
-function exitT(/** @type {THREE.Vector3} */ p, /** @type {THREE.Vector3} */ d) {
-  let t = d.y < 0 ? p.y / -d.y : Infinity;
-  if (d.x > 0) t = Math.min(t, (ROOM.max[0] - p.x) / d.x);
-  if (d.x < 0) t = Math.min(t, (ROOM.min[0] - p.x) / d.x);
-  if (d.z > 0) t = Math.min(t, (ROOM.max[2] - p.z) / d.z);
-  return t;
-}
-
-/**
- * The column of sunlit air from a window to where the light lands: four faces from the
- * opening's edges along the sun, faint, fading with distance and where seen edge-on, so it
- * reads as light in dusty air rather than as a solid.
- * @param {THREE.Vector3} centre @param {THREE.Vector3} right @param {number} w @param {number} h
- * @param {THREE.Vector3} sun @param {THREE.Material} material
- * @param {THREE.Vector3} [up] the opening's other edge: level for a skylight
- */
-function sunShaft(centre, right, w, h, sun, material, up = new THREE.Vector3(0, 1, 0)) {
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) =>
-    centre.clone().addScaledVector(right, (a * w) / 2).addScaledVector(up, (b * h) / 2));
-  const ends = corners.map((c) => c.clone().addScaledVector(sun, exitT(c, sun)));
-  const pos = [];
-  const along = [];
-  for (let k = 0; k < 4; k += 1) {
-    const a = corners[k];
-    const b = corners[(k + 1) % 4];
-    const a2 = ends[k];
-    const b2 = ends[(k + 1) % 4];
-    pos.push(...a.toArray(), ...b.toArray(), ...b2.toArray(), ...a.toArray(), ...b2.toArray(), ...a2.toArray());
-    along.push(0, 0, 1, 0, 1, 1);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.renderOrder = 2;
-  return mesh;
-}
-
-/** Additive, soft at its ends and at its silhouettes. */
-function shaftMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(1.0, 0.82, 0.6) }, strength: { value: 0.07 } },
-    vertexShader: `
-      attribute float along;
-      varying float vAlong;
-      varying vec3 vNormal;
-      varying vec3 vView;
-      void main() {
-        vAlong = along;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vNormal = normalize(mat3(modelMatrix) * normal);
-        vView = normalize(cameraPosition - wp.xyz);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }`,
-    fragmentShader: `
-      uniform vec3 color;
-      uniform float strength;
-      varying float vAlong;
-      varying vec3 vNormal;
-      varying vec3 vView;
-      void main() {
-        float face = pow(abs(dot(normalize(vNormal), normalize(vView))), 2.0);
-        float ends = smoothstep(0.0, 0.08, vAlong) * (1.0 - smoothstep(0.7, 1.0, vAlong));
-        float fade = 1.0 - 0.6 * vAlong;
-        gl_FragColor = vec4(color * strength * face * ends * fade, 1.0);
-      }`,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
 }
 
 /** The finish shop.py gave a material, by its name. @param {string} name */
@@ -289,6 +204,6 @@ function finishOf(name) {
   if (/glass/.test(name)) return 'glass';
   if (/steel_bright|aluminium|galvanised|cast_alloy|tread/.test(name)) return 'metal';
   if (/paint_red|paint_black|paint_blue|bottle/.test(name)) return 'gloss';
-  if (/rubber|tyre|cardboard|wall_block|ceiling/.test(name)) return 'matte';
+  if (/rubber|tyre|cardboard|wall_block|wall_brick|wall_plaster|ceiling/.test(name)) return 'matte';
   return 'satin';
 }

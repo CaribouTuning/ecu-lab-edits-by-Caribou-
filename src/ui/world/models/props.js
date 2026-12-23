@@ -19,7 +19,7 @@ export function makeLift() {
   // symmetric lift is set out for a car with its doors open.
   const gap = 1.62;
   const post = W.engine.standDark;
-  const arm = W.cone;
+  const arm = W.engine.stand;
   const H = 3.4;
   for (const s of [-1, 1]) {
     const x = s * gap;
@@ -33,8 +33,6 @@ export function makeLift() {
     for (const z of [-1, 1]) g.add(box(0.035, H - 0.1, 0.05, post, { x: x - s * 0.135, y: 0.025 + (H - 0.1) / 2, z: z * 0.115 }));
     g.add(box(0.268, 0.16, 0.308, arm, { x, y: 2.75 }));
     g.add(box(0.272, 0.02, 0.312, W.metalLight, { x, y: 2.65, edge: false }));
-    // Hazard tape at the foot, where a shin finds it.
-    g.add(box(0.266, 0.05, 0.306, W.hazard, { x, y: 0.25, edge: false }));
     // The lock's release cable down the back.
     g.add(cyl(0.006, 0.006, H - 0.6, W.metalLight, { x: x + s * 0.137, y: H / 2, z: 0.08, seg: 8, edge: false, cast: false }));
     // A rubber guard on the post's corner at door height.
