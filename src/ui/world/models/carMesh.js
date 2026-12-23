@@ -13,7 +13,7 @@ import { THREE } from '../gfx.js';
 import zcoupe from './meshes/zcoupe.js';
 import gtcoupe from './meshes/gtcoupe.js';
 
-/** @typedef {{n: number, p: string, q: string, i: string, wide: boolean}} PackedMaterial */
+/** @typedef {{n: number, p: string, q: string, a?: string, i: string, wide: boolean}} PackedMaterial */
 /** @typedef {{lo: number[], hi: number[], mats: Record<string, PackedMaterial>}} PackedPart */
 /**
  * @typedef {object} CarMeshData
@@ -91,6 +91,7 @@ export function carGeometry(id) {
       const index = m.wide ? new Uint32Array(bytes(m.i)) : new Uint16Array(bytes(m.i));
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (m.a) g.setAttribute('shut', new THREE.BufferAttribute(new Uint8Array(bytes(m.a)), 1, true));
       g.setIndex(new THREE.BufferAttribute(index, 1));
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       g.computeBoundingSphere();
