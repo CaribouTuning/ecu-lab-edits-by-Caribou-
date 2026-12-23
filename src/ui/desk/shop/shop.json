@@ -2,15 +2,15 @@
  "lightmaps": {
   "shell": {
    "file": "shop_lm_shell.webp",
-   "scale": 6.129678249359131
+   "scale": 6.129374027252197
   },
   "over": {
    "file": "shop_lm_over.webp",
-   "scale": 0.8070545196533203
+   "scale": 0.8067098259925842
   },
   "dress": {
    "file": "shop_lm_dress.webp",
-   "scale": 3.334001302719116
+   "scale": 3.7504398822784424
   }
  },
  "windows": [
