@@ -7,6 +7,7 @@ import { concreteFloor, realize, roomReflections, shopFilm, carReflections, cont
 import { makeCar } from '../world/models/car.js';
 import { makeEngine } from '../world/models/engine.js';
 import { dressShop } from './shopDetail.js';
+import { sunBlocker } from './bakedShop.js';
 import { makeDyno, makeLift } from '../world/models/props.js';
 import { makeDebris, makeFlash, makeSmoke } from '../world/models/damageFx.js';
 
@@ -140,7 +141,9 @@ function caster(x, z, r = 0.045) {
 function softShadowMaterial(opacity) {
   const mat = new THREE.ShadowMaterial({ opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   mat.onBeforeCompile = (shader) => {
-    const chunk = THREE.ShaderChunk.shadowmask_pars_fragment;
+    // The lamps' only: the sun is kept off most of the floor by the wall, and its patches, with
+    // what stands in them, are in the bake.
+    const chunk = THREE.ShaderChunk.shadowmask_pars_fragment.replace('#if NUM_DIR_LIGHT_SHADOWS > 0', '#if 0');
     const lamp = 'shadow *= receiveShadow ? getShadow( spotShadowMap[ i ], spotLight.shadowMapSize, spotLight.shadowIntensity, spotLight.shadowBias, spotLight.shadowRadius, vSpotLightCoord[ i ] ) : 1.0;';
     const fading = lamp.replace('shadow *= receiveShadow ?', 'shadow *= receiveShadow ? mix( 1.0,')
       .replace(' ) : 1.0;', ' ), 1.0 - smoothstep( 0.35, 0.95, 2.0 * length( vSpotLightCoord[ i ].xy / vSpotLightCoord[ i ].w - 0.5 ) ) ) : 1.0;');
@@ -219,7 +222,8 @@ function settleMachine(g, moving) {
   settleMeshes(g);
 }
 
-function makeCart(kind) {
+/** @param {'dyno'|'stand'|'build'} kind @param {boolean} [bare] its cabinet is already there (the baked shop's) */
+function makeCart(kind, bare = false) {
   const g = new THREE.Group();
   g.userData.spot = kind;
   const body = new THREE.Group();
@@ -245,7 +249,7 @@ function makeCart(kind) {
     const top = 0.86;
     const tilt = side ? 0.12 : 0.42;
     const my = side ? 1.5 : 0.96 + (ch / 2) * Math.cos(tilt) + 0.12 + mh / 2;
-    {
+    if (!bare) {
       // The workstation: a black cabinet on casters, set back at the foot, its two doors and
       // their aluminium pull, and a machined top.
       const bw = Math.max(0.8, cw + 0.12);
@@ -420,6 +424,8 @@ const AT = {
 };
 /** Where on the dyno its rollers are: under the driven (rear) wheels. */
 const ROLLER_Z = 1.0;
+/** And its cooling fan, ahead of the longest nose (shop.py: stations()). */
+const FAN_Z = -3.15;
 
 /**
  * A shop sign as a sign maker would make it: a steel panel painted the shop's dark colour,
@@ -669,15 +675,30 @@ export function buildShopScene(stage, init) {
   if (baked) {
     // ---- the room, as baked: its light is in its lightmaps, so nothing here lights it ----
     stage.hemi.intensity = 0;
-    stage.sun.intensity = 0;
-    stage.sun.castShadow = false;
+    if (baked.sun) {
+      // The low sun, on what the game draws: through the windows it was baked through.
+      const dir = new THREE.Vector3().fromArray(baked.sun).normalize();
+      const { sun } = stage;
+      sun.color.set(W.shopSun);
+      sun.intensity = 5.5;
+      sun.target.position.set(0, 1, 0);
+      sun.position.copy(sun.target.position).addScaledVector(dir, -14);
+      sun.castShadow = true;
+      sun.shadow.mapSize.setScalar(window.matchMedia?.('(pointer: coarse)').matches ? 1024 : 2048);
+      Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 1, far: 30 });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.normalBias = 0.02;
+      sun.shadow.radius = 2;
+      root.add(sunBlocker(baked));
+    }
     const pm = new THREE.PMREMGenerator(stage.renderer);
     const room = pm.fromEquirectangular(baked.env).texture;
     pm.dispose();
     // The room lights what the game draws into it, and is what it reflects.
     scene.environment = room;
     scene.environmentIntensity = 1;
-    for (const g of [baked.shell, baked.over, baked.dress]) {
+    const stations = Object.values(baked.stations);
+    for (const g of [baked.shell, baked.over, baked.dress, ...stations]) {
       g.traverse((o) => {
         const mesh = /** @type {THREE.Mesh} */ (o);
         if (!mesh.isMesh) return;
@@ -688,7 +709,7 @@ export function buildShopScene(stage, init) {
     }
     shopFilm(stage.renderer);
     stage.renderer.toneMappingExposure = 1.2;
-    root.add(baked.shell, baked.dress, baked.over);
+    root.add(baked.shell, baked.dress, baked.over, ...stations);
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
       const mirror = createFloorMirror(stage, [baked.shell, baked.over]);
       stage.before = mirror.draw;
@@ -700,7 +721,7 @@ export function buildShopScene(stage, init) {
     // cannot have (it never saw these). The baked surfaces ignore them (bakedShop.js); the
     // floor shows their shadows through a catcher laid on it.
     scene.environmentIntensity = 0.85;
-    for (const [x, z, tx, tz, watts, spread] of [[-4.6, -0.9, -4.6, -1.6, 66, 0.9], [4.6, -0.9, 4.6, -1.6, 66, 0.9], [0.1, 2.4, 0.1, 1.4, 46, 0.95]]) {
+    for (const [x, z, tx, tz, watts, spread] of [[-4.6, -0.9, -4.6, -1.6, 30, 0.9], [4.6, -0.9, 4.6, -1.6, 30, 0.9], [0.1, 2.4, 0.1, 1.4, 26, 0.95]]) {
       const key = new THREE.SpotLight(W.shopLamp, watts, 15, spread, 1, 1.6);
       key.position.set(x, 4.45, z);
       key.target.position.set(tx, 0, tz);
@@ -718,7 +739,7 @@ export function buildShopScene(stage, init) {
     // shade: cool from above, warm off the floor.
     stage.hemi.color.set(W.sky.day.sun);
     stage.hemi.groundColor.set(W.shopLamp);
-    stage.hemi.intensity = 0.28;
+    stage.hemi.intensity = 0.35;
     // Laid a centimetre over the baked floor and pulled toward the camera, or the floor's own
     // depth hides it (at 4 mm it never showed, and nothing in the shop stood on the ground).
     const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), softShadowMaterial(0.5));
@@ -809,14 +830,14 @@ export function buildShopScene(stage, init) {
     }
   }
   // ---- the dyno, and a car on it ----
-  let dyno = makeDyno(true, { monitor: false, fanZ: -2.8, rollerZ: ROLLER_Z });
+  let dyno = makeDyno(true, { monitor: false, fanZ: FAN_Z, rollerZ: ROLLER_Z, bare: !!baked });
   dyno.position.copy(AT.dyno);
   root.add(dyno);
   /** @type {ReturnType<typeof makeCar>|null} */
   let dynoCar = null;
 
   // ---- the lift, a car up on it ----
-  const lift = makeLift();
+  const lift = makeLift({ bare: !!baked });
   lift.position.copy(AT.lift);
   lift.userData.setHeight?.(1.5);
   root.add(lift);
@@ -885,9 +906,10 @@ export function buildShopScene(stage, init) {
   const placeCars = (cars) => {
     shadowDue = 3;
     const rollers = cars.rollers !== false;
+    if (baked) baked.stations.dyno.visible = rollers;
     if (!!dyno.userData.rollers !== rollers) {
       root.remove(dyno);
-      dyno = makeDyno(rollers, { monitor: false, fanZ: -2.8, rollerZ: ROLLER_Z });
+      dyno = makeDyno(rollers, { monitor: false, fanZ: FAN_Z, rollerZ: ROLLER_Z, bare: !!baked });
       dyno.position.copy(AT.dyno);
       root.add(dyno);
     }
@@ -905,7 +927,7 @@ export function buildShopScene(stage, init) {
       // Its engine bay: under the bonnet, which faces the door.
       dynoBay.set(AT.dyno.x, 0.75, z - len / 2 + 0.75);
       const fan = dyno.userData.fan?.parent;
-      if (fan) fan.position.z = z - AT.dyno.z - len / 2 - 0.42;
+      if (fan && !baked) fan.position.z = z - AT.dyno.z - len / 2 - 0.42;
       if (rollers) rigDynoCar(len, z);
     }
     liftCar = cars.lift ? makeCar({ body: 'zcoupe', color: 'white', ...cars.lift }) : null;
@@ -950,7 +972,7 @@ export function buildShopScene(stage, init) {
   // ---- the two carts: the dyno's computer, and the engine stand's beside the stand ----
   // The dyno's stands between its pose's camera and the car, a little to the left, turned to
   // face you, the car on the rollers behind it.
-  const dynoCart = makeCart('dyno');
+  const dynoCart = makeCart('dyno', !!baked);
   {
     const pose = POSES.dyno;
     const f = new THREE.Vector3(pose.look.x - pose.pos.x, 0, pose.look.z - pose.pos.z).normalize();
@@ -959,14 +981,14 @@ export function buildShopScene(stage, init) {
     dynoCart.group.rotation.y = Math.atan2(-f.x, -f.z);
     root.add(dynoCart.group);
   }
-  const standCart = makeCart('stand');
+  const standCart = makeCart('stand', !!baked);
   standCart.group.position.copy(AT.standCart);
   // Each cart is turned in toward its engine, as one is parked to watch the engine and the
   // screen together, not lined up square to the room. The station's view turns with it.
   standCart.group.rotation.y = 0.4;
   root.add(standCart.group);
   // The build bench's computer: a monitor and no control box, for there is nothing to start.
-  const buildCart = makeCart('build');
+  const buildCart = makeCart('build', !!baked);
   buildCart.group.position.copy(AT.buildCart);
   buildCart.group.rotation.y = 0.45;
   root.add(buildCart.group);
@@ -989,7 +1011,6 @@ export function buildShopScene(stage, init) {
     buildMonitor: buildCart.monitor,
   };
   if (baked) {
-    for (const c of [dynoCart, standCart, buildCart]) c.group.add(contactShadow(0.72, 0.5));
     for (const st of [buildStand, runStand]) { const c = contactShadow(1.1, 0.7, 0.2, 0.7); c.position.x = 0.35; st.group.add(c); }
   }
   // ---- your desk, and the laptop on it ----
@@ -998,12 +1019,14 @@ export function buildShopScene(stage, init) {
   desk.position.copy(AT.desk);
   // A shop desk, not an office one: a hardwood top on a steel frame, a drawer pedestal under
   // one end, and on it what the day's work needs: the laptop, the job's paperwork, a mug.
-  desk.add(rbox(2.2, 0.055, 0.85, W.woodDark, { y: 0.7925, r: 0.01, seg: 3, mat: woodTop() }));
-  desk.add(box(2.2, 0.06, 0.03, W.metalDark, { y: 0.74, z: 0.41, edge: false }));
-  for (const x of [-1.05, 1.05]) for (const z of [-0.37, 0.37]) desk.add(box(0.05, 0.77, 0.05, W.metalDark, { x, y: 0.385, z }));
-  for (const x of [-1.05, 1.05]) desk.add(box(0.04, 0.04, 0.7, W.metalDark, { x, y: 0.12 }));
-  desk.add(box(0.45, 0.66, 0.72, W.engine.standDark, { x: 0.74, y: 0.4 }));
-  for (const y of [0.62, 0.42, 0.2]) desk.add(box(0.26, 0.02, 0.02, W.metalLight, { x: 0.74, y, z: 0.37, edge: false }));
+  // What of it is already there in the baked shop is built here only without it.
+  const own = baked ? new THREE.Group() : desk;
+  own.add(rbox(2.2, 0.055, 0.85, W.woodDark, { y: 0.7925, r: 0.01, seg: 3, mat: woodTop() }));
+  own.add(box(2.2, 0.06, 0.03, W.metalDark, { y: 0.74, z: 0.41, edge: false }));
+  for (const x of [-1.05, 1.05]) for (const z of [-0.37, 0.37]) own.add(box(0.05, 0.77, 0.05, W.metalDark, { x, y: 0.385, z }));
+  for (const x of [-1.05, 1.05]) own.add(box(0.04, 0.04, 0.7, W.metalDark, { x, y: 0.12 }));
+  own.add(box(0.45, 0.66, 0.72, W.engine.standDark, { x: 0.74, y: 0.4 }));
+  for (const y of [0.62, 0.42, 0.2]) own.add(box(0.26, 0.02, 0.02, W.metalLight, { x: 0.74, y, z: 0.37, edge: false }));
   // A work order on a clipboard, and a printed dyno sheet beside it.
   desk.add(box(0.24, 0.012, 0.32, W.woodDark, { x: -0.62, y: 0.826, z: 0.12 }));
   const order = paperwork('order');
@@ -1012,27 +1035,27 @@ export function buildShopScene(stage, init) {
   const sheet = paperwork('pull');
   if (sheet) { sheet.position.set(-0.92, 0.8225, 0.06); sheet.rotation.z = 0.25; desk.add(sheet); }
   // A steel mug, its handle, and the coffee in it; a pen by the work order; a tape measure.
-  desk.add(cyl(0.043, 0.04, 0.1, W.engine.standDark, { x: 0.82, y: 0.87, z: -0.1, seg: 32, edge: false }));
-  desk.add(cyl(0.037, 0.037, 0.002, W.black, { x: 0.82, y: 0.9205, z: -0.1, seg: 32, edge: false }));
+  own.add(cyl(0.043, 0.04, 0.1, W.engine.standDark, { x: 0.82, y: 0.87, z: -0.1, seg: 32, edge: false }));
+  own.add(cyl(0.037, 0.037, 0.002, W.black, { x: 0.82, y: 0.9205, z: -0.1, seg: 32, edge: false }));
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 10, 24, Math.PI), new THREE.MeshStandardMaterial({ color: W.engine.standDark, roughness: 0.4, metalness: 0.3 }));
   handle.position.set(0.862, 0.87, -0.1);
   handle.rotation.z = -Math.PI / 2;
-  desk.add(handle);
+  own.add(handle);
   desk.add(strut([-0.47, 0.8265, 0.2], [-0.45, 0.8265, 0.07], 0.008, 0.008, W.paint.blue, { round: true }));
   desk.add(rbox(0.07, 0.034, 0.062, W.engine.coverDark, { x: 0.6, y: 0.837, z: 0.24, r: 0.012 }));
   // A desk lamp: a weighted foot, two arms on a sprung elbow, the head turned to the paperwork.
   const metal = W.metalDark;
-  desk.add(cyl(0.085, 0.09, 0.022, metal, { x: -0.96, y: 0.832, z: -0.28, seg: 32, edge: false }));
-  desk.add(strut([-0.96, 0.84, -0.28], [-1.02, 1.2, -0.32], 0.016, 0.016, metal, { round: true }));
-  desk.add(strut([-1.02, 1.2, -0.32], [-0.76, 1.42, -0.18], 0.014, 0.014, metal, { round: true }));
-  desk.add(cyl(0.018, 0.018, 0.04, W.metalLight, { axis: 'z', x: -1.02, y: 1.2, z: -0.32, edge: false }));
+  own.add(cyl(0.085, 0.09, 0.022, metal, { x: -0.96, y: 0.832, z: -0.28, seg: 32, edge: false }));
+  own.add(strut([-0.96, 0.84, -0.28], [-1.02, 1.2, -0.32], 0.016, 0.016, metal, { round: true }));
+  own.add(strut([-1.02, 1.2, -0.32], [-0.76, 1.42, -0.18], 0.014, 0.014, metal, { round: true }));
+  own.add(cyl(0.018, 0.018, 0.04, W.metalLight, { axis: 'z', x: -1.02, y: 1.2, z: -0.32, edge: false }));
   const head = rbox(0.24, 0.022, 0.06, metal, { x: -0.68, y: 1.425, z: -0.13, r: 0.008 });
   head.rotation.y = -0.5;
-  desk.add(head);
+  own.add(head);
   const lampLight = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.004, 0.04), glow(W.headlight));
   lampLight.position.set(-0.68, 1.412, -0.13);
   lampLight.rotation.y = -0.5;
-  desk.add(lampLight);
+  own.add(lampLight);
   // The laptop: a base, and a lid on a hinge at its back edge.
   const laptop = new THREE.Group();
   laptop.position.set(0, 0.835, 0.1);

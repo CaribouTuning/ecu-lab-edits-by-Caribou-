@@ -477,7 +477,10 @@ export const world = Object.freeze({
   lampWarm: '#ffe0a0',
   // The shop's own lamps, and the evening outside its windows from the top down.
   shopLamp: '#fff1e0',
-  windowDusk: Object.freeze([[0, '#0b1424'], [0.45, '#16243b'], [0.8, '#2c3a52'], [1, '#4d4a52']]),
+  // Beyond the shop's windows: a clear late afternoon, hazy and warm at the bottom.
+  windowSky: Object.freeze([[0, '#9cc0e6'], [0.45, '#c3d9ee'], [0.8, '#f1e9dc'], [1, '#ffe3bd']]),
+  // The low sun through them.
+  shopSun: '#ffbf80',
   // The outline round the station the next step is at: bright enough to find across the shop.
   nextOutline: '#c9bfae',
   headlight: '#fff3c4',

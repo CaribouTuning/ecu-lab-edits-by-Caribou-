@@ -39,7 +39,7 @@ def K(*pairs):
 
 CARS = {
     'zcoupe': dict(
-        label='Fastback coupe', L=4.315, W=1.815, H=1.315, wheelbase=2.65, front=0.89, rear=0.775,
+        label='Fastback coupe', rocker='paint', L=4.315, W=1.815, H=1.315, wheelbase=2.65, front=0.89, rear=0.775,
         track=[1.535, 1.565], wheelR=[0.330, 0.336], tyreW=[0.225, 0.245], spokes=6, split=False,
         # The top line along the middle: nose, bonnet, windscreen, roof, hatch, tail.
         top=K((0.0, 0.50), (0.07, 0.62), (0.30, 0.70), (0.89, 0.79), (1.69, 0.905), (2.18, 1.255), (2.45, 1.315),

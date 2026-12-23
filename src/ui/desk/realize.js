@@ -205,15 +205,16 @@ export function carReflections(renderer) {
   const s = new THREE.Scene();
   const flat = (/** @type {number} */ v, warm = 0) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)), side: THREE.DoubleSide });
   const add = (/** @type {THREE.BufferGeometry} */ g, /** @type {THREE.Material} */ m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); s.add(o); return o; };
-  add(new THREE.BoxGeometry(16, 6, 15), flat(0.035), 0, 2);
+  add(new THREE.BoxGeometry(16, 6, 15), flat(0.10), 0, 2);
   // The slab throws a little back up: the sills and the tail are never quite black.
-  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.075, 0.08), 0, -0.9);
-  // Three rows of tubes along the car, each fading out at its ends: cut off square, the end of a
-  // tube shows on a curved panel as a hook.
-  for (const x of [-3.2, 0, 3.2]) {
+  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.20, 0.06), 0, -0.9);
+  // One broad soft light over the car, fading out on every side. Rows of tubes read as strip
+  // lights on a flat panel, but on a nose or a rear screen that curves both ways each one
+  // closes into a hook, and a hook looks drawn on.
+  for (let i = -6; i <= 6; i += 1) {
     for (let k = -9; k <= 9; k += 1) {
-      const fade = Math.cos((k / 9) * Math.PI / 2) ** 1.5;
-      if (fade > 0.02) add(new THREE.BoxGeometry(0.2, 0.05, 0.62), flat(4.2 * fade, 0.05), x, 3.5, k * 0.6);
+      const fade = (Math.cos((i / 7) * Math.PI / 2) * Math.cos((k / 10) * Math.PI / 2)) ** 1.4;
+      add(new THREE.BoxGeometry(0.41, 0.05, 0.61), flat(0.04 + 1.9 * fade, 0.03), i * 0.4, 3.5, k * 0.6);
     }
   }
   // Each wall washed from above, brightest at the top: a horizon for the flanks.
@@ -222,9 +223,10 @@ export function carReflections(renderer) {
     add(new THREE.BoxGeometry(0.05, 1.2, 12), flat(0.13, 0.1), sx * 7.7, 1.3);
   }
   for (const sz of [-1, 1]) {
-    add(new THREE.BoxGeometry(7, 0.4, 0.05), flat(0.6, 0.08), 0, 2.3, sz * 7);
     add(new THREE.BoxGeometry(12, 1.2, 0.05), flat(0.16, 0.12), 0, 1.0, sz * 7.2);
   }
+  // The windows either side, the sky in them: the bright band a car's shoulder line catches.
+  for (const sx of [-1, 1]) for (const z of [-1.7, 1.8]) add(new THREE.BoxGeometry(0.05, 1.5, 2.8), flat(1.5, -0.08), sx * 7.4, 2.6, z);
   const pm = new THREE.PMREMGenerator(renderer);
   // Drawn at twice the size fromScene() has, or a tube's edge is a smear.
   const cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });

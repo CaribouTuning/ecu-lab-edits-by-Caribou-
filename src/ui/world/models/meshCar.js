@@ -10,7 +10,7 @@ import { grained } from '../grain.js';
 import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
 
 /** A palette's paint, as deep as the real thing: a swatch is drawn for a flat screen, not a lit room. */
-const PAINT_DEPTH = 0.8;
+const PAINT_DEPTH = 0.88;
 /** A strong colour is deeper still, and purer: lit like the white, a red goes to brick. */
 const VIVID_DEPTH = 0.38;
 /** @param {string} paint */
@@ -20,7 +20,11 @@ function paintColour(paint) {
   c.getHSL(hsl);
   const vivid = Math.max(0, Math.min(1, (hsl.s - 0.25) / 0.4)) * (1 - Math.abs(hsl.l * 2 - 1) ** 4);
   c.setHSL(hsl.h, Math.min(1, hsl.s * (1 + 0.25 * vivid)), hsl.l);
-  return c.multiplyScalar(PAINT_DEPTH + (VIVID_DEPTH - PAINT_DEPTH) * vivid);
+  c.multiplyScalar(PAINT_DEPTH + (VIVID_DEPTH - PAINT_DEPTH) * vivid);
+  // The shop's lamps are warm: a white or a grey is balanced a touch cool, or it comes out cream.
+  c.r *= 1 - 0.05 * (1 - vivid);
+  c.b *= 1 + 0.07 * (1 - vivid);
+  return c;
 }
 
 const paintOf = (k) => W.paint[k] ?? W.paint.silver;
@@ -49,12 +53,14 @@ function carMaterials(paint, rim) {
     gloss: std(new THREE.Color(W.plastic).multiplyScalar(0.55), 0.42, 0, { envMapIntensity: 1 }),
     gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
     grille: std(W.black, 0.75, 0, { envMapIntensity: 0.3 }),
+    // The grille's bars, a step up from the dark behind them, or the whole mouth is one hole.
+    slat: std(new THREE.Color(W.plastic).multiplyScalar(2.4), 0.45, 0.2, { envMapIntensity: 1.2 }),
     under: std(W.black, 0.95, 0, { envMapIntensity: 0.15 }),
     reflector: std(W.metal, 0.32, 0.85, { envMapIntensity: 0.8 }),
     chrome: std(W.metal, 0.34, 0.9, { envMapIntensity: 0.8 }),
     mirror: std(W.metalDark, 0.12, 1, { envMapIntensity: 0.8 }),
     led: std(W.headlight, 0.5, 0, { emissive: W.headlight, emissiveIntensity: 0.35 }),
-    tailled: std(W.taillight, 0.5, 0, { emissive: W.taillight, emissiveIntensity: 0.5 }),
+    tailled: std(W.taillight, 0.5, 0, { emissive: W.taillight, emissiveIntensity: 0.9 }),
     cabin: grained(std(W.black, 0.85, 0, { envMapIntensity: 0.35 }), 'plastic'),
     seat: grained(std(W.plastic, 0.85, 0, { envMapIntensity: 0.35 }), 'rubber'),
     tyre: grained(std(W.tyre, 0.94, 0, { envMapIntensity: 0.25 }), 'rubber'),
@@ -64,6 +70,34 @@ function carMaterials(paint, rim) {
     disc: grained(std(new THREE.Color(W.brake).multiplyScalar(0.3), 0.5, 0.7, { envMapIntensity: 0.7 }), 'machined'),
     caliper: std(new THREE.Color(W.toolRed).multiplyScalar(0.5), 0.55, 0, { envMapIntensity: 0.5 }),
   };
+}
+
+/**
+ * Shade a material by how shut in each vertex is (cars.py: occlusion()): all of the light that
+ * comes from everywhere, and part of the lamps', which reach in further.
+ * @template {THREE.Material} T @param {T} m @returns {T}
+ */
+function shaded(m) {
+  const before = m.onBeforeCompile;
+  const key = m.customProgramCacheKey;
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shut;\nvarying float vShut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShut = shut;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShut;')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+{
+  float open = pow(1.0 - vShut, 1.35);
+  reflectedLight.indirectDiffuse *= open;
+  reflectedLight.indirectSpecular *= open;
+  reflectedLight.directDiffuse *= mix(1.0, open, 0.45);
+  #ifdef USE_CLEARCOAT
+    clearcoatSpecularIndirect *= open;
+  #endif
+}`);
+  };
+  m.customProgramCacheKey = () => `${key.call(m)}|shut`;
+  return m;
 }
 
 /** Where a ray from `from` along `dir` first meets the shell, or null. */
@@ -84,6 +118,7 @@ export function makeMeshCar(spec, makeEngineBay) {
   const rimCol = spec.wheelColor === 'black' ? W.black : spec.wheelColor && W.paint[spec.wheelColor] ? W.paint[spec.wheelColor] : W.rim;
   /** @type {Record<string, THREE.Material>} */
   const mats = carMaterials(paint, rimCol);
+  for (const [name, m] of Object.entries(mats)) if (name !== 'glass' && /** @type {THREE.MeshStandardMaterial} */ (m).isMeshStandardMaterial) shaded(m);
   const paintMat = mats.paint;
   const drop = (spec.lowered ?? 0) * 0.07;
   const wr = M.wheelR;
