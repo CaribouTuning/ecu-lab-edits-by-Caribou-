@@ -13,11 +13,19 @@ const E = W.engine;
  * `env` is how strongly the surface mirrors the room: a matte rubber barely, cast metal
  * dimly, glass and a clear-coated panel clearly. It is what makes a material read as what
  * it is when the colour alone cannot (black rubber against black plastic).
- * @type {Array<[string[], {metalness: number, roughness: number, env: number, clearcoat?: number}]>}
+ * @type {Array<[string[], {metalness: number, roughness: number, env: number, clearcoat?: number, vivid?: boolean}]>}
  */
 const FINISHES = [
   // Machined and cast aluminium, bright steel, chrome-ish trim.
   [[W.metal, W.metalLight, W.rim, W.brake, E.block, E.head, E.plenum, E.turbo, E.turboCold], { metalness: 0.9, roughness: 0.34, env: 1.2 }],
+  // Polished and plated: the covers' bolts, the alternator, a billet pulley.
+  [[E.polished, E.pulleyBright, E.bolt], { metalness: 1, roughness: 0.17, env: 1.35 }],
+  [[E.copper, E.brass], { metalness: 1, roughness: 0.3, env: 1.2 }],
+  // Stainless tube, mandrel bent and a little straw-coloured from its first heat.
+  [[E.steel], { metalness: 1, roughness: 0.2, env: 1.3 }],
+  // Candy over a metallic base, under a clear coat.
+  [[E.coverRed, E.coverBlue, E.coverBlack], { metalness: 0.45, roughness: 0.3, env: 1.2, clearcoat: 1, vivid: true }],
+  [[E.filterMedia, E.lead], { metalness: 0, roughness: 0.5, env: 0.6, vivid: true }],
   // Dull steel, cast iron, pulleys, a flywheel, a radiator core: metal, but dirty and rough.
   [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler], { metalness: 0.75, roughness: 0.48, env: 0.95 }],
   // Exhaust: heat-coloured mild steel.
@@ -62,9 +70,10 @@ function realMaterial(m) {
   // Car paint: a metallic base coat under a hard clear coat, which is what mirrors the room.
   // A metallic base coat is smoother and deeper than a satin one: at roughness 0.4 the cars read
   // as pastel plastic. Its colour is kept as painted: the shop's dust is for its own surfaces.
+  /** @type {{metalness: number, roughness: number, env: number, clearcoat?: number, vivid?: boolean}} */
   const f = paint ? { metalness: 0.55, roughness: 0.3, clearcoat: 1, env: 1.2 } : finishOf.get(hex) ?? { metalness: 0, roughness: 0.82, env: 0.5 };
   const o = {
-    color: paint ? t.color.clone() : settle(t.color.clone()), map: t.map, roughness: f.roughness, metalness: f.metalness, envMapIntensity: f.env,
+    color: paint || f.vivid ? t.color.clone() : settle(t.color.clone()), map: t.map, roughness: f.roughness, metalness: f.metalness, envMapIntensity: f.env,
     emissive: t.emissive, emissiveIntensity: t.emissiveIntensity,
     transparent: t.transparent, opacity: t.opacity, side: t.side, depthWrite: t.depthWrite,
     // No outline is drawn over it here, so it need not be pushed back from one.
@@ -175,4 +184,23 @@ export function roomReflections(renderer) {
   const tex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   pm.dispose();
   return tex;
+}
+
+/**
+ * The film the shop is shot on: Blender's AgX, which holds the light tubes and the sun without
+ * clipping them, with its "punchy" look laid over it. Plain AgX turns a red cover pink and lifts
+ * the blacks to grey.
+ * @param {THREE.WebGLRenderer} renderer
+ */
+export function shopFilm(renderer) {
+  const plain = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(plain, `
+vec3 CustomToneMapping( vec3 color ) {
+  vec3 c = pow( max( AgXToneMapping( color ), vec3( 0.0 ) ), vec3( 1.0 / 2.2 ) );
+  c = pow( c, vec3( 1.28 ) ) * 1.04;
+  float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+  c = clamp( mix( vec3( l ), c, 1.38 ), 0.0, 1.0 );
+  return pow( c, vec3( 2.2 ) );
+}`);
+  renderer.toneMapping = THREE.CustomToneMapping;
 }

@@ -3,7 +3,7 @@
 import { world as W } from '../tokens.js';
 import { THREE, box, cyl, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
 import { createFloorMirror } from './floorMirror.js';
-import { concreteFloor, realize, roomReflections } from './realize.js';
+import { concreteFloor, realize, roomReflections, shopFilm } from './realize.js';
 import { makeCar } from '../world/models/car.js';
 import { makeEngine } from '../world/models/engine.js';
 import { dressShop } from './shopDetail.js';
@@ -192,7 +192,7 @@ function makeCart(kind) {
     const my = side ? 1.5 : 0.96 + (ch / 2) * Math.cos(tilt) + 0.12 + mh / 2;
     {
       // The workstation: a black cabinet on casters, set back at the foot, its two doors and
-      // their aluminium pull, a machined top, and the shop's light line under the top's edge.
+      // their aluminium pull, and a machined top.
       const bw = Math.max(0.8, cw + 0.12);
       const ch0 = top - 0.2;
       body.add(box(bw - 0.1, 0.05, 0.46, W.metalDark, { y: 0.135 }));
@@ -203,9 +203,6 @@ function makeCart(kind) {
         body.add(rbox(0.014, 0.26, 0.018, W.metalLight, { x: s * 0.03, y: 0.2 + ch0 / 2, z: 0.284, r: 0.006 }));
         for (let i = 0; i < 6; i += 1) body.add(box(0.004, 0.008, 0.26, W.black, { x: s * (bw / 2 + 0.001), y: 0.3 + i * 0.026, edge: false, cast: false }));
       }
-      const line = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.06, 0.008, 0.006), glow(W.cone));
-      line.position.set(0, top - 0.052, 0.262);
-      body.add(line);
       body.add(rbox(bw + 0.05, 0.03, 0.6, W.metalDark, { y: top - 0.02, r: 0.01 }));
       body.add(box(bw - 0.02, 0.006, 0.5, W.rubber, { y: top - 0.003, cast: false }));
       // A handle along the side, to push it by.
@@ -415,7 +412,7 @@ function makeEngineStand(at, run, turn) {
     // An engine stand as one is built: a crossbar under the post on two casters, two legs
     // splayed forward under the engine to two more, the post braced to them, and on top
     // the head, a sleeve the faceplate turns in, its four arms bolted to the bellhousing.
-    const c = W.toolRed;
+    const c = W.engine.standDark;
     const legY = 0.13;
     group.add(box(0.07, 0.07, 0.78, c, { x: POST_X, y: legY }));
     for (const s of [-1, 1]) {
@@ -581,24 +578,23 @@ export function buildShopScene(stage, init) {
         }
       });
     }
-    // Blender's own film response, so the room looks as it was lit.
-    stage.renderer.toneMapping = THREE.AgXToneMapping;
-    stage.renderer.toneMappingExposure = 1;
+    shopFilm(stage.renderer);
+    stage.renderer.toneMappingExposure = 1.2;
     root.add(baked.shell, baked.dress, baked.over);
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
       const mirror = createFloorMirror(stage, [baked.shell, baked.over]);
       stage.before = mirror.draw;
       offMirror = mirror.dispose;
     }
-    // Light for what the game draws into the room (the cars, the engine, the stations): one
-    // lamp per row of battens, as the bake has it, casting the shadows the bake cannot have
-    // (it never saw these). The baked surfaces ignore them (bakedShop.js); the floor shows
-    // their shadows through a catcher laid on it.
-    scene.environmentIntensity = 0.75;
-    for (const x of [-4.2, 0.2, 4.4]) {
-      const key = new THREE.SpotLight(0xfff3e6, 26, 15, 1.05, 0.9, 1.4);
-      key.position.set(x, 4.45, 0.2);
-      key.target.position.set(x, 0, 0.4);
+    // Light for what the game draws into the room (the cars, the engine, the stations): a warm
+    // lamp where the bake has its own (shop.py: BAYS, SPOTS), casting the shadows the bake
+    // cannot have (it never saw these). The baked surfaces ignore them (bakedShop.js); the
+    // floor shows their shadows through a catcher laid on it.
+    scene.environmentIntensity = 0.85;
+    for (const [x, z, tx, tz, watts, spread] of [[-4.6, -0.9, -4.6, -1.6, 74, 0.85], [4.6, -0.9, 4.6, -1.6, 74, 0.85], [-0.4, 3.3, -0.4, 1.1, 52, 0.62]]) {
+      const key = new THREE.SpotLight(W.lampWarm, watts, 15, spread, 0.8, 1.6);
+      key.position.set(x, 4.45, z);
+      key.target.position.set(tx, 0, tz);
       key.castShadow = true;
       key.shadow.mapSize.set(1024, 1024);
       key.shadow.bias = -0.0004;
@@ -621,9 +617,6 @@ export function buildShopScene(stage, init) {
     ceiling = baked.over;
     fixtures = new THREE.Group();
     rafters = new THREE.Group();
-    const sign = paintedSign('Caribou Tuning', 'Engine building and dyno tuning', 4.6, 1.15);
-    sign.position.set(-4.85, 3.35, -6.93);
-    root.add(sign);
   } else {
     // Lit as a shop is: overhead LED strips do the work, with the door down. The sky's fill is
     // what the walls bounce, and the room is what metal reflects.
@@ -742,7 +735,7 @@ export function buildShopScene(stage, init) {
       for (const sd of [-1, 1]) {
         const a = /** @type {[number, number, number]} */ ([x + sd * 1.05, 0.04, ringZ]);
         const b = /** @type {[number, number, number]} */ ([x + sd * 0.62, 0.3, z + e * (len / 2 - 0.55)]);
-        rigging.add(strut(a, b, 0.035, 0.006, W.toolYellow, { cast: false }));
+        rigging.add(strut(a, b, 0.035, 0.006, W.black, { cast: false }));
         const r = strut([a[0] + (b[0] - a[0]) * 0.35, a[1] + (b[1] - a[1]) * 0.35, a[2] + (b[2] - a[2]) * 0.35], [a[0] + (b[0] - a[0]) * 0.45, a[1] + (b[1] - a[1]) * 0.45, a[2] + (b[2] - a[2]) * 0.45], 0.06, 0.04, W.metalDark);
         rigging.add(r);
       }
@@ -771,7 +764,7 @@ export function buildShopScene(stage, init) {
     if (dynoCar) root.remove(dynoCar.group);
     if (liftCar) root.remove(liftCar.group);
     rigging.clear();
-    dynoCar = cars.dyno ? makeCar({ body: 'gtcoupe', color: 'orange', ...cars.dyno }) : null;
+    dynoCar = cars.dyno ? makeCar({ body: 'gtcoupe', color: 'candy', ...cars.dyno }) : null;
     if (dynoCar) {
       // Its rear wheels cradled on the rollers, the fan a stride off its nose.
       const { len, wheelbase } = dynoCar.dims;
@@ -785,7 +778,7 @@ export function buildShopScene(stage, init) {
       if (fan) fan.position.z = z - AT.dyno.z - len / 2 - 0.42;
       if (rollers) rigDynoCar(len, z);
     }
-    liftCar = cars.lift ? makeCar({ body: 'zcoupe', color: 'teal', ...cars.lift }) : null;
+    liftCar = cars.lift ? makeCar({ body: 'zcoupe', color: 'white', ...cars.lift }) : null;
     lift.userData.setHeight?.(liftCar ? 1.5 : 0.1);
     if (liftCar) {
       liftCar.group.position.set(AT.lift.x, 1.6, AT.lift.z);
