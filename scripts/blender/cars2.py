@@ -65,6 +65,7 @@ CARS = {
         hoodFront=0.16,
         head=(0.04, 0.58), tail=(3.98, 4.315), mouth=0.44,
         plateFront=(0.0, 0.36), plateRear=(0.0, 0.62),
+        crease={6: 0.55, 10: 0.5, 4: 0.3},
     ),
     'gtcoupe': dict(
         label='Double-bubble coupe', L=4.379, W=1.854, H=1.292, wheelbase=2.47, front=0.985, rear=0.924,
@@ -87,6 +88,7 @@ CARS = {
         head=(0.05, 0.50), tail=(4.18, 4.379), mouth=0.5,
         plateFront=(0.0, 0.30), plateRear=(0.0, 0.60),
         bubble=0.012,
+        crease={6: 0.6, 10: 0.45, 4: 0.35},
     ),
 }
 
@@ -152,7 +154,9 @@ def section(c, s):
     P[R_UEDGE] = (rock - 0.1, under)
     P[R_ROCKB] = (rock, under + 0.035)
     P[R_SILL] = (rock + 0.015, sill)
-    P[R_LOW] = ((rock + wmax) / 2 + 0.012, (sill + zmax) / 2)
+    # The door's lower half is drawn in, between the arches, so the light breaks along its foot.
+    door = smoothstep(c['front'] + .4, c['front'] + .9, s) * (1 - smoothstep(c['front'] + c['wheelbase'] - .9, c['front'] + c['wheelbase'] - .4, s))
+    P[R_LOW] = ((rock + wmax) / 2 + 0.012 - c.get('scallop', .022) * door, (sill + zmax) / 2)
     P[R_MAX] = (wmax, zmax)
     P[R_SH] = (wsh, sh)
     # Above the shoulder: the fender rolls over into the bonnet or up into the glass.
@@ -282,6 +286,7 @@ def build_cage(cid):
             f.material_index = mats[cap_region(c, front, row)]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     # Shape the arches: the hole's edge laid on a circle round the wheel, then rolled in as a lip.
+    lips = set()
     for (a0, a1, ax, r) in arches:
         yc = nose - ax
         bnd = [v for v in bm.verts if v.is_boundary and abs(v.co.y - yc) < r + 0.05 and v.co.z < 0.9 and abs(v.co.x) > 0.3]
@@ -296,6 +301,8 @@ def build_cage(cid):
                 v.co.y = yc + r * math.cos(ang)
                 v.co.z = zc + r * math.sin(ang)
         edges = [e for e in bm.edges if e.is_boundary and all(v in bnd for v in e.verts)]
+        bm.verts.index_update()
+        lips.update(tuple(sorted(v.index for v in e.verts)) for e in edges)
         ext = bmesh.ops.extrude_edge_only(bm, edges=edges)
         nv = [g for g in ext['geom'] if isinstance(g, bmesh.types.BMVert)]
         for v in nv:
@@ -314,9 +321,16 @@ def build_cage(cid):
     me.update()
     crease = me.attributes.get('crease_edge') or me.attributes.new('crease_edge', 'FLOAT', 'EDGE')
     for e in me.edges:
-        a, b = me.vertices[e.vertices[0]], me.vertices[e.vertices[1]]
-        mid_z = (a.co.z + b.co.z) / 2
-        crease.data[e.index].value = 0.0
+        a, b = sorted(e.vertices)
+        per = 2 * NROW - 2
+        v = 0.0
+        if (a, b) in lips:
+            v = 0.85
+        elif b < per * len(S) and a // per != b // per:
+            # An edge running along the car, on one row of the section.
+            row = a % per if a % per < NROW else a % per - NROW + 1
+            v = c.get('crease', {}).get(row, 0.0)
+        crease.data[e.index].value = v
     sub = ob.modifiers.new('sub', 'SUBSURF')
     sub.levels = 3
     sub.render_levels = 3

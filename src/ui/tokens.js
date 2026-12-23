@@ -491,7 +491,7 @@ export const world = Object.freeze({
     silver: '#9aa4b2', red: '#c0392b', blue: '#2e6fd8', white: '#f2f2f2', orange: '#e67e22',
     green: '#27ae60', black: '#1c1f24', purple: '#8e44ad', teal: '#16a085', copper: '#d35400',
     yellow: '#f1c40f', grey: '#7f8c8d', pewter: '#95a5a6', pearl: '#bdc3c7',
-    candy: '#9c1c3a', midnight: '#1b2a52', lime: '#9acd32', pink: '#e85d9b', sunset: '#ff6a3d',
+    candy: '#8c0f18', midnight: '#1b2a52', lime: '#9acd32', pink: '#e85d9b', sunset: '#ff6a3d',
     gold: '#c9a227', bronze: '#8a5a2b', mint: '#5fd1a4', sky: '#5aaee8', graphite: '#3c4350',
   }),
   // People.
@@ -514,6 +514,9 @@ export const world = Object.freeze({
     block: '#7d838c', blockDark: '#5c6169', head: '#a9b0b9', blockIron: '#555a61', blockIronDark: '#41454b', headIron: '#696f77', cover: '#2a2c30', coverDark: '#4a4e55', coverOhv: '#2a2d33',
     plenum: '#b9c0c8', pipe: '#5f5853', pipeHot: '#c46a3a', turbo: '#9aa1aa', turboCold: '#c9ced5', belt: '#18191c',
     pulley: '#3a3e46', plug: '#1b1c1f', hose: '#22252b', filter: '#3b3f45', cooler: '#5d6470', bottle: '#3a7ad8',
+    // Finishes a built engine shows: candy-coloured covers, polished and plated parts.
+    coverRed: '#a30d14', coverBlue: '#0d3f9c', coverBlack: '#17181b', polished: '#d9dde2', pulleyBright: '#aeb4bc', bolt: '#c4c9cf',
+    copper: '#b5642f', brass: '#c39a45', steel: '#b9aa98', filterMedia: '#a81c1c', lead: '#c8141c',
     stand: '#4f555c', standDark: '#2f3237', flywheel: '#4a4f57', backdrop: '#1e1e1e', floor: '#2c2c2c',
     // Damage: engine oil where it should not be, exhaust steel blued by heat, blow-by and
     // burning-oil smoke, and the flash of an engine letting go.
