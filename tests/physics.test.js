@@ -1109,12 +1109,11 @@ describe('the inlet Mach index', () => {
   });
 
   /**
-   * MEASURED (November 2026, the gas-exchange model): two engines are still rising gently at
-   * the limiter rather than easing off before it, where real ones ease off by a few percent.
-   * The FA20D (December 2026) climbs 2.4% from 6900 to 7400 RPM, where Subaru's rating
-   * peaks at 7000 and eases off to the 7450 limiter: the same airflow-curve shape (#15, #19).
+   * MEASURED (December 2026): the FA20D climbs 2.4% from 6900 to 7400 RPM, where Subaru's
+   * rating peaks at 7000 and holds to the 7450 limiter. The LS6 and the 6.4 HEMI, which used
+   * to climb too, now peak at 5700-5900 and ease off.
    */
-  const FLAT_TO_LIMITER = { ls6: 0.017, 'hemi-392': 0.024, fa20d: 0.026 };
+  const FLAT_TO_LIMITER = { fa20d: 0.026 };
 
   it('gives a naturally aspirated engine a power peak before its redline', () => {
     // The headline of the issue, asserted on the shipped engines rather than in the

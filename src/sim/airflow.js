@@ -401,8 +401,11 @@ function buildVeReader(cfg, mods, hw, key = null) {
     const y = clamp(mapKpa, VE_GRID_KPA, 600) / VE_GRID_KPA;
     const ri = Math.floor(x); const mi = Math.floor(y);
     const fx = x - ri; const fy = y - mi;
-    return node(ri, mi, part) * (1 - fx) * (1 - fy) + node(ri + 1, mi, part) * fx * (1 - fy)
-      + node(ri, mi + 1, part) * (1 - fx) * fy + node(ri + 1, mi + 1, part) * fx * fy;
+    // On a grid line the far side counts for nothing, so its gas exchange is not solved: most
+    // table breakpoints sit on one, and a node costs milliseconds.
+    const at = (i, j, w) => (w === 0 ? 0 : node(i, j, part) * w);
+    return at(ri, mi, (1 - fx) * (1 - fy)) + at(ri + 1, mi, fx * (1 - fy))
+      + at(ri, mi + 1, (1 - fx) * fy) + at(ri + 1, mi + 1, fx * fy);
   };
   /** @type {VeReader} */
   const reader = (rpm, mapKpa) => Number(clamp(read(rpm, mapKpa), 5, 140).toFixed(1));

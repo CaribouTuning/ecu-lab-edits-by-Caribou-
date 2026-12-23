@@ -445,8 +445,11 @@ export function gasExchange(g, op) {
   };
 }
 
-/** The valve solves stop when the bracket is narrower than this share of where it started. */
-const FLOW_SOLVE_TOL = 1e-9;
+/**
+ * The valve solves stop when the bracket is narrower than this share of where it started: VE
+ * comes out the same to six decimal places as at 1e-9, in two thirds of the time.
+ */
+const FLOW_SOLVE_TOL = 1e-6;
 /** And never take more evaluations than this, the cost of 40 halvings. */
 const FLOW_SOLVE_MAX = 40;
 

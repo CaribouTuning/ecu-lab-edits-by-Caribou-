@@ -98,8 +98,26 @@ export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
   // on the old 8 × 6 grid from a caller written before it could be.
   const at = (t) => (typeof t === 'function' ? t(rpm, mapKpa) : interp2(t, rpm, mapKpa));
   if (!tables || tables.length === 1 || !intakeAdvDeg) return at(tables[0]);
-  const vals = tables.map(at);
-  return interp1(vals.map((_, i) => i * PHASE_STEP_DEG), vals, intakeAdvDeg);
+  return betweenPhases(tables, intakeAdvDeg, at);
+}
+
+/**
+ * A value between the two phase samples either side of a cam position. Only those two are read:
+ * each sample's breathing is solved when it is first asked for, and the others do not count.
+ * @template T
+ * @param {T[]} samples one per {@link phaseSamplesOf} entry
+ * @param {number} deg
+ * @param {(sample: T) => number} read
+ * @returns {number}
+ */
+function betweenPhases(samples, deg, read) {
+  const last = samples.length - 1;
+  if (deg <= 0) return read(samples[0]);
+  if (deg >= last * PHASE_STEP_DEG) return read(samples[last]);
+  const i = Math.floor(deg / PHASE_STEP_DEG);
+  const from = i * PHASE_STEP_DEG;
+  if (deg === from) return read(samples[i]);
+  return interp1([from, from + PHASE_STEP_DEG], [read(samples[i]), read(samples[i + 1])], deg);
 }
 
 /**
@@ -144,7 +162,6 @@ export const veOnTheDay = (tables, rpm, mapKpa, intakeAdvDeg, env) => ambientVeS
  */
 export function valveLossAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
   if (!tables) return 0;
-  const vals = (tables.length === 1 || !intakeAdvDeg ? tables.slice(0, 1) : tables)
-    .map((t) => /** @type {any} */ (t).valveLossKpa?.(rpm, mapKpa) ?? 0);
-  return vals.length === 1 ? vals[0] : interp1(vals.map((_, i) => i * PHASE_STEP_DEG), vals, intakeAdvDeg);
+  const at = (/** @type {any} */ t) => t.valveLossKpa?.(rpm, mapKpa) ?? 0;
+  return tables.length === 1 || !intakeAdvDeg ? at(tables[0]) : betweenPhases(tables, intakeAdvDeg, at);
 }
