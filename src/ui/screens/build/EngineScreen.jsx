@@ -256,6 +256,12 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
   // start from, the model's own (setting a slider to it changes nothing).
   const hd = useMemo(() => headDefaultsOf(engineConfig), [engineConfig]);
   const lsa = engineConfig.lsaDeg ?? hd.lsaDeg; const icl = engineConfig.iclDeg ?? hd.iclDeg;
+  // "Stock" on a factory engine is that engine's own published figure; the head's defaults
+  // are only what an engine that gives none falls back on.
+  const stockHd = useMemo(() => (stockCfg ? headDefaultsOf(stockCfg) : hd), [stockCfg, hd]);
+  const stockHead = (k) => stockCfg?.[k] ?? stockHd[k];
+  // Overlap as the cam card below prints it (average duration − 2 × LSA), so the page gives one figure.
+  const cardOverlap = Math.round((engineDerived.camDuration + engineDerived.exhaustCamDuration) / 2 - 2 * lsa);
   const L = CUSTOM_ENGINE_LIMITS;
   // A head or cam-card change keeps the intake manifold: the runner stays the length it is
   // (the factory's, tuned to its published torque peak), as a cam swap keeps it
@@ -472,19 +478,19 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
   // and the runner's is tuned to the engine, which is not worth doing on every block change.
   const renderHeadParts = () => (
     <>
-        <SpecGroup title="Camshaft" aside={`${engineConfig.camDuration}° / ${exhaustCam}° / overlap ${Math.round(engineDerived.overlapDeg)}°`}>
+        <SpecGroup title="Camshaft" aside={`${engineConfig.camDuration}° / ${exhaustCam}° / overlap ${cardOverlap}°`}>
           <SpecSlider label="Intake duration" unit="°" value={engineConfig.camDuration} stock={camStock} min={CUSTOM_ENGINE_LIMITS.camDuration.min} max={CUSTOM_ENGINE_LIMITS.camDuration.max} step={CUSTOM_ENGINE_LIMITS.camDuration.step} onChange={(v) => setCfg({ camDuration: v })} lo="mild, low-end torque" hi="wild, top-end power" ariaLabel="Intake cam duration" />
           <SpecSlider label="Exhaust duration" unit="°" value={exhaustCam} stock={exhaustCamStock} min={CUSTOM_ENGINE_LIMITS.exhaustCamDuration.min} max={CUSTOM_ENGINE_LIMITS.exhaustCamDuration.max} step={CUSTOM_ENGINE_LIMITS.exhaustCamDuration.step} onChange={(v) => setCfg({ exhaustCamDuration: v })} lo="late opening, more expansion" hi="early blowdown, top-end" ariaLabel="Exhaust cam duration" />
-          <SpecSlider label="Intake lift" unit=" mm" decimals={1} value={engineConfig.intakeLiftMm ?? hd.intakeLiftMm} stock={hd.intakeLiftMm}
+          <SpecSlider label="Intake lift" unit=" mm" decimals={1} value={engineConfig.intakeLiftMm ?? hd.intakeLiftMm} stock={stockHead('intakeLiftMm')}
             min={L.intakeLiftMm.min} max={L.intakeLiftMm.max} step={L.intakeLiftMm.step} onChange={(v) => setHead({ intakeLiftMm: v })}
             aside={U.metric ? 'at the valve' : `${((engineConfig.intakeLiftMm ?? hd.intakeLiftMm) / 25.4).toFixed(3)} in at the valve`} lo="mild" hi="race" ariaLabel="Intake valve lift" />
-          <SpecSlider label="Exhaust lift" unit=" mm" decimals={1} value={engineConfig.exhaustLiftMm ?? hd.exhaustLiftMm} stock={hd.exhaustLiftMm}
+          <SpecSlider label="Exhaust lift" unit=" mm" decimals={1} value={engineConfig.exhaustLiftMm ?? hd.exhaustLiftMm} stock={stockHead('exhaustLiftMm')}
             min={L.exhaustLiftMm.min} max={L.exhaustLiftMm.max} step={L.exhaustLiftMm.step} onChange={(v) => setHead({ exhaustLiftMm: v })}
             aside={U.metric ? 'at the valve' : `${((engineConfig.exhaustLiftMm ?? hd.exhaustLiftMm) / 25.4).toFixed(3)} in at the valve`} lo="mild" hi="race" ariaLabel="Exhaust valve lift" />
-          <SpecSlider label="Lobe separation" unit="°" decimals={1} value={lsa} stock={hd.lsaDeg}
+          <SpecSlider label="Lobe separation" unit="°" decimals={1} value={lsa} stock={stockHead('lsaDeg')}
             min={L.lsaDeg.min} max={L.lsaDeg.max} step={L.lsaDeg.step} onChange={(v) => setHead({ lsaDeg: v, iclDeg: icl })}
-            aside={`overlap ${Math.round(engineDerived.overlapDeg)}°`} lo="tight: more overlap, peaky" hi="wide: smooth, broad" ariaLabel="Lobe separation angle" />
-          <SpecSlider label="Intake centreline" unit="°" decimals={1} value={icl} stock={hd.iclDeg}
+            aside={`overlap ${cardOverlap}° at 0.050 in`} lo="tight: more overlap, peaky" hi="wide: smooth, broad" ariaLabel="Lobe separation angle" />
+          <SpecSlider label="Intake centreline" unit="°" decimals={1} value={icl} stock={stockHead('iclDeg')}
             min={L.iclDeg.min} max={L.iclDeg.max} step={L.iclDeg.step} onChange={(v) => setHead({ iclDeg: v, lsaDeg: lsa })}
             aside={icl < lsa ? `installed ${(lsa - icl).toFixed(1)}° advanced` : icl > lsa ? `installed ${(icl - lsa).toFixed(1)}° retarded` : 'installed straight up'}
             lo="advanced: low-end" hi="retarded: top-end" ariaLabel="Installed intake centreline" />
@@ -526,15 +532,15 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
             <Seg label="Cam followers" variant="rule" equal options={FOLLOWER_OPTS} value={engineConfig.follower ?? ((engineConfig.valvetrain ?? 'dohc') === 'dohc' ? 'flat' : 'roller')} onChange={(v) => setCfg({ follower: v })} />
           </SpecField>
           <SpecSlider label="Intake valve" unit=" mm" decimals={1} value={intakeValveMm} min={25} max={60} step={0.5} onChange={(v) => setCfg({ intakeValveMm: v })} aside={`× ${intakeValvesFor(engineConfig.valvesPerCyl ?? 4)}${engineConfig.intakeValveMm == null ? ', typical for this head' : ''}`} ariaLabel="Intake valve diameter" />
-          <SpecSlider label="Exhaust valve" unit=" mm" decimals={1} value={engineConfig.exhaustValveMm ?? hd.exhaustValveMm} stock={hd.exhaustValveMm}
+          <SpecSlider label="Exhaust valve" unit=" mm" decimals={1} value={engineConfig.exhaustValveMm ?? hd.exhaustValveMm} stock={stockHead('exhaustValveMm')}
             min={L.exhaustValveMm.min} max={L.exhaustValveMm.max} step={0.5} onChange={(v) => setHead({ exhaustValveMm: v })} ariaLabel="Exhaust valve diameter" />
-          <SpecSlider label="Intake port flow" unit=" cfm" value={engineConfig.intakePortCfm ?? hd.intakePortCfm} stock={hd.intakePortCfm}
+          <SpecSlider label="Intake port flow" unit=" cfm" value={engineConfig.intakePortCfm ?? hd.intakePortCfm} stock={stockHead('intakePortCfm')}
             min={L.intakePortCfm.min} max={L.intakePortCfm.max} step={L.intakePortCfm.step} onChange={(v) => setHead({ intakePortCfm: v })}
             aside="on a flow bench at 28 in of water" lo="stock casting" hi="ported race head" ariaLabel="Intake port flow" />
-          <SpecSlider label="Exhaust port flow" unit=" cfm" value={engineConfig.exhaustPortCfm ?? hd.exhaustPortCfm} stock={hd.exhaustPortCfm}
+          <SpecSlider label="Exhaust port flow" unit=" cfm" value={engineConfig.exhaustPortCfm ?? hd.exhaustPortCfm} stock={stockHead('exhaustPortCfm')}
             min={L.exhaustPortCfm.min} max={L.exhaustPortCfm.max} step={L.exhaustPortCfm.step} onChange={(v) => setHead({ exhaustPortCfm: v })}
             aside="at 28 in of water" lo="stock casting" hi="ported race head" ariaLabel="Exhaust port flow" />
-          <SpecSlider label="Intake runner" unit=" mm" value={engineConfig.runnerMm ?? hd.runnerMm} stock={hd.runnerMm}
+          <SpecSlider label="Intake runner" unit=" mm" value={engineConfig.runnerMm ?? hd.runnerMm} stock={stockHead('runnerMm')}
             min={L.runnerMm.min} max={L.runnerMm.max} step={L.runnerMm.step} onChange={(v) => setCfg({ runnerMm: v })}
             aside="plenum to valve" lo="short: tuned high" hi="long: tuned low" ariaLabel="Intake runner length" />
           <ExpandableInfo title="Port flow, valves and the runner">
