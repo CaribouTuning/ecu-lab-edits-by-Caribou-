@@ -111,6 +111,8 @@ export function useStage(setup, opts = {}) {
           stage.setLook(governor.look); dirty = true;
           saveRung(governor.rung);
         }
+        // Forced on by the player, it stays on however slow.
+        if (opts.real && governor.hopeless && choice !== 'force') { setFailed(true); return; }
         raf = requestAnimationFrame(frame);
       };
       raf = requestAnimationFrame(frame);

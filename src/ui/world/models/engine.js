@@ -269,6 +269,9 @@ export function makeEngine(spec = {}) {
       const ly = exY - 0.05;
       add(at(turned([[0, len * 0.37], [0.018, len * 0.365], [0.023, len * 0.34], [0.034, -len * 0.4], [0.034, -len * 0.46], [0, -len * 0.46]], E.pipe), lx, ly, 0));
       add(rbox(0.09, 0.09, 0.012, E.pipe, { x: lx, y: ly, z: -len * 0.46, r: 0.005 }));
+      // Bolted to it, the downpipe turns under the engine and away.
+      add(rbox(0.09, 0.09, 0.012, E.pipe, { x: lx, y: ly, z: -len * 0.46 - 0.013, r: 0.005 }));
+      add(pipe([[lx, ly, -len * 0.46 - 0.015], [lx, ly - 0.01, -len * 0.46 - 0.05], [lx, ly - 0.07, -len * 0.46 - 0.085], [lx * 0.95, ly - 0.2, -len * 0.46 - 0.09]], 0.031, E.pipe, 24));
       for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(cyl(0.007, 0.007, 0.016, E.bolt, { axis: 'z', x: lx + qx * 0.034, y: ly + qy * 0.034, z: -len * 0.46 + 0.01, seg: 6, edge: false }));
       for (let k = 0; k < per; k += 1) {
         const z = -len / 2 + 0.05 + pitch * (k + 0.5);
