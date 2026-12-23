@@ -90,11 +90,15 @@ export function createFloorMirror(stage, hidden) {
       const back = scene.background;
       const planes = renderer.clippingPlanes;
       const auto = renderer.shadowMap.autoUpdate;
+      // A shadow update that is due is for the picture: taken here it would be drawn without the
+      // things that are hidden, and nothing in the shop would cast a shadow.
+      const due = renderer.shadowMap.needsUpdate;
       const alpha = renderer.getClearAlpha();
       renderer.getClearColor(clear);
       scene.background = null;
       renderer.clippingPlanes = [floor];
       renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = false;
       renderer.setClearColor(0x000000, 0);
       MIRROR.uOn.value = 0;
       renderer.setRenderTarget(target);
@@ -103,6 +107,7 @@ export function createFloorMirror(stage, hidden) {
       renderer.setRenderTarget(null);
       renderer.setClearColor(clear, alpha);
       renderer.shadowMap.autoUpdate = auto;
+      renderer.shadowMap.needsUpdate = due;
       renderer.clippingPlanes = planes;
       scene.background = back;
       hidden.forEach((o, i) => { o.visible = was[i]; });
