@@ -46,19 +46,20 @@ export const CHALLENGES = [
     id: 'breathe',
     title: 'Bolt-ons and a cam, then the tune',
     carName: 'GM LS1 (C5 Corvette)',
-    goal: 'It comes with an intake, exhaust, headers and a cam 12° longer fitted, and the factory tune still on it. Make 330 wheel horsepower with a Tuning Score of 95, naturally aspirated, at the factory rev limit.',
-    // The bolt-ons alone no longer leave the factory tune behind: on the gas-exchange model
-    // (pull requests 170 to 179) the bolt-on LS1 makes 325 whp on its own tune, and a clean tune 322. The
-    // cam does: 327 whp at a Tuning Score of 92 as delivered, 334 at 100 once tuned.
+    goal: 'It comes with an intake, exhaust, headers and a cam 12° longer fitted, and the factory tune still on it. The power is there, but it runs leaner than its fuel table asks for. Reach a Tuning Score of 95 and keep at least 340 wheel horsepower, naturally aspirated, at the factory rev limit.',
+    // The tune is the goal here, not the power. With the valve-flow model the parts make
+    // their power on the factory tune: 347 whp at a Tuning Score of 92 as delivered, the MAF
+    // reading 10% low, and 348 at 100 once tuned. No power target separates the two, so the
+    // score is the complaint, and the power is a floor a detuned engine would fall under.
     car: { preset: 'ls1', build: (b) => ({ ...withMods({ intake: true, exhaust: true, headers: true })(b), engineConfig: { ...b.engineConfig, camDuration: b.engineConfig.camDuration + 12, exhaustCamDuration: (b.engineConfig.exhaustCamDuration ?? b.engineConfig.camDuration) + 12, springRate: Math.max(b.engineConfig.springRate ?? 50, 80) } }) },
     checks: [
       ...SAFE,
-      { type: 'minHp', kind: 'complaint', hp: 330, label: '330 wheel horsepower' },
-      { type: 'score', kind: 'request', min: 95, label: 'Tuning Score of at least 95' },
+      { type: 'score', kind: 'complaint', min: 95, label: 'Tuning Score of at least 95' },
+      { type: 'minHp', kind: 'request', hp: 340, label: 'At least 340 wheel horsepower' },
       { type: 'naOnly', kind: 'request', label: 'No turbo, supercharger or nitrous' },
       { type: 'maxRedline', kind: 'request', max: 6000, label: 'Rev limit no higher than 6000 RPM' },
     ],
-    teaches: 'Parts that help an engine breathe change how much air it takes in, and when, and the ECU only knows what its tables tell it. The power was in the parts all along; the tune is what lets the engine use it cleanly.',
+    teaches: 'Parts that help an engine breathe change how much air it takes in, and when, and the ECU only knows what its tables tell it. The parts made the power by themselves; the tune is what makes the mixture the one you asked for, so the engine is safe making it.',
   },
   {
     id: 'big-turbo-91',
@@ -98,7 +99,7 @@ export const CHALLENGES = [
       ...SAFE,
       { type: 'minHp', kind: 'complaint', hp: 255, label: '255 wheel horsepower' },
     ],
-    teaches: 'Thinner air puts less of it in every cylinder, turbo or not. A turbo car can win it back with boost: a few psi more restores what the altitude took, as long as the compressor has room.',
+    teaches: 'Thinner air puts less of it in every cylinder, turbo or not. A turbo car can win it back with boost: a psi or two more restores what the altitude took, as long as the compressor has room.',
   },
 ];
 
