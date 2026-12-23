@@ -251,8 +251,12 @@ def build_cage(cid, plain=False):
     nose = c['wheelbase'] / 2 + c['front']
     S = stations(c)
     if plain:
-        n = round((c['L'] - .28) / .09)
-        S = [0.0, .025, .07] + [.14 + (c['L'] - .28) * i / n for i in range(n + 1)] + [c['L'] - .07, c['L'] - .025, c['L']]
+        # Its ends are the body's own rings: with others there, the nose was laid on a face that
+        # was not where its own is, and folded.
+        a = [x for x in S if x < .2]
+        b = [x for x in S if x > c['L'] - .2]
+        n = round((b[0] - a[-1]) / .09)
+        S = a[:-1] + [a[-1] + (b[0] - a[-1]) * i / n for i in range(n + 1)] + b[1:]
     at = faired(c)
     bm = bmesh.new()
     rings = []

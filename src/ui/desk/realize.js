@@ -31,7 +31,7 @@ const FINISHES = [
   [[E.coverRed, E.coverBlue, E.coverBlack], { metalness: 0, roughness: 0.52, env: 0.6, deep: 0.6, vivid: true, grain: 'cast' }],
   [[E.filterMedia, E.lead], { metalness: 0, roughness: 0.75, env: 0.4, grain: 'rubber' }],
   // Dull steel, cast iron, pulleys, a flywheel, a radiator core: metal, but dirty and rough.
-  [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler, E.turbo], { metalness: 0.5, roughness: 0.66, env: 0.65, grain: 'cast' }],
+  [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler, E.turbo], { metalness: 0.5, roughness: 0.62, env: 0.7, grain: 'steel' }],
   // Exhaust: heat-coloured mild steel.
   [[E.pipe, E.pipeHot], { metalness: 0.4, roughness: 0.74, env: 0.5, deep: 0.6, grain: 'cast' }],
   // Rubber: tyres, belts, hoses, casters, the black of things.

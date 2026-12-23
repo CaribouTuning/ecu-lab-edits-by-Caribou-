@@ -258,9 +258,13 @@ def build(cid):
             skin(bm, g, -.012, MI['led'])
             f = [h for h in bm.faces if h.is_valid and h.material_index == MI['gap'] and False] or B.cut(vw, pts, wh)
         skin(bm, f, .001, MI['lens'])
-        recess(bm, f, .055, MI['trim'], MI['trim'] if q['led'] else MI['reflector'], shrink=.12, along=Vector((sg * .35, .94, 0)))
+        # Sunk square to the lamp's own face: on a lens laid well back, straight in from the
+        # front left the projectors standing out of it.
+        face = sum((h.normal * h.calc_area() for h in f), Vector()).normalized()
+        inn = (face + Vector((sg * .35, .94, 0)) * .8).normalized()
+        recess(bm, f, .062, MI['trim'], MI['trim'] if q['led'] else MI['reflector'], shrink=.12, along=inn)
         for p in cen:
-            at = p - Vector((sg * .006, .046, 0))
+            at = p - inn * .058
             r = .031
             add_lathe(extra, [(r * .8, -.03), (r, -.004), (r * 1.08, 0), (r * 1.04, .006), (r * .92, .002)], 28, 'chrome', at, 'y')
             add_lathe(extra, [(r * .92, .0), (r * .8, .010), (r * .5, .018), (.001, .021)], 28, 'gloss', at, 'y')
