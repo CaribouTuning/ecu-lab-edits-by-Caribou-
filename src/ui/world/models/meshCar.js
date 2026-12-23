@@ -25,9 +25,9 @@ function carMaterials(paint, rim) {
     color, roughness: 0.12, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 0.9, ...o,
   });
   return {
-    // A little flake under a clear coat gone soft with washing: the colour carries it, and the
-    // room shows as broad soft shapes, not a mirror's.
-    paint: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(paint).multiplyScalar(PAINT_DEPTH), metalness: 0.45, roughness: 0.44, clearcoat: 0.85, clearcoatRoughness: 0.09, envMapIntensity: 0.8 }),
+    // Mostly flake under a clear coat gone soft with washing. The flake tints the lamps' light
+    // with the paint's own colour, so a red car's shoulder is a brighter red, never pink.
+    paint: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(paint).multiplyScalar(PAINT_DEPTH), metalness: 0.78, roughness: 0.46, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.75 }),
     // Tinted glass: near black, so what shows in it is the room.
     glass: clear(W.black, 0.8, { envMapIntensity: 0.22 }),
     amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
@@ -47,7 +47,7 @@ function carMaterials(paint, rim) {
     cabin: grained(std(W.black, 0.85, 0, { envMapIntensity: 0.35 }), 'plastic'),
     seat: grained(std(W.plastic, 0.85, 0, { envMapIntensity: 0.35 }), 'rubber'),
     tyre: grained(std(W.tyre, 0.94, 0, { envMapIntensity: 0.25 }), 'rubber'),
-    rim: std(new THREE.Color(rim).multiplyScalar(0.42), 0.42, 0.7, { envMapIntensity: 0.9 }),
+    rim: grained(std(new THREE.Color(rim).multiplyScalar(0.24), 0.38, 0.85, { envMapIntensity: 0.9 }), 'machined'),
     disc: grained(std(new THREE.Color(W.brake).multiplyScalar(0.3), 0.5, 0.7, { envMapIntensity: 0.7 }), 'machined'),
     caliper: std(new THREE.Color(W.toolRed).multiplyScalar(0.5), 0.55, 0, { envMapIntensity: 0.5 }),
   };
