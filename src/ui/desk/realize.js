@@ -49,6 +49,8 @@ const PAINT = new Set(Object.values(W.paint).map((c) => new THREE.Color(c).getHe
 const finishOf = new Map();
 for (const [colors, f] of FINISHES) for (const c of colors) finishOf.set(new THREE.Color(c).getHex(), f);
 
+const INK = new THREE.Color(W.black).getHex();
+
 /** Swapped once each, and shared like the toon ones were. */
 const swapped = new WeakMap();
 
@@ -77,7 +79,9 @@ function realMaterial(m) {
   const f = paint ? { metalness: 0.25, roughness: 0.5, clearcoat: 0.8, env: 0.8, deep: 0.62 } : finishOf.get(hex) ?? { metalness: 0, roughness: 0.85, env: 0.4, grain: 'powder' };
   const o = {
     color: paint || f.vivid ? t.color.clone() : settle(t.color.clone()), map: t.map, roughness: f.roughness, metalness: f.metalness, envMapIntensity: f.env,
-    emissive: t.emissive, emissiveIntensity: t.emissiveIntensity,
+    // The drawn look gives everything a breath of the ink colour, so nothing goes fully black. In
+    // a lit room that is a grey film over every shadow: only what truly glows keeps its light.
+    emissive: t.emissive.getHex() === INK ? 0x000000 : t.emissive, emissiveIntensity: t.emissiveIntensity,
     transparent: t.transparent, opacity: t.opacity, side: t.side, depthWrite: t.depthWrite,
     // No outline is drawn over it here, so it need not be pushed back from one.
     polygonOffset: false,
