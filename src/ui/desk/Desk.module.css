@@ -536,9 +536,11 @@
   .homeScreen > .next { position: relative; z-index: 1; margin-right: calc(116px + env(safe-area-inset-right)); }
 }
 .hudStatus > * > * > div { flex-basis: auto; order: 0; flex-wrap: nowrap; justify-content: space-between; width: 100%; }
-/* Each readout a label over its value, read at a glance as a gauge cluster's are. */
+/* Each readout a label over its value, read at a glance as a gauge cluster's are. The `.page`
+   and `[data-bar]` outrank the strip's own bar chips (AppShell.module.css), whose fixed height
+   pushed the values out of the bottom of the panel. */
 .hudStatus > * { min-height: 40px; display: flex; align-items: center; }
-.hudStatus [data-tour^='strip-'] { flex-direction: column; align-items: flex-start; gap: 1px; height: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.page .hudStatus [data-bar] [data-tour^='strip-'] { flex-direction: column; align-items: flex-start; gap: 1px; height: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; }
 .hudStatus [data-tour^='strip-'] > span:first-child { font-size: 10px; letter-spacing: 0.04em; color: var(--ink2); }
 .hudStatus [data-tour^='strip-'] > span:last-child { font-size: 15px; font-weight: 650; color: var(--ink); }
 .hudStatus [data-tour='strip-health'] > span:nth-child(2):not(:last-child) { display: none; }
