@@ -441,6 +441,7 @@ export const world = Object.freeze({
   floorEpoxyAlt: '#829089',
   floorGrout: '#6b7873',
   floorStripe: '#e8b230',
+  dynoDeck: '#3d4147',
   wallShop: '#c9c2b4',
   wallShopDark: '#a79f90',
   wallBase: '#4a5463',
