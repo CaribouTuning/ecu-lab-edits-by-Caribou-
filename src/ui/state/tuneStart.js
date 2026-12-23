@@ -272,8 +272,8 @@ export function guidedSteps({ build, tune, target, samples, advice = null }) {
         // holds them: what the step is checked against, and what a tuner copies.
         const afrAx = layoutById(target.layout).afr;
         const boostRows = afrAx.loadUnit === 'kPa' ? afrAx.load.map((l, ri) => [l, ri]).filter(([l]) => l > 101) : [];
-        const sameRows = boostRows.length > 0 && boostRows.every(([, ri]) => target.afr[ri].every((v, ci) => Math.abs(v - target.afr[boostRows[0][1]][ci]) < 0.05));
-        const boostCols = sameRows ? afrAx.rpm.map((rpm, ci) => [rpm, target.afr[boostRows[0][1]][ci]]).filter(([rpm]) => rpm > IDLE_COLUMN_MAX_RPM && rpm <= (build.engineConfig?.redline ?? Infinity) + 500) : [];
+        // Where the rows differ, the richest of them: typed into every boost row, it satisfies each.
+        const boostCols = boostRows.length ? afrAx.rpm.map((rpm, ci) => [rpm, Math.min(...boostRows.map(([, ri]) => target.afr[ri][ci]))]).filter(([rpm]) => rpm > IDLE_COLUMN_MAX_RPM && rpm <= (build.engineConfig?.redline ?? Infinity) + 500) : [];
         const boostText = boostCols.length && boostCols.some(([, v]) => Math.abs(v - boostCols[0][1]) >= GUIDE_TOLERANCE.afr)
           ? `the ${boostRows.map(([l]) => Math.round(l)).join(' and ')} kPa rows (full boost) ${boostCols.map(([rpm, v]) => `${v.toFixed(1)} at ${rpm.toLocaleString('en-US')}`).join(', ')} RPM, or richer`
           : null;

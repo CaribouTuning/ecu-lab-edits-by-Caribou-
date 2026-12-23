@@ -115,6 +115,8 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
  *   density
  * @property {number} [fuelMult] every commanded fuel correction multiplied together:
  *   enrichments, trims, per-cylinder trim. Commanded, so it changes pulse width
+ * @property {number} [vapourShare] the share of that fuel that is vapour while cranking, 0-1 (the
+ *   rest is liquid, and enough of it wets the plug)
  * @property {number} [cylinderFuelFactor] fraction of the injected fuel that actually
  *   reaches the cylinder this cycle — the port wall film on a transient. Physical, so the
  *   ECU cannot see it
@@ -761,8 +763,11 @@ function ignitionState({ cyc, usedTiming, lambda, E }) {
   const richLimit = ECU_COEFF.FLAME_RICH_LIMIT + ECU_COEFF.FLAME_RICH_PER_RESIDUAL * r;
   const mixMiss = lambda > leanLimit ? clamp((lambda - leanLimit) / ECU_COEFF.FLAME_LEAN_SPREAD, 0, 1)
     : lambda < richLimit ? clamp((richLimit - lambda) / ECU_COEFF.FLAME_RICH_SPREAD, 0, 1) : 0;
+  // Flooded: only part of a cranking engine's fuel is vapour, and the vapour alone can be in
+  // range while the rest runs down the plug and shorts its gap. Judged on all of the fuel.
+  const wetMiss = clamp((ECU_COEFF.FLOOD_LAMBDA - lambda * (E.vapourShare ?? 1)) / ECU_COEFF.FLOOD_SPREAD, 0, 1);
   return {
-    misfireFrac: clamp(1 - (1 - sparkMiss) * (1 - mixMiss), 0, 1),
+    misfireFrac: clamp(1 - (1 - sparkMiss) * (1 - mixMiss) * (1 - wetMiss), 0, 1),
     kvNeeded,
     kvAvailable,
   };

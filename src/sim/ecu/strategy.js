@@ -391,7 +391,7 @@ export function resolveEcuPoint({
     trimLimitPct: cal.fuel.stftLimit + cal.fuel.ltftLimit,
     ecuFuel,
     fuelMult,
-    cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1,
+    cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1, vapourShare: dyn.vapourShare ?? 1,
     inj,
     ...(portKit ? { portKit } : {}),
     knock,
