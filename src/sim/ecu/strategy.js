@@ -226,7 +226,7 @@ export function resolveEcuPoint({
   const veBase = readEcuTable(tables, 've', rpm, { mapKpa: ecuLoadKpa });
   const camVe = read2(cal.airflow.camVeCorr, rpm, cam.intakeAdvDeg);
   // The table is built on the 25 °C day; the ECU's charge-temperature model carries it to today's.
-  const veVal = veBase * (1 + camVe / 100) * ambientVeScale(env);
+  const veVal = veBase * (1 + camVe / 100) * ambientVeScale(env) * (dyn.chargeHeat ?? 1);
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
