@@ -168,9 +168,9 @@ describe('the advisor judges a turbo by the boost it makes', () => {
     const tables = { ve: extended.ve, timing: extended.timing.map((row) => row.map((v) => v + 6)), afr: extended.afr, layout: extended.layout };
     const a = adviseWithPull(eng, tables);
     // What the turbo makes with no protection cutting it: a cell held out of reach only by
-    // a knock or injector-duty cut is still the tune's to fix, and is reached once the knock
-    // (or the injector) is sorted.
-    const uncut = makeEngine({ preset: 'vq35de-revup', build: eng.build, cal: { 'protect.knockEnabled': false, 'protect.dutyEnabled': false } }).pull(100);
+    // a knock, lean or injector-duty cut is still the tune's to fix, and is reached once the
+    // knock (or the injector) is sorted.
+    const uncut = makeEngine({ preset: 'vq35de-revup', build: eng.build, cal: { 'protect.knockEnabled': false, 'protect.dutyEnabled': false, 'protect.leanEnabled': false } }).pull(100);
     const boostAt = (rpm) => S.interp1(uncut.points.map((q) => q.rpm), uncut.points.map((q) => q.boostPsi), rpm);
     // Timing 6° past a knock-limited calibration is flagged somewhere: the test has teeth.
     expect(a.overAdvanced.length).toBeGreaterThan(0);

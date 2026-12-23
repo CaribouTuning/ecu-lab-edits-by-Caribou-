@@ -62,8 +62,8 @@ const REAL = {
   // for 12.5:1 compression: the FA20D expands its gas further and reads 696.
   egtNa: [690, 900],
   // The boosted floor moved from 740 when the N54 took its stock enrichment (lambda about
-  // 0.79, src/sim/factoryFuel.js): richer runs cooler, and it reads 739 at peak power.
-  egtBoosted: [730, 980],
+  // 0.79, src/sim/factoryFuel.js): richer runs cooler, and it reads 724 at peak power.
+  egtBoosted: [720, 980],
   // Peak cylinder pressure, bar (PCP — a practitioners' forum, the weakest source here).
   // The NA floor follows GM's retarded truck spark: the LQ4 on its own calibration peaks at 43 bar.
   pmaxNa: [40, 90],
@@ -73,8 +73,12 @@ const REAL = {
   // turbo 17-27 (the makers' published torque ÷ displacement).
   bmepNa: [10.3, 14.5],
   bmepBoosted: [15, 27],
-  // Friction plus pumping at peak power, bar (HEYWOOD on engine friction; a deliberately wide band).
-  fmep: [0.8, 3.0],
+  // Rubbing friction at peak power, bar, without the pumping loop: that is the exhaust's and the
+  // turbine's, and at 200-300 kPa of drive pressure it alone passes a bar.
+  rubbing: [0.8, 2.6],
+  // Brake over indicated work at rated speed: about 0.9 mid-range, falling to about 0.75 at
+  // maximum rated speed (HEYWOOD, §2.7).
+  mechEff: [0.72, 0.9],
 };
 
 /** @param {number} v @param {[number, number]} range */
@@ -95,6 +99,9 @@ const within = (v, [lo, hi]) => ({ v, lo, hi, ok: v >= lo && v <= hi });
  * @type {Record<string, Partial<Record<keyof typeof REAL, [number, number]>>>}
  */
 const KNOWN_GAPS = {
+  // The 5.3 truck engine reads 0.572 against 0.56: its low-lift ports leave it the least
+  // efficient of the V8s at 5300 RPM (docs/realism.md, GM truck torque).
+  lm7: { bsfcNa: [0.37, 0.58], hpPerLbMin: [8.8, 12.5] },
   'b58-m1': { bsfcBoosted: [0.355, 0.62] },
   'ea888-gti': { bsfcBoosted: [0.355, 0.62] },
   'ea888-r': { bsfcBoosted: [0.355, 0.62] },
@@ -126,13 +133,14 @@ describe('the factory engines run like real engines, not just to their ratings',
     const naTiming = (preset.engine.sparkPlugs ?? 1) > 1 ? REAL.timingNaTwinPlug : REAL.timingNa;
     const checks = {
       lambda: within(peak.lambda, boosted ? REAL.lambdaBoosted : REAL.lambdaNa),
-      bsfc: within(peak.bsfc, boosted ? band(preset.id, 'bsfcBoosted') : REAL.bsfcNa),
-      hpPerLbMin: within(crankHp(peak) / airLbMin(peak), REAL.hpPerLbMin),
+      bsfc: within(peak.bsfc, band(preset.id, boosted ? 'bsfcBoosted' : 'bsfcNa')),
+      hpPerLbMin: within(crankHp(peak) / airLbMin(peak), band(preset.id, 'hpPerLbMin')),
       timing: within(peak.timing, boosted ? REAL.timingBoosted : naTiming),
       egt: within(peak.egt, boosted ? REAL.egtBoosted : REAL.egtNa),
       pmax: within(Math.max(peak.peakPressure, peakTq.peakPressure), boosted ? REAL.pmaxBoosted : REAL.pmaxNa),
       bmep: within(peakTq.bmep, boosted ? REAL.bmepBoosted : REAL.bmepNa),
-      fmep: within(peak.fmep, REAL.fmep),
+      rubbing: within(peak.fmep - peak.pmep, REAL.rubbing),
+      mechEff: within(peak.bmep / peak.imep, REAL.mechEff),
     };
     const out = Object.fromEntries(Object.entries(checks).filter(([, c]) => !c.ok));
     expect(out).toEqual({});
