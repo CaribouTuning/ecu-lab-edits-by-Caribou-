@@ -31,6 +31,23 @@ export const ECU_COEFF = Object.freeze({
   // enrichment than port injection is the well-established part.
   FILM_DIRECT_SHARE: 0.25,
 
+  // ---- Cold fuel. In a cold engine only the light ends of gasoline vaporise in time to
+  // burn; the rest goes through as liquid. That is what warm-up and cranking enrichment are
+  // for (Heywood, §7.2 and §7.6): each is the extra fuel needed, percent per °C below warm, to
+  // keep the vapour near stoichiometric. Set so a factory-style warm-up curve (about 30% at
+  // 0 °C) and cranking pulse (three to four times the warm one) burn slightly rich.
+  COLD_FUEL_WARM_C: 80,
+  COLD_FUEL_RUN_PCT_PER_C: 0.34,
+  COLD_FUEL_CRANK_PCT_PER_C: 1.5,
+
+  // ---- Charge heating. Slow-moving air picks up heat from the hot manifold and ports: at idle
+  // the charge sits well over halfway from the intake temperature to the coolant's, at full
+  // flow hardly above the intake's. GM's speed-density calibrations blend the two sensors by
+  // airflow for the same reason (the charge temperature bias table).
+  CHARGE_HEAT_SHARE: 0.7,
+  /** Airflow per litre of engine over which that share fades to a third, g/s. */
+  CHARGE_HEAT_FLOW_GPS_L: 6,
+
   // ---- Charging system. A 120 A alternator at about 2.8× crank speed: nothing below
   // its cut-in, rising exponentially to its rating (about half at a hot idle).
   ALT_RATED_A: 120,
@@ -47,7 +64,8 @@ export const ECU_COEFF = Object.freeze({
   BATTERY_REST_V: 12.6,
   BATTERY_CRANKING_V: 10.2,
   /** Electrical loads, amps: the car itself, headlights and blower, the A/C clutch and fan. */
-  LOAD_BASE_A: 22,
+  // Fuel pump, coils, injectors, sensor heaters, the ECU itself and the cluster.
+  LOAD_BASE_A: 35,
   LOAD_LIGHTS_A: 45,
   LOAD_AC_A: 16,
 
@@ -135,6 +153,13 @@ export const ECU_COEFF = Object.freeze({
   AFTERBURN_RISE_C: 260,
 
   // ---- Live engine hardware.
+  /**
+   * Crank, flywheel, clutch and accessories turning together: kg·m² for any engine, plus so
+   * much per litre. Set so that a free-revving throttle stab takes about half a second to
+   * the limiter, as a production flywheel does.
+   */
+  INERTIA_BASE: 0.10,
+  INERTIA_PER_L: 0.042,
   /** Starter stall torque at the crank, Nm, and the crank speed it can no longer push past. */
   STARTER_STALL_NM: 180,
   STARTER_FREE_RPM: 330,

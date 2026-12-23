@@ -19,7 +19,7 @@
 import { STOCK_EXHAUST_DIA_IN } from '../hardware.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
-import { ENGINE_INERTIA, liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
+import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
 import { throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
 import { needsAirmass, readEcuTable, truthReader } from '../layouts.js';
@@ -71,6 +71,28 @@ function filmParams(ectC, injection, portShare = 0) {
   const cold = clamp((E.FILM_WARM_C - ectC) / E.FILM_COLD_SPAN_C, 0, 1);
   const k = injection === 'direct' ? E.FILM_DIRECT_SHARE + (1 - E.FILM_DIRECT_SHARE) * portShare : 1;
   return { X: k * (E.FILM_X_WARM + E.FILM_X_COLD_ADD * cold), tau: E.FILM_TAU_WARM_S + E.FILM_TAU_COLD_ADD_S * cold };
+}
+
+/**
+ * The share of a cold engine's fuel that turns to vapour in time to burn.
+ * @param {number} coolantC
+ * @param {boolean} cranking
+ */
+export function coldFuelBurnable(coolantC, cranking) {
+  const below = Math.max(0, E.COLD_FUEL_WARM_C - coolantC) / 100;
+  return 1 / ((1 + below * E.COLD_FUEL_RUN_PCT_PER_C) * (cranking ? 1 + below * E.COLD_FUEL_CRANK_PCT_PER_C : 1));
+}
+
+/**
+ * How much less air a cylinder draws because the charge warmed on its way in: the density of
+ * air at the intake temperature against that of the same air part-way to the coolant's.
+ * @param {number} intakeC
+ * @param {number} coolantC
+ * @param {number} gpsPerL airflow per litre of displacement, g/s
+ */
+export function chargeHeatScale(intakeC, coolantC, gpsPerL) {
+  const share = E.CHARGE_HEAT_SHARE * Math.exp(-Math.max(0, gpsPerL) / E.CHARGE_HEAT_FLOW_GPS_L);
+  return (intakeC + KELVIN_OFFSET) / (intakeC + KELVIN_OFFSET + share * (coolantC - intakeC));
 }
 
 /** Log channels, in order, recorded every step. Units in `LOG_CHANNELS` below. */
@@ -380,11 +402,16 @@ export function liveStepEcu(st, dt, input, cfg) {
     // is where the plate's flow meets what the engine draws at this speed, on its breathing
     // with the cam where the phaser holds it (throttle.js).
     const inletK = chargeTempK(0, mods.intercooler, env);
+    // The air warms against the hot manifold on its way in, most of all at idle. The ECU
+    // corrects for it from its own coolant and intake sensors.
+    const gpsPerL = s.running ? (lastPt?.maf ?? 0) / derived.displacementL : 1e3;
+    const heat = chargeHeatScale(inletK - KELVIN_OFFSET, s.coolantC, gpsPerL);
+    const heatSensed = chargeHeatScale(e.sIat, e.sEct, gpsPerL);
     const loadSteady = s.cranking
       ? BARO_KPA * clamp(E.CRANKING_MAP_FRAC - (s.rpm / 1000) * E.CRANKING_MAP_FALL_PER_KRPM, E.CRANKING_MAP_MIN_FRAC, E.CRANKING_MAP_MAX_FRAC)
       : throttledMapKpa({
         throttleFrac: aFrac, boreM: throttleBoreM(derived), coldAirIntake: !!mods.intake, baroKpa: BARO_KPA, inletK,
-        engineFlowAt: (m) => (veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }) / 100) * (derived.displacementL / 1000)
+        engineFlowAt: (m) => (heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }) / 100) * (derived.displacementL / 1000)
           * ((m * 1000) / (R_AIR * inletK)) * (rpmC / 120),
       });
     // MANIFOLD FILLING. The plenum is a volume the throttle fills and the engine empties,
@@ -442,7 +469,7 @@ export function liveStepEcu(st, dt, input, cfg) {
 
     const steady = solveInduction({
       rpm: rpmC, loadKpa, turboOn, boostTargetPsi: gateHold, targetIsFinal: true, turbine, compressor,
-      veAt: (m) => veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env), derived,
+      veAt: (m) => heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env), derived,
       intakeKAt: (b) => chargeTempK(b, mods.intercooler, env),
       // The turbine is priced at the reference full-load exhaust temperature the dyno
       // uses, unless the exhaust is running hotter than that — retarded or afterburning
@@ -526,7 +553,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // Knock control: retard in steps on each event heard, recover slowly.
     const idleSpark = s.running && idleZone && pedal < 3 && s.rpm < E.IDLE_SPARK_MAX_RPM
       ? clamp((idleTarget - s.rpm) * cal.idle.sparkGain, -cal.idle.sparkLimit, cal.idle.sparkLimit) : 0;
-    const veActual = veOnTheDay(hw.veTruthByPhase, rpmC, mapKpa, e.camIn, env);
+    const veActual = heat * veOnTheDay(hw.veTruthByPhase, rpmC, mapKpa, e.camIn, env);
     const crankingPct = s.cranking ? read1(cal.fuel.cranking, e.sEct) : 0;
     // Target lookup delay: a move to a richer target is eased in over the delay; a move
     // leaner is immediate.
@@ -558,7 +585,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       dyn: {
         steadyTrims: false, sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.aePct + (e.filmCompPct ?? 0),
-        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor,
+        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), chargeHeat: heatSensed,
         cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
           ? clamp((E.IDLE_SPARK_MAX_RPM - s.rpm) / Math.max(100, E.IDLE_SPARK_MAX_RPM - idleTarget - 200), 0, 1) : 0,
@@ -670,6 +697,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   }
 
   // ---- ROTATIONAL DYNAMICS.
+  const inertia = E.INERTIA_BASE + E.INERTIA_PER_L * derived.displacementL;
   const starterNm = s.cranking ? E.STARTER_STALL_NM * clamp(1 - s.rpm / E.STARTER_FREE_RPM, 0, 1) : 0;
   const crankDrag = s.cranking
     ? ((derived.displacementL / 1000) * (E.CRANKING_FMEP_PA + (pt ? (BARO_KPA - pt.map) * 1000 : 0))) / (4 * Math.PI)
@@ -685,7 +713,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   let netNmNow = netNm;
   if (s.running && !s.limiterCut && crankNm > 0 && hardCut > 0) {
     const toCutRadS = (hardCut - s.rpm) * 2 * Math.PI / 60;
-    const allowedNet = (toCutRadS * ENGINE_INERTIA) / dt;
+    const allowedNet = (toCutRadS * inertia) / dt;
     if (netNm > allowedNet) {
       const share = clamp((netNm - Math.max(allowedNet, netNm - crankNm)) / crankNm, 0, 1);
       netNmNow = netNm - crankNm * share;
@@ -694,7 +722,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       s.onLimiter = true;
     } else e.limiterShare = 0;
   }
-  s.omega = Math.max(0, s.omega + (netNmNow / ENGINE_INERTIA) * dt);
+  s.omega = Math.max(0, s.omega + (netNmNow / inertia) * dt);
   s.rpm = s.omega * 60 / (2 * Math.PI);
   if (!s.running && !s.cranking) s.rpm = Math.max(0, s.rpm - 900 * dt);
   s.omega = s.rpm * 2 * Math.PI / 60;
@@ -706,8 +734,10 @@ export function liveStepEcu(st, dt, input, cfg) {
     s.coolantC = Math.min(coolCap, s.coolantC + heatIn * dt * (s.coolantC < 88 || faults.fan === 'failed' ? 1 : 0.15));
     s.oilC = Math.min(E.OIL_MAX_C, s.oilC + heatIn * dt * 0.7);
   } else {
-    s.coolantC = Math.max(20, s.coolantC - 0.35 * dt);
-    s.oilC = Math.max(20, s.oilC - 0.3 * dt);
+    // Standing, it cools to the day's air; the shop itself is never kept above 20 °C.
+    const standC = Math.min(20, env.ambientK - KELVIN_OFFSET);
+    s.coolantC = Math.max(standC, s.coolantC - 0.35 * dt);
+    s.oilC = Math.max(standC, s.oilC - 0.3 * dt);
   }
 
   // ---- CLOSED-LOOP TRIMS, on the wideband as the ECU reads it.
