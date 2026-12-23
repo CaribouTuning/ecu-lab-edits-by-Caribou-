@@ -974,8 +974,9 @@ export function simulateSweep({
 
   events.sort((a, b) => (b.impact ?? b.severity) - (a.impact ?? a.severity));
 
-  const peakHp = Math.max(...points.map((p) => p.hp));
-  const peakTq = Math.max(...points.map((p) => p.torque));
+  // A run that never fires is motored by the dyno: it made no power, not less than none.
+  const peakHp = Math.max(0, ...points.map((p) => p.hp));
+  const peakTq = Math.max(0, ...points.map((p) => p.torque));
   return { points, events, wear, peakHp, peakTq, loadKpa, needsMafRecal, ...(health ? { failure } : {}) };
 }
 
