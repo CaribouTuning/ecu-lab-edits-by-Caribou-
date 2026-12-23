@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * The SANDBOX matrix: every factory engine changed each way a player changes one (bolt-ons, a
- * cam, compression, a turbo, more boost, a supercharger, nitrous, E85, the rev limit), then
+ * cam, compression, a turbo, more boost, a supercharger, nitrous, E85, the rev limit, the cam
+ * degreed, more lift), then
  * tuned by the guided player (tests/guidedPlayer.js), who acts only on what the game says.
  * node scripts/sandbox-matrix.js [shard/of] [filter]
  * node scripts/sandbox-matrix.js 0/3          # a third of it
@@ -27,6 +28,11 @@ const MODS = {
   '75 shot wet': (st) => B(st, 'nitrous', { kit: 'wet', shotHp: 75, heater: true, bottleLb: 10 }),
   'E85': (st) => B(st, 'octaneIdx', 3),
   'rev limit +500': (st) => E(st, { redline: st.build.engineConfig.redline + 500 }),
+  // The cam card (BUILD's degreeing): the cam installed 4 degrees advanced on its own lobe
+  // separation, and 1 mm more valve lift on the springs the engine has. The intake manifold stays the
+  // engine's own, as BUILD keeps it (EngineScreen.jsx `setHead`).
+  'cam advanced 4': (st) => { const c = st.build.engineConfig; const h = S.headDefaultsOf(c); return E(st, { runnerMm: c.runnerMm ?? Math.round(h.runnerMm), iclDeg: (c.iclDeg ?? h.iclDeg) - 4, lsaDeg: c.lsaDeg ?? h.lsaDeg }); },
+  'lift +1 mm': (st) => { const c = st.build.engineConfig; const h = S.headDefaultsOf(c); return E(st, { runnerMm: c.runnerMm ?? Math.round(h.runnerMm), intakeLiftMm: (c.intakeLiftMm ?? h.intakeLiftMm) + 1, exhaustLiftMm: (c.exhaustLiftMm ?? h.exhaustLiftMm) + 1 }); },
 };
 const ids = S.ENGINE_PRESETS.map((p) => p.id);
 const [shard, of] = (process.argv[2] ?? '0/1').split('/').map(Number);

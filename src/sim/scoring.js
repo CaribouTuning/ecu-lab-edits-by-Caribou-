@@ -12,6 +12,7 @@
  * one — the same tension a real tuner balances between safety margin and output.
  */
 
+import { KNOCK_SAFETY_DEG } from './advisors.js';
 import { COEFF } from './coefficients.js';
 import { DEFAULT_REDLINE_RPM } from './engine.js';
 import { OCTANE_OPTS, TURBINE_OPTS, turboAirflowNeedKgS } from './hardware.js';
@@ -59,9 +60,33 @@ const UNRUN_KNOCK_CELL_POINTS = 2;
 const UNRUN_KNOCK_CELL_CAP = 12;
 
 /**
+ * Points for spark left on the table: a safe tune is not a finished one. Without it a
+ * calibration 10 degrees short of what the engine would take scored 100, "Dialed In". The
+ * first degrees are free, being the margin a careful tuner keeps on purpose (TUNE's own
+ * threshold for offering more, advisors.js UNDER_ADVANCED_DEG).
+ */
+const IDLE_SPARK_FREE_DEG = 3;
+const IDLE_SPARK_POINTS_PER_DEG = 1.5;
+const IDLE_SPARK_CAP = 15;
+/** A pull at or above this load is the one power is judged on, kPa. */
+const POWER_PULL_KPA = 95;
+
+/**
+ * Average degrees a full-throttle pull ran short of the least of best-power timing and the
+ * knock limit less its margin.
+ * @param {{loadKpa?: number, points?: {timing: number, threshold?: number, mbtIdeal?: number, nitrousLbMin?: number}[]}} result
+ */
+export function sparkLeftDeg(result) {
+  if ((result.loadKpa ?? 0) < POWER_PULL_KPA) return 0;
+  const pts = (result.points ?? []).filter((p) => Number.isFinite(p.threshold) && Number.isFinite(p.mbtIdeal) && !((p.nitrousLbMin ?? 0) > 0));
+  if (!pts.length) return 0;
+  return pts.reduce((sum, p) => sum + Math.max(0, Math.min(/** @type {number} */ (p.threshold) - KNOCK_SAFETY_DEG, /** @type {number} */ (p.mbtIdeal)) - p.timing), 0) / pts.length;
+}
+
+/**
  * Grades how clean a calibration is, from the pull's event log.
  *
- * @param {{events: {type?: string, impact?: number, msg: string, note?: boolean}[]}} result a completed sweep
+ * @param {{events: {type?: string, impact?: number, msg: string, note?: boolean}[], loadKpa?: number, points?: any[]}} result a completed sweep
  * @param {{ri: number, ci: number}[]} [unrunKnockCells] cells the advisor says are past the
  *   knock limit and this pull did not run, so its log cannot have shown them
  * @returns {{score: number, label: string, deductions: string[], advisories: string[]}}
@@ -74,6 +99,13 @@ export function computeTuningScore(result, unrunKnockCells = []) {
     const d = Math.min(UNRUN_KNOCK_CELL_CAP, UNRUN_KNOCK_CELL_POINTS * unrunKnockCells.length);
     score -= d;
     deductions.push(`-${d}  TUNE flags ${unrunKnockCells.length} spark cell${unrunKnockCells.length === 1 ? '' : 's'} past the knock limit that this pull did not run. Pull at those loads to see it, then pull the timing back.`);
+  }
+  // Not while something is wrong: a knock or a lean is answered first, and its fix takes spark out.
+  const left = result.events.some((e) => !HARDWARE_EVENT_TYPES.has(e.type ?? '') && !e.note) ? 0 : sparkLeftDeg(result);
+  const idle = Math.round(clamp((left - IDLE_SPARK_FREE_DEG) * IDLE_SPARK_POINTS_PER_DEG, 0, IDLE_SPARK_CAP));
+  if (idle > 0) {
+    score -= idle;
+    deductions.push(`-${idle}  Safe, with power left in it: the spark averages ${left.toFixed(0)}° less than the engine would take on this fuel. TUNE → SPARK marks where there is room; add a degree or two at a time and pull again.`);
   }
   result.events.forEach((e) => {
     // A note (the engine computer's own torque limit, say) tells the player something about the

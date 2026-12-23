@@ -322,7 +322,7 @@ export function readEcuTable(tables, name, rpm, at) {
  * there is none.
  * @param {((rpm: number, kpa: number) => number)|number[][]|null|undefined} veTruth
  * @param {TableAxes|null} [axes] the MAP breakpoints a truth TABLE is on, when not the legacy grid
- * @returns {((rpm: number, kpa: number) => number)|null}
+ * @returns {import('./airflow.js').VeReader|null}
  */
 export function truthReader(veTruth, axes = null) {
   if (!veTruth) return null;

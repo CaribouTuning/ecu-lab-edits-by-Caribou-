@@ -20,6 +20,7 @@
 import { BARO_KPA } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { clamp } from './math.js';
+import { bankCount } from './hardware.js';
 import { turbineBackPressureKpa } from './turbo.js';
 import { exhaustSystemDropKpa } from './breathing.js';
 
@@ -50,7 +51,7 @@ export function frictionGeometry(d = {}) {
   // Camshafts and their bearings: one block cam in a pushrod engine; per bank one cam
   // (SOHC) or two (DOHC). A cam runs a bearing between each pair of cylinders it serves
   // plus one: an inline-6 head cam has 7, a V8 block cam 5.
-  const banks = String(d.configuration ?? 'V6').startsWith('V') ? 2 : 1;
+  const banks = bankCount(d.configuration);
   const cylPerBank = cyl / banks;
   const camBearings = valvetrain === 'ohv' ? Math.floor(cyl / 2) + 1
     : (valvetrain === 'sohc' ? 1 : 2) * banks * (cylPerBank + 1);
@@ -185,10 +186,13 @@ export function exhaustManifoldKpa({
  *
  * @param {number} mapKpa manifold absolute pressure, kPa
  * @param {number} [empKpa] exhaust manifold pressure, kPa; defaults to barometric
+ * @param {number} [valveLossKpa] what the loop costs beyond that difference, kPa: the cylinder
+ *   held above the exhaust and below the intake by its own valves, less the blowdown's work
+ *   before bottom dead centre (airflow.js `VeReader`). It grows with the square of speed
  * @returns {number} pumping MEP, Pa — positive is a loss
  */
-export function pumpingFmepPa(mapKpa, empKpa = BARO_KPA) {
-  return (empKpa - mapKpa) * 1000;
+export function pumpingFmepPa(mapKpa, empKpa = BARO_KPA, valveLossKpa = 0) {
+  return (empKpa - mapKpa + valveLossKpa) * 1000;
 }
 
 /**

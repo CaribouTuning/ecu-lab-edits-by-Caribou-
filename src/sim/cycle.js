@@ -731,7 +731,8 @@ export function cycleInputsFor({
   const clearanceM3 = sweptM3 / (derived.compression - 1);
   const intakeAdv = cam?.intakeAdvDeg ?? 0;
   const exhaustRet = cam?.exhaustRetDeg ?? 0;
-  const ivcAbdc = ivcAfterBdcDeg(derived.camDuration) - intakeAdv;
+  // The installed cam's closing (deriveEngine), moved earlier by an intake phaser's advance.
+  const ivcAbdc = (derived.ivcAbdcDeg ?? ivcAfterBdcDeg(derived.camDuration)) - intakeAdv;
   const vIvc = cylinderVolumeM3(-180 + ivcAbdc, clearanceM3, sweptM3, COEFF.ROD_RATIO);
   const overlapDeg = Math.max(0, (derived.overlapDeg || 0) + intakeAdv + exhaustRet);
 
@@ -830,8 +831,8 @@ export function cycleInputsFor({
     residualFrac,
     effectiveCr: vIvc / clearanceM3,
     // Where this engine's exhaust lobe opens, moved later by any exhaust phaser's retard.
-    evoAtdc: evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION,
-      derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION) + exhaustRet,
+    evoAtdc: (derived.evoAtdcDeg ?? evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION,
+      derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION)) + exhaustRet,
     ...(empKpa ? { exhaustManifoldPa: empKpa * 1000 } : {}),
   };
 }

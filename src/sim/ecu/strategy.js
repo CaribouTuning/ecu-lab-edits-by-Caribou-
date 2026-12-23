@@ -19,8 +19,9 @@
 import { throttleBoreM } from '../throttle.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from '../constants.js';
 import { trappedAirGrams } from '../cycle.js';
-import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN } from '../hardware.js';
+import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
+import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
 import { busiestBank, evaluatePoint } from '../point.js';
 import { CURVE_RPM, RPM } from '../tables.js';
@@ -38,7 +39,7 @@ import { blendFuel } from './fuelBlend.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { readSensor, widebandTrueFor } from './sensors.js';
-import { camTargets, veAtPhase } from './vvt.js';
+import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
 
 
 /**
@@ -68,7 +69,7 @@ import { camTargets, veAtPhase } from './vvt.js';
  * @property {object} derived
  * @property {number} mafScalar
  * @property {number} mafErrorBase
- * @property {number[][][]} veTruthByPhase hardware VE at each VE_PHASE_SAMPLES intake phase
+ * @property {number[][][]} veTruthByPhase hardware VE at each intake phase of `phaseSamplesOf`
  * @property {object} [cfg] the engine config, for the cylinder layout
  * @property {object|null} [blower] a supercharger (a BLOWER_OPTS entry), instead of a turbo
  * @property {number|null} [exhaustDia] the exhaust pipe fitted, inches (its pressure drop, breathing.js)
@@ -92,19 +93,9 @@ import { camTargets, veAtPhase } from './vvt.js';
  *   switch and the bottle's temperature, which sets its pressure
  */
 
-/**
- * A manifold pressure, read against the table as a factory ECU's "normalized load" does: as a
- * share of the air pressure outside, so a wide-open throttle is a wide-open throttle at any
- * altitude.
- * @param {number} mapKpa sensed manifold pressure
- * @param {number} baroKpa the barometric pressure the ECU saw at key-on
- * @returns {{mapKpa: number, scale: number}} the pressure to read at, and the factor it
- */
-export function ambientNormalized(mapKpa, baroKpa) {
-  if (!(baroKpa < BARO_KPA)) return { mapKpa, scale: 1 };
-  const scale = BARO_KPA / baroKpa;
-  return mapKpa <= baroKpa ? { mapKpa: mapKpa * scale, scale } : { mapKpa: BARO_KPA + (mapKpa - baroKpa), scale: 1 };
-}
+// A manifold pressure is read against the mixture table as a factory ECU's "normalized load"
+// does: as a share of the outside air, so a wide-open throttle is wide open at any altitude.
+export { ambientNormalized } from './vvt.js';
 
 /**
  * The fuel the ECU believes is in the tank.
@@ -141,7 +132,7 @@ export function ecuFuelBelief(cal, hw, sensedEthanol) {
  */
 export function cylinderDistribution(derived, configuration) {
   const n = derived.cyl;
-  const banks = configuration?.startsWith('V') ? 2 : 1;
+  const banks = bankCount(configuration ?? 'I4');
   const perBank = n / banks;
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -234,7 +225,8 @@ export function resolveEcuPoint({
   const airSumKpa = alphaN ? env.baroKpa : sMap;
   const veBase = readEcuTable(tables, 've', rpm, { mapKpa: ecuLoadKpa });
   const camVe = read2(cal.airflow.camVeCorr, rpm, cam.intakeAdvDeg);
-  const veVal = veBase * (1 + camVe / 100);
+  // The table is built on the 25 °C day; the ECU's charge-temperature model carries it to today's.
+  const veVal = veBase * (1 + camVe / 100) * ambientVeScale(env) * (dyn.chargeHeat ?? 1);
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
@@ -399,7 +391,7 @@ export function resolveEcuPoint({
     trimLimitPct: cal.fuel.stftLimit + cal.fuel.ltftLimit,
     ecuFuel,
     fuelMult,
-    cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1,
+    cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1, vapourShare: dyn.vapourShare ?? 1,
     inj,
     ...(portKit ? { portKit } : {}),
     knock,
@@ -414,6 +406,7 @@ export function resolveEcuPoint({
     input: {
       rpm, mapKpa, boostPsi,
       veVal, veActualVal: veActual * (dist?.air ?? 1),
+      valveLossKpa: valveLossAtPhase(hw.veTruthByPhase, rpm, mapKpa, cam.intakeAdvDeg),
       timingVal: timing, afrCommanded: afrCmd,
       fuel: hw.fuel, mods: { ...hw.mods, turboFitted: hw.turboOn },
       mafScalar: hw.mafScalar, mafErrorBase: hw.mafErrorBase,
@@ -529,6 +522,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // The manifold pressure the ECU read when that lean tripped it: while the turbo spools it
   // trips below the boost asked for, and the cells to raise are the ones it ran there.
   let leanTripKpa = 0;
+  // Whether the injectors had nothing left when it tripped: then no table can add the fuel.
+  let leanTripMaxed = false;
   // The exhaust temperature that tripped the EGT enrichment: the logged point is after it
   // acted, cooler than the limit it crossed (as `leanTripLambda` is for the lean protection).
   let egtTripC = 0;
@@ -586,7 +581,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     }
     if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.mapKpa > P.leanMinKpa && mod.cutFrac < 1) {
       protect.add('lean');
-      if (sensedLambda > leanTripLambda) leanTripKpa = resolved.sensed.mapKpa;
+      if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       changed = applyAction(P.leanAction, mod, P.boostCutPsi, hw.turboOn) || changed;
     }
@@ -616,8 +611,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     }
     // ---- TORQUE LIMIT, reduced by the calibrated method until it fits.
     const limitNm = Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm));
-    const crankNm = pt.torque * NM_PER_LBFT / DRIVETRAIN_EFF;
-    if (crankNm > limitNm + 2 && mod.cutFrac < 1) {
+    if (ecuTorqueNm(pt) > limitNm + 2 && mod.cutFrac < 1) {
       protect.add('torque');
       last = limitTorque({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear, mod, limitNm });
       break;
@@ -648,7 +642,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ecuStoich: Number(resolved.sensed.ecuFuel.stoich.toFixed(2)),
     torqueLimitNm: Math.round(Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm))),
     protect: [...protect],
-    ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}) } : {}),
+    ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
     breakdown: { ...resolved.breakdown, boost: solved.steps },
@@ -760,14 +754,14 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
   if (hw.turboOn) steps.push({ label: gate.limited === 'spring' ? 'Gate ceiling (spring floor)' : gate.limited === 'duty' ? 'Gate ceiling (duty maxed)' : 'Gate ceiling', value: gate.ceiling });
 
   // Cams: targets depend on the load the ECU reads, which depends on the cams. Two passes.
-  let cam = camTargets({ cal: cal.vvt, vvt: hw.vvt, rpm, mapKpa: Math.min(loadKpa, BARO_KPA) + target * PSI_TO_KPA });
+  let cam = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: Math.min(loadKpa, BARO_KPA) + target * PSI_TO_KPA });
   let man = null;
   for (let pass = 0; pass < 2; pass += 1) {
     const camNow = cam;
     man = solveInduction({
       rpm, loadKpa, turboOn: hw.turboOn, boostTargetPsi: gate.ceiling, targetIsFinal: true,
       turbine: hw.turbine, compressor: hw.compressor,
-      veAt: (m) => veAtPhase(hw.veTruthByPhase, rpm, m, camNow.intakeAdvDeg),
+      veAt: (m) => veOnTheDay(hw.veTruthByPhase, rpm, m, camNow.intakeAdvDeg, env),
       derived: hw.derived,
       intakeKAt: (b) => chargeTempK(b, hw.mods.intercooler, env),
       lambda: 1, exhaustK: INDUCTION_REF_EXHAUST_K, baroKpa: env.baroKpa,
@@ -777,12 +771,12 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
       intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
     });
-    const next = camTargets({ cal: cal.vvt, vvt: hw.vvt, rpm, mapKpa: man.mapKpa });
+    const next = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: man.mapKpa });
     if (Math.abs(next.intakeAdvDeg - cam.intakeAdvDeg) < 0.5 && Math.abs(next.exhaustRetDeg - cam.exhaustRetDeg) < 0.5) break;
     cam = next;
   }
   if (hw.turboOn) steps.push({ label: 'Achieved', value: man.boostPsi });
-  const veActual = veAtPhase(hw.veTruthByPhase, rpm, man.mapKpa, cam.intakeAdvDeg);
+  const veActual = veOnTheDay(hw.veTruthByPhase, rpm, man.mapKpa, cam.intakeAdvDeg, env);
   return { man, target, gate, steps, cam, veActual };
 }
 
@@ -796,10 +790,26 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
  * @param {object} input
  * @returns {{pt: object, resolved: object, solved: object}}
  */
+/**
+ * The crank torque the ECU believes the engine makes, which is what its torque limit holds.
+ * A factory torque model works from the air it meters (Bosch ME7/MED17's torque structure:
+ * air mass, spark efficiency, lambda), so the oxygen a nitrous kit adds past the air meter is
+ * invisible to it: a wet shot on a torque-limited turbo engine is not trimmed back out by
+ * boost, as on the real car. Without nitrous it is the point's own torque.
+ * @param {{torque: number, maf: number, nitrousLbMin?: number}} pt
+ * @returns {number} N·m at the crank
+ */
+function ecuTorqueNm(pt) {
+  const crankNm = (pt.torque * NM_PER_LBFT) / DRIVETRAIN_EFF;
+  if (!pt.nitrousLbMin || !(pt.maf > 0)) return crankNm;
+  const n2oGps = (pt.nitrousLbMin * 453.59237) / 60;
+  return crankNm * (pt.maf / (pt.maf + n2oGps * N2O_AIR_EQUIV));
+}
+
 function limitTorque({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear, mod, limitNm }) {
   const method = cal.torque.method;
   const run = (m) => settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m);
-  const nm = (r) => r.pt.torque * NM_PER_LBFT / DRIVETRAIN_EFF;
+  const nm = (r) => ecuTorqueNm(r.pt);
   if (method === 'fuel') {
     const base = run(mod);
     const n = hw.derived.cyl;

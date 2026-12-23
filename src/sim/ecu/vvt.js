@@ -14,6 +14,8 @@
  * inputs. Nothing here adds torque — the phaser only moves valve events.
  */
 
+import { COEFF } from '../coefficients.js';
+import { AMBIENT_K, BARO_KPA } from '../constants.js';
 import { clamp, interp1, interp2 } from '../math.js';
 import { read2 } from './ecuTables.js';
 
@@ -22,6 +24,36 @@ export const VVT_AUTHORITY = { intake: 50, exhaust: 30 };
 
 /** Intake phases the breathing curve is solved at; points between interpolate. */
 export const VE_PHASE_SAMPLES = [0, 10, 20, 30, 40, 50];
+
+/** Spacing of the intake phases the breathing curve is solved at, crank degrees. */
+const PHASE_STEP_DEG = 10;
+
+/**
+ * How far this engine's phasers move each cam from its parked position, crank degrees: the
+ * engine's own published range where its preset names one (`intakePhaserDeg`,
+ * `exhaustPhaserDeg`), otherwise {@link VVT_AUTHORITY}.
+ *
+ * @param {{intakePhaserDeg?: number, exhaustPhaserDeg?: number}|null|undefined} cfg engine config
+ * @returns {{intake: number, exhaust: number}}
+ */
+export function phaserRangeOf(cfg) {
+  return {
+    intake: cfg?.intakePhaserDeg ?? VVT_AUTHORITY.intake,
+    exhaust: cfg?.exhaustPhaserDeg ?? VVT_AUTHORITY.exhaust,
+  };
+}
+
+/**
+ * The intake phases this engine's breathing is solved at: every {@link PHASE_STEP_DEG} from
+ * parked to the end of its phaser's range (with the default range, {@link VE_PHASE_SAMPLES}).
+ *
+ * @param {{intakePhaserDeg?: number}|null|undefined} cfg engine config
+ * @returns {number[]}
+ */
+export function phaseSamplesOf(cfg) {
+  const n = Math.ceil(phaserRangeOf(cfg).intake / PHASE_STEP_DEG - 1e-9);
+  return Array.from({ length: n + 1 }, (_, i) => i * PHASE_STEP_DEG);
+}
 
 /** Which cams a VVT option can move. */
 export const VVT_OPTS = [
@@ -38,13 +70,15 @@ export const VVT_OPTS = [
  * @param {string} [input.vvt] VVT hardware id
  * @param {number} input.rpm
  * @param {number} input.mapKpa manifold pressure as the ECU reads it
+ * @param {object} [input.cfg] engine config, for its phasers' range ({@link phaserRangeOf})
  * @returns {{intakeAdvDeg: number, exhaustRetDeg: number}}
  */
-export function camTargets({ cal, vvt, rpm, mapKpa }) {
+export function camTargets({ cal, vvt, rpm, mapKpa, cfg }) {
   const hw = VVT_OPTS.find((o) => o.id === vvt) ?? VVT_OPTS[0];
+  const range = phaserRangeOf(cfg);
   return {
-    intakeAdvDeg: hw.intake ? clamp(read2(cal.intakeTarget, rpm, mapKpa), 0, VVT_AUTHORITY.intake) : 0,
-    exhaustRetDeg: hw.exhaust ? clamp(read2(cal.exhaustTarget, rpm, mapKpa), 0, VVT_AUTHORITY.exhaust) : 0,
+    intakeAdvDeg: hw.intake ? clamp(read2(cal.intakeTarget, rpm, mapKpa), 0, range.intake) : 0,
+    exhaustRetDeg: hw.exhaust ? clamp(read2(cal.exhaustTarget, rpm, mapKpa), 0, range.exhaust) : 0,
   };
 }
 
@@ -53,7 +87,7 @@ export function camTargets({ cal, vvt, rpm, mapKpa }) {
  * sample phases.
  *
  * @param {(number[][]|((rpm: number, kpa: number) => number))[]} tables the hardware breathing per
- *   {@link VE_PHASE_SAMPLES} entry: a function of speed and pressure, or a legacy 8 × 6 table
+ *   {@link phaseSamplesOf} entry: a function of speed and pressure, or a legacy 8 × 6 table
  * @param {number} rpm
  * @param {number} mapKpa
  * @param {number} intakeAdvDeg
@@ -64,6 +98,70 @@ export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
   // on the old 8 × 6 grid from a caller written before it could be.
   const at = (t) => (typeof t === 'function' ? t(rpm, mapKpa) : interp2(t, rpm, mapKpa));
   if (!tables || tables.length === 1 || !intakeAdvDeg) return at(tables[0]);
-  const vals = tables.map(at);
-  return interp1(VE_PHASE_SAMPLES.slice(0, vals.length), vals, intakeAdvDeg);
+  return betweenPhases(tables, intakeAdvDeg, at);
+}
+
+/**
+ * A value between the two phase samples either side of a cam position. Only those two are read:
+ * each sample's breathing is solved when it is first asked for, and the others do not count.
+ * @template T
+ * @param {T[]} samples one per {@link phaseSamplesOf} entry
+ * @param {number} deg
+ * @param {(sample: T) => number} read
+ * @returns {number}
+ */
+function betweenPhases(samples, deg, read) {
+  const last = samples.length - 1;
+  if (deg <= 0) return read(samples[0]);
+  if (deg >= last * PHASE_STEP_DEG) return read(samples[last]);
+  const i = Math.floor(deg / PHASE_STEP_DEG);
+  const from = i * PHASE_STEP_DEG;
+  if (deg === from) return read(samples[i]);
+  return interp1([from, from + PHASE_STEP_DEG], [read(samples[i]), read(samples[i + 1])], deg);
+}
+
+/**
+ * How the day's air temperature moves cylinder filling (coefficients.js `AMBIENT_VE_EXP`).
+ * @param {{ambientK?: number}} [env]
+ * @returns {number} a multiplier on VE; 1 on the 25 °C day
+ */
+export const ambientVeScale = (env) => ((env?.ambientK ?? AMBIENT_K) / AMBIENT_K) ** COEFF.AMBIENT_VE_EXP;
+
+/**
+ * A manifold pressure as a share of the day's outside air: the pressure on a sea-level day
+ * with the same throttle opening. Filling follows the ratio of manifold to exhaust pressure,
+ * and at altitude the tailpipe empties into the thinner air too.
+ * @param {number} mapKpa
+ * @param {number} baroKpa
+ * @returns {{mapKpa: number, scale: number}}
+ */
+export function ambientNormalized(mapKpa, baroKpa) {
+  if (!(baroKpa < BARO_KPA)) return { mapKpa, scale: 1 };
+  const scale = BARO_KPA / baroKpa;
+  return mapKpa <= baroKpa ? { mapKpa: mapKpa * scale, scale } : { mapKpa: BARO_KPA + (mapKpa - baroKpa), scale: 1 };
+}
+
+/**
+ * {@link veAtPhase} on the day's air: hot, cold or thin.
+ * @param {Parameters<typeof veAtPhase>[0]} tables
+ * @param {number} rpm
+ * @param {number} mapKpa
+ * @param {number} intakeAdvDeg
+ * @param {{ambientK?: number, baroKpa?: number}} [env]
+ */
+export const veOnTheDay = (tables, rpm, mapKpa, intakeAdvDeg, env) => ambientVeScale(env)
+  * veAtPhase(tables, rpm, ambientNormalized(mapKpa, env?.baroKpa ?? BARO_KPA).mapKpa, intakeAdvDeg);
+
+/**
+ * The gas exchange's valve loss at an intake cam phase, kPa (airflow.js `VeReader`): 0 where
+ * the breathing is a bare table, which does not carry it.
+ * @param {Parameters<typeof veAtPhase>[0]} tables
+ * @param {number} rpm
+ * @param {number} mapKpa
+ * @param {number} intakeAdvDeg
+ */
+export function valveLossAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
+  if (!tables) return 0;
+  const at = (/** @type {any} */ t) => t.valveLossKpa?.(rpm, mapKpa) ?? 0;
+  return tables.length === 1 || !intakeAdvDeg ? at(tables[0]) : betweenPhases(tables, intakeAdvDeg, at);
 }

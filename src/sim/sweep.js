@@ -144,7 +144,7 @@ function pullEcuHardware({
  * case. Read on the table's own breakpoints either way, never clamped at a grid's edge.
  *
  * @param {object} input `simulateSweep`'s tables, `veTruth` and `layout`
- * @returns {{tables: object, truthAt: ((rpm: number, mapKpa: number) => number)|null,
+ * @returns {{tables: object, truthAt: import('./airflow.js').VeReader|null,
  *   flowAt: (rpm: number, mapKpa: number) => number}}
  */
 function pullBreathing({ ve, veTruth, timing, afr, layout = null }) {
@@ -185,13 +185,13 @@ const floatRpmOf = (derived) => derived.floatRpm || 99999;
 /**
  * What fixes valve float, with the spring rate to set: the one that keeps the valves on the
  * cam a margin past the redline (`springRateFor`), where the build offers a spring that stiff.
- * @param {{floatRpm?: number, camDuration?: number, exhaustCamDuration?: number}} derived
+ * @param {{floatRpm?: number, camDuration?: number, exhaustCamDuration?: number, camLift?: import('./engine.js').CamLift, valvetrain?: string}} derived
  * @param {number} redline
  * @returns {string}
  */
 function floatFix(derived, redline) {
   const cam = Math.max(derived.camDuration ?? 0, derived.exhaustCamDuration ?? 0);
-  const rate = springRateFor(redline, cam);
+  const rate = springRateFor(redline, cam, derived.camLift ?? null, derived.valvetrain);
   const below = `set the rev limiter below ${Math.round(floatRpmOf(derived))} RPM on TUNE → PROTECT`;
   return rate <= SPRING_RATE_MAX
     ? `On BUILD → HEADS AND CAM, raise the valve spring rate to ${rate}, which keeps the valves on this cam past your ${redline} RPM redline, or fit a milder cam. Or keep the engine under it: ${below}.`
@@ -307,7 +307,7 @@ export function simulateSweep({
     points.push({
       ...evaluatePoint({
         rpm, mapKpa: man.mapKpa, boostPsi: man.boostPsi,
-        veVal, veActualVal, timingVal, afrCommanded, fuel, mods: modsWithTurbo,
+        veVal, veActualVal, valveLossKpa: truthAt?.valveLossKpa?.(rpm, man.mapKpa) ?? 0, timingVal, afrCommanded, fuel, mods: modsWithTurbo,
         mafScalar, mafErrorBase, injectorCc, ecuInjectorCc, derived, compressor,
         turbine: turboOn ? turbine : null, empKpa: man.empKpa, compressorEff: turboOn ? man.compressorEff : null,
         ...(man.blower ? { blower: man.blower } : {}),
@@ -503,6 +503,12 @@ export function simulateSweep({
     const both = new Set(veDone.thinConflicted(p).map((c) => `${c.ri}|${c.ci}`));
     return cells.filter(({ ri, ci }) => veFit.ratio[ri]?.[ci] == null && !both.has(`${ri}|${ci}`)).map(cellName);
   };
+  const kpaAxes = [layout?.ve, layout?.timing, layout?.afr].filter((a) => a && a.loadUnit === 'kPa');
+  const topKpa = layout ? (kpaAxes.length ? Math.min(...kpaAxes.map((a) => a.load[0])) : Infinity) : LOAD[0];
+  // Above atmospheric only: a naturally aspirated engine at full throttle reaches the
+  // barometer less what the intake and the throttle lose, which can sit a kPa over a table
+  // topped at 100. That is the full-throttle row, not boost nobody has tuned.
+  const pastKpa = Math.max(topKpa, (ecu?.cond?.env?.baroKpa ?? BARO_KPA)) + 0.5;
   const deliveryFix = (peak, run, deliveryLean) => {
     const lean = deliveryLean > 0;
     const pct = Math.max(1, Math.round(Math.abs(peak.afr / peak.afrCommanded - 1) * 100));
@@ -513,6 +519,9 @@ export function simulateSweep({
       case 'injscale': return `Fuel first: the ECU is set for ${ecuInjectorCc} cc injectors and ${injectorCc} cc are fitted, so every pulse is ${(injectorCc / ecuInjectorCc).toFixed(2)}× what it means to give. Set the flow on TUNE → INJECTORS (its own entry in this log), then pull again before touching the tables.`;
       case 'maf': return `Fuel first: the MAF is mis-scaled for the parts fitted, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
       default: {
+        // Boost past the last load row reads that row, and so does full throttle without it:
+        // one number cannot be right for both, so correcting it for one pull undoes the other.
+        if (peak.map > pastKpa) return `Fuel first: the engine is not getting the mixture the AFR table asks for, and no VE cell can fix it yet: the tables stop at ${topKpa} kPa and it ran at ${Math.round(peak.map)} kPa, so the ${topKpa} kPa row is read both here and at full throttle without boost, and one number cannot be right for both. On TUNE → SPARK, press Extend the axes to this engine first. Then pull again and use Correct VE from logs, which fills the new boost rows of the VE table on TUNE → AIRFLOW.`;
         // A miss just under a column the pull never reaches (past the redline) is that
         // column's doing: the engine blends toward it, and a log cannot correct a cell it
         // has no samples for. A tuner carries the trend of the cells before it on by hand.
@@ -825,12 +834,6 @@ export function simulateSweep({
   }
 
   // Manifold pressure past the top of the tables.
-  const kpaAxes = [layout?.ve, layout?.timing, layout?.afr].filter((a) => a && a.loadUnit === 'kPa');
-  const topKpa = layout ? (kpaAxes.length ? Math.min(...kpaAxes.map((a) => a.load[0])) : Infinity) : LOAD[0];
-  // Above atmospheric only: a naturally aspirated engine at full throttle reaches the
-  // barometer less what the intake and the throttle lose, which can sit a kPa over a table
-  // topped at 100. That is the full-throttle row, not boost nobody has tuned.
-  const pastKpa = Math.max(topKpa, (ecu?.cond?.env?.baroKpa ?? BARO_KPA)) + 0.5;
   groupRuns(points, (p) => p.map > pastKpa).forEach((run) => {
     const peak = run.reduce((a, b) => (b.map > a.map ? b : a));
     events.push({
@@ -892,7 +895,7 @@ export function simulateSweep({
       type: 'float', severity: 3, impact: Math.round(clamp((reachedRpm - floatRpm) / 45, 8, 34)),
       rpmStart: Math.round(floatRpm), rpmEnd: reachedRpm,
       msg: `Valve float above ${Math.round(floatRpm)} RPM — cylinder filling collapsing over the last ${lost.length * SWEEP_STEP_RPM} RPM of the pull`,
-      cause: `The camshaft opens the valves but only the springs close them. Above ${Math.round(floatRpm)} RPM the valves stop following the lobe, so the cylinder cannot fill and power falls off a cliff instead of tapering. A ${derived.camDuration}° cam opens further and faster, which is exactly why it demands stiffer springs than stock.`,
+      cause: `The camshaft opens the valves but only the springs close them. Above ${Math.round(floatRpm)} RPM the valves stop following the lobe, so the cylinder cannot fill and power falls off a cliff instead of tapering. ${derived.camLift ? 'More lift asks more of the same spring; more duration at the same lift does not.' : `A ${derived.camDuration}° cam comes with more lift, which asks more of the spring than stock.`}`,
       fix: `${floatFix(derived, endRpm)} No table change fixes valve float.`,
     });
   }
@@ -974,8 +977,9 @@ export function simulateSweep({
 
   events.sort((a, b) => (b.impact ?? b.severity) - (a.impact ?? a.severity));
 
-  const peakHp = Math.max(...points.map((p) => p.hp));
-  const peakTq = Math.max(...points.map((p) => p.torque));
+  // A run that never fires is motored by the dyno: it made no power, not less than none.
+  const peakHp = Math.max(0, ...points.map((p) => p.hp));
+  const peakTq = Math.max(0, ...points.map((p) => p.torque));
   return { points, events, wear, peakHp, peakTq, loadKpa, needsMafRecal, ...(health ? { failure } : {}) };
 }
 

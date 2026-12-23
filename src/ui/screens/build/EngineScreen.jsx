@@ -15,7 +15,7 @@ import React, { useContext, useMemo } from 'react';
 
 import {
   BOTTOM_END_OPTS, COIL_OPTS, CONFIG_OPTS, CUSTOM_ENGINE_LIMITS, CYL_COUNT, ENGINE_PRESETS, FOLLOWER_OPTS, FRICTION_LEVEL_OPTS, MATERIAL_OPTS, PRESET_GROUPS,
-  SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, headDefaultsOf, intakeValvesFor, layoutById, pistonMotion,
+  SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, breathingGeometry, headDefaultsOf, intakeValvesFor, layoutById, pistonMotion, springLoads,
 } from '../../../sim/index.js';
 import { BuildBenchMode, BuildSection } from '../../components/BuildSection.jsx';
 import { ownEnginePatch } from '../../state/ownEngine.js';
@@ -56,6 +56,45 @@ const ASSUMED_LABEL = {
   },
 };
 
+/** Degrees as a cam card prints them: before or after the dead centre, never negative. */
+const cardDeg = (deg, before, after) => (deg >= 0 ? `${Math.round(deg)}° ${before}` : `${Math.round(-deg)}° ${after}`);
+
+/**
+ * The cam card's valve events at 0.050 in, where the cam is installed, as a grinder prints
+ * them (deriveEngine's centrelines, the ones the breathing and the closed cycle both read).
+ * Overlap at 0.050 in is the card's arithmetic and is negative on most stock cams.
+ * @param {object} cfg engine config
+ * @param {EngineDerived} d
+ * @returns {{label: string, value: string, note?: string}[]}
+ */
+function camCardRows(cfg, d) {
+  const inDur = d.camDuration, exDur = d.exhaustCamDuration;
+  const icl = d.intakeCentreDeg, ecl = d.exhaustCentreDeg;
+  const ivo = inDur / 2 - icl, ivc = icl + inDur / 2 - 180;
+  const evo = ecl + exDur / 2 - 180, evc = exDur / 2 - ecl;
+  const seat = breathingGeometry(cfg).events;
+  return [
+    { label: 'Intake valve', value: `opens ${cardDeg(ivo, 'BTDC', 'ATDC')}, closes ${cardDeg(ivc, 'ABDC', 'BBDC')}`, note: 'at 0.050 in' },
+    { label: 'Exhaust valve', value: `opens ${cardDeg(evo, 'BBDC', 'ABDC')}, closes ${cardDeg(evc, 'ATDC', 'BTDC')}`, note: 'at 0.050 in' },
+    { label: 'Overlap', value: `${Math.round(ivo + evc)}° at 0.050 in`, note: `${Math.round(Math.max(0, seat.evc - seat.ivo))}° seat to seat` },
+    { label: 'Seat-to-seat duration', value: `${Math.round(seat.ivc - seat.ivo)}° / ${Math.round(seat.evc - seat.evo)}°`, note: 'intake / exhaust, ramps included' },
+    { label: 'Centrelines', value: `intake ${Math.round(icl)}° ATDC, exhaust ${Math.round(ecl)}° BTDC` },
+  ];
+}
+
+/**
+ * The spring as a valve-spring catalogue lists it: seat load, load at full lift, rate.
+ * @param {object} cfg
+ * @param {EngineDerived} d
+ * @param {{intakeLiftMm: number}} hd the head's defaults
+ * @returns {string}
+ */
+function springText(cfg, d, hd) {
+  const liftIn = Math.max(cfg.intakeLiftMm ?? hd.intakeLiftMm, cfg.exhaustLiftMm ?? 0) / 25.4;
+  const { seatLb, openLb, rateLbIn } = springLoads(d.springRate, d.valvetrain, liftIn);
+  return `${Math.round(seatLb)} lb seat, ${Math.round(openLb)} lb open, ${Math.round(rateLbIn)} lb/in`;
+}
+
 /**
  * @typedef {object} EngineDerived
  * @property {number} displacementL
@@ -64,6 +103,12 @@ const ASSUMED_LABEL = {
  * @property {number} overlapDeg
  * @property {number} floatRpm
  * @property {number} redline
+ * @property {number} camDuration intake lobe, crank degrees at 0.050 in
+ * @property {number} exhaustCamDuration
+ * @property {number} intakeCentreDeg installed intake centreline, degrees ATDC
+ * @property {number} exhaustCentreDeg exhaust centreline, degrees BTDC
+ * @property {number} springRate
+ * @property {string} valvetrain
  * @property {{id: string, label: string, limitMs: number, ratedRpm: number}} bottomEnd what
  *   the pistons and rods are rated to (bottomEnd.js)
  */
@@ -443,6 +488,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
             min={L.iclDeg.min} max={L.iclDeg.max} step={L.iclDeg.step} onChange={(v) => setHead({ iclDeg: v, lsaDeg: lsa })}
             aside={icl < lsa ? `installed ${(lsa - icl).toFixed(1)}° advanced` : icl > lsa ? `installed ${(icl - lsa).toFixed(1)}° retarded` : 'installed straight up'}
             lo="advanced: low-end" hi="retarded: top-end" ariaLabel="Installed intake centreline" />
+          <SpecTable rows={camCardRows(engineConfig, engineDerived)} />
           <ExpandableInfo title="Lift, lobe separation and the centreline: reading a cam card">
             A cam card gives each lobe's <b className={styles.em}>duration</b> (how long, at 0.050 in), its <b className={styles.em}>lift</b> at the valve (how far), the <b className={styles.em}>lobe separation angle</b> (the angle between the two lobes&apos; centres) and where it should be installed, the <b className={styles.em}>intake centreline</b> in degrees after TDC.
             <br /><br />More lift opens the valve further into the port, so it flows more once the port, not the curtain, is what limits it. That pays at high RPM.
@@ -455,7 +501,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <br /><br />The two lobes are separate, as on a real cam: factory exhaust lobes usually run a few degrees longer than the intake. A longer exhaust lobe opens the valve earlier, giving up a little expansion work to empty the cylinder better at high RPM.
           <br /><br /><b className={styles.em}>Overlap</b> is the window where both valves are open together. It grows with duration, and it is why cammed engines idle lumpy, pull weak manifold vacuum, and sound the way they do.
         </ExpandableInfo>
-          <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
+          <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`${springText(engineConfig, engineDerived, hd)} · float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
           {floating && (
           <div className={styles.floatWarning}>
             Springs float below redline — cylinder filling collapses above {Math.round(engineDerived.floatRpm)} RPM. Stiffen them or fit a milder cam.
@@ -463,7 +509,8 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
         )}
           <ExpandableInfo title="Why springs decide how far a cam can go">
           The cam pushes the valve open; only the spring closes it. As RPM rises the valve has less and less time to follow the closing ramp, and past the spring's limit it stops following the lobe entirely — <b className={styles.em}>valve float</b>. The cylinder cannot fill, and power falls off a cliff rather than tapering.
-          <br /><br />Bigger cams open valves further and faster, so they need stiffer springs. That is why "cam and springs" are sold together: fit an aggressive cam on stock springs and you will make <i>less</i> power than stock up top, because you float before you reach the RPM the cam was designed for.
+          <br /><br />A bigger cam in a catalogue usually brings more lift with its duration, so it needs stiffer springs. That is why "cam and springs" are sold together: fit an aggressive cam on stock springs and you will make <i>less</i> power than stock up top, because you float before you reach the RPM the cam was designed for.
+          <br /><br />It is the lift that asks more of the spring: more lift over the same duration means the valve has to be accelerated harder, so a <b className={styles.em}>high-lift cam floats sooner</b> on the same springs. More duration at the same lift does not; the valve has longer to make the trip. The rate here reads as a catalogue lists it: the load on the seat, the load at full lift, and pounds per inch.
           <br /><br />Stiffness is not free either — every cycle the engine compresses those springs, and that parasitic loss shows up in FMEP. Over-spring a mild cam and you simply lose a little power for nothing.
         </ExpandableInfo>
         </SpecGroup>

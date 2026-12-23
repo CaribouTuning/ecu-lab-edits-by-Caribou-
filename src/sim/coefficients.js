@@ -93,9 +93,22 @@ export const COEFF = {
   // Heywood 1988, ch. 12), against 2.28 during compression and expansion.
   WOSCHNI_GAS_EXCHANGE_C1: 6.18,
 
-  // --- Breathing (breathing.js): the valves and the runner --- Discharge coefficient of a
-  // poppet valve on its open area (the lesser of curtain and throat).
-  BREATH_VALVE_CD: 0.61,
+  // --- Breathing (breathing.js): the valves and the runner --- Effective flow area of a port
+  // as a share of its throat area, for a head whose port has not been on a flow bench. The mean
+  // of the benched heads in presets.js on their own valves: intake 0.68-0.83, four-valve exhaust
+  // 0.68-0.81. It was 0.61, below every one of them.
+  BREATH_VALVE_CD: 0.75,
+  // Discharge coefficient of a poppet valve on its curtain area, and how sharply the port takes
+  // over from the curtain as the valve lifts (breathing.js `valveArea`). Fitted to lift-by-lift
+  // flow at 28 inches of water of eleven LS heads, both valves, 0.050 to 0.600 inch (154
+  // points; Speed Parts Testing's LS head test, stock 241 castings among them): 5% rms. A
+  // single 0.61 on the lesser of the two areas read 16-19% low from 0.100 to 0.300 inch.
+  BREATH_CURTAIN_CD: 0.72,
+  BREATH_CURTAIN_PORT_EXP: 6.75,
+  // Rocker ratio of a pushrod valvetrain that does not give its own (GM's LS family: 1.7).
+  // Cam duration at 0.050 inch is measured at the lifter, so the valve is this much further
+  // open there. An overhead cam's duration is taken at the valve.
+  ROCKER_RATIO_OHV: 1.7,
   // The port throat behind the valve seat, as a share of the valve head diameter. The open
   // area is the lesser of the curtain and this throat, which caps what lift can buy.
   BREATH_THROAT_SHARE: 0.88,
@@ -360,6 +373,13 @@ export const COEFF = {
   FUEL_LATENT_HEAT_ETHANOL: 760000,
   // Stoichiometric ratio below which a fuel counts as an ethanol blend.
   FUEL_ETHANOL_STOICH_MAX: 12,
+  // How cylinder filling rises with the day's air temperature: VE goes as (T / 298 K) to this
+  // power. Hot air is thinner, but it also picks up less heat from the hot ports, runners and
+  // cylinder on the way in, which gives about half the loss back (Heywood, Internal Combustion
+  // Engine Fundamentals, §6.2: volumetric efficiency goes as the square root of the inlet
+  // temperature). It is also the temperature term of every dyno correction, SAE J1349's among
+  // them. The hardware's breathing is solved on the 25 °C day, where this is 1.
+  AMBIENT_VE_EXP: 0.5,
   // Charge specific heat at constant pressure, J/(kg·K).
   CHARGE_CP: 1005,
   // Share of the fuel's latent heat that is taken from the charge rather than from metal.
@@ -768,7 +788,9 @@ export const COEFF = {
   // calibrations (KNOCK_TAU_SCALE 2.5), stock naturally aspirated pulls average 55-71 bar
   // (the 6.4 Hemi highest) and the factory turbo engines 82-97 on their torque limits (the
   // EA888 R highest). A naturally aspirated bottom end is free to 72 bar; a factory turbo
-  // engine's (`boostRatedBottomEnd`, set by its preset) to 98. A turbo bolted onto a
+  // engine's (`boostRatedBottomEnd`, set by its preset) to 98, and so is a factory 12.5:1
+  // naturally aspirated engine's (`highCompressionBottomEnd`: Subaru's FA20D averages past 78
+  // bar on its own factory tune). A turbo bolted onto a
   // naturally aspirated engine keeps the NA bottom end, and pays for it. (They were 60 and 80
   // while the knock model held spark about 10 degrees short of real calibrations.)
   BEARING_PRESSURE_FREE_BAR: 72,
@@ -829,8 +851,24 @@ export const COEFF = {
   // a limiter overshoot or a missed shift does not float them.
   SPRING_MARGIN_RPM: 500,
   FLOAT_PER_CAM_DEG: 14,
+  // A pushrod valvetrain floats sooner on the same spring slider: its lifter, pushrod and
+  // rocker add moving mass an overhead cam does not have. Set so a stock GM LS1 (slider 60,
+  // its own 0.467 in lift) floats at about 6,600 RPM: owners report stock LS1 springs floating from
+  // about 5,600-6,000 RPM once tired, GM's limiter sits at 6,200, and the cheap fix to rev
+  // past it is the stiffer LS6 spring (LS1Tech / CorvetteForum valve-float threads). An
+  // overhead cam keeps the model's own figure (DOHC presets float 8-28% past their limiters).
+  FLOAT_VALVETRAIN_SCALE: { ohv: 0.805, sohc: 1, dohc: 1 },
   FLOAT_COLLAPSE_RPM: 1100,    // RPM band over which filling collapses past float
   FLOAT_COLLAPSE_FLOOR: 0.30,
+  // Valve spring loads for the spring-rate slider, so BUILD can say pounds, and so lift can
+  // move the float speed. At slider 50 on a pushrod valvetrain: 95 lb on the seat and
+  // 345 lb/in, about a stock GM LS beehive (about 100 lb seat, 280-300 lb open at 0.55 in).
+  // An overhead-cam valvetrain moves far less mass and runs lighter springs for the same
+  // float speed: a DOHC bucket spring is typically 50-70 lb seat, 180-230 lb open.
+  SPRING_SEAT_LB_BASE: 45,     // seat load = (base + slider) x valvetrain scale
+  SPRING_RATE_LBIN_BASE: 120,  // rate = (base + per x slider) x valvetrain scale
+  SPRING_RATE_LBIN_PER: 4.5,
+  SPRING_LOAD_SCALE: { ohv: 1.0, sohc: 0.75, dohc: 0.6 },
 
   // --- Mixture targets ---
   BEST_AFR_NA: 12.85,          // lambda ~0.87, mid of the published best-torque band

@@ -42,10 +42,11 @@ describe('breathing kept between sessions', { timeout: 60000 }, () => {
     // Mark every node but the eight the check solves again, spread across the grid in its own
     // order (airflow.js): if the reading moves, it was read from the kept grid.
     for (const [, nodes] of snap.grids) {
-      const keys = nodes.map(([k]) => k).sort((a, b) => a - b);
+      const keys = nodes.map(([k]) => k).filter((k) => k < 2 ** 22).sort((a, b) => a - b); // past 2^22: each node's flow loss
+
       const count = Math.min(8, keys.length);
       const probes = new Set(Array.from({ length: count }, (_, i) => keys[Math.round((i * (keys.length - 1)) / Math.max(1, count - 1))]));
-      for (const n of nodes) if (!probes.has(n[0])) n[1] *= 1.01;
+      for (const n of nodes) if (n[0] < 2 ** 22 && !probes.has(n[0])) n[1] *= 1.01;
     }
     const B = await freshSim();
     B.seedBreathing(snap, { verify: true });

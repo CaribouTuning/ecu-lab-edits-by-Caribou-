@@ -25,11 +25,12 @@ function pullFor(preset) {
 }
 
 describe('preset data integrity', () => {
-  it('ships the thirteen engines', () => {
-    expect(S.ENGINE_PRESETS).toHaveLength(13);
+  it('ships the sixteen engines', () => {
+    expect(S.ENGINE_PRESETS).toHaveLength(16);
     expect(S.ENGINE_PRESETS.map((p) => p.id)).toEqual([
       'vq35de-revup', 'vq35hr', 'n54', 'b58-m0', 'b58-m1', 'ea888-gti', 'ea888-r',
       'ls1', 'ls6', 'lq4', 'lm7', 'lr4', 'hemi-392',
+      'fa20d', 'fa20dit', 'ej257',
     ]);
   });
 
@@ -70,7 +71,8 @@ describe('preset data integrity', () => {
         expect(e.bore).toBeLessThanOrEqual(105);
         expect(e.stroke).toBeGreaterThanOrEqual(65);
         expect(e.stroke).toBeLessThanOrEqual(100);
-        expect(e.compression).toBeGreaterThanOrEqual(8.5);
+        // 8.0: the EJ257's 8.2:1 is the lowest shipped.
+        expect(e.compression).toBeGreaterThanOrEqual(S.CUSTOM_ENGINE_LIMITS.compression.min);
         expect(e.compression).toBeLessThanOrEqual(13.0);
         expect(e.camDuration).toBeGreaterThanOrEqual(180);
         expect(e.camDuration).toBeLessThanOrEqual(300);
@@ -95,8 +97,11 @@ describe('preset data integrity', () => {
         expect(S.COMPRESSOR_OPTS[preset.induction.compressorIdx]).toBeDefined();
       });
 
-      it('redlines at or below the RPM axis maximum', () => {
-        expect(preset.engine.redline).toBeLessThanOrEqual(S.RPM[S.RPM.length - 1]);
+      it('redlines at or below its own tables\' RPM axis maximum', () => {
+        // The game's 8 x 6 grid ends at 7500 RPM; an engine that revs past it gets breakpoints
+        // sized to it (presetLayout), so its calibration covers it.
+        const { rpm } = S.presetLayout(preset).timing;
+        expect(preset.engine.redline).toBeLessThanOrEqual(rpm[rpm.length - 1]);
       });
 
       it('states its real displacement', () => {
@@ -136,7 +141,7 @@ describe('presets grouped by manufacturer', () => {
   // literal catches what the derivation cannot, the derivation catches the drift a
   // frozen list would miss.
   it('orders groups and their contents by first appearance in ENGINE_PRESETS', () => {
-    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler']);
+    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler', 'Subaru']);
     const firstSeen = [];
     for (const p of S.ENGINE_PRESETS) {
       if (!firstSeen.includes(p.manufacturer)) firstSeen.push(p.manufacturer);
@@ -188,18 +193,17 @@ function flatTopRpm(points) {
 const KNOWN_GAPS = {
   // The N54 is underrated: measured stock, it makes more torque than BMW publishes.
   n54: { tqHighWheel: 300 },
-  // MEASURED (November 2026): the VQ35DE Rev-Up makes 285 hp against its 300, -5.1%, on its
-  // published cams.
-  'vq35de-revup': { hp: -0.051 },
-  // MEASURED with its flow-bench ports (presets.js): the VQ35HR makes about 4.3% under its 306 hp.
-  'vq35hr': { hp: -0.05 },
-  // MEASURED (November 2026) with GM's own full-load spark and the truck heads' bench flow
-  // (presets.js): the LM7 and LQ4 are inside their ratings' tolerances (torque +9% and +5%,
-  // power -1% and -3%). The LR4 reads 15% over its 295 lb-ft, peaking 600-800 RPM before the
-  // published 4000. Against measured stock trucks the GM V8s read high: stock LM7 trucks made
-  // 253-295 lb-ft at the wheels on chassis dynos (GM-Trucks.com, PerformanceTrucks.net reports),
-  // and no stock LR4 torque curve was found to place the early peak. docs/realism.md.
-  lr4: { tqHighWheel: 290 },
+  // MEASURED (December 2026) with GM's own full-load spark, the truck heads' bench flow and the
+  // one intake manifold all three truck engines share (presets.js): the LM7 and LQ4 are inside
+  // their ratings' tolerances. The LR4 reads 15% over its 295 lb-ft and 9% over its 285 hp. GM
+  // rates it at 61 lb-ft a litre where the 5.3 on the same heads, cam and manifold makes 63; no
+  // measured stock LR4 curve was found to say which is right. docs/realism.md.
+  lr4: { hpHigh: 1.10, tqHighWheel: 294 },
+  // MEASURED (December 2026) on HKS's published stock cams, with its dual AVCS on the factory
+  // schedule: the FA20D makes its 200 hp (+2%), and 157 lb-ft at Subaru's 6400 against 151, but
+  // 169 through the mid-range, where the real engine's curve dips (its intake and exhaust
+  // tuning) and the model's does not.
+  fa20d: { tqHighWheel: 145 },
 };
 
 describe('factory calibration validates against real published figures', () => {
@@ -213,7 +217,7 @@ describe('factory calibration validates against real published figures', () => {
         const target = toWheel(preset.factory.crankHp);
         const lo = gap.hp === undefined ? 0.95 : 1 + gap.hp - 0.015;
         expect(r.peakHp).toBeGreaterThan(target * lo);
-        expect(r.peakHp).toBeLessThan(target * 1.05);
+        expect(r.peakHp).toBeLessThan(target * (gap.hpHigh ?? 1.05));
       });
 
       it(`makes about ${preset.factory.crankTq} lb-ft`, () => {

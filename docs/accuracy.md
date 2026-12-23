@@ -15,7 +15,7 @@ source, and the weaker sources are marked as such.
 
 | Test | What it holds the model to |
 |---|---|
-| `tests/presets.test.js` | Each of the thirteen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
+| `tests/presets.test.js` | Each of the sixteen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
 | `tests/benchmark.test.js` | Everything else a dyno sheet or a textbook would show about those pulls — mixture, timing, fuel per horsepower, air per horsepower, exhaust temperature, cylinder pressure, load per litre, friction — sits inside the range real gasoline engines run in, and boost pays roughly what it does on a real engine. |
 | `tests/physics-invariants.test.js` | Laws checked on 1,500 random operating points and 120 random builds: energy (no cycle beats the ideal Otto cycle), units (hp = torque × RPM ÷ 5252, airflow, mixture and mean pressures agree), and every lever pulls the right way (octane, boost, intercooling, compression, MBT, retard, mixture, knock, and boost never falling as more is asked for). |
 | `tests/consistency-fuzz.test.js` | On 40 random builds, the TUNE advisor, the dyno pull log and LIVE tell the same story, and following the advice clears the knock it reports. |
@@ -36,38 +36,56 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 
 | Engine | Rated | Simulated | Peak power RPM (rated / sim) | λ | Timing | BSFC lb/hp·h | hp per lb/min air | EGT °C | Peak cyl. bar | BMEP bar at peak torque |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 285 hp / 265 lb-ft | 6400 / 6600 | 0.851 | 29.9° | 0.444 | 10.8 | 747 | 70 | 12.9 |
-| Nissan VQ35HR | 306 hp / 268 lb-ft | 293 hp / 269 lb-ft | 6800 / 6800 | 0.876 | 30.9° | 0.438 | 10.7 | 763 | 73 | 13.1 |
-| BMW N54 | 302 hp / 295 lb-ft | 305 hp / 294 lb-ft | 5800 / 5900 | 0.862 | 25.3° | 0.420 | 11.3 | 753 | 83 | 16.8 |
-| BMW B58B30M0 | 320 hp / 330 lb-ft | 322 hp / 329 lb-ft | 5500–6500 / 6900 | 0.954 | 25.0° | 0.386 | 11.1 | 775 | 79 | 18.8 |
-| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5500 | 0.959 | 15.6° | 0.363 | 11.7 | 785 | 92 | 21.0 |
-| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 221 hp / 259 lb-ft | 4700–6200 / 4800 | 0.977 | 18.9° | 0.372 | 11.3 | 790 | 92 | 22.2 |
-| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 293 hp / 280 lb-ft | 5400–6500 / 5600 | 0.947 | 18.0° | 0.363 | 11.9 | 784 | 101 | 24.1 |
-| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 356 hp / 402 lb-ft | 5600 / 5400 | 0.837 | 29.6° | 0.475 | 10.3 | 737 | 67 | 12.1 |
-| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 389 hp / 388 lb-ft | 6000 / 6400 | 0.846 | 24.4° | 0.498 | 9.7 | 765 | 66 | 11.7 |
-| GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 388 lb-ft | 5200 / 4800 | 0.834 | 17.0° | 0.520 | 9.4 | 783 | 43 | 11.1 |
-| GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 291 hp / 365 lb-ft | 5200 / 4800 | 0.794 | 19.9° | 0.519 | 9.9 | 742 | 49 | 11.7 |
-| GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 288 hp / 340 lb-ft | 5200 / 4900 | 0.832 | 24.3° | 0.477 | 10.3 | 741 | 58 | 12.0 |
-| Chrysler 6.4 HEMI (392) | 475 hp / 470 lb-ft | 496 hp / 482 lb-ft | 6000 / 6300 | 0.845 | 22.3° | 0.433 | 11.2 | 746 | 75 | 12.8 |
+| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 304 hp / 276 lb-ft | 6400 / 6800 | 0.837 | 30.1° | 0.466 | 10.4 | 743 | 71 | 13.5 |
+| Nissan VQ35HR | 306 hp / 268 lb-ft | 299 hp / 274 lb-ft | 6800 / 6800 | 0.863 | 31.0° | 0.461 | 10.3 | 760 | 72 | 13.3 |
+| BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.801 | 25.5° | 0.465 | 11.0 | 724 | 90 | 16.8 |
+| BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 6300 | 0.977 | 24.8° | 0.395 | 10.6 | 771 | 87 | 18.7 |
+| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.961 | 15.8° | 0.383 | 11.1 | 786 | 93 | 21.0 |
+| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 222 hp / 258 lb-ft | 4700–6200 / 4900 | 0.974 | 16.6° | 0.392 | 10.7 | 801 | 88 | 22.2 |
+| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 294 hp / 280 lb-ft | 5400–6500 / 5700 | 0.944 | 15.5° | 0.395 | 11.0 | 791 | 100 | 24.1 |
+| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 366 hp / 412 lb-ft | 5600 / 5600 | 0.845 | 30.1° | 0.499 | 9.7 | 740 | 69 | 12.4 |
+| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 392 hp / 412 lb-ft | 6000 / 5700 | 0.847 | 23.4° | 0.498 | 9.7 | 754 | 67 | 12.4 |
+| GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 389 lb-ft | 5200 / 4700 | 0.835 | 16.7° | 0.540 | 9.1 | 780 | 44 | 11.1 |
+| GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 304 hp / 364 lb-ft | 5200 / 5300 | 0.801 | 18.4° | 0.572 | 8.9 | 755 | 48 | 11.6 |
+| GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 309 hp / 340 lb-ft | 5200 / 5400 | 0.834 | 24.9° | 0.510 | 9.6 | 746 | 59 | 12.0 |
+| Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 496 hp / 513 lb-ft | 6100 / 5700 | 0.859 | 21.8° | 0.435 | 10.9 | 741 | 81 | 13.6 |
+| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.438 | 11.0 | 699 | 81 | 14.4 |
+| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 298 hp / 291 lb-ft | 6000 / 6000 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
-VQ35HR inferred from Nissan's quoted 248° and the early VQ's 238° = 208° at 0.050 in). Only
+VQ35HR inferred from Nissan's quoted 248° and the early VQ's 238° = 208° at 0.050 in; the
+EJ257 from Crower's 0.050 in figures; the FA20D and FA20DIT from durations quoted at the
+valve's opening, converted through the model's own lift curve at 0.1 mm, as the N54's). Only
 the B58s and EA888s, with no factory figure found, carry fitted cams, and their comments say
-so. Every pull above is the app's own: the hardware's breathing from the gas-exchange model as
+so. The Subarus run their real dual AVCS phasers on the factory schedule, the FA20D on its
+published 60° intake and 54° exhaust range, the others on the model's usual range (theirs is
+not published). Every pull above is the app's own: the hardware's breathing from the gas-exchange model as
 the truth and the ECU in the loop (`src/sim/rig.js`). Every power peak lands within 500 RPM of
 its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets.test.js`):
 
-- **The VQ35HR makes about 4% under its 306 hp** (293), on its measured head flow
-  (presets.js, my4dsc.com flow bench).
-- **The GM truck V8s read high on peak torque**: the LQ4 5%, the LM7 9% and the LR4 15% over,
-  the peak 600–800 RPM before the published 4000, on 87 and on GM's own full-load spark
-  (docs/realism.md). Stock LM7 trucks measure 253–295 lb-ft at the wheels.
+- **Rated power is within 5% on 15 of the 16** (the VQ35HR 2% under, the LS1 5% over). The LR4 4.8
+  makes 309 hp against 285, 9% over.
+- **Rated torque is within 10% on 14 of the 16.** The LR4 reads 15% over its 295 lb-ft on GM's own
+  full-load spark; the 5.3 with the same heads, cam and intake manifold reads 9%. No measured stock
+  4.8 curve was found to say whether the rating or the model is out (docs/realism.md). The FA20D
+  makes 156 lb-ft at Subaru's 6400 RPM against 151, but 169 lower down, where the real engine's
+  curve dips and the model's does not.
+- **Peak torque on the other naturally aspirated engines comes 300–1100 RPM before the published
+  speed.** Their curves are flat there: at the makers' own speed every one but the LR4 is within 8%.
 - **The factory turbo engines land on their rated torque** because their engine computers hold
   it, by trimming boost, as BMW's and VW's load-based computers do (presets.js
   `factoryTorqueLimit`; the pull log shows it as a note). The torque is the physics' own up to
   that limit; above it the boost comes out. Without the limit the N54 makes about 11% more,
   inside what stock cars measure on a dyno.
+- **The FA20D reads 11% over on torque** (168 lb-ft through the mid-range against 151 at
+  6400) while making its 200 hp exactly: the real engine's curve dips near 4000 RPM and peaks
+  at 6400, the model's is flat, the naturally aspirated shape gap of #15 and #19.
+- **The turbo Subarus run their own factory turbos and stock boost** (the IHI VF48 and Garrett
+  MGT2259S compressors, sized from their published inducers; the boost targets from owners'
+  logs), and the factory torque limit holds their ratings, as the drive-by-wire ECUs do. The
+  EJ257 runs the rich full-throttle fuel owners report from Subaru's map (about 11.0 at the top).
 - **The VQ35DE Rev-Up makes 5% under its 300 hp** (285) on its published cams; it read 4.7%
   under before the blowdown began from the seat's pressure.
 
@@ -108,6 +126,34 @@ closing:
   overlap for each degree of separation). A head or cam change keeps the intake runner, as
   a cam swap does. A cam phaser moves only its own lobe: until November 2026 an intake
   phaser also moved the exhaust lobe, doubling the overlap it adds.
+- **Degreeing the cam reaches the closed cycle** (December 2026). The installed intake
+  centreline and the lobe separation set the intake closing and the exhaust opening the
+  burn, knock and peak pressure are worked out from (`deriveEngine` `ivcAbdcDeg`,
+  `evoAtdcDeg`), not only the breathing. Before, a cam installed 4° advanced breathed 4°
+  advanced but trapped the compression of one installed straight up.
+- **Lift loads the springs** (December 2026). The spring slider reads in pounds (seat load,
+  load at full lift, rate; about a stock GM LS beehive on a pushrod engine, lighter on an
+  overhead cam), and a cam card's lift moves the float speed: the valve's acceleration goes
+  as lift over (duration / speed)^2 and only the spring holds it on the lobe, so float goes
+  as the square root of spring force over lift. A high-lift cam on the same springs floats a
+  few hundred RPM sooner, and the pull log's "raise the spring rate to N" is a rate that
+  holds the valves with that lift.
+- **A pushrod valvetrain floats sooner** (December 2026). Its lifter, pushrod and rocker
+  add moving mass an overhead cam does not have, so on the same slider it floats at 0.76 of
+  the overhead cam's speed (`FLOAT_VALVETRAIN_SCALE`): a stock LS1 at about 6,600 RPM, where
+  owners report stock springs floating from about 5,600-6,000 RPM once tired (it read 8,650
+  before). The LS6 and the 6.4 HEMI carry the stiffer springs their factories fitted, sized
+  to hold their limiters, and a player's own pushrod engine gets springs sized for its own
+  valvetrain. The VE's float collapse and the pull log's float speed are now the same number
+  (a cam card's lift moved only the log's).
+- **A cam card that gives only the centreline keeps the model's lobe separation**
+  (December 2026), so the whole cam moves, exhaust with it. It used to drag the exhaust
+  lobe onto the intake's centreline, which tightened the lobe separation instead.
+- **A factory torque limit sees only the air it meters** (December 2026). The ECU's torque
+  model works from its air mass, as Bosch ME7/MED17's torque structure does, so a nitrous
+  kit's oxygen past the air meter is not trimmed back out by boost: a 75-shot on a
+  torque-limited turbo engine (B58, EA888, the Subarus) now pays about 60-65 wheel hp, where
+  the limiter used to cancel it.
 - **Headers and the catalyst** are parts too: header primary length and bore on the
   acoustic primary, and the converter's substrate. Its channels are laminar, so its
   restriction goes as 1 / (open frontal area x hydraulic diameter^2) from the cell density
@@ -278,10 +324,11 @@ Each of these is measured, written down in the code where it arises, and taught 
 Learn article 34. None of them changes the direction of any lesson.
 
 1. **Air per horsepower is close; fuel per horsepower is in the real band except on the
-   stoichiometric direct-injection turbo engines.** The presets burn 0.36–0.52 lb/hp·h at peak
-   power and make 9.4–11.9 crank hp per lb/min of air, against 0.45–0.60 and about 10–11 for
+   stoichiometric direct-injection turbo engines.** The presets burn 0.38–0.57 lb/hp·h at peak
+   power and make 8.9–11.1 crank hp per lb/min of air, against 0.45–0.60 and about 10–11 for
    real engines of their kind. The GM trucks, on GM's own rich enrichment and retarded spark,
-   burn the most (the LQ4 and LM7 0.52). The B58 M1, GTI and Golf R, which hold near
+   burn the most with the EJ257 (the LQ4 and LM7 0.52; the EJ257 0.53, on 8.2:1 and the rich
+   full-throttle fuel owners report from Subaru's map). The B58 M1, GTI and Golf R, which hold near
    stoichiometric at full load, burn 0.36–0.37: too little. Four production turbo engines the
    EPA measured (Ford 1.6 and 2.7 EcoBoost, Honda 1.5 L15B7, Mazda 2.5 Turbo) reach at best
    33–37% brake efficiency at 16–22 bar below 3600 RPM, where these read 38–39%; their spark
@@ -291,7 +338,7 @@ Learn article 34. None of them changes the direction of any lesson.
    model got 10–15% more power from each pound of air than a real engine; most of that was
    the rich flame credited with heat its CO and H₂ never release (see "Rich flames" above),
    and it went with it. Friction before October 2026 was the rest (src/sim/friction.js).
-   Generic builds: 0.51–0.57 on a 9:1 turbo build on pump fuel, the upper end without an
+   Generic builds: 0.51–0.59 on a 9:1 turbo build on pump fuel, the upper end without an
    intercooler.
 2. **Turbo torque at low speed is close.** At 1500–2000 RPM the turbo presets make from 1%
    more to 24% less torque than the makers' published plateaus (the N54 at 2000 RPM on its
@@ -313,9 +360,10 @@ Learn article 34. None of them changes the direction of any lesson.
    on TUNE → TORQUE. Without it the N54 reads about 11% over its rating, and so do real ones:
    a stock 335i measured 300 lb-ft at the wheels on a DynoJet (Automobile, via bimmerfile.com,
    2010-09-14) against 295 rated at the crank.
-3. **Exhaust temperature reads low at full throttle.** The gauge reads about 735–785 °C (NA;
-   the LQ4, on GM's retarded truck spark, the hottest) and 750–790 °C (boosted; the
-   direct-injection engines, near stoichiometric, the hottest) at peak power. Production turbo engines run up to about 950 °C
+3. **Exhaust temperature reads low at full throttle.** The gauge reads about 695–785 °C (NA;
+   the LQ4, on GM's retarded truck spark, the hottest, the FA20D on 12.5:1 the coolest) and
+   720–815 °C (boosted; the EJ257, port-injected on 8.2:1, the hottest, then the
+   direct-injection engines near stoichiometric) at peak power. Production turbo engines run up to about 950 °C
    at the turbine inlet before enrichment holds them there (ASME source above). The
    exhaust-port cooling that sets it is fitted to the cruise and part-throttle bands, and
    one number cannot hit those and full throttle together; the rich-flame chemistry took
@@ -351,9 +399,9 @@ Learn article 34. None of them changes the direction of any lesson.
    cylinder is trapped exhaust, the hot residual sets the end-gas temperature and an
    intercooler barely lowers it, so the denser charge can knock slightly sooner. With any
    sensible turbine the intercooler buys margin, as it does on a real engine.
-7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 78–101 bar
-   (NA presets 43–75: the LQ4 on GM's retarded truck spark the lowest, the twin-plug HEMI the
-   highest) against about 100–120 bar quoted for production turbo engines (the weakest source
+7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 70–100 bar
+   (the EJ257 on 8.2:1 the lowest; NA presets 43–83: the LQ4 on GM's retarded truck spark the
+   lowest, the FA20D on 12.5:1 the highest) against about 100–120 bar quoted for production turbo engines (the weakest source
    here); they read 69–82 before the knock model was anchored to real calibrations. The model's mechanical limit, `PEAK_PRESSURE_LIMIT_BAR`
    (105), is set on the model's own scale, so its warnings are consistent with each other.
 8. **Compressor heat comes from the map, since November 2026.** A turbo's charge used to
@@ -506,6 +554,30 @@ so; the tutorials, missions and the career always run on it.
 
 ## Open for the maintainers
 
+- **Where an engine without a cam card has its cam installed.** The model's own events
+  (`IVC_BASE_ABDC` 45° at 210°, half a degree per degree of duration) put every such cam's
+  intake centreline at 120° ATDC, whatever its duration. Production cams sit nearer 106-118°
+  (an LS1's is ground on 116°), so the model's 0.050 in events read about 5-10° late, and
+  the card readout on BUILD shows them as the model has them. The breathing and the presets'
+  ratings are fitted on these events, so moving them means refitting every preset: after
+  #15, with the presets' published lobe separations entered on their cam cards.
+- **The exhaust closing is priced several times too steeply at high speed.** Closing a stock
+  LS1's exhaust 9° earlier costs 8-13% of its filling at 5500-6500 RPM, and 9° later gains
+  5-9%; moving its opening by the same amount changes almost nothing. In the trace the
+  exhaust stroke cannot empty the cylinder through the closing flank: it is compressed to
+  450-530 kPa at gas-exchange TDC, about twice what an NA engine's cylinder sees there. So
+  degreeing a cam, which moves the exhaust lobe with the intake, moves peak power about 4-7%
+  for 4° on the LS family and HEMI (FA20D 2-4%, VQ35DE 2%), against about 1-3% on published
+  LS dyno tests (Street Muscle's 'Better In Time: LS Cam Timing'; a chassis-dyno swap of
+  10-12 hp at the ends of the range). The direction is right: advanced gains low-speed
+  torque and loses the top, retarded the reverse, a tighter lobe separation adds overlap and
+  midrange. The intake lobe alone behaves (4° advanced: about +2% at 2500 RPM, -1% at
+  6000). The fix is in the exhaust valve's closing flank (`liftShare`'s ramp and shape) or the
+  exhaust column's inertia, which the quasi-steady valve does not carry; it moves every
+  preset's top end, so it belongs with the refit after #15.
+- **Not modelled: piston-to-valve clearance, rocker ratio, lifter type, coil bind.** Lift,
+  advance and compression can be stacked past what a real engine would clear; nothing hits.
+  Each needs head and piston data (valve reliefs, installed height) the engines do not carry.
 - **Some coefficient comments quoted measurements from earlier models.** The audit
   re-measured each one that states a model output and corrected it in place, keeping the
   old figure where it explains a past decision.

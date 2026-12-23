@@ -175,7 +175,7 @@ export function liveStep(st, dt, input, cfg) {
     const afrCmd = readEcuTable(tables, 'afr', rpmClamped, { mapKpa: man.mapKpa, airmassG }) / coldEnrich;
     pt = evaluatePoint({
       rpm: rpmClamped, mapKpa: man.mapKpa, boostPsi: man.boostPsi,
-      veVal, veActualVal, timingVal, afrCommanded: afrCmd, fuel,
+      veVal, veActualVal, valveLossKpa: truthAt?.valveLossKpa?.(rpmClamped, man.mapKpa) ?? 0, timingVal, afrCommanded: afrCmd, fuel,
       mods: { ...mods, turboFitted: turboOn },
       mafScalar: mafScalar * (1 + s.ltft / 100 + s.stft / 100),
       mafErrorBase, injectorCc, ecuInjectorCc, derived, compressor,

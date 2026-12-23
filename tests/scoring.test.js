@@ -30,6 +30,22 @@ describe('computeTuningScore and cells the pull did not run', () => {
   });
 });
 
+describe('computeTuningScore and spark left on the table', () => {
+  const pull = (short, over = {}) => ({ events: [], loadKpa: 100, points: Array.from({ length: 10 }, () => ({ timing: 24 - short, threshold: 25.5, mbtIdeal: 28, ...over })) });
+  it('leaves a careful margin alone, and charges a lazy tune for what it left', () => {
+    expect(S.computeTuningScore(pull(2)).score).toBe(100);
+    const lazy = S.computeTuningScore(pull(10));
+    expect(lazy.label).not.toBe('Dialed In');
+    expect(lazy.deductions.join()).toMatch(/power left/);
+  });
+  it('is capped, and says nothing at part throttle, while spraying, or while something is wrong', () => {
+    expect(S.computeTuningScore(pull(40)).score).toBe(85);
+    expect(S.computeTuningScore({ ...pull(10), loadKpa: 40 }).score).toBe(100);
+    expect(S.computeTuningScore(pull(10, { nitrousLbMin: 4 })).score).toBe(100);
+    expect(S.computeTuningScore({ ...pull(10), events: [{ type: 'knock', impact: 20, msg: 'k' }] }).score).toBe(80);
+  });
+});
+
 describe('computeTuningScore', () => {
   it('scores a clean pull at 100', () => {
     expect(S.computeTuningScore({ events: [] }).score).toBe(100);

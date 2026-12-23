@@ -57,6 +57,8 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
  *   exhaust stream, if any. Null means no turbine, which is the correct state for a
  *   naturally aspirated engine — it sets exhaust backpressure, so it is not a cosmetic
  *   omission
+ * @property {number} [valveLossKpa] the gas exchange's work beyond exhaust less intake manifold
+ *   pressure, kPa (airflow.js `VeReader`); none charged without it
  * @property {number} [empKpa] exhaust manifold pressure, when the caller has already
  *   solved the induction system and knows it. Omitted, it is computed here from this
  *   point's own exhaust flow
@@ -113,6 +115,8 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
  *   density
  * @property {number} [fuelMult] every commanded fuel correction multiplied together:
  *   enrichments, trims, per-cylinder trim. Commanded, so it changes pulse width
+ * @property {number} [vapourShare] the share of that fuel that is vapour while cranking, 0-1 (the
+ *   rest is liquid, and enough of it wets the plug)
  * @property {number} [cylinderFuelFactor] fraction of the injected fuel that actually
  *   reaches the cylinder this cycle — the port wall film on a transient. Physical, so the
  *   ECU cannot see it
@@ -150,7 +154,7 @@ export function evaluatePoint(input) {
     rpm, mapKpa, boostPsi, veVal, veActualVal, timingVal, afrCommanded,
     fuel, mods, mafScalar, mafErrorBase,
     injectorCc, ecuInjectorCc, derived, compressor, turbine = null, traceCycle = false, compressorEff = null,
-    empKpa: empOverride, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
+    empKpa: empOverride, valveLossKpa = 0, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
     exhaustDia = null,
   } = input;
   // A port kit on a direct-injected engine carries this share of the fuel; the direct
@@ -368,7 +372,7 @@ export function evaluatePoint(input) {
   // The engine must pay for its own rubbing friction, and for the gas-exchange loop.
   // Pumping is exhaust manifold pressure minus intake: a loss when throttled, and
   // genuinely negative — work returned to the piston — when boost exceeds backpressure.
-  const pmepPa = pumpingFmepPa(mapKpa, empKpa);
+  const pmepPa = pumpingFmepPa(mapKpa, empKpa, valveLossKpa);
   const rubbingPa = rubbingFmepPa(rpm, derived.springPa || 0, derived, mapKpa);
   // A supercharger is driven off the crank, so the power it takes to compress the air is
   // a load on the engine like friction: FMEP = power ÷ (displacement × firing rate).
@@ -759,8 +763,11 @@ function ignitionState({ cyc, usedTiming, lambda, E }) {
   const richLimit = ECU_COEFF.FLAME_RICH_LIMIT + ECU_COEFF.FLAME_RICH_PER_RESIDUAL * r;
   const mixMiss = lambda > leanLimit ? clamp((lambda - leanLimit) / ECU_COEFF.FLAME_LEAN_SPREAD, 0, 1)
     : lambda < richLimit ? clamp((richLimit - lambda) / ECU_COEFF.FLAME_RICH_SPREAD, 0, 1) : 0;
+  // Flooded: only part of a cranking engine's fuel is vapour, and the vapour alone can be in
+  // range while the rest runs down the plug and shorts its gap. Judged on all of the fuel.
+  const wetMiss = clamp((ECU_COEFF.FLOOD_LAMBDA - lambda * (E.vapourShare ?? 1)) / ECU_COEFF.FLOOD_SPREAD, 0, 1);
   return {
-    misfireFrac: clamp(1 - (1 - sparkMiss) * (1 - mixMiss), 0, 1),
+    misfireFrac: clamp(1 - (1 - sparkMiss) * (1 - mixMiss) * (1 - wetMiss), 0, 1),
     kvNeeded,
     kvAvailable,
   };

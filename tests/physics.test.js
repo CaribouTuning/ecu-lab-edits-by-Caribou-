@@ -795,6 +795,29 @@ describe('the engine cycle', () => {
     expect(wild.effectiveCr).toBeLessThan(mild.effectiveCr);
   });
 
+  it('reads the intake closing from where the cam is installed, so degreeing it moves the trapped compression', () => {
+    // A cam card's intake centreline places the lobe: installed 4° advanced the valve shuts
+    // 4° earlier on the compression stroke and traps more charge, 4° retarded it traps less.
+    // The breathing already moved; the closed cycle (knock, peak pressure) must move with it.
+    const card = { ...STOCK, camDuration: 224, exhaustCamDuration: 228, lsaDeg: 112 };
+    const at = (iclDeg) => S.deriveEngine({ ...card, iclDeg });
+    expect(at(108).ivcAbdcDeg - at(112).ivcAbdcDeg).toBeCloseTo(-4, 9);
+    const adv = cyc({ derived: at(108) }), up = cyc({ derived: at(112) }), ret = cyc({ derived: at(116) });
+    expect(adv.effectiveCr).toBeGreaterThan(up.effectiveCr);
+    expect(ret.effectiveCr).toBeLessThan(up.effectiveCr);
+    // The exhaust centreline follows as 2 × LSA − ICL: on a one-piece cam advancing it
+    // advances both lobes, so the exhaust opens 4° earlier too.
+    expect(adv.evoAtdc - up.evoAtdc).toBeCloseTo(-4, 9);
+    // A wider separation, same centreline, opens the exhaust earlier.
+    expect(cyc({ derived: S.deriveEngine({ ...card, lsaDeg: 116, iclDeg: 112 }) }).evoAtdc).toBeLessThan(up.evoAtdc);
+  });
+
+  it('keeps an engine without a cam card on the model\'s own valve events, to the bit', () => {
+    const d = S.deriveEngine(STOCK);
+    expect(d.ivcAbdcDeg).toBe(S.ivcAfterBdcDeg(d.camDuration));
+    expect(d.evoAtdcDeg).toBeNull();
+  });
+
   it('puts the pressure peak after TDC, and moves it with spark', () => {
     const early = S.runCycle({ ...cyc(), sparkBtdc: 30 });
     const late = S.runCycle({ ...cyc(), sparkBtdc: 12 });
@@ -1086,10 +1109,12 @@ describe('the inlet Mach index', () => {
   });
 
   /**
-   * MEASURED (November 2026, the gas-exchange model): two engines are still rising gently at
-   * the limiter rather than easing off before it, where real ones ease off by a few percent.
+   * MEASURED (December 2026): the FA20D climbs 2.4% from 6900 to 7400 RPM, where Subaru's
+   * rating peaks at 7000 and holds to the 7450 limiter. The LS6 and the 6.4 HEMI, which used
+   * to climb too, now peak at 5700-5900 and ease off. The VQ35DE Rev-Up is flat from 6800
+   * to its 7000 limiter, 1.2% up on 6500 where Nissan rates it at 6400.
    */
-  const FLAT_TO_LIMITER = { ls6: 0.017, 'hemi-392': 0.024 };
+  const FLAT_TO_LIMITER = { fa20d: 0.026, 'vq35de-revup': 0.015 };
 
   it('gives a naturally aspirated engine a power peak before its redline', () => {
     // The headline of the issue, asserted on the shipped engines rather than in the

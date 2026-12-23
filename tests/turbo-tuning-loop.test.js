@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
 
+import { extendAxes } from '../src/ui/state/layoutSwitch.js';
 import { makeEngine } from './ecuHarness.js';
 
 const LOADS = [100, 70, 40];
@@ -33,14 +34,23 @@ function tuneFromTheAdvice(eng) {
     // The log's setup entries first, as a player works it: the MAF scalar its MAF entry
     // names, then the VE table corrected from the log where the engine missed its table.
     const log = eng.pull(100);
+    // Boost past the last load row: extend the tables first, as its entry asks.
+    if (log.events.some((e) => e.type === 'pastTable')) {
+      const to = extendAxes(/** @type {any} */ ({ build: eng.build, tune: { ...eng.tables, layout: S.layoutById(eng.tables.layout) } }));
+      Object.assign(eng.tables, { layout: to.layout, ve: to.ve, timing: to.timing, afr: to.afr });
+      continue;
+    }
     const maf = log.events.find((e) => e.type === 'maf');
     const named = maf && /to about ([0-9.]+), which cancels/.exec(maf.fix);
     if (named) { eng.build.mafScalar = Number(named[1]); changed++; continue; }
     // Every throttle's log where the engine missed its table: the VE tool learns from any pull.
-    const missed = LOADS.map((l) => (l === 100 ? log : eng.pull(l))).filter((r) => r.events.some((e) => e.type === 'missedmix'));
-    if (missed.length) {
+    // All of them at once, as a tuner feeds the tool: at one pressure the engine breathes a couple
+    // of per cent differently with the turbo spooled or not, and corrected from one throttle's log
+    // at a time the shared cell only swings between the two.
+    const logs = LOADS.map((l) => (l === 100 ? log : eng.pull(l)));
+    if (logs.some((r) => r.events.some((e) => e.type === 'missedmix'))) {
       const axes = S.layoutById(eng.tables.layout).ve;
-      const { ratio } = S.veCorrections(missed.flatMap((r) => S.veSamplesFromPull(r.points)), axes);
+      const { ratio } = S.veCorrections(logs.flatMap((r) => S.veSamplesFromPull(r.points)), axes);
       // The column past the redline the log cannot reach: its trend carried on by hand, as
       // the missed-mixture entry asks.
       const carried = ratio.map((row) => { let last = null; return row.map((r) => (r == null ? last : (last = r))); });
@@ -78,7 +88,8 @@ describe('tuning a turbo on from the pull log and TUNE', () => {
     const preset = 'vq35de-revup';
     const p = S.applyPreset(S.presetById(preset));
     const naHp = peak(makeEngine({ preset }).pull(100));
-    const eng = makeEngine({ preset, build: { turboOn: true, boostCurve: [0, 0, 3.6, 6, 6, 6, 6, 6], injIdx: 3, ecuInjectorCc: 650, octaneIdx: 0, mods: { ...p.mods, intercooler: true } } });
+    // The Large turbine: the Medium chokes this 3.5 L at the top end, and the score says so.
+    const eng = makeEngine({ preset, build: { turboOn: true, turbineIdx: 2, boostCurve: [0, 0, 3.6, 6, 6, 6, 6, 6], injIdx: 3, ecuInjectorCc: 650, octaneIdx: 0, mods: { ...p.mods, intercooler: true } } });
     expectTunedTurbo(eng, naHp);
   });
 

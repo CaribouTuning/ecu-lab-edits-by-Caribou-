@@ -3,7 +3,7 @@
 import { AMBIENT_K, BARO_KPA, GAMMA_AIR, GASOLINE_STOICH, KPA_PER_BAR, PSI_TO_KPA, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { CYL_COUNT, STOCK_EXHAUST_DIA_IN } from './hardware.js';
-import { CAM_BASE_DURATION, deriveEngine, intakeValveAreaRatio, valveFloatRpm } from './engine.js';
+import { CAM_BASE_DURATION, deriveEngine, intakeValveAreaRatio } from './engine.js';
 import { clamp } from './math.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
 import { turbineBackPressureKpa } from './turbo.js';
@@ -64,8 +64,8 @@ function tunedRunnerM(base, tuneRpm, derived = null, cyl = null) {
   // above it, and only the whole curve says which is its peak.
   const rpms = []; for (let r = 1000; r <= tuneRpm * 2 + step; r += step) rpms.push(r);
   // Torque, not filling, is what peaks at the published speed: brake MEP is the indicated MEP
-  // the filling buys, less the engine's own rubbing friction, which climbs with speed and so
-  // puts the torque peak below the filling peak.
+  // the filling buys, less the engine's own rubbing friction and what the gas exchange costs the
+  // piston, which climb with speed and so put the torque peak below the filling peak.
   const fmep = rpms.map((rpm) => rubbingFmepPa(rpm, derived?.springPa ?? 0, derived ?? {}));
   /** Where a runner of this length peaks in torque, interpolated between samples, and its torque at the tune speed. */
   const peakOf = (L) => {
@@ -79,7 +79,7 @@ function tunedRunnerM(base, tuneRpm, derived = null, cyl = null) {
         const exh = r.freshKg * (cyl ?? 6) * (rpm / 120) * 1.07;
         emp = BARO_KPA + exhaustSystemDropKpa({ flowKgS: exh, exhaustK: op.exhaustK - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn: STOCK_EXHAUST_DIA_IN });
       }
-      return (r.ve / 100) * COEFF.BREATH_IMEP_PER_VE_PA - fmep[n] - (emp - BARO_KPA) * 1000;
+      return (r.ve / 100) * COEFF.BREATH_IMEP_PER_VE_PA - fmep[n] + r.openWorkKpa * 1000;
     });
     let k = 0; ves.forEach((v, n) => { if (v > ves[k]) k = n; });
     let peak = rpms[k];
@@ -102,6 +102,8 @@ function tunedRunnerM(base, tuneRpm, derived = null, cyl = null) {
     }
   };
   search(0.1, 1.0, 0.05);
+  // Then the half steps either side of it.
+  if (best != null) { const at = best; for (const L of [at - 0.025, at + 0.025]) search(L, L, 1); }
   // No length peaks that high (a speed past every length's reach): the nearest.
   if (best == null) best = nearest;
   keepRunner(key, best);
@@ -156,6 +158,7 @@ export function breathingGeometry(cfg, phase = {}) {
   const runnerAreaM2 = throat * COEFF.BREATH_RUNNER_AREA_SHARE;
   // The plenum's face where a runner opens into it: the side of a cube of its volume.
   const plenumAreaM2 = (deriveEngine(cfg).displacementL * 1e-3 * COEFF.BREATH_PLENUM_VOLUME_SHARE) ** (2 / 3);
+  const cardLsa = cfg.lsaDeg ?? (cfg.iclDeg != null ? 180 + ivcAbdc + (phase.intakeCamAdvanceDeg ?? 0) - camDuration / 2 : null);
   const base = {
     boreM: cfg.bore / 1000, strokeM: cfg.stroke / 1000, compression: cfg.compression, rodRatio: COEFF.ROD_RATIO,
     intakeValves, intakeValveM, exhaustValves, exhaustValveM, liftPerDia: COEFF.BREATH_LIFT_PER_DIA,
@@ -177,11 +180,15 @@ export function breathingGeometry(cfg, phase = {}) {
       ivcAbdc, durationDeg: camDuration, exhaustDurationDeg: cfg.exhaustCamDuration ?? camDuration,
       exhaustRetardDeg: phase.exhaustCamRetardDeg ?? 0,
       intakeAdvanceDeg: phase.intakeCamAdvanceDeg ?? 0,
+      rockerRatio: cfg.rockerRatio ?? (cfg.valvetrain === 'ohv' ? COEFF.ROCKER_RATIO_OHV : 1),
       maxLiftM: intakeLiftM, exhaustMaxLiftM: exhaustLiftM,
       // A cam card's installed intake centreline (moved by an intake phaser's advance) and
       // lobe separation, which fix the exhaust centreline at 2 * LSA - ICL before TDC.
       iclDeg: cfg.iclDeg != null ? cfg.iclDeg - (phase.intakeCamAdvanceDeg ?? 0) : null,
-      lsaDeg: cfg.lsaDeg != null ? cfg.lsaDeg - (phase.intakeCamAdvanceDeg ?? 0) / 2 : null,
+      // A card that gives the centreline alone keeps the model's own lobe separation (the
+      // lobe centre its IVC formula puts both lobes on, `headDefaultsOf`): degreeing a cam
+      // moves both lobes together, and an absent figure is the model's own.
+      lsaDeg: cardLsa != null ? cardLsa - (phase.intakeCamAdvanceDeg ?? 0) / 2 : null,
     }),
   };
   if (cfg.intakeLiftMm) base.intakeLiftM = intakeLiftM;
@@ -220,7 +227,7 @@ export function breathingGeometry(cfg, phase = {}) {
  * @param {import('./engine.js').EngineConfig} cfg
  * @param {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean, catalyst?: 'ceramic'|'metallic'|'none'}} mods
  * @param {object} [hw] as for computeHardwareVE
- * @returns {(rpm: number, mapKpa: number) => number} VE, percent
+ * @returns {VeReader} VE, percent
  */
 export function hardwareVeAt(cfg, mods, hw = {}) {
   const {
@@ -301,8 +308,9 @@ const VE_READERS_KEPT = 48;
  * @returns {(ve: number, rpm: number) => number}
  */
 function veFinish(cfg, fuel) {
-  const camDuration = cfg.camDuration ?? CAM_BASE_DURATION;
-  const floatRpm = valveFloatRpm(cfg.springRate ?? 50, Math.max(camDuration, cfg.exhaustCamDuration ?? camDuration));
+  // Where the engine's own derivation says the valves float (the spring, the longer lobe, the
+  // valvetrain and a cam card's lift), so the filling collapses where the pull log says it does.
+  const floatRpm = deriveEngine(cfg).floatRpm;
   const headFactor = cfg.headMaterial === 'Aluminum' ? COEFF.VE_ALUMINIUM_HEAD_GAIN : 1.0;
   const fuelFactor = fuel ? (fuel.stoich < 12 ? COEFF.VE_E85_CHARGE_COOLING : fuel.stoich < 14.7 ? 1.005 : 1.0) : 1.0;
   const injectionFactor = cfg.injection === 'direct' ? COEFF.VE_DIRECT_INJECTION : 1.0;
@@ -319,7 +327,7 @@ function veFinish(cfg, fuel) {
  * @param {{headers?: boolean, intercooler?: boolean}} mods
  * @param {object} hw
  * @param {string|null} [key] the grid's key in `VE_READERS`, to register its nodes under
- * @returns {(rpm: number, mapKpa: number) => number}
+ * @returns {VeReader}
  */
 function buildVeReader(cfg, mods, hw, key = null) {
   const { turboOn, turbine, exhaustDia, fuel, intakeCamAdvanceDeg, exhaustCamRetardDeg } = hw;
@@ -334,14 +342,15 @@ function buildVeReader(cfg, mods, hw, key = null) {
   const cache = (key != null && VE_SEEDS.get(key)) || new Map();
   if (key != null) { VE_SEEDS.delete(key); VE_NODES.set(key, cache); }
 
-  /** The gas exchange at one grid node, computed once. */
-  const node = (ri, mi) => {
+  /** The gas exchange at one grid node, computed once: its VE, or with `LOSS_NODE` its loss. */
+  const node = (ri, mi, part = 0) => {
     const key = ri * 4096 + mi;
-    const hit = cache.get(key);
+    const hit = cache.get(key + part);
     if (hit != null) return hit;
     const val = solveNode(ri, mi);
-    cache.set(key, val);
-    return val;
+    cache.set(key, val.ve);
+    cache.set(key + LOSS_NODE, val.lossKpa);
+    return part ? val.lossKpa : val.ve;
   };
   /** The gas exchange at one grid node. */
   const solveNode = (ri, mi) => {
@@ -364,7 +373,9 @@ function buildVeReader(cfg, mods, hw, key = null) {
         ? turbineBackPressureKpa(exhKgS, tex, turbine.effectiveAreaM2) + system
         : BARO_KPA + system;
     }
-    return finish(r.ve, rpm);
+    // The open period's work beyond the manifold pressures' difference, which the torque side
+    // charges on its own (friction.js `pumpingFmepPa`): what the valves and ports cost.
+    return { ve: finish(r.ve, rpm), lossKpa: -r.openWorkKpa - (emp - mapKpa) };
   };
   // Nodes saved from an earlier session: solved again at `VE_VERIFY_NODES` of them, and used only
   // if they come out exactly the same.
@@ -373,24 +384,33 @@ function buildVeReader(cfg, mods, hw, key = null) {
     VE_UNVERIFIED.delete(key);
     // In grid order (speed, then pressure), so the probes span the whole grid, not the order the
     // nodes happened to be solved in.
-    const keys = [...saved.keys()].sort((a, b) => a - b);
+    const keys = [...saved.keys()].filter((n) => n < LOSS_NODE && saved.has(n + LOSS_NODE)).sort((a, b) => a - b);
     const count = Math.min(VE_VERIFY_NODES, keys.length);
     const probe = [...new Set(Array.from({ length: count }, (_, i) => keys[Math.round((i * (keys.length - 1)) / Math.max(1, count - 1))]))];
-    if (probe.length && probe.every((n) => solveNode(Math.floor(n / 4096), n % 4096) === saved.get(n))) {
+    if (probe.length && probe.every((n) => {
+      const now = solveNode(Math.floor(n / 4096), n % 4096);
+      return now.ve === saved.get(n) && now.lossKpa === saved.get(n + LOSS_NODE);
+    })) {
       for (const [n, v] of saved) if (!cache.has(n)) cache.set(n, v);
     }
   }
 
   // Read between grid nodes bilinearly, so the curve is smooth to any caller.
-  return (rpm, mapKpa) => {
+  const read = (rpm, mapKpa, part = 0) => {
     const x = clamp(rpm, VE_GRID_RPM, 16000) / VE_GRID_RPM;
     const y = clamp(mapKpa, VE_GRID_KPA, 600) / VE_GRID_KPA;
     const ri = Math.floor(x); const mi = Math.floor(y);
     const fx = x - ri; const fy = y - mi;
-    const v = node(ri, mi) * (1 - fx) * (1 - fy) + node(ri + 1, mi) * fx * (1 - fy)
-      + node(ri, mi + 1) * (1 - fx) * fy + node(ri + 1, mi + 1) * fx * fy;
-    return Number(clamp(v, 5, 140).toFixed(1));
+    // On a grid line the far side counts for nothing, so its gas exchange is not solved: most
+    // table breakpoints sit on one, and a node costs milliseconds.
+    const at = (i, j, w) => (w === 0 ? 0 : node(i, j, part) * w);
+    return at(ri, mi, (1 - fx) * (1 - fy)) + at(ri + 1, mi, fx * (1 - fy))
+      + at(ri, mi + 1, (1 - fx) * fy) + at(ri + 1, mi + 1, fx * fy);
   };
+  /** @type {VeReader} */
+  const reader = (rpm, mapKpa) => Number(clamp(read(rpm, mapKpa), 5, 140).toFixed(1));
+  reader.valveLossKpa = (rpm, mapKpa) => read(rpm, mapKpa, LOSS_NODE);
+  return reader;
 }
 
 /**
@@ -535,6 +555,15 @@ export function headDefaultsOf(cfg) {
 const CFM_TO_M3S = 0.000471947;
 /** Ideal velocity through a port at a flow bench's 28 inches of water (6.97 kPa), standard air: sqrt(2 dp / rho). */
 const FLOW_BENCH_VELOCITY_MS = Math.sqrt((2 * 28 * 249.089) / 1.204);
+
+/**
+ * An engine's breathing at any speed and manifold pressure: calling it gives VE, percent;
+ * `valveLossKpa` the gas exchange's work beyond exhaust less intake manifold pressure, as a
+ * mean effective pressure, kPa.
+ * @typedef {((rpm: number, mapKpa: number) => number) & {valveLossKpa?: (rpm: number, mapKpa: number) => number}} VeReader
+ */
+/** Added to a grid node's key for its valve loss: far above any speed and pressure. */
+const LOSS_NODE = 2 ** 22;
 
 /** The breathing is computed on a grid this fine (RPM, kPa) and read between its nodes. */
 const VE_GRID_RPM = 100;

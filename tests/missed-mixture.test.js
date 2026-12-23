@@ -16,7 +16,8 @@ seedRandomPerTest();
 function turboV8(scale) {
   // The MAF scaled for the turbo's plumbing first, as the log's MAF entry asks: what is left
   // is the VE table.
-  const eng = makeEngine({ preset: 'ls1', build: { turboOn: true, mafScalar: 1 / 0.92, boostCurve: S.RPM.map((r) => (r < 1000 ? 0 : 5)), mods: { ...S.presetById('ls1').mods, intercooler: true } } });
+  // Injectors with room to spare, so the VE table is the only thing wrong.
+  const eng = makeEngine({ preset: 'ls1', build: { turboOn: true, injIdx: S.INJECTOR_OPTS.findIndex((o) => o.cc === 650), ecuInjectorCc: 650, mafScalar: 1 / 0.92, boostCurve: S.RPM.map((r) => (r < 1000 ? 0 : 5)), mods: { ...S.presetById('ls1').mods, intercooler: true } } });
   const args = eng.pullArgs(100);
   const rows = args.layout ? args.layout.ve.load : S.LOAD;
   args.ve = args.ve.map((row, ri) => (rows[ri] > 100 ? row.map((v) => v * scale) : row));

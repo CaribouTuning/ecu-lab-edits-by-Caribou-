@@ -114,6 +114,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const trips = cut.map((p) => p.leanTripKpa).filter((k) => k > 0);
     const from = trips.length ? Math.round(Math.min(...trips)) : asked;
+    const maxed = cut.filter((p) => p.leanTripMaxed);
+    if (maxed.length * 2 >= cut.length) return `It went lean because the injectors ran out: at about ${asked} kPa across ${label(maxed)} they were held open as long as the engine speed allows and it still wanted more fuel, so no number in the VE table can fix it. On BUILD → FUEL SYSTEM, fit larger injectors, sized to run about 80–85% duty at peak, and enter their flow rate on TUNE → INJECTORS. Or ask for less boost there on TUNE → BOOST.`;
     const wanted = (cut[0].afrCommanded ?? GASOLINE_STOICH) / GASOLINE_STOICH;
     const pct = Math.max(1, Math.round((tripLambda / wanted - 1) * 100));
     const rows = from < asked - LEAN_ROWS_SPAN_KPA ? `the rows from ${from} to ${asked} kPa` : `the rows around ${asked} kPa`;

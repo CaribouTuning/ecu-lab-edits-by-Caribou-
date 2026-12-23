@@ -535,9 +535,11 @@ describe('APPLY_PRESET', () => {
     };
     const s = reducer(modified, { type: ACTIONS.APPLY_PRESET, preset: real });
     const stock = makeInitialState().build;
-    for (const k of ['fuelSystem', 'sensorHw', 'wastegate', 'coil', 'plugGapMm']) {
+    for (const k of ['fuelSystem', 'sensorHw', 'wastegate', 'coil']) {
       expect(s.build[k], k).toEqual(stock[k]);
     }
+    // Its plugs are its maker's gap, not the last car's and not the default engine's.
+    expect(s.build.plugGapMm).toBe(real.plugGapMm);
     // The tank is the preset's own: what its calibration was made for, not the last car's.
     expect(s.build.ethanolPct).toBe(real.ethanolPct);
     expect(setupMismatches(ecuHardwareOf(s.build), s.tune.ecu)).toEqual([]);

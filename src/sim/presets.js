@@ -32,6 +32,7 @@ import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
 import { DEFAULT_ECU_HW, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel } from './ecu/context.js';
+import { VVT_OPTS } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
 import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
@@ -71,7 +72,7 @@ export const FACTORY_KNOCK_MARGIN_DEG = 2;
  * @property {import('./engine.js').EngineConfig} engine
  * @property {object} induction
  * @property {{injectorIdx: number, exhaustDiaIdx: number, octaneIdx: number,
- *   ethanolPct?: number}} parts `octaneIdx` indexes FUEL_CHOICES; `ethanolPct` is what a
+ *   ethanolPct?: number, plugGapMm?: number}} parts `octaneIdx` indexes FUEL_CHOICES; `ethanolPct` is what a
  *   flex tank holds (E0 if absent)
  * @property {object} mods
  * @property {object} [fuel] the tank's fuel (`tankFuel`), when it is not one of OCTANE_OPTS
@@ -115,7 +116,17 @@ export const ENGINE_PRESETS = [
       // 10.5 mm lift (maxima.org, 'VQ OEM and Aftermarket Cam data'), where the earlier DE's
       // 238 / 240 is the same cam as 208 / 208 at 0.050 inch (my350z.com, 'VQ35 Camshaft Spec
       // Thread').
-      camDuration: 218, exhaustCamDuration: 218, springRate: 60,
+      camDuration: 218, exhaustCamDuration: 218, intakeLiftMm: 10.5, exhaustLiftMm: 10.5, springRate: 60,
+      // Valves 37.0-37.3 / 31.2-31.5 mm (engine-specs.net, from Nissan's service data; Ferrea's
+      // stock-size exhaust valve is 31.35). Ports: no Rev-Up head on a bench was found, so the
+      // earlier DE head's 283 / 185 cfm (the vq35hr's source), which the Rev-Up's is no worse than.
+      intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
+      // The runner length that puts both of Nissan's published peaks where it rates them; no
+      // measured total was found (the Rev-Up's upper half alone is about 150 mm).
+      runnerMm: 400,
+      // Phasers on both cams, hydraulic on the intake and electromagnetic on the exhaust (Ward's
+      // Auto; Nissan's CVTCS). Their range is not published: the model's usual (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -142,7 +153,9 @@ export const ENGINE_PRESETS = [
       // Cams: 248 / 248 degrees, 10.5 mm lift, as the Rev-Up's (maxima.org, 'VQ OEM and
       // Aftermarket Cam data'), so 218 / 218 at 0.050 inch the same way (see vq35de-revup).
       // The spring rate carries the 7500 redline with margin to spare.
-      camDuration: 218, exhaustCamDuration: 218, springRate: 68,
+      camDuration: 218, exhaustCamDuration: 218, intakeLiftMm: 10.5, exhaustLiftMm: 10.5, springRate: 68,
+      // Valves 36.6-36.9 / 30.2-30.5 mm, the later VQ35's (engine-specs.net).
+      intakeValveMm: 36.75, exhaustValveMm: 30.35,
       // Ports on a flow bench: the HR head flows about 304 cfm intake and 208 cfm exhaust per
       // cylinder at full lift, against about 283 and 185 for a stock (non-Rev-Up) DE head (Gord
       // Bush's HR vs DE flow test, data credited to SGSash / onpointdyno, my4dsc.com "VQ35 HR vs
@@ -151,6 +164,8 @@ export const ENGINE_PRESETS = [
       // valves instead, the model gave the HR the DE's ports, 200 and 141 cfm, and the HR fell
       // about 9% short of its rating.
       intakePortCfm: 304, exhaustPortCfm: 208,
+      // Runner and phasers as the Rev-Up's.
+      runnerMm: 400, vvt: 'dual',
       redline: 7500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -186,7 +201,12 @@ export const ENGINE_PRESETS = [
       // Cams: the OEM figures Cat Cams lists against its N54 set are 239 degrees intake and
       // 263 exhaust at 0.1 mm valve lift, 9.6 / 9.7 mm maximum lift (5150autosport.com, 'Cat
       // Cams camshaft set BMW N54').
-      camDuration: 184, exhaustCamDuration: 206, springRate: 58,
+      camDuration: 184, exhaustCamDuration: 206, intakeLiftMm: 9.6, exhaustLiftMm: 9.7, springRate: 58,
+      // Valves 31.4 / 28.0 mm (BMW's N54 technical data, workshop-manuals.com).
+      intakeValveMm: 31.4, exhaustValveMm: 28,
+      // Double VANOS. BMW gives the later N55 50 / 50 degrees and calls it more than the N54's
+      // without a figure for this one, so the model's usual range (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: {
@@ -204,7 +224,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : r < 4500 ? 8.5
         : r < 5500 ? 7.2 : r < 6500 ? 6.2 : 5.2)),
     },
-    parts: { injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -234,6 +254,10 @@ export const ENGINE_PRESETS = [
       // the published power and torque; the exhaust lobe is given the intake's for want of a
       // source.
       camDuration: 204, exhaustCamDuration: 204, springRate: 60,
+      // Valves 30.1 / 28.5 mm (Supertech's standard-size B58 listing).
+      intakeValveMm: 30.1, exhaustValveMm: 28.5,
+      // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: {
@@ -269,7 +293,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 13 : r < 4500 ? 11
         : r < 5500 ? 9 : r < 6500 ? 8 : r < 7500 ? 7 : 6.5)),
     },
-    parts: { injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -298,6 +322,10 @@ export const ENGINE_PRESETS = [
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Same short block and head as the M0.
       camDuration: 190, exhaustCamDuration: 190, springRate: 62,
+      // Valves 30.1 / 28.5 mm (Supertech's standard-size B58 listing).
+      intakeValveMm: 30.1, exhaustValveMm: 28.5,
+      // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
+      vvt: 'dual',
       redline: 7000,
     },
     induction: {
@@ -342,7 +370,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 17 : r < 4500 ? 14
         : r < 6500 ? 12 : r < 7500 ? 11 : 10.5)),
     },
-    parts: { injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -371,6 +399,9 @@ export const ENGINE_PRESETS = [
       // Direct injection only: the North American EA888.3 has no port injectors (the European
       // one is dual-injected).
       camDuration: 210, exhaustCamDuration: 210, springRate: 54,
+      // Phasers on both cams (Audi self-study programme 606); 60 degrees on the intake, as VW gives
+      // the generation before (automotivetechinfo.com, '2.0L EA888 TSI Engine').
+      vvt: 'dual', intakePhaserDeg: 60,
       redline: 6500,
     },
     induction: {
@@ -383,7 +414,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 16 : r < 3500 ? 14
         : r < 4500 ? 13 : r < 5500 ? 11.2 : r < 6500 ? 9.5 : 8.5)),
     },
-    parts: { injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -409,6 +440,9 @@ export const ENGINE_PRESETS = [
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Direct injection only, as the GTI.
       camDuration: 190, exhaustCamDuration: 190, springRate: 54,
+      // Phasers on both cams (Audi self-study programme 606); 60 degrees on the intake, as VW gives
+      // the generation before (automotivetechinfo.com, '2.0L EA888 TSI Engine').
+      vvt: 'dual', intakePhaserDeg: 60,
       redline: 6800,
     },
     induction: {
@@ -422,7 +456,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 16 : r < 3500 ? 17
         : r < 4500 ? 17 : r < 5500 ? 16.5 : r < 6500 ? 15.8 : 15.2)),
     },
-    parts: { injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   // ---------------------------------------------------------------------------------
@@ -465,9 +499,19 @@ export const ENGINE_PRESETS = [
       frictionLevel: 'older',
       // Cams: GM 12561721, which Chevrolet Performance lists as the stock cam of the 2001-2004
       // LS1 as well as the LQ4 and LQ9: 196 / 201 degrees at 0.050 inch, 116 degree lobe
-      // separation (Chevrolet Performance camshaft listing).
-      intakePortCfm: 243,
-      camDuration: 196, exhaustCamDuration: 201, springRate: 60,
+      // separation, 0.467 / 0.479 in lift (Chevrolet Performance camshaft listing). Installed
+      // straight up on that separation, as for every pushrod engine here: no ground-in advance
+      // is published.
+      // Head: the 241 casting, 2.00 / 1.55 in valves, benched at 28 inches of water in Speed
+      // Parts Testing's LS cathedral-port head test (speedmaster79.com, 'The Ultimate Chevrolet
+      // LS Cylinder Head Test'): 244 cfm intake and 206 cfm exhaust at peak (193 exhaust at
+      // 0.500 in). Estimated from the valves, the model gave the exhaust port 154 cfm.
+      intakePortCfm: 243, exhaustPortCfm: 206, exhaustValveMm: 39.4,
+      camDuration: 196, exhaustCamDuration: 201, intakeLiftMm: 11.86, exhaustLiftMm: 12.17,
+      lsaDeg: 116, iclDeg: 116, springRate: 60,
+      // Runner: 262 mm in the LS1 / LS6 car intake (corvetteforum.com, 'Intake specifications') and
+      // about 90 mm of port to the valve.
+      runnerMm: 350,
       redline: 6000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -500,8 +544,16 @@ export const ENGINE_PRESETS = [
       // Cams: GM 12565308, the 2002-2004 LS6 cam, 204 / 218 degrees at 0.050 inch, 0.550 /
       // 0.547 in lift, 117.5 degree lobe separation (GM's listing; the exhaust lift as
       // corrected by GM's engineers on ls1tech.com, 'LS6 camshaft specs').
-      intakePortCfm: 278,
-      camDuration: 204, exhaustCamDuration: 218, springRate: 60,
+      // Exhaust: 195 cfm at 0.550 in, the 1.55 in valve (ls1tech.com, '862/706 vs 243').
+      intakePortCfm: 278, exhaustPortCfm: 195, exhaustValveMm: 39.4,
+      // Springs: GM fitted the LS6 with a stiffer spring than the LS1's (the 'LS6 spring' LS1
+      // owners fit to rev past 6,000). The slider is set where it holds the valves on this cam
+      // COEFF.SPRING_MARGIN_RPM past the limiter on a pushrod valvetrain, as GM sized it.
+      camDuration: 204, exhaustCamDuration: 218, intakeLiftMm: 13.97, exhaustLiftMm: 13.89,
+      lsaDeg: 117.5, iclDeg: 117.5, springRate: 74,
+      // Runner: 262 mm in the LS1 / LS6 car intake (corvetteforum.com, 'Intake specifications') and
+      // about 90 mm of port to the valve.
+      runnerMm: 350,
       redline: 6500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -538,8 +590,13 @@ export const ENGINE_PRESETS = [
       // Head: the 317 casting, which the Sloppy Mechanics LS head wiki ('LSX Head cast numbers /
       // flow / swap info') benches beside the LS1's 241 on one table: 240 cfm peak intake against the
       // 241's 227. Carried onto the 28 inch bench the LS1's 243 cfm comes from by that ratio.
-      intakePortCfm: 257,
-      camDuration: 196, exhaustCamDuration: 201, springRate: 60,
+      // Exhaust as the 243 casting's, whose large-chamber version it is.
+      intakePortCfm: 257, exhaustPortCfm: 195, exhaustValveMm: 39.4,
+      camDuration: 196, exhaustCamDuration: 201, intakeLiftMm: 11.86, exhaustLiftMm: 12.17,
+      lsaDeg: 116, iclDeg: 116, springRate: 60,
+      // The Gen III truck intake manifold, one part on the 4.8, 5.3 and 6.0. No published
+      // runner length was found; 300 mm is the model's own tuned length for the 5.3.
+      runnerMm: 300,
       redline: 5600,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -573,8 +630,13 @@ export const ENGINE_PRESETS = [
       // Head: the 706 / 862 casting, which the Sloppy Mechanics LS head wiki ('LSX Head cast numbers /
       // flow / swap info') benches beside the LS1's 241 on one table: 226 cfm peak intake against the
       // 241's 227. Carried onto the 28 inch bench the LS1's 243 cfm comes from by that ratio.
-      intakePortCfm: 243,
-      camDuration: 191, exhaustCamDuration: 190, springRate: 60,
+      // The same 1.55 in exhaust valve as the LS1's, through a port no bench table was found for.
+      intakePortCfm: 243, exhaustValveMm: 39.4,
+      camDuration: 191, exhaustCamDuration: 190, intakeLiftMm: 11.61, exhaustLiftMm: 11.84,
+      lsaDeg: 114, iclDeg: 114, springRate: 60,
+      // The Gen III truck intake manifold, one part on the 4.8, 5.3 and 6.0. No published
+      // runner length was found; 300 mm is the model's own tuned length for the 5.3.
+      runnerMm: 300,
       redline: 5800,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -604,8 +666,13 @@ export const ENGINE_PRESETS = [
       // Cams: the 4.8 shares the LM7's truck cam, 191 / 190 degrees at 0.050 inch, 0.457 /
       // 0.466 in lift (cartipsdaily.com, '4.8 LS Engine Specs').
       // Head: the 706 / 862 truck casting, as the LM7 (243 cfm on the LS1's bench).
-      intakePortCfm: 243,
-      camDuration: 191, exhaustCamDuration: 190, springRate: 60,
+      // The same 1.55 in exhaust valve as the LS1's, through a port no bench table was found for.
+      intakePortCfm: 243, exhaustValveMm: 39.4,
+      camDuration: 191, exhaustCamDuration: 190, intakeLiftMm: 11.61, exhaustLiftMm: 11.84,
+      lsaDeg: 114, iclDeg: 114, springRate: 60,
+      // The Gen III truck intake manifold, one part on the 4.8, 5.3 and 6.0. No published
+      // runner length was found; 300 mm is the model's own tuned length for the 5.3.
+      runnerMm: 300,
       redline: 6000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -619,10 +686,11 @@ export const ENGINE_PRESETS = [
     years: '2015',
     blurb: 'A modern pushrod V8 with two spark plugs per cylinder and big 2.14 in intake valves. The twin plugs burn the charge fast, so it needs less spark advance than a one-plug engine.',
     factory: {
-      // 2015 Jeep Grand Cherokee SRT: 475 hp @ 6000, 470 lb-ft @ 4300 (Jeep's launch
-      // release; cars.com specifications).
-      crankHp: 475, crankHpRpm: 6000,
-      crankTq: 470, crankTqRpm: 4300,
+      // 2015 Dodge Challenger SRT 392, six-speed manual: 485 hp @ 6100, 475 lb-ft @ 4200
+      // (manufacturer figures on cars.com and carbuzz.com). The manual car is the one without
+      // cylinder deactivation, whose cam this is; the automatic Jeep's 475 hp is another grind.
+      crankHp: 485, crankHpRpm: 6100,
+      crankTq: 475, crankTqRpm: 4200,
       displacementL: 6.42,
     },
     engine: {
@@ -638,13 +706,173 @@ export const ENGINE_PRESETS = [
       // Cams: the non-MDS 6.4 cam, 215 / 221 degrees at 0.050 inch, 0.574 / 0.541 in lift, 121
       // degree lobe separation (8020automotive.com, '6.4 HEMI Camshaft Upgrade Guide'; the
       // same figures on lxforums.com, '6.4L Stock Cam Specifications').
-      camDuration: 215, exhaustCamDuration: 221, springRate: 60,
+      // Springs: set where they hold this cam's valves COEFF.SPRING_MARGIN_RPM past the 6,400
+      // limiter on a pushrod valvetrain, as the factory sized them.
+      // Head: 2.14 / 1.65 in valves, the intake port about 340 cfm (challengerforum.com, 'Hemi
+      // heads'). Rockers 1.65:1 (Brian Tooley Racing's 6.4 cam sheet).
+      intakePortCfm: 340, exhaustValveMm: 41.9, rockerRatio: 1.65,
+      camDuration: 215, exhaustCamDuration: 221, intakeLiftMm: 14.58, exhaustLiftMm: 13.74,
+      lsaDeg: 121, iclDeg: 121, springRate: 73,
       redline: 6400,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // Factory injectors are about 40 lb/hr (about 420 cc/min): the 440 cc option.
     parts: { injectorIdx: 1, exhaustDiaIdx: 4, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  // ---------------------------------------------------------------------------------
+  // FLAT ENGINES (boxers). Two banks of cylinders lying opposite each other on one crank:
+  // to the physics a two-bank engine like a V (two heads, two sets of cams, two collectors;
+  // `bankCount`, hardware.js), with a main bearing between each pair of throws like an
+  // inline (five on a flat four, seven on a flat six).
+  //
+  // Cams: where a maker or a cam grinder publishes the stock card, it is used. A duration
+  // quoted at the valve's opening ("advertised", or "seat to seat") is converted to 0.050
+  // inch through the model's own lift curve at 0.1 mm, the convention the N54's 0.1 mm
+  // figures above convert by; checked against the one boxer with both figures published,
+  // the EJ257 (256 advertised converts to 199, against Crower's measured 204 at 0.050).
+  {
+    id: 'fa20d',
+    name: 'Subaru FA20D (BRZ)',
+    manufacturer: 'Subaru',
+    years: '2013-2016',
+    blurb: 'A square 2.0 litre flat four at 12.5:1, revving to 7450 with its power right at the top. No turbo to hide behind: every horsepower here is breathing, so it is the cleanest engine in the app for learning what cam and spark do to a naturally aspirated four.',
+    factory: {
+      // 2013 Subaru BRZ: 200 hp @ 7000, 151 lb-ft @ 6400-6600 (Subaru of America
+      // specifications; the Toyota 86 / Scion FR-S share the engine and the rating).
+      crankHp: 200, crankHpRpm: 7000,
+      crankTq: 151, crankTqRpm: 6400,
+      displacementL: 2.00,
+    },
+    engine: {
+      configuration: 'H4',
+      // 86 x 86 mm, 12.5:1, aluminium block and heads, Toyota D-4S injection (direct and
+      // port; the model runs it direct, where its knock margin comes from). Subaru, Toyota.
+      bore: 86, stroke: 86,
+      compression: 12.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      // DOHC, four valves, roller rockers on hydraulic lash adjusters; 35 mm intake valves.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller', intakeValveMm: 35,
+      // A 12.5:1 factory bottom end: see `highCompressionBottomEnd` (engine.js).
+      highCompressionBottomEnd: true,
+      // Cams: the OEM figures HKS lists against its FA20 step-one cams, 255 / 252 degrees with
+      // 11.0 mm lift both (HKS product data; dsportmag.com, 'HKS FA20 camshafts'), converted
+      // at 0.1 mm (see above): 201 / 198 at 0.050 inch. Not fitted: power lands on the rating
+      // with these.
+      camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 11, exhaustLiftMm: 11,
+      // Ports at full lift on a flow bench: 265 / 180 cfm (dsportmag.com, 'WRX vs BRZ FA20
+      // Cylinder Heads', which also measures the 35 mm valve).
+      intakePortCfm: 265, exhaustPortCfm: 180,
+      springRate: 64,
+      // Dual AVCS: phasers on both cams, 60 degrees of intake advance and 54 of exhaust retard
+      // (crank degrees; australiancar.reviews, 'Subaru FA20D engine'). The factory schedule
+      // moves the intake cam to best filling (factoryIntakeSchedule).
+      vvt: 'dual', intakePhaserDeg: 60, exhaustPhaserDeg: 54,
+      redline: 7450,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    // US premium (91): Subaru rates and requires it.
+    parts: { injectorIdx: 0, exhaustDiaIdx: 1, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'fa20dit',
+    name: 'Subaru FA20DIT (WRX)',
+    manufacturer: 'Subaru',
+    years: '2015-2021',
+    blurb: 'The same square FA20 block with direct injection, a twin-scroll turbo and 10.6:1 compression: 268 hp where the BRZ makes 200, and its torque from 2000 RPM. Load the two side by side to see what boost buys on an identical bore and stroke.',
+    factory: {
+      // 2015 Subaru WRX: 268 hp @ 5600, 258 lb-ft @ 2000-5200 (Subaru of America).
+      crankHp: 268, crankHpRpm: 5600,
+      crankTq: 258, crankTqRpm: 2000,
+      // Rated as a torque plateau, which the factory engine computer holds by trimming boost
+      // (its torque limit; factoryCalibration): the engine could make more, and tuners raise it.
+      torqueCapped: true,
+      displacementL: 2.00,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'H4',
+      // 86 x 86 mm, 10.6:1, direct injection only (Subaru).
+      bore: 86, stroke: 86,
+      compression: 10.6,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller', intakeValveMm: 34,
+      // Cams: 236 / 246 degrees seat to seat, 10.24 / 10.14 mm lift (comeanddriveit.com,
+      // 'FA20DIT specifications'), converted at 0.1 mm (see above): 183 / 191 at 0.050 inch.
+      camDuration: 183, exhaustCamDuration: 191, intakeLiftMm: 10.24, exhaustLiftMm: 10.14,
+      // Ports: the same DSPORT test as the FA20D's. The exhaust within 5 cfm of the BRZ's 180
+      // and 80% of the intake, so 221 / 177.
+      intakePortCfm: 221, exhaustPortCfm: 177,
+      springRate: 58,
+      // Dual AVCS, as the FA20D; its range is not published for the turbo engine, so the
+      // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
+      vvt: 'dual',
+      redline: 6700,
+    },
+    induction: {
+      // Garrett MGT2259S twin-scroll on the small turbine (COMPRESSOR_OPTS). The target follows
+      // stock WRX logs, about 9 psi at 1500 while it spools and 17 from 2500 (owners' Accessport
+      // logs on nasioc.com and wrxforums); the torque limit then trims it to hold 258 lb-ft, as
+      // the factory engine computer does. Past 4500 it tapers faster than the logs' 15 psi at
+      // 6000, to 14 at 5500 and 10 at 6500: the model fills a little better per psi than the
+      // real engine, and this puts the power peak at 5900-6200, inside 500 RPM of the rated
+      // 5600, and 4% down at the limiter, where the logged boost holds it flat to 6700.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('mgt2259s'),
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 9 : r < 4500 ? 17 : r < 5500 ? 16
+        : r < 6500 ? 14 : 10)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'ej257',
+    name: 'Subaru EJ257 (WRX STI)',
+    manufacturer: 'Subaru',
+    years: '2008-2018',
+    blurb: 'The big-bore, short-stroke 2.5 litre turbo flat four with 8.2:1 compression and port injection: an older recipe than the FA, and the engine behind the unequal-length boxer rumble. Low compression is the price of its boost.',
+    factory: {
+      // 2008-2018 WRX STI (US): 305 hp @ 6000, 290 lb-ft @ 4000 (Subaru of America).
+      crankHp: 305, crankHpRpm: 6000,
+      crankTq: 290, crankTqRpm: 4000,
+      // Its drive-by-wire engine computer (2008 on) limits requested torque; the model's
+      // factoryTorqueLimit holds the rating, as the FA20DIT's.
+      torqueCapped: true,
+      displacementL: 2.46,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'H4',
+      // 99.5 x 79 mm, 8.2:1, sequential port injection (Subaru).
+      bore: 99.5, stroke: 79,
+      compression: 8.2,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      // DOHC, four valves, shim-under-bucket followers.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Cams: the US STI's stock cams, 204 / 208 degrees at 0.050 inch, 9.60 / 9.78 mm lift,
+      // 256 / 256 advertised (Crower's stock-cam listing in its Subaru catalogue). Published at
+      // 0.050 inch, so used as they are.
+      camDuration: 204, exhaustCamDuration: 208, intakeLiftMm: 9.6, exhaustLiftMm: 9.78,
+      springRate: 58,
+      // Dual AVCS on the 2008-on US STI (W25 heads; intake and exhaust phasers, which is why
+      // aftermarket STI cams are sold 'for dual AVCS'). Its range is not published, so the
+      // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
+      vvt: 'dual',
+      redline: 6700,
+    },
+    induction: {
+      // IHI VF48 (COMPRESSOR_OPTS) on the small turbine. The target is what stock STI logs
+      // show: about 11 psi at 2500 while it spools, 16 psi at 3500-4500 tapering to 13 at 6500
+      // (owners' Accessport logs on nasioc.com and iwsti.com, 14-15 by the limiter; a psi under
+      // them at the top puts the power peak at the rated 6000, where the logged boost holds it
+      // flat to 6700). The torque limit holds the rated 290 lb-ft, as the drive-by-wire ECU's
+      // requested-torque tables do.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('vf48'),
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 8 : r < 3500 ? 11 : r < 4500 ? 16
+        : r < 5500 ? 15.5 : r < 6500 ? 15 : 13)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
 ];
 
@@ -714,7 +942,7 @@ function hardwareFor(preset) {
 /**
  * The breakpoints a preset's tables are generated on when none are asked for: the game's own 8
  * × 6 grid (`GAME_LAYOUT`, 800-7,500 RPM by 20-200 kPa), which is quick to read and tune on
- * any screen, wherever the engine fits inside it.
+ * any screen, wherever the engine fits inside it and has no factory cam phasers.
  * @param {Preset} preset
  * @param {{rpmCount?: number, loadCount?: number}} [depth] the target computer's table size:
  * @returns {import('./layouts.js').Layout}
@@ -722,7 +950,13 @@ function hardwareFor(preset) {
 export function presetLayout(preset, depth = {}) {
   const redline = preset.engine.redline ?? 7000;
   const peakMapKpa = peakMapKpaOf({ turboOn: preset.induction.turboOn, boostCurve: preset.induction.boost });
-  if (!depth.rpmCount && !depth.loadCount && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
+  // An engine with factory cam phasers fills by where its cam sits, which its schedule moves
+  // 20-30 degrees between the game grid's load rows: the air bends between them faster than
+  // the straight lines its ECU reads, and no VE on those breakpoints fits every throttle (a
+  // phased EJ257 stayed 3% lean at 1500 RPM, 135 kPa, after every Correct VE from logs; on
+  // these it tunes clean). Its tables are sized, as a cam-controlled factory ECU's are.
+  const phased = VVT_OPTS.find((o) => o.id === (preset.engine.vvt ?? 'none'))?.intake ?? false;
+  if (!depth.rpmCount && !depth.loadCount && !phased && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
   return engineLayout({ redline, peakMapKpa, ...depth });
 }
 
@@ -735,6 +969,9 @@ export function benchEngineOf(preset) {
   return {
     ...e,
     ...(e.runnerTuneRpm == null && !preset.induction.turboOn && preset.factory?.crankTqRpm ? { runnerTuneRpm: preset.factory.crankTqRpm } : {}),
+    // A boosted engine's intake is made for its own redline and stays the length it is when the
+    // rev limit is raised.
+    ...(e.runnerTuneRpm == null && preset.induction.turboOn ? { runnerTuneRpm: Math.round((e.redline ?? 7000) * COEFF.BREATH_TUNE_SHARE_OF_REDLINE) } : {}),
     manifoldCam: e.manifoldCam ?? { camDuration: e.camDuration, exhaustCamDuration: e.exhaustCamDuration ?? e.camDuration },
   };
 }
@@ -1098,6 +1335,31 @@ export function factoryCalibrationOn(preset, layout) {
   return factoryCalibration(preset, layout);
 }
 
+/** Worked out once an engine: finding the schedule fills the cylinder at every cam position. */
+const FACTORY_VVT = new Map();
+/**
+ * The cam-phaser settings a preset leaves the factory with: what its VVT page calls factory.
+ * @param {Preset} preset
+ * @returns {ReturnType<typeof defaultEcuCalibration>['vvt']}
+ */
+export function factoryVvtOf(preset) {
+  if (!FACTORY_VVT.has(preset.id)) FACTORY_VVT.set(preset.id, factoryCalibration(preset).ecu.vvt);
+  return FACTORY_VVT.get(preset.id);
+}
+
+/**
+ * The spark plug gap an engine leaves the factory with, mm, to BUILD's tenth. A boosted engine
+ * is gapped tighter, because the denser charge takes more voltage to jump: 0.030 in (0.76 mm)
+ * on the B58 and N54, 0.8 mm on the EA888, 0.032 in (0.81 mm) on the EJ257, as the plugs'
+ * sellers list the factory part (ECS Tuning, BMW Tuning, RallySport Direct). The FA20DIT's was
+ * not found; it is given the same. At the default 1.0 mm a B58 ran at its coils' limit
+ * stock, and a point more compression misfired on half its events.
+ * @param {Preset|null|undefined} preset
+ */
+export function stockPlugGapMm(preset) {
+  return preset?.parts?.plugGapMm ?? 1.0;
+}
+
 /**
  * Everything the app needs to switch to this engine, as one patch.
  *
@@ -1132,6 +1394,8 @@ export function applyPreset(preset, layout = null) {
     factoryInjIdx: preset.parts.injectorIdx,
     ecuInjectorCc: INJECTOR_OPTS[preset.parts.injectorIdx].cc,
     ...presetTank(preset),
+    // The plugs it left the factory with (`stockPlugGapMm`).
+    plugGapMm: stockPlugGapMm(preset),
     exhaustDiaIdx: preset.parts.exhaustDiaIdx,
     ve, timing, afr,
     // The breakpoints the three tables are on, kept with them.
@@ -1169,7 +1433,7 @@ export function applyPreset(preset, layout = null) {
 export const CUSTOM_ENGINE_LIMITS = Object.freeze({
   bore: { min: 75, max: 105, step: 0.5, unit: 'mm', why: 'Outside this range the simulator\'s physics has not been checked.' },
   stroke: { min: 65, max: 102, step: 0.5, unit: 'mm', why: 'Outside this range the simulator\'s physics has not been checked.' },
-  compression: { min: 8.5, max: 13, step: 0.1, unit: ':1', why: 'Outside this range the simulator\'s physics has not been checked.' },
+  compression: { min: 8.0, max: 13, step: 0.1, unit: ':1', why: 'Outside this range the simulator\'s physics has not been checked.' },
   redline: {
     min: 4000, max: 11000, step: 100, unit: 'rpm',
     why: 'Past 11,000 rpm is racing-engine territory the simulator has no published engine to check against.',
@@ -1282,7 +1546,7 @@ export function validateCustomEngine(spec) {
       // the stock rate. A 9000-RPM engine on stock springs floats its valves at 8000, which
       // no one who chose that redline would build.
       camDuration, exhaustCamDuration,
-      springRate: springRateFor(/** @type {number} */ (redline), Math.max(camDuration, exhaustCamDuration)),
+      springRate: springRateFor(/** @type {number} */ (redline), Math.max(camDuration, exhaustCamDuration), null, valvetrain),
       redline: /** @type {number} */ (redline),
       valvetrain, valvesPerCyl, bottomEnd,
     },
@@ -1366,7 +1630,7 @@ export function stockModsOf(build) {
  *
  * @param {{engineConfig: object, turboOn: boolean, boostCurve: number[], turbineIdx: number,
  *   turbineCount?: number, compressorIdx: number, injIdx: number, exhaustDiaIdx: number,
- *   octaneIdx: number, ethanolPct?: number, mods?: object, blowerId?: string|null, presetId?: string|null,
+ *   octaneIdx: number, ethanolPct?: number, plugGapMm?: number, mods?: object, blowerId?: string|null, presetId?: string|null,
  *   factoryInduction?: {turboOn: boolean, turbineIdx: number, turbineCount?: number, compressorIdx: number, boostCurve: number[]}|null,
  *   portKit?: {injIdx: number, ecuInjectorCc: number}|null}} build the BUILD
  *   slice (or the fields of it named)

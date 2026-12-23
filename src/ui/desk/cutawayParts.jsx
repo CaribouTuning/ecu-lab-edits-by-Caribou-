@@ -168,7 +168,7 @@ export function Labels({ items, W }) {
 // Firing orders, by cylinder number: an inline four 1-3-4-2, an inline six 1-5-3-6-2-4, the
 // 60° V6 1-2-3-4-5-6 (odd bank 1-3-5), GM's cross-plane V8 1-8-7-2-6-5-4-3 (odd bank 1-3-5-7,
 // fired unevenly: 0°, 180°, 450°, 630°).
-export const FIRING = /** @type {Record<string, number[]>} */ ({ I4: [1, 3, 4, 2], I6: [1, 5, 3, 6, 2, 4], V6: [1, 2, 3, 4, 5, 6], V8: [1, 8, 7, 2, 6, 5, 4, 3] });
+export const FIRING = /** @type {Record<string, number[]>} */ ({ I4: [1, 3, 4, 2], I6: [1, 5, 3, 6, 2, 4], V6: [1, 2, 3, 4, 5, 6], V8: [1, 8, 7, 2, 6, 5, 4, 3], H4: [1, 3, 2, 4], H6: [1, 6, 2, 4, 3, 5] });
 
 /**
  * The cylinders a diagram draws, front to back, and how far behind cylinder 1 each fires.

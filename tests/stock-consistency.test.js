@@ -168,9 +168,9 @@ describe('the advisor judges a turbo by the boost it makes', () => {
     const tables = { ve: extended.ve, timing: extended.timing.map((row) => row.map((v) => v + 6)), afr: extended.afr, layout: extended.layout };
     const a = adviseWithPull(eng, tables);
     // What the turbo makes with no protection cutting it: a cell held out of reach only by
-    // a knock or injector-duty cut is still the tune's to fix, and is reached once the knock
-    // (or the injector) is sorted.
-    const uncut = makeEngine({ preset: 'vq35de-revup', build: eng.build, cal: { 'protect.knockEnabled': false, 'protect.dutyEnabled': false } }).pull(100);
+    // a knock, lean or injector-duty cut is still the tune's to fix, and is reached once the
+    // knock (or the injector) is sorted.
+    const uncut = makeEngine({ preset: 'vq35de-revup', build: eng.build, cal: { 'protect.knockEnabled': false, 'protect.dutyEnabled': false, 'protect.leanEnabled': false } }).pull(100);
     const boostAt = (rpm) => S.interp1(uncut.points.map((q) => q.rpm), uncut.points.map((q) => q.boostPsi), rpm);
     // Timing 6° past a knock-limited calibration is flagged somewhere: the test has teeth.
     expect(a.overAdvanced.length).toBeGreaterThan(0);
@@ -186,7 +186,9 @@ describe('the advisor judges a turbo by the boost it makes', () => {
     };
     const loadAxis = S.layoutById(tables.layout).timing.load;
     for (const c of a.overAdvanced) {
-      // Every flagged cell is one the engine reads: the pull's pressure, where the cell is in
+      // The rows past the reach only follow the row under them, and say so.
+      if (c.beyondReach) continue;
+      // Every other flagged cell is one the engine reads: the pull's pressure, where the cell is in
       // force, past the row BELOW it. Between two rows the ECU blends them, so on the game
       // grid a 200 kPa cell carries half the answer at 177 kPa although no pull reaches 200.
       const below = c.ri + 1 < loadAxis.length ? loadAxis[c.ri + 1] : 0;

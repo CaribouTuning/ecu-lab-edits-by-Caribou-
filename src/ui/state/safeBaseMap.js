@@ -251,14 +251,25 @@ const KNOCK_SEEN_DEG = 0.2;
 function stillUnsafe(p) {
   const has = (...t) => p.events.some((e) => t.includes(e.type));
   if (p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) || has('knock', 'unheardknock', 'knockprot')) return 'knocks with the spark as low as the map can take it';
+  if (sparkPastTdc(p)) return 'stays off knock only with the spark fired after top dead centre, which gives away the power the boost adds and cooks the exhaust. It needs less boost, cooler air (an intercooler), better fuel or less compression';
   if (has('lean', 'leanprot')) return 'runs lean where the map has nothing left to add';
   if (has('egtprot')) return 'runs its exhaust hot enough that the engine computer adds fuel to protect it';
   if (has('missedmix')) return 'misses the mixture the map asks for, where the fuel system cannot follow it';
   return 'logs what the map cannot take out';
 }
 
+/** Above this a turbo is on its boost, not spooling, RPM. */
+const ON_BOOST_RPM = 3000;
+/**
+ * Whether knock holds the spark past top dead centre on full boost: quiet, but no tune. A turbo
+ * briefly fires that late as it spools; an engine that must do it all the way up has parts or
+ * fuel that do not suit the boost, and no tuner would hand it back.
+ * @param {any} p
+ */
+const sparkPastTdc = (p) => p.points.some((q) => q.rpm >= ON_BOOST_RPM && q.boostPsi > 1 && q.threshold < 0);
+
 /** Whether a pull is safe to make again: no knock, and no lean the map could have fixed. */
-const isClean = (p) => !p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG)
+const isClean = (p) => !p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) && !sparkPastTdc(p)
   && !p.events.some((e) => unsafe(e) && !(e.type !== 'knock' && p.points.some((q) => q.fuelLimited)));
 
 /** How far off target the VE must read before a correction is made, as a share. */

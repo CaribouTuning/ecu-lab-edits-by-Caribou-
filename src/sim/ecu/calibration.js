@@ -218,7 +218,8 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       minOilC: 20,
     },
     idle: {
-      target: curve(ECT_AXIS, () => 800),
+      // Fast idle on a cold engine, down to the warm speed by 70 °C: about 1,100 RPM at 20 °C.
+      target: curve(ECT_AXIS, (t) => 800 + Math.min(500, Math.max(0, 70 - t) * 6)),
       // Idle air is throttle opening (throttle.js): a plate's open area grows quickly off its
       // rest, so a warm engine idles on about 3%, a cold one on a little more.
       baseAir: curve(ECT_AXIS, (t) => Math.max(2.7, 3.8 - t * 0.0135)),
