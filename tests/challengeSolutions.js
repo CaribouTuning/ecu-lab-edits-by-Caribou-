@@ -29,11 +29,11 @@ export const CHALLENGE_SOLUTIONS = {
   'pump-gas-v8': (s) => sparkClean(airAndFuel(setBuild(s, { ...boltOns(s.build), injIdx: 1 }))),
   // The bolt-ons and the cam are already on: correct the airflow from the log, then the spark.
   breathe: (s) => sparkClean(veFix(mafFix(veFix(mafFix(s), 2)), 2)),
-  // 91, the Large compressor (COMPRESSOR_OPTS[2]) and 7 psi more, then a calibration for it
-  // (8 psi more takes the exhaust to 853 °C: the limit the challenge teaches).
+  // 91, the Large compressor (COMPRESSOR_OPTS[2]) and 7 psi more, then a calibration for it.
+  // The same boost on the factory compressor runs out of map at 360 whp.
   'big-turbo-91': (s) => sparkClean(reset(moreBoost(setBuild(s, { octaneIdx: 0, compressorIdx: 2 }), 7))),
   // E85 (OCTANE_OPTS[3]), 850 cc injectors (INJECTOR_OPTS[4]) and 6 psi more.
   'e85-gti': (s) => sparkClean(airAndFuel(reset(moreBoost(setBuild(s, { octaneIdx: 3, injIdx: 4 }), 6)))),
-  // 3 psi more puts back what the altitude took.
+  // 1 psi more puts back what the altitude took; 3 is a tuner's margin.
   'mile-high': (s) => sparkClean(reset(moreBoost(s, 3))),
 };
