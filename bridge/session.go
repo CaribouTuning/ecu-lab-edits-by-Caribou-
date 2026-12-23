@@ -32,6 +32,7 @@ type Status struct {
 	Message  string   `json:"message"`
 	Error    string   `json:"error,omitempty"`
 	Progress float64  `json:"progress"`
+	Note     string   `json:"note,omitempty"`
 	EcuID    string   `json:"ecuId,omitempty"`
 	Device   string   `json:"device,omitempty"`
 	Backup   string   `json:"backup,omitempty"`
@@ -79,7 +80,7 @@ func (s *Session) say(phase, message string, progress float64) {
 }
 
 // start runs one job at a time. A job that fails leaves the phase it returns.
-func (s *Session) start(from []string, job func() (string, error)) error {
+func (s *Session) start(from []string, to string, job func(was string) (string, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.busy {
@@ -93,11 +94,13 @@ func (s *Session) start(from []string, job func() (string, error)) error {
 		return fmt.Errorf("not possible while the session is %q", s.st.Phase)
 	}
 	s.busy = true
-	s.st.Error = ""
+	// Already the new phase when the request is answered, so a poll cannot see the old one.
+	was := s.st.Phase
+	s.st.Phase, s.st.Error, s.st.Message, s.st.Progress, s.st.Note = to, "", "", 0, ""
 	release := stayAwake()
 	go func() {
 		defer release()
-		phase, err := job()
+		phase, err := job(was)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.busy = false
@@ -433,21 +436,29 @@ func (s *Session) write(rom []byte) (int, error) {
 	if base == nil {
 		return 0, errors.New("read the ECU first")
 	}
-	rom, n, err := checkTune(base, rom, dev)
+	out, n, err := checkTune(base, rom, dev)
 	if err != nil {
 		return 0, err
 	}
-	return n, s.start([]string{ready, written, interrupted}, func() (string, error) {
-		s.forget()
+	note := ""
+	if !bytes.Equal(out, rom) {
+		note = "The file's second checksum was put right before writing, so the ECU holds a corrected copy of your file"
+	}
+	rom = out
+	return n, s.start([]string{ready, written, interrupted}, writing, func(was string) (string, error) {
+		s.forget(was)
+		s.mu.Lock()
+		s.st.Note = note
+		s.mu.Unlock()
 		return s.put(rom, "tune")
 	})
 }
 
 // forget marks what the ECU holds as unknown until a write is confirmed.
-func (s *Session) forget() {
+func (s *Session) forget(was string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.st.Phase == interrupted {
+	if was == interrupted {
 		s.holds = nil
 	}
 }
@@ -459,8 +470,8 @@ func (s *Session) restore() error {
 	if base == nil {
 		return errors.New("read the ECU first")
 	}
-	return s.start([]string{ready, written, interrupted}, func() (string, error) {
-		s.forget()
+	return s.start([]string{ready, written, interrupted}, writing, func(was string) (string, error) {
+		s.forget(was)
 		return s.put(base, "backup")
 	})
 }
@@ -471,7 +482,7 @@ func (s *Session) finish(force bool) error {
 	if force {
 		from = append(from, interrupted)
 	}
-	return s.start(from, func() (string, error) {
+	return s.start(from, idle, func(string) (string, error) {
 		s.say(idle, "Restarting the ECU", 0)
 		if s.np != nil {
 			_, _ = s.np.run("stopkernel", 10*time.Second, nil)

@@ -58,6 +58,7 @@ All need the header `x-bridge-code`. Jobs answer at once; poll `/status`.
 | `GET /status` | version, serial ports, chips, and the session: phase, message, progress, error, log |
 | `POST /read` `{port, device}` | read, check and back up |
 | `GET /rom` | what the ECU holds |
+| `GET /original` | what it held when it was read |
 | `POST /write` (the file) | check the file, write it, confirm it |
 | `POST /restore` | put back what the ECU held when it was read |
 | `POST /finish` | restart the ECU and let go of the cable; `?force=yes` after an unfinished write |

@@ -58,7 +58,7 @@ func settle(t *testing.T, s *Session) Status {
 
 func readECU(t *testing.T, s *Session, e *fakeECU) Status {
 	t.Helper()
-	if err := s.start([]string{idle, ready}, func() (string, error) { return s.read(e.path, deviceByName("7058")) }); err != nil {
+	if err := s.start([]string{idle, ready}, reading, func(string) (string, error) { return s.read(e.path, deviceByName("7058")) }); err != nil {
 		t.Fatal(err)
 	}
 	return settle(t, s)
@@ -96,14 +96,25 @@ func TestReadWriteAndFinish(t *testing.T) {
 		t.Fatal("reading wrote to the ECU")
 	}
 	tuned := tuneOf(rom)
-	if n, err := s.write(tuned); err != nil || n < 3 {
+	came := bytes.Clone(rom) // as from an app that knows only the whole-file checksum
+	came[0x5010] ^= 3
+	came[0x9100] ^= 1
+	sealWhole(came)
+	if n, err := s.write(came); err != nil || n < 3 {
 		t.Fatal(n, err)
 	}
-	must(t, settle(t, s), written)
+	if p := s.status().Phase; p != writing {
+		t.Fatal("still", p)
+	}
+	st = settle(t, s)
+	must(t, st, written)
+	if !strings.Contains(st.Note, "second checksum") {
+		t.Fatal(st.Note)
+	}
 	if !bytes.Equal(e.rom, tuned) {
 		t.Fatal("the ECU does not hold the tune")
 	}
-	if e.erases != 3 { // 0x5000, 0x8000 and the last, where the checksum is
+	if e.erases != 4 { // 0x5000, 0x8000, and the two that hold the checksums
 		t.Fatalf("%d blocks erased", e.erases)
 	}
 	if err := s.finish(false); err != nil {

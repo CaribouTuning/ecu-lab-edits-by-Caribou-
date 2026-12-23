@@ -63,11 +63,11 @@ func handler(s *Session, code string) http.Handler {
 			reply(w, 400, map[string]string{"error": "choose the cable's port and the ECU's chip"})
 			return
 		}
-		done(w, s.start([]string{idle, ready, written}, func() (string, error) { return s.read(b.Port, d) }))
+		done(w, s.start([]string{idle, ready, written}, reading, func(string) (string, error) { return s.read(b.Port, d) }))
 	})
-	mux.HandleFunc("GET /rom", func(w http.ResponseWriter, _ *http.Request) {
+	send := func(w http.ResponseWriter, pick func() []byte) {
 		s.mu.Lock()
-		rom := s.holds
+		rom := pick()
 		s.mu.Unlock()
 		if rom == nil {
 			reply(w, 404, map[string]string{"error": "nothing has been read"})
@@ -75,7 +75,9 @@ func handler(s *Session, code string) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write(rom)
-	})
+	}
+	mux.HandleFunc("GET /rom", func(w http.ResponseWriter, _ *http.Request) { send(w, func() []byte { return s.holds }) })
+	mux.HandleFunc("GET /original", func(w http.ResponseWriter, _ *http.Request) { send(w, func() []byte { return s.first }) })
 	mux.HandleFunc("POST /write", func(w http.ResponseWriter, r *http.Request) {
 		rom, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 		if err == nil {
