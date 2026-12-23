@@ -594,6 +594,9 @@ export const ENGINE_PRESETS = [
       intakePortCfm: 257, exhaustPortCfm: 195, exhaustValveMm: 39.4,
       camDuration: 196, exhaustCamDuration: 201, intakeLiftMm: 11.86, exhaustLiftMm: 12.17,
       lsaDeg: 116, iclDeg: 116, springRate: 60,
+      // The Gen III truck intake manifold, one part on the 4.8, 5.3 and 6.0. No published
+      // runner length was found; 300 mm is the model's own tuned length for the 5.3.
+      runnerMm: 300,
       redline: 5600,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -631,6 +634,9 @@ export const ENGINE_PRESETS = [
       intakePortCfm: 243, exhaustValveMm: 39.4,
       camDuration: 191, exhaustCamDuration: 190, intakeLiftMm: 11.61, exhaustLiftMm: 11.84,
       lsaDeg: 114, iclDeg: 114, springRate: 60,
+      // The Gen III truck intake manifold, one part on the 4.8, 5.3 and 6.0. No published
+      // runner length was found; 300 mm is the model's own tuned length for the 5.3.
+      runnerMm: 300,
       redline: 5800,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -664,6 +670,9 @@ export const ENGINE_PRESETS = [
       intakePortCfm: 243, exhaustValveMm: 39.4,
       camDuration: 191, exhaustCamDuration: 190, intakeLiftMm: 11.61, exhaustLiftMm: 11.84,
       lsaDeg: 114, iclDeg: 114, springRate: 60,
+      // The Gen III truck intake manifold, one part on the 4.8, 5.3 and 6.0. No published
+      // runner length was found; 300 mm is the model's own tuned length for the 5.3.
+      runnerMm: 300,
       redline: 6000,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
