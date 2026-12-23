@@ -24,7 +24,7 @@ import { EngineScreen } from '../../src/ui/screens/build/EngineScreen.jsx';
 import { BoltonsScreen } from '../../src/ui/screens/build/BoltonsScreen.jsx';
 import { FuelSystemScreen } from '../../src/ui/screens/build/FuelSystemScreen.jsx';
 import { InductionScreen } from '../../src/ui/screens/build/InductionScreen.jsx';
-import { ACTIONS } from '../../src/ui/state/reducer.js';
+import { ACTIONS, reducer } from '../../src/ui/state/reducer.js';
 import { StoreProvider, useBuild, useTune } from '../../src/ui/state/StoreProvider.jsx';
 
 afterEach(cleanup);
@@ -51,6 +51,22 @@ describe('EngineScreen', () => {
     // Configuration comes straight from the store's default build, not a prop.
     expect(screen.getByRole('group', { name: 'Configuration' })).toBeTruthy();
     expect(screen.getByText('Custom build: every value on the next stages is yours to set. Pick a factory engine from the list to start from a known-good configuration instead.')).toBeTruthy();
+  });
+
+  it('calls a factory engine\'s own cam and head stock, not the head model\'s defaults', () => {
+    for (const id of ['vq35de-revup', 'ls1', 'n54']) {
+      const preset = S.applyPreset(S.presetById(id));
+      const init = (/** @type {any} */ s) => reducer(s, { type: ACTIONS.APPLY_PRESET, preset });
+      render(
+        <StoreProvider init={init}>
+          <EngineScreen part="head" active onToggle={noop} engineDerived={deriveEngine(preset.engineConfig)} activePreset={null} veAdvice={veAdvice} onResetToStock={noop} />
+        </StoreProvider>,
+      );
+      expect(screen.getByRole('slider', { name: 'Intake valve lift' })).toBeTruthy();
+      // A "Stock 10.0 mm" beside an untouched figure says the engine is not stock when it is.
+      expect(screen.queryAllByText(/^Stock [\d.]/).map((e) => e.textContent)).toEqual([]);
+      cleanup();
+    }
   });
 
   it('reports which section it is when its header is clicked', () => {
