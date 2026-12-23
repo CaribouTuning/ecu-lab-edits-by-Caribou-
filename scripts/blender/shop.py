@@ -696,7 +696,8 @@ def shop_floor_kit(M):
         loose_wheel(M, 6.4, 2.0, 0.4)
         with at(6.3, 0, 3.4, ry=-PI / 2):
             engine_hoist(M)
-        with at(-3.4, 0, 1.9, ry=0.3):
+        # Right of the run stand: on the left it stood in front of the car on the dyno.
+        with at(4.3, 0, 3.0, ry=-0.35):
             parts_cart(M)
         # An air line along the left wall to a reel, as every shop has.
         box('air_pipe', 0.03, 0.03, 12.0, M['galv'], x=-7.94, y=2.6, z=0.0, bevel=0)
@@ -932,7 +933,7 @@ def bake_and_export(out, samples, sizes):
         groups.setdefault(o['group'], []).append(o)
     joined = {g: join_group(g, groups.get(g, [])) for g in ('shell', 'over', 'dress', 'glow')}
     for g in ('shell', 'over', 'dress'):
-        lightmap_uv(joined[g])
+        lightmap_uv(joined[g], *((.0008, {'sign_letters': 5.0}) if g == 'dress' else ()))
     for o in groups.get('proxy', []):
         o.visible_camera = False
     glow = joined['glow']
@@ -1044,7 +1045,7 @@ def main():
     a = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
     build(a)
     if a.bake:
-        bake_and_export(a.out, a.samples, {'shell': a.lm, 'over': a.lm // 2, 'dress': a.lm // 2})
+        bake_and_export(a.out, a.samples, {'shell': a.lm, 'over': a.lm // 2, 'dress': a.lm})
         return
     if a.preview:
         render_setup(a.samples)

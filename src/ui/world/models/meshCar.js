@@ -30,7 +30,7 @@ function carMaterials(paint, rim) {
     paint: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(paint).multiplyScalar(PAINT_DEPTH), metalness: 0.45, roughness: 0.44, clearcoat: 0.85, clearcoatRoughness: 0.09, envMapIntensity: 0.8 }),
     // Tinted glass: near black, so what shows in it is the room.
     glass: clear(W.black, 0.8, { envMapIntensity: 0.22 }),
-    amber: std(W.paint.sunset, 0.4, 0, { envMapIntensity: 0.6, emissive: W.paint.sunset, emissiveIntensity: 0.06 }),
+    amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
     lens: clear(W.headlight, 0.12),
     // Smoked: dark against any paint until the lamp behind it shows through.
     tail: clear(W.tailSmoke, 0.6),

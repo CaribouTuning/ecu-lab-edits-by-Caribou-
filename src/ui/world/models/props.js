@@ -100,7 +100,7 @@ export function makeDyno(owned = true, o = {}) {
   // The deck: chequer plate in a steel angle frame, cut round two roller openings.
   const DW = 2.9; const DL = 4.8; const T = 0.03;
   const ox0 = 0.42; const ox1 = 1.18; const oz = 0.42;
-  const plate = (x0, x1, z0, z1) => g.add(box(x1 - x0, T, z1 - z0, W.steel, { x: (x0 + x1) / 2, y: T / 2, z: (z0 + z1) / 2, cast: false }));
+  const plate = (x0, x1, z0, z1) => g.add(box(x1 - x0, T, z1 - z0, W.dynoDeck, { x: (x0 + x1) / 2, y: T / 2, z: (z0 + z1) / 2, cast: false }));
   plate(-DW / 2, DW / 2, -DL / 2, rz - oz);
   plate(-DW / 2, DW / 2, rz + oz, DL / 2);
   plate(-ox0, ox0, rz - oz, rz + oz);

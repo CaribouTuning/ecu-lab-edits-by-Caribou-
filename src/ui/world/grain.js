@@ -1,36 +1,76 @@
 /**
- * The fine unevenness of a real surface: the pebble of a casting, the orange peel of powder
- * coat, dust and handling on plastic. A perfectly even material mirrors evenly, and that is
- * what reads as plastic. Worked out in the shader from where a point is on its part, so it
- * needs no texture and no UVs.
+ * Scanned surfaces for the machines, the cars and the engine: the pebble of a casting, the
+ * lay of a brushed face, the peel of powder coat, moulded plastic, rubber. Each is a normal
+ * and a roughness map (scripts/blender/pack_surfaces.py, from ambientCG's CC0 scans), laid on
+ * from the three sides of a part, so the parts need no UVs. A perfectly even material mirrors
+ * evenly, and that is what reads as plastic.
  */
+
+import { THREE } from './gfx.js';
+import cast from './surfaces/cast.webp?url';
+import machined from './surfaces/machined.webp?url';
+import plastic from './surfaces/plastic.webp?url';
+import powder from './surfaces/powder.webp?url';
+import rubber from './surfaces/rubber.webp?url';
+import steel from './surfaces/steel.webp?url';
 
 /**
  * @typedef {object} Grain
- * @property {number} size a grain's width, metres
- * @property {number} bump how far the grain tips the surface, 0-1
- * @property {number} patch how much roughness and shade wander over a hand's breadth, 0-1
+ * @property {string} url the packed scan: normal x, normal y, roughness about its mean
+ * @property {number} tile how wide one copy of it is, metres
+ * @property {number} bump how strongly it tips the surface
+ * @property {number} rough how much of its roughness variation is kept
+ * @property {number} shade how much the rough patches darken: dust, wear, oil
  */
 
 /** @type {Record<string, Grain>} */
 export const GRAIN = {
-  cast: { size: 0.0018, bump: 0.13, patch: 0.22 },
-  machined: { size: 0.003, bump: 0.05, patch: 0.2 },
-  powder: { size: 0.003, bump: 0.12, patch: 0.16 },
-  plastic: { size: 0.0025, bump: 0.1, patch: 0.14 },
-  rubber: { size: 0.0016, bump: 0.08, patch: 0.22 },
+  cast: { url: cast, tile: 0.16, bump: 1.5, rough: 1, shade: 0.35 },
+  machined: { url: machined, tile: 0.3, bump: 0.8, rough: 1.2, shade: 0.25 },
+  steel: { url: steel, tile: 0.4, bump: 0.8, rough: 1.4, shade: 0.5 },
+  powder: { url: powder, tile: 0.25, bump: 0.9, rough: 1.3, shade: 0.4 },
+  plastic: { url: plastic, tile: 0.2, bump: 1, rough: 1, shade: 0.3 },
+  rubber: { url: rubber, tile: 0.18, bump: 1.2, rough: 1.4, shade: 0.6 },
 };
 
-const PHONE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+/** Flat and even, until the scan is in. */
+const NEUTRAL = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+NEUTRAL.needsUpdate = true;
 
-const NOISE = `
-varying vec3 vGrainAt;
-float grainHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float grainNoise(vec3 x) {
-  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(grainHash(i), grainHash(i + vec3(1,0,0)), f.x), mix(grainHash(i + vec3(0,1,0)), grainHash(i + vec3(1,1,0)), f.x), f.y),
-    mix(mix(grainHash(i + vec3(0,0,1)), grainHash(i + vec3(1,0,1)), f.x), mix(grainHash(i + vec3(0,1,1)), grainHash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}`;
+/** One texture a finish, shared. @type {Map<string, {value: THREE.Texture}>} */
+const scans = new Map();
+/** Asked for once a scan is in, so a still picture is drawn again. @type {Set<() => void>} */
+const waiting = new Set();
+
+/** @param {() => void} fn @returns {() => void} stop asking */
+export function onSurfaces(fn) {
+  waiting.add(fn);
+  return () => waiting.delete(fn);
+}
+
+/** @param {string} kind */
+function scanOf(kind) {
+  let u = scans.get(kind);
+  if (u) return u;
+  u = { value: NEUTRAL };
+  scans.set(kind, u);
+  const slot = u;
+  if (typeof Image !== 'undefined') {
+    new THREE.TextureLoader().load(GRAIN[kind].url, (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = 4;
+      slot.value = t;
+      for (const fn of waiting) fn();
+    });
+  }
+  return u;
+}
+
+const HEAD = `
+uniform sampler2D surfaceScan;
+varying vec3 vSurfAt;
+varying vec3 vSurfN;`;
 
 /**
  * @template {import('three').MeshStandardMaterial} M
@@ -41,27 +81,30 @@ export function grained(m, kind) {
   const g = GRAIN[kind];
   m.userData.grain = kind;
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrainAt;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrainAt = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${NOISE}`)
+    s.uniforms.surfaceScan = scanOf(kind);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSurfAt;\nvarying vec3 vSurfN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfAt = position;\nvSurfN = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${HEAD}\nuniform mat3 normalMatrix;`)
+      // Seen from its three sides, each weighted by how squarely the part faces it.
       .replace('#include <color_fragment>', `#include <color_fragment>
-float grainPatch = grainNoise(vGrainAt * 14.0) * 0.6 + grainNoise(vGrainAt * 47.0) * 0.4 - 0.5;
-diffuseColor.rgb *= 1.0 + grainPatch * ${(g.patch * 0.7).toFixed(3)};`)
+vec3 surfN = normalize(vSurfN);
+vec3 surfW = pow(abs(surfN), vec3(6.0));
+surfW /= surfW.x + surfW.y + surfW.z;
+vec3 surfP = vSurfAt * ${(1 / g.tile).toFixed(3)};
+vec3 surfX = texture2D(surfaceScan, surfP.zy).xyz;
+vec3 surfY = texture2D(surfaceScan, surfP.xz).xyz;
+vec3 surfZ = texture2D(surfaceScan, surfP.xy).xyz;
+float surfR = (dot(surfW, vec3(surfX.z, surfY.z, surfZ.z)) - 0.5) * 2.0;
+diffuseColor.rgb *= clamp(1.0 - surfR * ${g.shade.toFixed(3)}, 0.6, 1.3);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor * (1.0 + grainPatch * ${(g.patch * 1.6).toFixed(3)}), 0.05, 1.0);`)
-      // The pebble itself is left off a phone: six more noise lookups a pixel for what its
-      // screen is too small to show. Fades out where a grain is finer than the screen can draw, or it crawls.
-      .replace('#include <normal_fragment_maps>', PHONE ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+roughnessFactor = clamp(roughnessFactor * (1.0 + surfR * ${g.rough.toFixed(3)}), 0.05, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  vec3 q = vGrainAt / ${g.size.toFixed(5)};
-  float seen = 1.0 - smoothstep(0.3, 1.0, length(fwidth(q)));
-  if (seen > 0.01) {
-    float n0 = grainNoise(q);
-    vec3 dn = vec3(grainNoise(q + vec3(0.35, 0.0, 0.0)), grainNoise(q + vec3(0.0, 0.35, 0.0)), grainNoise(q + vec3(0.0, 0.0, 0.35))) - n0;
-    normal = normalize(normal - (viewMatrix * vec4(dn, 0.0)).xyz * ${(g.bump * 2).toFixed(3)} * seen);
-  }
+  vec2 a = (surfX.xy - 0.5) * surfW.x; vec2 b = (surfY.xy - 0.5) * surfW.y; vec2 c = (surfZ.xy - 0.5) * surfW.z;
+  vec3 tip = vec3(b.x + c.x, a.y + c.y, a.x + b.y) * ${(g.bump * 2).toFixed(3)};
+  normal = normalize(normal + normalMatrix * tip * faceDirection);
 }`);
   };
-  m.customProgramCacheKey = () => `grain-${kind}`;
+  m.customProgramCacheKey = () => `surface-${kind}`;
   return m;
 }

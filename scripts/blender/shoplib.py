@@ -386,8 +386,12 @@ def join_group(name, objs):
     return j
 
 
-def lightmap_uv(o, margin=0.004):
-    """A second UV set, 'lm', unwrapped for the lightmap: every face its own texels."""
+def lightmap_uv(o, margin=0.004, room=None):
+    """A second UV set, 'lm', unwrapped for the lightmap: every face its own texels.
+
+    `room` gives a material's faces that many times their share, by name: at the props' own
+    scale a stroke of the sign was a fifth of a texel wide, and took its neighbour's shade.
+    """
     me = o.data
     if 'lm' not in me.uv_layers:
         me.uv_layers.new(name='lm')
@@ -399,6 +403,17 @@ def lightmap_uv(o, margin=0.004):
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    if room:
+        bpy.ops.object.mode_set(mode='OBJECT')
+        uv = me.uv_layers['lm'].data
+        k = {i: f for i, m in enumerate(me.materials) for n, f in room.items() if m and m.name == n}
+        for f in me.polygons:
+            if f.material_index in k:
+                for li in f.loop_indices:
+                    uv[li].uv = uv[li].uv * k[f.material_index]
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(margin=margin, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
     me.uv_layers.active = me.uv_layers['uv']
