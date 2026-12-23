@@ -13,6 +13,9 @@ const SKY = W.sky;
 const VIEW = { walk: { fog: [40, 130], ink: [60, 105] }, drive: { fog: [70, 250], ink: [90, 190] } };
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
+/** The most pixels the lit shop draws, whatever the screen: about 2200 x 1450. */
+const REAL_PIXELS = 3.2e6;
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {{quality?: keyof typeof PIXEL_ROWS, shadows?: boolean, preserve?: boolean, sketch?: boolean, hatch?: boolean, maxDpr?: number, real?: boolean, hardwareOnly?: boolean}} [opts]
@@ -61,7 +64,7 @@ export function createStage(canvas, opts = {}) {
   // has, on everything at once, without a line mesh per box.
   const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
   const target = new THREE.WebGLRenderTarget(8, 8, opts.real
-    ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 }
+    ? { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 }
     : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
   target.depthTexture = new THREE.DepthTexture(8, 8);
   target.depthTexture.minFilter = THREE.NearestFilter;
@@ -71,14 +74,14 @@ export function createStage(canvas, opts = {}) {
     uniforms: {
       tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
       texel: { value: new THREE.Vector2(1, 1) }, near: { value: camera.near }, far: { value: camera.far },
-      strength: { value: opts.real ? 0.5 : 0.62 }, thresh: { value: 0.035 }, inkNear: { value: VIEW.walk.ink[0] }, inkFar: { value: VIEW.walk.ink[1] },
+      strength: { value: opts.real ? 0 : 0.62 }, thresh: { value: 0.035 }, inkNear: { value: VIEW.walk.ink[0] }, inkFar: { value: VIEW.walk.ink[1] },
       sketch: { value: opts.sketch && !opts.real ? 1 : 0 }, hatch: { value: opts.hatch === false ? 0 : 1 }, lw: { value: 1 },
       inkCol: { value: new THREE.Color(W.sketch.ink) },
       projScale: { value: 1 },
     },
     // The shop on a desktop: contact shading where things meet (see `ao` in the shader).
     // A phone or tablet goes without; its frame rate matters more.
-    defines: opts.real && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) ? { AO: 1 } : {},
+    defines: { ...(opts.real ? { GLOW: 1 } : {}), ...(opts.real && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) ? { AO: 1 } : {}) },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel; uniform float near; uniform float far; uniform float strength; uniform float thresh; uniform float inkNear; uniform float inkFar;
@@ -117,6 +120,18 @@ export function createStage(canvas, opts = {}) {
         return occ / 32.0;
       }
       #endif
+      #ifdef GLOW
+      // What is brighter than the film can hold spills over round it, as in any lens: the
+      // light tubes, the sun on chrome. Read from the picture's own smaller copies.
+      vec3 bright(vec2 uv, float lod){
+        vec2 o = texel * exp2(lod) * 0.75;
+        vec3 s = textureLod(tColor, uv + o, lod).rgb + textureLod(tColor, uv - o, lod).rgb
+               + textureLod(tColor, uv + vec2(o.x, -o.y), lod).rgb + textureLod(tColor, uv + vec2(-o.x, o.y), lod).rgb;
+        s *= 0.25;
+        return s * smoothstep(0.7, 1.8, max(s.r, max(s.g, s.b)));
+      }
+      vec3 glow(vec2 uv){ return min(vec3(2.0), bright(uv, 2.0) * 0.05 + bright(uv, 3.0) * 0.05 + bright(uv, 4.0) * 0.05 + bright(uv, 5.0) * 0.04); }
+      #endif
       void main(){
         // The world holds still: edges are found where they are, so walls and floors stay
         // straight. (A shaking pen here made the whole room look drunk.)
@@ -145,8 +160,16 @@ export function createStage(canvas, opts = {}) {
             c.rgb *= 1.0 - 0.75 * ao(uv, w);
           #endif
           c.rgb *= 1.0 - edge * strength;
+          #ifdef GLOW
+            c.rgb += glow(uv);
+          #endif
           #ifdef TONE_MAPPING
             c.rgb = toneMapping(c.rgb);
+          #endif
+          #ifdef GLOW
+            // A lens darkens a little toward its corners.
+            vec2 q = vUv - 0.5;
+            c.rgb *= 1.0 - 0.32 * smoothstep(0.12, 0.6, dot(q, q));
           #endif
           gl_FragColor = linearToOutputTexel(vec4(c.rgb, 1.0));
           return;
@@ -192,6 +215,8 @@ export function createStage(canvas, opts = {}) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   let maxDpr = opts.maxDpr ?? 2;
+  /** Draw `before` (the floor's live reflections) at all. */
+  let mirrored = true;
   let quality = opts.quality ?? 'normal';
   let cssW = 0;
   let cssH = 0;
@@ -214,7 +239,10 @@ export function createStage(canvas, opts = {}) {
       // A sketch is drawn at full resolution: pen lines, not pixels.
       // A sketch is drawn at the screen's own resolution, retina included (to 2x): pen
       // lines, not pixels, and sharp on a phone.
-      factor = opts.sketch ? 1 / Math.min(maxDpr, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
+      // The lit shop also stops at a pixel budget: past it a big screen on a laptop's own
+      // graphics pays for pixels its smoothed edges already hide.
+      const most = opts.real ? Math.max(1, Math.sqrt(REAL_PIXELS / (cssW * cssH))) : Infinity;
+      factor = opts.sketch ? 1 / Math.min(maxDpr, most, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
       const { w: iw, h: ih } = stage.size;
       renderer.setSize(iw, ih, false);
       target.setSize(iw, ih);
@@ -239,6 +267,23 @@ export function createStage(canvas, opts = {}) {
      * @param {number} n
      */
     setMaxDpr(n) { maxDpr = n; stage.resize(cssW, cssH); },
+
+    /**
+     * How much is drawn besides the room (stageGovernor.js, LOOKS).
+     * @param {{dpr: number, mirror: boolean, ao: boolean, glow: boolean, shadows: boolean}} look
+     */
+    setLook(look) {
+      mirrored = look.mirror;
+      if (!look.mirror) stage.unmirror?.();
+      for (const [name, on] of /** @type {Array<[string, boolean]>} */ ([['AO', look.ao], ['GLOW', look.glow]])) {
+        if (!on && name in post.defines) { delete post.defines[name]; post.needsUpdate = true; }
+      }
+      // Mipmaps are only for the glow; the picture is not read smaller without it.
+      target.texture.generateMipmaps = look.glow;
+      if (!look.glow) target.texture.minFilter = THREE.LinearFilter;
+      if (!look.shadows) scene.traverse((o) => { if (/** @type {THREE.Light} */ (o).isLight) o.castShadow = false; });
+      stage.setMaxDpr(look.dpr);
+    },
 
     /**
      * Light and sky for a time of day. `t` runs 0 (noon) to 3 (the dead of night) and
@@ -300,6 +345,10 @@ export function createStage(canvas, opts = {}) {
       sun.target.updateMatrixWorld();
     },
 
+    /** Drawn before the picture itself: a mirror's view of the scene. @type {null|(() => void)} */
+    before: null,
+    /** What to do when the mirror is no longer drawn. @type {null|(() => void)} */
+    unmirror: null,
     render() { drawOutlined(); },
 
     /** A PNG of what is on screen, scaled up to the display size, for photo mode. @returns {Promise<Blob|null>} */
@@ -340,6 +389,7 @@ export function createStage(canvas, opts = {}) {
     if (sky.group.visible) sky.follow(camera.position);
     // Drawn pixels a metre covers at a metre away: how wide the contact shading reaches.
     post.uniforms.projScale.value = target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    if (mirrored) stage.before?.();
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);

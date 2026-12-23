@@ -39,3 +39,9 @@ declare module '*?raw' {
   const text: string;
   export default text;
 }
+
+// Vite asset URLs (the baked shop's model and its panorama).
+declare module '*?url' {
+  const url: string;
+  export default url;
+}

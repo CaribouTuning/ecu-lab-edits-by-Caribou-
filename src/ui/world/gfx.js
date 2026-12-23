@@ -154,6 +154,8 @@ export function cyl(rTop, rBot, h, color, o = {}) {
   const g = new THREE.CylinderGeometry(rTop, rBot, h, o.seg ?? (Math.max(rTop, rBot) > 0.06 ? 20 : 12));
   if (o.axis === 'x') g.rotateZ(Math.PI / 2);
   if (o.axis === 'z') g.rotateX(Math.PI / 2);
+  // Which way it lies, for whoever redraws it finer (desk/realize.js).
+  g.userData.axis = o.axis ?? 'y';
   const m = new THREE.Mesh(g, o.mat ?? toon(color));
   m.position.set(o.x ?? 0, o.y ?? 0, o.z ?? 0);
   m.castShadow = o.cast !== false;
@@ -423,15 +425,60 @@ export function sign(text, o = {}) {
 }
 
 /**
- * Merge a group of scenery that never moves into a handful of meshes: one per material (and
- * shadow setting), and one line set for every edge.
+ * What tells one material from another when things are merged: two that look the same are the
+ * same, whichever model made them.
+ * @param {THREE.Material} m
+ */
+function lookOf(m, plain = false) {
+  if (m.type !== 'MeshStandardMaterial' && m.type !== 'MeshPhysicalMaterial') return m.uuid;
+  const s = /** @type {THREE.MeshPhysicalMaterial} */ (m);
+  const maps = [s.map, s.normalMap, s.roughnessMap, s.metalnessMap, s.aoMap, s.emissiveMap, s.lightMap, s.alphaMap, s.bumpMap].map((t) => t?.uuid ?? '').join();
+  return [s.type, plain ? 'any' : s.color.getHex(), s.roughness, s.metalness, s.envMapIntensity, s.emissive.getHex(), s.emissiveIntensity, s.transparent, s.opacity, s.side, s.depthWrite,
+    s.vertexColors, s.clearcoat, s.clearcoatRoughness, s.transmission, s.flatShading, s.userData.grain ?? '', maps].join();
+}
+
+/**
+ * Whether a material's colour can be carried by the mesh instead: nothing but a colour and a
+ * finish. One that glows or is seen through may change while the game runs, so it stays itself.
+ * @param {THREE.Material} m
+ */
+function plainColour(m) {
+  const s = /** @type {THREE.MeshPhysicalMaterial} */ (m);
+  return (m.type === 'MeshStandardMaterial' || m.type === 'MeshPhysicalMaterial') && !s.transparent && !s.vertexColors
+    && !(s.emissiveIntensity > 0 && s.emissive.getHex()) && !s.map && !s.emissiveMap && !s.lightMap && !s.aoMap && !s.alphaMap;
+}
+
+/**
+ * The same finish taking its colour from each point of the mesh. Kept once per finish: a new
+ * material is a new shader to build. A copy leaves the scan's shader (grain.js) behind, so it
+ * is handed over.
+ * @type {Map<string, THREE.MeshStandardMaterial>}
+ */
+const painted = new Map();
+/** @param {THREE.Material} m @param {string} look */
+function paintedLike(m, look) {
+  let p = painted.get(look);
+  if (!p) {
+    p = /** @type {THREE.MeshStandardMaterial} */ (m.clone());
+    p.color.setRGB(1, 1, 1);
+    p.vertexColors = true;
+    p.onBeforeCompile = m.onBeforeCompile;
+    p.customProgramCacheKey = m.customProgramCacheKey;
+    painted.set(look, p);
+  }
+  return p;
+}
+
+/**
+ * Merge a group of scenery that never moves into a handful of meshes: one per finish (and
+ * shadow setting) whatever its colours, and one line set for every edge.
  * @param {THREE.Object3D} root
  * @returns {number} how many meshes were merged away
  */
 export function mergeStatic(root) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  /** @type {Map<string, {material: THREE.Material, cast: boolean, receive: boolean, geoms: THREE.BufferGeometry[], lines: boolean}>} */
+  /** @type {Map<string, {material: THREE.Material, look: string, colours: THREE.Color[], cast: boolean, receive: boolean, geoms: THREE.BufferGeometry[], lines: boolean}>} */
   const groups = new Map();
   /** @type {THREE.Object3D[]} */
   const doomed = [];
@@ -444,12 +491,15 @@ export function mergeStatic(root) {
     const isLine = /** @type {any} */ (o).isLineSegments;
     if (!(m.isMesh || isLine) || Array.isArray(m.material) || !m.geometry || /** @type {any} */ (m.geometry).isInstancedBufferGeometry) return;
     if (!m.visible) return;
-    const key = `${m.material.uuid}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${isLine ? 'L' : 'M'}`;
+    const plain = !isLine && plainColour(m.material);
+    const look = lookOf(m.material, plain);
+    const key = `${look}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${isLine ? 'L' : 'M'}`;
     let g = groups.get(key);
-    if (!g) { g = { material: m.material, cast: m.castShadow, receive: m.receiveShadow, geoms: [], lines: !!isLine }; groups.set(key, g); }
+    if (!g) { g = { material: m.material, look, colours: [], cast: m.castShadow, receive: m.receiveShadow, geoms: [], lines: !!isLine }; groups.set(key, g); }
     const geo = m.geometry.clone();
     geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
     g.geoms.push(geo);
+    if (plain) g.colours.push(/** @type {THREE.MeshStandardMaterial} */ (m.material).color.clone());
     doomed.push(o);
   };
   visit(root);
@@ -459,14 +509,27 @@ export function mergeStatic(root) {
     // Every geometry in a merge must carry the same attributes, so keep only what they all share.
     const common = [...Object.keys(g.geoms[0].attributes)].filter((k) => g.geoms.every((x) => x.attributes[k]));
     for (const geo of g.geoms) for (const k of Object.keys(geo.attributes)) if (!common.includes(k)) geo.deleteAttribute(k);
-    const flat = g.geoms.map((x) => (x.index ? x.toNonIndexed() : x));
-    const geo = mergeGeometries(flat, false);
+    // More than one colour in the finish: each part carries its own.
+    let { material } = g;
+    if (g.colours.some((c) => !c.equals(g.colours[0]))) {
+      material = paintedLike(g.material, g.look);
+      g.geoms.forEach((x, i) => {
+        const n = x.attributes.position.count;
+        const a = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) g.colours[i].toArray(a, k * 3);
+        x.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      });
+    }
+    // Shared corners stay shared: unpacked, every triangle had three points of its own to work out.
+    if (g.geoms.some((x) => x.index)) for (const x of g.geoms) if (!x.index) x.setIndex([...Array(x.attributes.position.count).keys()]);
+    const geo = mergeGeometries(g.geoms, false);
     if (!geo) continue;
-    const mesh = g.lines ? new THREE.LineSegments(geo, g.material) : new THREE.Mesh(geo, g.material);
+    const mesh = g.lines ? new THREE.LineSegments(geo, material) : new THREE.Mesh(geo, material);
     mesh.castShadow = g.cast;
     mesh.receiveShadow = g.receive;
     mesh.matrixAutoUpdate = false;
     mesh.frustumCulled = false;
+    if (g.material.transparent) mesh.renderOrder = 2;
     root.add(mesh);
     merged += g.geoms.length - 1;
     for (const x of g.geoms) x.dispose();
