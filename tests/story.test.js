@@ -79,9 +79,9 @@ describe('the story', () => {
       expect(ch.lesson.sources.length, ch.id).toBeGreaterThan(0);
       for (const src of ch.lesson.sources) {
         expect(src, ch.id).not.toMatch(/Tuning Course/);
-        // "Learn, articles 37 and 38": the guide has 42.
+        // "Learn, articles 37 and 38": the guide has 45.
         for (const n of (src.match(/Learn, articles? ([\d, and]+)/)?.[1].match(/\d+/g) ?? [])) {
-          expect(Number(n), `${ch.id}: ${src}`).toBeLessThanOrEqual(42);
+          expect(Number(n), `${ch.id}: ${src}`).toBeLessThanOrEqual(45);
         }
       }
     }

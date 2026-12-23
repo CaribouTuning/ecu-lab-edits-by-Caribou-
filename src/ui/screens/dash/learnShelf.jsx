@@ -1,6 +1,6 @@
 /** The Learn app's pages, and the article wrapper that puts each article on one. */
 
-import { BookOpen, Compass, Cpu, Droplet, Flame, Gauge, Rocket, Wind, Wrench, Zap } from 'lucide-react';
+import { BookOpen, CalendarDays, Compass, Cpu, Droplet, Flame, Gauge, Rocket, Wind, Wrench, Zap } from 'lucide-react';
 import React, { createContext, useContext } from 'react';
 
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
@@ -14,6 +14,8 @@ import styles from './LearnScreen.module.css';
 export const LEARN_PAGES = /** @type {const} */ ([
   { id: 'start', name: 'Start here', short: 'Start', icon: Compass, articles: [1, 12, 32, 'key'],
     goal: 'What an engine computer decides, the loop every tune follows, and how power and torque relate.' },
+  { id: 'week', name: 'Your first week', short: 'Week 1', icon: CalendarDays, articles: [43],
+    goal: 'Seven days from no knowledge to a tune file of your own, with an exam at the end.' },
   { id: 'air', name: 'Air and VE', short: 'Air, VE', icon: Wind, articles: [2, 7, 27, 37, 38],
     goal: 'How the ECU knows how much air is in the cylinder, and how to correct its VE or MAF from a log.' },
   { id: 'fuel', name: 'Fuel', icon: Droplet, articles: [3, 8, 9, 10, 28],
@@ -22,8 +24,8 @@ export const LEARN_PAGES = /** @type {const} */ ([
     goal: 'Why timing makes torque, where knock stops it, and what knock control can and cannot hear.' },
   { id: 'pull', name: 'Reading a pull', short: 'Pulls', icon: Gauge, articles: [11, 14, 39],
     goal: 'From cylinder pressure to wheel torque, every datalog column, and a diagnosis from the symptom.' },
-  { id: 'job', name: 'A whole job', short: 'A job', icon: Wrench, articles: [13, 15, 16, 40, 42],
-    goal: 'A tune worked start to finish, the order of work on any car, what tuning cannot fix, and the habits that keep engines alive.' },
+  { id: 'job', name: 'A whole job', short: 'A job', icon: Wrench, articles: [13, 15, 16, 40, 42, 44, 45],
+    goal: 'A tune worked start to finish, the order of work on any car, what tuning cannot fix, and what a real car adds.' },
   { id: 'boost', name: 'Boost and adders', short: 'Boost', icon: Rocket, articles: [17, 18, 35, 36],
     goal: 'Turbos, superchargers and nitrous: what each does to the air, and what each costs.' },
   { id: 'ecu', name: 'The rest of the ECU', short: 'ECU', icon: Cpu, articles: [6, 26, 30, 31],

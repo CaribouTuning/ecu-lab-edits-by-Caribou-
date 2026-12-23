@@ -1,7 +1,7 @@
 /**
  * LEARN: the guide, how it works.
  *
- * The plain-language guide: forty-two numbered articles, in reading order, from
+ * The plain-language guide: forty-five numbered articles, in reading order, from
  * "an engine is an air pump" to the published
  * correlations the engine model implements and the limits it does not cross.
  *
@@ -20,6 +20,7 @@ import React from 'react';
 import { BuildSection } from '../../components/BuildSection.jsx';
 
 import { LearnDeep, TryIt } from './LearnDeep.jsx';
+import { LearnWeek } from './LearnWeek.jsx';
 import { Article, LearnShelf } from './learnShelf.jsx';
 
 import styles from './LearnScreen.module.css';
@@ -40,7 +41,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
       {/* Reading paths: most readers arrive with a question, not a free afternoon. */}
       <div className={styles.paths}>
         <div className={styles.pathsHead}>Where to start</div>
-        <div><b className={styles.em}>New to tuning:</b> 1–5, then 12–16, then 42 for the order of work on any car.</div>
+        <div><b className={styles.em}>New to tuning:</b> 1–5, then 12–16, then 42 for the order of work on any car. Article 43 is a week of it, day by day.</div>
         <div><b className={styles.em}>Just fitted a part:</b> 37 and 38, then 40 for a whole job worked through.</div>
         <div><b className={styles.em}>Something is wrong on the dyno:</b> 39, troubleshooting by symptom.</div>
         <div><b className={styles.em}>How the game works it out:</b> 6–11, 26, 34 and 41.</div>
@@ -78,7 +79,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br />The part most explanations leave out is that knock is a <b className={styles.em}>race against time</b>, not a pressure threshold. At any pressure and temperature the end gas survives for a certain time before lighting itself. Every instant of the cycle uses up a slice of that time, and when the slices add up to one whole survival time, it goes. That is what this app runs: an ignition-delay correlation evaluated every crank angle, accumulated until it reaches 1.
         <br /><br />Two things fall straight out. <b className={styles.em}>Engine speed matters twice</b> — at higher RPM the same crank degrees are fewer milliseconds, so the end gas has less real time to autoignite at identical pressure. And <b className={styles.em}>retard is not purely protective</b>: it lowers peak pressure but drags the burn later, leaving the end gas hot for longer. Usually the pressure drop wins. Not always.
         <br /><br />What buys margin: higher octane, richer mixture, cooler charge, less compression, less boost. But these are not independent knobs being added up — a hot charge at high boost is far worse than "hot" plus "boosted", because both push the same exponential.
-        <br /><br /><b className={styles.em}>Where the limit sits.</b> On pump fuel, a 10–11:1 naturally aspirated engine is <i>knock-limited</i> at full throttle through the low and middle revs: it knocks before it reaches best torque (MBT), and only near peak power, where each crank degree lasts fewest milliseconds, does MBT come first. This app&apos;s stock V6 on 91 sits about 15° under MBT at 1500 RPM, 5° under at 4500, and reaches it near 6000. That is why a factory spark table is shaped by its fuel, and why knock control, not bravery, decides the last few degrees.
+        <br /><br /><b className={styles.em}>Where the limit sits.</b> On pump fuel, a 10–11:1 naturally aspirated engine is <i>knock-limited</i> at full throttle through the low and middle revs: it knocks before it reaches best torque (MBT), and only higher up, where each crank degree lasts fewer milliseconds, does MBT come first. This app&apos;s stock V6 on 91 sits about 9° under MBT at 1500 RPM and 3° under at 2500, and reaches it by about 4000. That is why a factory spark table is shaped by its fuel, and why knock control, not bravery, decides the last few degrees.
         <br /><br /><b className={styles.em}>Octane is two numbers.</b> A pump fuel has a Research octane number (RON, a mild lab test) and a Motor octane number (MON, a hotter one); US pumps post their average, (R+M)/2, so 91 is about 96 RON and 86 MON. Which one your engine behaves like depends on how hot its end gas is for its pressure. Kalghatgi&apos;s <i>octane index</i> weighs them: OI = RON − K × (RON − MON). A boosted, intercooled or direct-injected engine runs cooler for its pressure than the RON test, K goes negative, and pump fuel resists knock better than its RON says; at light load, worse. E85&apos;s wide gap between the two (104 and 88) is part of why it shines under boost.
         <br /><br /><b className={styles.em}>Where the fuel is sprayed.</b> A port injector aims at the back of the hot intake valve, and the fuel boils off the metal, barely cooling the air. A direct injector sprays into the cylinder&apos;s own air: measured on the same engine, about 14 °C cooler on gasoline and 49 °C on E85, which is a large part of how direct-injected turbo engines carry 10–11:1 compression on pump fuel where the port-injected turbo engines of the 1990s ran about 8.5:1. BUILD › FUEL SYSTEM sets which one your engine has.
         <br /><br /><b className={styles.em}>How much is too much?</b> A common tuner's rule of thumb treats anything sustained above about 2° of retard as a problem to fix, not an operating point. Zero is the target.
@@ -178,10 +179,10 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
       </Article>
 
       <Article g="ecu" title="13. A worked example — first turbo tune">
-        Fit a turbo on BUILD → INDUCTION, set its Boost target curve on TUNE → BOOST to about 8 psi, and run a pull without touching the tables. It will score terribly, and here is why: a factory naturally-aspirated calibration has no real tuning above 101 kPa, so the boost rows are just a copy of the wide-open-throttle row — far too much timing for the cylinder pressure you have just created, and leaner (12.4–12.9:1) than boost wants.
+        Fit a turbo on BUILD → INDUCTION, set its Boost target curve on TUNE → BOOST to about 8 psi, and run a pull without touching the tables. Do this here and never on a real car: there, the spark comes out and the fuel goes in before the first pull. It will score terribly, and here is why: a factory naturally-aspirated calibration has no real tuning above 101 kPa, so the boost rows are just a copy of the wide-open-throttle row — far too much timing for the cylinder pressure you have just created, and leaner (12.4–12.9:1) than boost wants.
         <br /><br /><b className={styles.em}>Read the log.</b> It will report knock across most of the range, with the RPM band and how many degrees the ECU pulled.
-        <br /><br /><b className={styles.em}>Set the fuel first.</b> Tuners work fuel before timing, because the knock limit and best-torque timing both move with the mixture. On FUEL, richen the 150 and 200 kPa rows toward lambda 0.83 (about 12.2:1 on gasoline) — the cooling the extra fuel brings is what boost needs. The pull log lists its entries in this same order: setup, fuel, spark, boost.
-        <br /><br /><b className={styles.em}>Then the timing.</b> On SPARK, pull the 150 and 200 kPa rows down; the richer mixture bought a few tenths of a degree, not the whole fix. A common rule of thumb is 1–1.5° per psi of boost — about 3–4.5° per 20 kPa — and this app's stock V6 wants a little more, about 5°: at 3500 RPM its knock limit falls from about 19° at 100 kPa to about 9° at 140 kPa, and past top dead centre by 200 kPa. A 10.3:1 port-injected engine on 91 without an intercooler simply cannot take 14 psi; at 8 psi it has about 5° to work with. Pull again.
+        <br /><br /><b className={styles.em}>Set the fuel first.</b> Tuners work fuel before timing, because the knock limit and best-torque timing both move with the mixture. On FUEL, richen the rows above 100 kPa toward lambda 0.83 (about 12.2:1 on gasoline) — the cooling the extra fuel brings is what boost needs. The pull log lists its entries in this same order: setup, fuel, spark, boost.
+        <br /><br /><b className={styles.em}>Then the timing.</b> On SPARK, pull the rows above 100 kPa down; the richer mixture bought a few tenths of a degree, not the whole fix. A common rule of thumb is 1–1.5° per psi of boost — about 3–4.5° per 20 kPa — and this app's stock V6 wants the top of that or a little more: at 3500 RPM its knock limit falls from about 26° at 100 kPa to about 17° at 133 kPa (5 psi) with no intercooler, and about 19° with one. An intercooler is worth fitting first. Pull again.
         <br /><br /><b className={styles.em}>Then check the fuel system.</b> If the log reports injectors maxed, that is hardware: fit bigger injectors and set the matching injector scaling on TUNE → INJECTORS, or ask for less boost. Nothing in the tables can create fuel that the injectors have no time to deliver.
       </Article>
 
@@ -195,7 +196,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
       </Article>
 
       <Article g="ecu" title="15. What tuning can fix, and what it can't">
-        <b className={styles.em}>Calibration faults — tables fix these completely:</b> knock (pull timing), lean or rich mixture (AFR table), MAF drift after an intake change (MAF scalar), injector mismatch (set the ECU injector size). Fix the cause and the score recovers.
+        <b className={styles.em}>Calibration faults — tables fix these completely:</b> knock (pull timing), a full-throttle target too lean or too rich for the engine (FUEL table), cells that miss their target (VE table), MAF drift after an intake change (MAF scalar), injector mismatch (set the ECU injector size). Fix the cause and the score recovers.
         <br /><br /><b className={styles.em}>Physical limits — no table touches these:</b> injectors out of duty cycle, valve float, a compressor past its efficient range, a cam that has moved the powerband somewhere you did not want. The Pull Log always names both routes when you hit one: change the hardware, or ask less of it.
         <br /><br />Knowing which kind of problem you are looking at is most of what separates a tuner from someone guessing at numbers.
       </Article>
@@ -407,6 +408,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>What to do:</b> fit a kit on BUILD › INDUCTION with the heater on, check the window and retard on TUNE › NITROUS, arm it, and pull. Watch the mixture while it sprays: a lean nitrous mixture melts a piston in seconds, which is what the lean cut is for.
       </Article>
       <LearnDeep />
+      <LearnWeek />
     </div>
     </LearnShelf.Provider>
   );
