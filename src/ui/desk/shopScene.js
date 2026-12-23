@@ -16,7 +16,7 @@ const REDUCED_MOTION = () => !!REDUCED_MOTION_QUERY?.matches;
 
 const POSES = {
   desk: { pos: new THREE.Vector3(0, 1.75, 7.6), look: new THREE.Vector3(0, 1.55, -6), fov: 50 },
-  bay: { pos: new THREE.Vector3(-0.4, 2.5, 9.4), look: new THREE.Vector3(-0.3, 1.0, -1.4), fov: 46 },
+  bay: { pos: new THREE.Vector3(-0.3, 1.95, 8.3), look: new THREE.Vector3(-0.1, 1.15, -1.4), fov: 45 },
   // The same, on a screen taller than wide (a phone held upright): above the front of the
   // room, its ceiling and rafters lifted off, looking down and in at the floor.
   bayTall: { pos: new THREE.Vector3(0, 13, 10.6), look: new THREE.Vector3(0, 0.4, 0.5), fov: 60, hfov: 33 },
