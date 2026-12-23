@@ -68,8 +68,10 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
 - **Rated power is within 5% on 15 of the 16** (the VQ35HR 2% under, the LS1 5% over). The LR4 4.8
   makes 309 hp against 285, 9% over.
 - **Rated torque is within 10% on 14 of the 16.** The LR4 reads 15% over its 295 lb-ft on GM's own
-  full-load spark; the 5.3 with the same heads, cam and intake manifold reads 9%. No measured stock
-  4.8 curve was found to say whether the rating or the model is out (docs/realism.md). The FA20D
+  full-load spark; the 5.3 with the same heads, cam and intake manifold reads 9%. Measured engines
+  say it is mostly the ratings that are low: set up like a published engine-dyno test (long tubes,
+  no accessories), both trucks are within 6% of it (`tests/published-dyno.test.js`,
+  docs/realism.md). The FA20D
   makes 156 lb-ft at Subaru's 6400 RPM against 151, but 169 lower down, where the real engine's
   curve dips and the model's does not.
 - **Peak torque on the other naturally aspirated engines comes 300–1100 RPM before the published
@@ -178,12 +180,14 @@ the model.
 
 Known limits of the air model, measured:
 
-- **Cam swaps on the VQ engines pay less than real ones.** On published cam swaps the LS1
+- **Cam swaps on the VQ engines pay less than real ones: nothing at all, today.** On published cam swaps the LS1
   checks out: GM's 196/201 to a 224/228 grind with the rev limit at 6500 gains 10.5% here,
-  where cam-only swaps on stock LS1s measure about 9–10%. A VQ35DE gains about 2.5% from a
-  cam 14° longer, where MotoIQ's JWT C2 test on a VQ35DE measured 6% (13.3 whp, losing up to
-  6 whp below 4400 RPM, which the model also does). The career's NA builds are set from what
-  the model gives.
+  where cam-only swaps on stock LS1s measure about 9–10%. A VQ35DE Rev-Up
+  *loses* about 1% from a cam 14° longer (with its phasers, runners and separation held), where MotoIQ's JWT C2 test on a VQ35DE measured 6% (13.3 whp, losing up to
+  6 whp below 4400 RPM, which the model also does). Its stock intake already fills the cylinder to
+  about 102% at 6500 RPM, so the later closing only returns charge below 5000 and has nothing left
+  to win above. That is the airflow curve's shape (#15), not the cam. The career's NA builds are
+  set from what the model gives.
 - **Headers** gain about 1% on the stock VQ35DE where dynos measure 3–6%, and their primary
   length moves its torque peak little: its cam has almost no overlap for the suction wave to
   work through. On a cammed LS1 (25° of overlap) long tubes gain 1.5–2 VE points and longer
@@ -561,20 +565,15 @@ so; the tutorials, missions and the career always run on it.
   the card readout on BUILD shows them as the model has them. The breathing and the presets'
   ratings are fitted on these events, so moving them means refitting every preset: after
   #15, with the presets' published lobe separations entered on their cam cards.
-- **The exhaust closing is priced several times too steeply at high speed.** Closing a stock
-  LS1's exhaust 9° earlier costs 8-13% of its filling at 5500-6500 RPM, and 9° later gains
-  5-9%; moving its opening by the same amount changes almost nothing. In the trace the
-  exhaust stroke cannot empty the cylinder through the closing flank: it is compressed to
-  450-530 kPa at gas-exchange TDC, about twice what an NA engine's cylinder sees there. So
-  degreeing a cam, which moves the exhaust lobe with the intake, moves peak power about 4-7%
-  for 4° on the LS family and HEMI (FA20D 2-4%, VQ35DE 2%), against about 1-3% on published
-  LS dyno tests (Street Muscle's 'Better In Time: LS Cam Timing'; a chassis-dyno swap of
-  10-12 hp at the ends of the range). The direction is right: advanced gains low-speed
-  torque and loses the top, retarded the reverse, a tighter lobe separation adds overlap and
-  midrange. The intake lobe alone behaves (4° advanced: about +2% at 2500 RPM, -1% at
-  6000). The fix is in the exhaust valve's closing flank (`liftShare`'s ramp and shape) or the
-  exhaust column's inertia, which the quasi-steady valve does not carry; it moves every
-  preset's top end, so it belongs with the refit after #15.
+- **Degreeing a cam now behaves like a real one.** Installed 4° advanced, peak power falls 1.4-2.4%
+  on the LS, HEMI and FA20D engines (VQ35DE 1%) and low-speed torque rises 1-1.6%; 4° retarded is the
+  reverse. Published LS dyno tests put 4° at about 1-3% (Street Muscle's 'Better In Time: LS Cam
+  Timing'). This page used to report 4-7%, with 450-530 kPa in the cylinder at gas-exchange TDC;
+  re-measured, a stock LS1 has 176 kPa there at 5500 RPM and 225 at 6500, a VQ35DE 123 and 139.
+  What is left: closing an LS1's exhaust 8° earlier on its own costs 3.4% of its filling at 5500
+  RPM and 5.3% at 6500, so 4° more lobe separation with the intake lobe held costs about 4-5% of
+  peak power, more than published separation tests suggest. No test that moves only the exhaust
+  lobe was found to fix it against.
 - **Not modelled: piston-to-valve clearance, rocker ratio, lifter type, coil bind.** Lift,
   advance and compression can be stacked past what a real engine would clear; nothing hits.
   Each needs head and piston data (valve reliefs, installed height) the engines do not carry.

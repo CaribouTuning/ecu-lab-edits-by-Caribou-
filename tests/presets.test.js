@@ -196,8 +196,9 @@ const KNOWN_GAPS = {
   // MEASURED (December 2026) with GM's own full-load spark, the truck heads' bench flow and the
   // one intake manifold all three truck engines share (presets.js): the LM7 and LQ4 are inside
   // their ratings' tolerances. The LR4 reads 15% over its 295 lb-ft and 9% over its 285 hp. GM
-  // rates it at 61 lb-ft a litre where the 5.3 on the same heads, cam and manifold makes 63; no
-  // measured stock LR4 curve was found to say which is right. docs/realism.md.
+  // rates it at 61 lb-ft a litre where the 5.3 on the same heads, cam and manifold makes 63.
+  // Engine-dyno tests of stock 4.8s with long tubes made 335 hp and 344-345 lb-ft, which the
+  // model meets within 6% (tests/published-dyno.test.js). docs/realism.md.
   lr4: { hpHigh: 1.10, tqHighWheel: 294 },
   // MEASURED (December 2026) on HKS's published stock cams, with its dual AVCS on the factory
   // schedule: the FA20D makes its 200 hp (+2%), and 157 lb-ft at Subaru's 6400 against 151, but
