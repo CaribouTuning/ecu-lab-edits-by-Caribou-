@@ -15,7 +15,7 @@ import { createGovernor } from './stageGovernor.js';
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
 // (every frame, under a full-screen app) kept the lowest resolution for two weeks, and the
 // shop came back blurry.
-const RUNG_KEY = 'ecu-lab-stage-rung-2';
+const RUNG_KEY = 'ecu-lab-stage-rung-3';
 /** A remembered rung is trusted for this long (ms): a phone changes, an update changes the scene. */
 const RUNG_TTL_MS = 14 * 24 * 3600 * 1000;
 
@@ -78,7 +78,7 @@ export function useStage(setup, opts = {}) {
       stageRef.current = stage;
       // Only the lit shop (`real`) is heavy enough to need it; the small engine views are not.
       const governor = createGovernor(opts.real ? savedRung() : 0);
-      if (governor.rung > 0) stage.setMaxDpr(governor.dpr);
+      if (opts.real) stage.setLook(governor.look);
       const scene = setupRef.current(stage, /** @type {any} */ (mods)) ?? {};
       // A resize clears the canvas, so the next frame is drawn whatever update says.
       let dirty = true;
@@ -93,7 +93,7 @@ export function useStage(setup, opts = {}) {
         const draw = scene.update?.(dt) !== false || dirty;
         if (draw) { stage.render(); dirty = false; }
         if (opts.real && governor.frame(ms, draw)) {
-          stage.setMaxDpr(governor.dpr); dirty = true;
+          stage.setLook(governor.look); dirty = true;
           saveRung(governor.rung);
         }
         raf = requestAnimationFrame(frame);
