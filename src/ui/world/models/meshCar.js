@@ -6,7 +6,11 @@
 
 import { world as W } from '../../tokens.js';
 import { THREE, box, glow, mergeStatic, sign } from '../gfx.js';
+import { grained } from '../grain.js';
 import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
+
+/** A palette's paint, as deep as the real thing: a swatch is drawn for a flat screen, not a lit room. */
+const PAINT_DEPTH = 0.62;
 
 const paintOf = (k) => W.paint[k] ?? W.paint.silver;
 
@@ -18,31 +22,34 @@ const paintOf = (k) => W.paint[k] ?? W.paint.silver;
 function carMaterials(paint, rim) {
   const std = (color, roughness, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
   const clear = (color, opacity, o = {}) => new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.03, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.02, ...o,
+    color, roughness: 0.12, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 0.9, ...o,
   });
   return {
-    paint: new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.65, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.35 }),
+    // A little flake under a clear coat gone soft with washing: the colour carries it, and the
+    // room shows as broad soft shapes, not a mirror's.
+    paint: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(paint).multiplyScalar(PAINT_DEPTH), metalness: 0.45, roughness: 0.44, clearcoat: 0.85, clearcoatRoughness: 0.09, envMapIntensity: 0.8 }),
     // Tinted glass: near black, so what shows in it is the room.
-    glass: clear(W.black, 0.72),
-    amber: std(W.paint.sunset, 0.12, 0, { envMapIntensity: 1.1, emissive: W.paint.sunset, emissiveIntensity: 0.12 }),
-    lens: clear(W.headlight, 0.14),
-    tail: clear(W.taillight, 0.72),
-    trim: std(W.plastic, 0.5, 0, { envMapIntensity: 0.7 }),
-    gloss: std(W.black, 0.08, 0, { envMapIntensity: 1.3 }),
+    glass: clear(W.black, 0.8, { envMapIntensity: 0.22 }),
+    amber: std(W.paint.sunset, 0.4, 0, { envMapIntensity: 0.6, emissive: W.paint.sunset, emissiveIntensity: 0.06 }),
+    lens: clear(W.headlight, 0.12),
+    // Smoked: dark against any paint until the lamp behind it shows through.
+    tail: clear(W.tailSmoke, 0.6),
+    trim: grained(std(W.plastic, 0.72, 0, { envMapIntensity: 0.4 }), 'plastic'),
+    gloss: std(W.black, 0.34, 0, { envMapIntensity: 0.6 }),
     gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
-    grille: std(W.black, 0.6, 0, { envMapIntensity: 0.4 }),
+    grille: std(W.black, 0.75, 0, { envMapIntensity: 0.3 }),
     under: std(W.black, 0.95, 0, { envMapIntensity: 0.15 }),
-    reflector: std(W.metalLight, 0.16, 0.95, { envMapIntensity: 1.3 }),
-    chrome: std(W.metalLight, 0.1, 1, { envMapIntensity: 1.4 }),
-    mirror: std(W.metalDark, 0.03, 1, { envMapIntensity: 0.9 }),
-    led: std(W.headlight, 0.4, 0, { emissive: W.headlight, emissiveIntensity: 0.9 }),
-    tailled: std(W.taillight, 0.4, 0, { emissive: W.taillight, emissiveIntensity: 0.9 }),
-    cabin: std(W.black, 0.75, 0, { envMapIntensity: 0.5 }),
-    seat: std(W.plastic, 0.7, 0, { envMapIntensity: 0.6 }),
-    tyre: std(W.tyre, 0.88, 0, { envMapIntensity: 0.35 }),
-    rim: std(rim, 0.3, 0.9, { envMapIntensity: 1.25 }),
-    disc: std(W.brake, 0.38, 0.9, { envMapIntensity: 1 }),
-    caliper: std(W.toolRed, 0.35, 0.1, { envMapIntensity: 1 }),
+    reflector: std(W.metal, 0.32, 0.85, { envMapIntensity: 0.8 }),
+    chrome: std(W.metal, 0.34, 0.9, { envMapIntensity: 0.8 }),
+    mirror: std(W.metalDark, 0.12, 1, { envMapIntensity: 0.8 }),
+    led: std(W.headlight, 0.5, 0, { emissive: W.headlight, emissiveIntensity: 0.35 }),
+    tailled: std(W.taillight, 0.5, 0, { emissive: W.taillight, emissiveIntensity: 0.5 }),
+    cabin: grained(std(W.black, 0.85, 0, { envMapIntensity: 0.35 }), 'plastic'),
+    seat: grained(std(W.plastic, 0.85, 0, { envMapIntensity: 0.35 }), 'rubber'),
+    tyre: grained(std(W.tyre, 0.94, 0, { envMapIntensity: 0.25 }), 'rubber'),
+    rim: std(new THREE.Color(rim).multiplyScalar(0.42), 0.42, 0.7, { envMapIntensity: 0.9 }),
+    disc: grained(std(new THREE.Color(W.brake).multiplyScalar(0.3), 0.5, 0.7, { envMapIntensity: 0.7 }), 'machined'),
+    caliper: std(new THREE.Color(W.toolRed).multiplyScalar(0.5), 0.55, 0, { envMapIntensity: 0.5 }),
   };
 }
 
@@ -179,7 +186,7 @@ export function makeMeshCar(spec, makeEngineBay) {
   rig.setBrake = (on) => {
     if (on === brake) return;
     brake = on;
-    brakeMat.emissiveIntensity = on ? 3 : 0.9;
+    brakeMat.emissiveIntensity = on ? 3 : 0.5;
   };
   /** @param {number} angle front-wheel steering angle, radians */
   rig.steer = (angle) => { for (const w of wheels) if (w.front) w.steer.rotation.y = angle; };

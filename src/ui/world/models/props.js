@@ -120,7 +120,9 @@ export function makeDyno(owned = true, o = {}) {
     // The pit under the opening, and the rollers in it: a pair, the tyre between them.
     g.add(box(ox1 - ox0, 0.004, oz * 2, W.black, { x: cx, y: 0.003, z: rz, cast: false, edge: false }));
     for (const dz of [-0.21, 0.21]) {
-      const r = cyl(0.17, 0.17, ox1 - ox0 - 0.08, W.rimDark, { axis: 'x', x: cx, y: -0.07, z: rz + dz, seg: 20 });
+      const r = G();
+      r.position.set(cx, -0.07, rz + dz);
+      r.add(cyl(0.17, 0.17, ox1 - ox0 - 0.08, W.rimDark, { axis: 'x', seg: 20 }));
       // Knurled bands round the drum, so it reads as turning when it turns.
       for (const k of [-1, 0, 1]) r.add(cyl(0.172, 0.172, 0.02, W.metalLight, { axis: 'x', x: k * 0.22, seg: 20, edge: false, cast: false }));
       g.add(r);

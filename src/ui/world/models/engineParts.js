@@ -24,7 +24,7 @@ export function part(g, color) {
  */
 export function pipe(points, r, color, seg = 18) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
-  return part(new THREE.TubeGeometry(curve, seg, r, r > 0.012 ? 14 : 7), color);
+  return part(new THREE.TubeGeometry(curve, seg, r, r > 0.012 ? 24 : 8), color);
 }
 
 /**
@@ -33,6 +33,8 @@ export function pipe(points, r, color, seg = 18) {
  * @param {[number, number][]} profile @param {string} color @param {number} [seg]
  */
 export function turned(profile, color, seg = 36) {
+  // Run toward +z, whichever way it was written down, or the part is drawn inside out.
+  if (profile[profile.length - 1][1] < profile[0][1]) profile = [...profile].reverse();
   const rings = [];
   for (let i = 1; i < profile.length; i += 1) {
     const [a, b] = [profile[i - 1], profile[i]];
@@ -240,4 +242,53 @@ export function plate(pts, d, color, round) {
   const e = 0.004;
   const g = new THREE.ExtrudeGeometry(sh, { depth: d - 2 * e, bevelEnabled: true, bevelSize: e, bevelThickness: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 6 });
   return part(g.translate(0, 0, e), color);
+}
+
+/**
+ * A cam cover as it is cast: the section across the head, run along it. Two cams make two
+ * humps with the plugs in the valley between; one cam, or a row of rockers, makes one.
+ * Centred on its own height, like the box it stands in for.
+ * @param {number} w @param {number} h @param {number} len @param {boolean} twin @param {string} color
+ */
+export function camCover(w, h, len, twin, color) {
+  const k = w / 2;
+  /** @type {[number, number][]} */
+  const right = twin
+    ? [[k, 0], [k, 0.1], [k * 0.94, 0.16], [k * 0.91, 0.55], [k * 0.8, 0.88], [k * 0.56, 1], [k * 0.34, 0.9], [k * 0.25, 0.66], [k * 0.16, 0.6], [0, 0.6]]
+    : [[k, 0], [k, 0.14], [k * 0.93, 0.2], [k * 0.88, 0.66], [k * 0.7, 0.94], [k * 0.36, 1], [0, 1]];
+  const v = [...right, ...right.slice(0, -1).reverse().map(([x, y]) => /** @type {[number, number]} */ ([-x, y]))].map(([x, y]) => new THREE.Vector2(x, (y - 0.5) * h));
+  const sh = new THREE.Shape();
+  sh.moveTo(v[0].x, v[0].y);
+  // The gasket edge is square; everything above it is as round as a casting comes out of sand.
+  for (let i = 1; i < v.length - 1; i += 1) {
+    const m = v[i].clone().add(v[i + 1]).multiplyScalar(0.5);
+    sh.quadraticCurveTo(v[i].x, v[i].y, m.x, m.y);
+  }
+  sh.lineTo(v[v.length - 1].x, v[v.length - 1].y);
+  sh.closePath();
+  const e = Math.min(0.01, h * 0.16);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: len - 2 * e, bevelEnabled: true, bevelSize: e, bevelThickness: e, bevelOffset: -e, bevelSegments: 4, curveSegments: 6 });
+  return part(softened(g.translate(0, 0, -len / 2 + e)), color);
+}
+
+/**
+ * Shaded round wherever two faces meet at less than about 40 degrees, sharp where they do not.
+ * @param {THREE.BufferGeometry} g
+ */
+function softened(g) {
+  const p = g.getAttribute('position');
+  const n = g.getAttribute('normal');
+  /** @type {Map<string, number[]>} */
+  const meet = new Map();
+  const key = (/** @type {number} */ i) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
+  for (let i = 0; i < p.count; i += 1) { const q = key(i); const l = meet.get(q); if (l) l.push(i); else meet.set(q, [i]); }
+  const out = new Float32Array(p.count * 3);
+  const a = new THREE.Vector3(); const b = new THREE.Vector3(); const t = new THREE.Vector3();
+  for (const l of meet.values()) for (const i of l) {
+    a.fromBufferAttribute(n, i); t.set(0, 0, 0);
+    for (const j of l) if (b.fromBufferAttribute(n, j).dot(a) > 0.76) t.add(b);
+    t.normalize().toArray(out, i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
 }

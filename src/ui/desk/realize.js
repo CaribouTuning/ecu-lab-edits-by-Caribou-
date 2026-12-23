@@ -7,39 +7,43 @@ import { world as W } from '../tokens.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { THREE } from '../world/gfx.js';
+import { grained } from '../world/grain.js';
 
 const E = W.engine;
 /**
- * `env` is how strongly the surface mirrors the room: a matte rubber barely, cast metal
- * dimly, glass and a clear-coated panel clearly. It is what makes a material read as what
- * it is when the colour alone cannot (black rubber against black plastic).
- * @type {Array<[string[], {metalness: number, roughness: number, env: number, clearcoat?: number, vivid?: boolean}]>}
+ * `env` is how strongly the surface mirrors the room. Kept low on purpose: in a working shop
+ * castings, powder coat and rubber are dull, and only glass, paint and a machined face shine.
+ * `grain` is the surface's own unevenness (world/grain.js). `deep` darkens a palette colour
+ * drawn for a flat screen to what the material is in a lit room.
+ * @typedef {{metalness: number, roughness: number, env: number, clearcoat?: number, vivid?: boolean, deep?: number, grain?: keyof typeof import('../world/grain.js').GRAIN}} Finish
+ * @type {Array<[string[], Finish]>}
  */
 const FINISHES = [
-  // Machined and cast aluminium, bright steel, chrome-ish trim.
-  [[W.metal, W.metalLight, W.rim, W.brake, E.block, E.head, E.plenum, E.turbo, E.turboCold], { metalness: 0.9, roughness: 0.34, env: 1.2 }],
-  // Polished and plated: the covers' bolts, the alternator, a billet pulley.
-  [[E.polished, E.pulleyBright, E.bolt], { metalness: 1, roughness: 0.17, env: 1.35 }],
-  [[E.copper, E.brass], { metalness: 1, roughness: 0.3, env: 1.2 }],
-  // Stainless tube, mandrel bent and a little straw-coloured from its first heat.
-  [[E.steel], { metalness: 1, roughness: 0.2, env: 1.3 }],
-  // Candy over a metallic base, under a clear coat.
-  [[E.coverRed, E.coverBlue, E.coverBlack], { metalness: 0.45, roughness: 0.3, env: 1.2, clearcoat: 1, vivid: true }],
-  [[E.filterMedia, E.lead], { metalness: 0, roughness: 0.5, env: 0.6, vivid: true }],
+  // As cast: blocks, heads, plenums, housings. A pebbled grey with a soft sheen.
+  [[E.block, E.head, E.plenum, E.turboCold, W.metal], { metalness: 0.65, roughness: 0.56, env: 0.85, deep: 0.5, grain: 'cast' }],
+  // Machined and painted alloy: a rim, a disc, trim.
+  [[W.metalLight, W.rim, W.brake, E.pulleyBright], { metalness: 0.8, roughness: 0.42, env: 0.85, deep: 0.55, grain: 'machined' }],
+  [[E.polished, E.bolt], { metalness: 0.85, roughness: 0.4, env: 0.85, deep: 0.48, grain: 'machined' }],
+  [[E.copper, E.brass], { metalness: 0.9, roughness: 0.45, env: 0.8, grain: 'machined' }],
+  // Stainless tube, a brushed finish.
+  [[E.steel], { metalness: 0.9, roughness: 0.42, env: 0.85, deep: 0.65, grain: 'machined' }],
+  // Crinkle powder coat, the way valve covers are finished.
+  [[E.coverRed, E.coverBlue, E.coverBlack], { metalness: 0, roughness: 0.52, env: 0.6, deep: 0.6, vivid: true, grain: 'cast' }],
+  [[E.filterMedia, E.lead], { metalness: 0, roughness: 0.75, env: 0.4, grain: 'rubber' }],
   // Dull steel, cast iron, pulleys, a flywheel, a radiator core: metal, but dirty and rough.
-  [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler], { metalness: 0.75, roughness: 0.48, env: 0.95 }],
+  [[W.metalDark, W.steel, W.rimDark, W.corrugated, E.blockDark, E.blockIron, E.blockIronDark, E.headIron, E.pulley, E.flywheel, E.cooler, E.turbo], { metalness: 0.5, roughness: 0.66, env: 0.65, grain: 'cast' }],
   // Exhaust: heat-coloured mild steel.
-  [[E.pipe, E.pipeHot], { metalness: 0.5, roughness: 0.7, env: 0.6 }],
+  [[E.pipe, E.pipeHot], { metalness: 0.4, roughness: 0.74, env: 0.5, deep: 0.6, grain: 'cast' }],
   // Rubber: tyres, belts, hoses, casters, the black of things.
-  [[W.tyre, W.tyreWall, W.rubber, W.black, E.belt, E.hose], { metalness: 0, roughness: 0.92, env: 0.25 }],
+  [[W.tyre, W.tyreWall, W.rubber, W.black, E.belt, E.hose], { metalness: 0, roughness: 0.94, env: 0.25, grain: 'rubber' }],
   // Moulded plastic: a sheen rubber does not have.
-  [[W.plastic, E.plug], { metalness: 0, roughness: 0.42, env: 0.7 }],
+  [[W.plastic, E.plug], { metalness: 0, roughness: 0.66, env: 0.45, grain: 'plastic' }],
   // Powder-coated equipment: the stands, the tool chests, the dyno's frame.
-  [[E.stand, E.standDark, W.toolRed, W.toolBlue, W.toolYellow, W.hazard, W.floorStripe, E.cover, E.coverDark, E.coverOhv, E.filter, W.cone], { metalness: 0.05, roughness: 0.36, env: 0.9, clearcoat: 0.35 }],
+  [[E.stand, E.standDark, W.toolRed, W.toolBlue, W.toolYellow, W.hazard, W.floorStripe, E.cover, E.coverDark, E.coverOhv, E.filter, W.cone], { metalness: 0, roughness: 0.62, env: 0.5, grain: 'powder' }],
   // A sealed epoxy floor: a dull sheen, not a mirror.
-  [[W.floorEpoxy, W.floorEpoxyAlt, W.floorGrout, W.floorShop], { metalness: 0, roughness: 0.6, env: 0.6 }],
+  [[W.floorEpoxy, W.floorEpoxyAlt, W.floorGrout, W.floorShop], { metalness: 0, roughness: 0.72, env: 0.45 }],
   // Glass.
-  [[W.glass, W.glassDark, W.doorGlass, W.screenOff], { metalness: 0, roughness: 0.06, env: 1.8 }],
+  [[W.glass, W.glassDark, W.doorGlass, W.screenOff], { metalness: 0, roughness: 0.14, env: 1 }],
 ];
 const PAINT = new Set(Object.values(W.paint).map((c) => new THREE.Color(c).getHex()));
 const finishOf = new Map();
@@ -67,11 +71,10 @@ function realMaterial(m) {
   const t = /** @type {THREE.MeshToonMaterial} */ (m);
   const hex = t.color.getHex();
   const paint = PAINT.has(hex);
-  // Car paint: a metallic base coat under a hard clear coat, which is what mirrors the room.
-  // A metallic base coat is smoother and deeper than a satin one: at roughness 0.4 the cars read
-  // as pastel plastic. Its colour is kept as painted: the shop's dust is for its own surfaces.
-  /** @type {{metalness: number, roughness: number, env: number, clearcoat?: number, vivid?: boolean}} */
-  const f = paint ? { metalness: 0.55, roughness: 0.3, clearcoat: 1, env: 1.2 } : finishOf.get(hex) ?? { metalness: 0, roughness: 0.82, env: 0.5 };
+  // Car paint: a base coat with a little flake under a clear coat gone slightly soft with
+  // washing. Its colour carries it, not the room's reflection.
+  /** @type {Finish} */
+  const f = paint ? { metalness: 0.25, roughness: 0.5, clearcoat: 0.8, env: 0.8, deep: 0.62 } : finishOf.get(hex) ?? { metalness: 0, roughness: 0.85, env: 0.4, grain: 'powder' };
   const o = {
     color: paint || f.vivid ? t.color.clone() : settle(t.color.clone()), map: t.map, roughness: f.roughness, metalness: f.metalness, envMapIntensity: f.env,
     emissive: t.emissive, emissiveIntensity: t.emissiveIntensity,
@@ -79,7 +82,9 @@ function realMaterial(m) {
     // No outline is drawn over it here, so it need not be pushed back from one.
     polygonOffset: false,
   };
-  r = f.clearcoat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: f.clearcoat, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial(o);
+  if (f.deep) o.color.multiplyScalar(f.deep);
+  r = f.clearcoat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: f.clearcoat, clearcoatRoughness: 0.09 }) : new THREE.MeshStandardMaterial(o);
+  if (f.grain) grained(r, f.grain);
   swapped.set(m, r);
   return r;
 }
@@ -197,9 +202,9 @@ export function shopFilm(renderer) {
   THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(plain, `
 vec3 CustomToneMapping( vec3 color ) {
   vec3 c = pow( max( AgXToneMapping( color ), vec3( 0.0 ) ), vec3( 1.0 / 2.2 ) );
-  c = pow( c, vec3( 1.28 ) ) * 1.04;
+  c = pow( c, vec3( 1.14 ) ) * 1.03;
   float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-  c = clamp( mix( vec3( l ), c, 1.38 ), 0.0, 1.0 );
+  c = clamp( mix( vec3( l ), c, 1.16 ), 0.0, 1.0 );
   return pow( c, vec3( 2.2 ) );
 }`);
   renderer.toneMapping = THREE.CustomToneMapping;
