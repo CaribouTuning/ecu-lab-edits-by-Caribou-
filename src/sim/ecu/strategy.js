@@ -522,6 +522,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // The manifold pressure the ECU read when that lean tripped it: while the turbo spools it
   // trips below the boost asked for, and the cells to raise are the ones it ran there.
   let leanTripKpa = 0;
+  // Whether the injectors had nothing left when it tripped: then no table can add the fuel.
+  let leanTripMaxed = false;
   // The exhaust temperature that tripped the EGT enrichment: the logged point is after it
   // acted, cooler than the limit it crossed (as `leanTripLambda` is for the lean protection).
   let egtTripC = 0;
@@ -579,7 +581,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     }
     if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.mapKpa > P.leanMinKpa && mod.cutFrac < 1) {
       protect.add('lean');
-      if (sensedLambda > leanTripLambda) leanTripKpa = resolved.sensed.mapKpa;
+      if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       changed = applyAction(P.leanAction, mod, P.boostCutPsi, hw.turboOn) || changed;
     }
@@ -640,7 +642,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ecuStoich: Number(resolved.sensed.ecuFuel.stoich.toFixed(2)),
     torqueLimitNm: Math.round(Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm))),
     protect: [...protect],
-    ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}) } : {}),
+    ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
     breakdown: { ...resolved.breakdown, boost: solved.steps },

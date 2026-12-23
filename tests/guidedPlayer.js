@@ -111,8 +111,10 @@ export function round(st) {
     else if (e.type === 'rail' && /higher-flow fuel pump/.test(fix)) {
       const fs = st.build.fuelSystem; if (fs.pumpIdx < 3) { st = setBuild(st, { fuelSystem: { ...fs, pumpIdx: fs.pumpIdx + 1 } }); did.push(`pump ${fs.pumpIdx + 1}`); } else cannot.push(e.type);
     }
-    else if (e.type === 'fuel') {
+    else if (e.type === 'fuel' || (['leanprot', 'dutyprot'].includes(e.type) && /fit larger injectors/.test(fix))) {
       // Injectors maxed: the log says fit bigger and enter their flow, or lower the rev limit.
+      // One size a round, however many entries say it.
+      if (did.some((d) => d.startsWith('injectors up'))) continue;
       const next = Math.min(st.build.injIdx + 1, S.INJECTOR_OPTS.length - 1);
       if (next !== st.build.injIdx) { st = setBuild(st, { injIdx: next, ecuInjectorCc: S.INJECTOR_OPTS[next].cc }); did.push(`injectors up to ${S.INJECTOR_OPTS[next].cc}cc`); } else cannot.push(e.type);
     }

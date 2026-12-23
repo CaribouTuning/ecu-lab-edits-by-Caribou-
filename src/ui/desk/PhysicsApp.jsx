@@ -390,11 +390,11 @@ export function PhysicsApp({ points, derived, fuel, spec, ve = null, veAxes = nu
 
       <Stage
         n={5} title="Work and torque" what="The pressure on the piston over a whole cycle is the indicated mean effective pressure. Friction and the work of pumping air in and out take their share; what is left turns the crank."
-        eq={<>BMEP = IMEP − FMEP − PMEP = {f(p.imep, 2)} − {f(p.fmep, 2)} − {f(p.pmep, 2)} = {f(p.bmep, 2)} bar<br />T = BMEP × V<sub>d</sub> / 4π = {f(crankNm, 0)} N·m &nbsp; hp = T × rpm / 5252 = {f(p.hp, 0)}</>}
-        rows={[['IMEP', `${f(p.imep, 2)} bar`], ['Friction FMEP', `−${f(p.fmep, 2)} bar`], ['Pumping PMEP', `−${f(p.pmep, 2)} bar`], ['BMEP', `${f(p.bmep, 2)} bar`], ['Crank torque', `${f(crankNm, 0)} N·m = ${f(crankNm / NM_PER_LBFT, 0)} lb-ft`], ['At the rollers', `${f(p.torque, 0)} lb-ft (${f(lost * 100, 0)}% lost in the drivetrain)`]]}
+        eq={<>BMEP = IMEP − FMEP − PMEP = {f(p.imep, 2)} − {f(p.fmep - p.pmep, 2)} − {f(p.pmep, 2)} = {f(p.bmep, 2)} bar<br />T = BMEP × V<sub>d</sub> / 4π = {f(crankNm, 0)} N·m &nbsp; hp = T × rpm / 5252 = {f(p.hp, 0)}</>}
+        rows={[['IMEP', `${f(p.imep, 2)} bar`], ['Friction FMEP', `−${f(p.fmep - p.pmep, 2)} bar`], ['Pumping PMEP', `−${f(p.pmep, 2)} bar`], ['BMEP', `${f(p.bmep, 2)} bar`], ['Crank torque', `${f(crankNm, 0)} N·m = ${f(crankNm / NM_PER_LBFT, 0)} lb-ft`], ['At the rollers', `${f(p.torque, 0)} lb-ft (${f(lost * 100, 0)}% lost in the drivetrain)`]]}
       >
         <svg viewBox="0 0 120 120" className={styles.art}>
-          {[['IMEP', p.imep, styles.artFill], ['FMEP', p.fmep, styles.artDanger], ['PMEP', p.pmep, styles.artDanger], ['BMEP', p.bmep, styles.artFill2]].map(([k, v, cls], j) => {
+          {[['IMEP', p.imep, styles.artFill], ['FMEP', p.fmep - p.pmep, styles.artDanger], ['PMEP', p.pmep, styles.artDanger], ['BMEP', p.bmep, styles.artFill2]].map(([k, v, cls], j) => {
             const h = Math.max(1, (Number(v) / Math.max(1, p.imep)) * 80);
             return (
               <g key={/** @type {string} */ (k)}>
