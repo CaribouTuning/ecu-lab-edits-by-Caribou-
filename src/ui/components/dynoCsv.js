@@ -67,6 +67,16 @@ export const DYNO_COLUMNS = [
 ];
 
 /**
+ * The closed-loop trims, on the end of a sheet whose pull ran closed loop somewhere; blank where it
+ * was open loop. `fuel_trim_pct` is the MAF's reading error, under the name it shipped with.
+ * @type {[string, string][]}
+ */
+const TRIM_COLUMNS = [
+  ['stft_pct', 'stft'],
+  ['ltft_pct', 'ltft'],
+];
+
+/**
  * One CSV cell.
  *
  * Booleans go out as 0/1 rather than "true"/"false" so a spreadsheet can sum them —
@@ -90,10 +100,10 @@ function cell(v) {
  * The sweep as RFC 4180 CSV, header row first.
  *
  * @param {object[]} points the pull's points, in RPM order
- * @param {[string, string][]} [columns] defaults to {@link DYNO_COLUMNS}
+ * @param {[string, string][]} [columns] defaults to {@link DYNO_COLUMNS}, and the trims where there are any
  * @returns {string}
  */
-export function sweepToCsv(points, columns = DYNO_COLUMNS) {
+export function sweepToCsv(points, columns = points.some((p) => p.stft != null) ? [...DYNO_COLUMNS, ...TRIM_COLUMNS] : DYNO_COLUMNS) {
   const head = columns.map(([name]) => name).join(',');
   const rows = points.map((p) => columns.map(([, key]) => cell(p[key])).join(','));
   // Trailing newline: POSIX text files end with one, and its absence is why some
