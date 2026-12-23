@@ -272,12 +272,15 @@ export function makeEngine(spec = {}) {
       // Bolted to it, the downpipe turns under the engine and away.
       add(rbox(0.09, 0.09, 0.012, E.pipe, { x: lx, y: ly, z: -len * 0.46 - 0.013, r: 0.005 }));
       add(pipe([[lx, ly, -len * 0.46 - 0.015], [lx, ly - 0.01, -len * 0.46 - 0.05], [lx, ly - 0.07, -len * 0.46 - 0.085], [lx * 0.95, ly - 0.2, -len * 0.46 - 0.09]], 0.031, E.pipe, 24));
+      // Cut for the car's own exhaust: a clamp round its end, and dark inside.
+      add(cyl(0.037, 0.037, 0.02, E.bolt, { x: lx * 0.95, y: ly - 0.19, z: -len * 0.46 - 0.09, edge: false }));
+      add(cyl(0.028, 0.028, 0.004, W.black, { x: lx * 0.95, y: ly - 0.202, z: -len * 0.46 - 0.09, edge: false }));
       for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(cyl(0.007, 0.007, 0.016, E.bolt, { axis: 'z', x: lx + qx * 0.034, y: ly + qy * 0.034, z: -len * 0.46 + 0.01, seg: 6, edge: false }));
       for (let k = 0; k < per; k += 1) {
         const z = -len / 2 + 0.05 + pitch * (k + 0.5);
         add(pipe([[ex - s * 0.056, exY + 0.014, z], [ex - s * 0.016, exY + 0.014, z], [ex + s * 0.008, exY - 0.004, z - pitch * 0.1], [lx, ly, z - pitch * 0.42]], 0.0205, E.pipe, 18));
-        add(rbox(0.012, 0.05, pitch * 0.72, E.pipe, { x: ex - s * 0.052, y: exY + 0.012, z, r: 0.004 }));
-        for (const q of [-1, 1]) add(cyl(0.006, 0.006, 0.014, E.bolt, { axis: 'x', x: ex - s * 0.042, y: exY + 0.012, z: z + q * pitch * 0.29, seg: 6, edge: false }));
+        add(rbox(0.016, 0.062, pitch * 0.78, E.pipe, { x: ex - s * 0.034, y: exY + 0.012, z, r: 0.004 }));
+        for (const q of [-1, 1]) add(cyl(0.007, 0.007, 0.014, E.bolt, { axis: 'x', x: ex - s * 0.021, y: exY + 0.012, z: z + q * pitch * 0.29, seg: 6, edge: false }));
       }
     }
   }

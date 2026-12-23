@@ -921,9 +921,14 @@ export function buildShopScene(stage, init) {
     showroom(liftCar);
     if (dynoCar && baked) {
       const { wheelbase, wid } = dynoCar.dims;
-      const under = contactShadow(wid * 0.8, wheelbase * 1.25, 0.35, 0.6);
+      const under = contactShadow(wid * 0.8, wheelbase * 1.25, 0.35, 0.7);
       under.position.y = 0.03;
       dynoCar.group.add(under);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const c = contactShadow(0.26, 0.2, 0.14, 0.9);
+        c.position.set(sx * wid * 0.43, 0.034, (sz * wheelbase) / 2);
+        dynoCar.group.add(c);
+      }
     }
   };
   placeCars(init.cars ?? { dyno: {}, lift: {} });
@@ -985,7 +990,7 @@ export function buildShopScene(stage, init) {
   };
   if (baked) {
     for (const c of [dynoCart, standCart, buildCart]) c.group.add(contactShadow(0.72, 0.5));
-    for (const st of [buildStand, runStand]) { const c = contactShadow(1.1, 0.7, 0.2, 0.5); c.position.x = 0.35; st.group.add(c); }
+    for (const st of [buildStand, runStand]) { const c = contactShadow(1.1, 0.7, 0.2, 0.7); c.position.x = 0.35; st.group.add(c); }
   }
   // ---- your desk, and the laptop on it ----
   const desk = new THREE.Group();
