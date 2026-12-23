@@ -233,18 +233,15 @@ export const JOBS = [
     id: 'blower-power', tier: 3,
     customer: { name: 'Rae', car: '3.5 V6 track car, supercharged', color: 'copper', body: 'coupe' },
     says: 'Supercharger’s on with the small pulley, intercooled, injectors sized for it. It’s on the old tune and it rattles. I have a track weekend in two weeks.',
-    wants: '330 at the wheels, and it has to survive the whole weekend. No knock, no heat, no drama.',
+    wants: '355 at the wheels, and it has to survive the whole weekend. No knock, no heat, no drama.',
     work: ['Supercharger kit already fitted and injectors scaled', 'Dyno tune for power and reliability'],
-    // The small pulley (1.75) on 91: knocks on the old tune, as Rae hears. (On 93 at 1.6 the knock
-    // model anchored to real calibrations finds the old tune safe, and the job paid for nothing.)
-    car: { preset: null, build: (b) => ({ blowerId: 'm90', blowerRatio: 1.75, octaneIdx: 0, injIdx: 2, ecuInjectorCc: 550, mods: { ...b.mods, intercooler: true } }) },
+    // The small pulley (1.9, about 11 psi) on 91: knocks from 5400 RPM up on the old tune, as
+    // Rae hears. At 1.75 the old tune is safe, and the job paid for nothing.
+    car: { preset: null, build: (b) => ({ blowerId: 'm90', blowerRatio: 1.9, octaneIdx: 0, injIdx: 2, ecuInjectorCc: 550, mods: { ...b.mods, intercooler: true } }) },
     needs: { training: ['spark'], equipment: ['dyno', 'egt'] }, minRep: 130, pay: 3200, rep: 22,
     checks: [
-      // 380 before October 2026, when friction rose with speed as GM's measured friction
-      // does and the same safe tune came to about 360; then 355, until a rich flame stopped
-      // being credited with heat its CO and H2 never release, and the same safe tune at
-      // 12.2:1 came to about 335.
-      { type: 'minHp', kind: 'complaint', hp: 330, label: '330 wheel horsepower' },
+      // The rattling tune makes about 400; the same engine tuned safe at 12.2:1, about 370.
+      { type: 'minHp', kind: 'complaint', hp: 355, label: '355 wheel horsepower' },
       ...SAFE,
       { type: 'maxDuty', kind: 'safety', max: 90, label: 'Injectors with headroom left' },
     ],
