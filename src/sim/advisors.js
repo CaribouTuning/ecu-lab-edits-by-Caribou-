@@ -1457,7 +1457,10 @@ function judgeAgainstPull(spark, pull, inForce, timing) {
     // the log can never say a word about it, and graded against its neighbours it was charged for
     // the boost row's advance above it (a turbo VQ35DE's 100 kPa cell at 800 RPM marked down to
     // -1 degrees under a 150 kPa cell left at 12). Full throttle at idle speed is a tip-in.
-    if (c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG) { if (c.rpm > IDLE_COLUMN_MAX_RPM || c.map < OPEN_LOOP_KPA) overAdvanced.push(c); }
+    // Nor a cell already at the least spark the table holds that is inside its margin but short
+    // of knocking: there is no lower number to type (a GTI's 220 kPa cell at 1450 RPM, "-5 to -5").
+    const spent = c.current <= SPARK_MIN_DEG && !c.knocking;
+    if (c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG) { if (!spent && (c.rpm > IDLE_COLUMN_MAX_RPM || c.map < OPEN_LOOP_KPA)) overAdvanced.push(c); }
     else if (c.current - c.mbt > PAST_MBT_TOLERANCE_DEG) pastMbt.push(c);
     else if (c.suggested > c.current) {
       // Room to add timing is something only a log shows: a cell this pull did not run is not

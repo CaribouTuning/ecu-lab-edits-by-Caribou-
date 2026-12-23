@@ -186,7 +186,9 @@ describe('the advisor judges a turbo by the boost it makes', () => {
     };
     const loadAxis = S.layoutById(tables.layout).timing.load;
     for (const c of a.overAdvanced) {
-      // Every flagged cell is one the engine reads: the pull's pressure, where the cell is in
+      // The rows past the reach only follow the row under them, and say so.
+      if (c.beyondReach) continue;
+      // Every other flagged cell is one the engine reads: the pull's pressure, where the cell is in
       // force, past the row BELOW it. Between two rows the ECU blends them, so on the game
       // grid a 200 kPa cell carries half the answer at 177 kPa although no pull reaches 200.
       const below = c.ri + 1 < loadAxis.length ? loadAxis[c.ri + 1] : 0;
