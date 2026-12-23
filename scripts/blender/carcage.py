@@ -1,43 +1,41 @@
-"""
-The shop's two cars, modelled as a car body is: one subdivision-surface cage per car, its
-faces carrying the materials (paint, glass, lamps, grille), so every edge between them comes
-out of the subdivision as a clean curve. Wheel arches are holes in the cage with a rolled lip.
+"""The cage a car body is carved from (cars.py): a coarse net of points lofted through the
+car's sections, smoothed by Blender's subdivision. Also the preview materials and renders."""
 
-    python scripts/blender/cars2.py --out src/ui/world/models/meshes [--render DIR] [--only zcoupe]
-
-Published figures (length, width, height, wheelbase, track, tyres) set the size; the
-profiles are read from the cars' side, front and plan elevations. Shapes only: no maker's
-name, badge or logo is modelled.
-
-Z33-style fastback: 4315 x 1815 x 1315 mm, wheelbase 2650, track 1535/1565, 225/45R18 and
-245/45R18. A90-style coupe: 4379 x 1854 x 1292 mm, wheelbase 2470, track 1594/1589,
-255/35R19 and 275/35R19.
-
-Axes (Blender): X across (right +), Y along (front +), Z up; the origin on the ground midway
-between the axles. carMesh.js turns them into three.js's.
-"""
-
-import argparse
-import base64
-import json
 import math
 import os
-import sys
 
-import bpy  # noqa: F401  (loads bmesh)
-import bmesh
 import bpy
+import bmesh
 from mathutils import Vector
 
-sys.path.insert(0, os.path.dirname(__file__))
-from cars import pack_part, spline  # noqa: E402
+def spline(keys):
+    keys = sorted(keys)
+    ys = [k[0] for k in keys]
+    vs = [k[1] for k in keys]
 
+    def f(y):
+        if y <= ys[0]:
+            return vs[0]
+        if y >= ys[-1]:
+            return vs[-1]
+        i = max(j for j in range(len(ys) - 1) if ys[j] <= y)
+        t = (y - ys[i]) / (ys[i + 1] - ys[i])
+        p0 = vs[i - 1] if i > 0 else 2 * vs[i] - vs[i + 1]
+        p1, p2 = vs[i], vs[i + 1]
+        p3 = vs[i + 2] if i + 2 < len(vs) else 2 * vs[i + 1] - vs[i]
+        # Non-uniform spacing: scale the tangents by the neighbouring intervals.
+        h = ys[i + 1] - ys[i]
+        h0 = ys[i] - ys[i - 1] if i > 0 else h
+        h2 = ys[i + 2] - ys[i + 1] if i + 2 < len(ys) else h
+        m1 = (p2 - p0) / (h + h0) * h
+        m2 = (p3 - p1) / (h + h2) * h
+        t2, t3 = t * t, t * t * t
+        return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2
 
-# ---------------------------------------------------------------- the cars
+    return f
 
 def K(*pairs):
     return spline(list(pairs))
-
 
 CARS = {
     'zcoupe': dict(
@@ -92,13 +90,10 @@ CARS = {
     ),
 }
 
-
-# ---------------------------------------------------------------- the cage
-
 # Rows around the half section, bottom middle to top middle.
 R_UNDER, R_UEDGE, R_ROCKB, R_SILL, R_LOW, R_MAX, R_SH, R_BELT, R_GMID, R_GTOP, R_RAIL, R_ROOF, R_TOP = range(13)
-NROW = 13
 
+NROW = 13
 
 def stations(c):
     """Where the rings stand along the car (s from the nose): close where the shape turns."""
@@ -128,11 +123,9 @@ def stations(c):
             merged[-1] = (merged[-1] + v) / 2
     return merged
 
-
 def smoothstep(a, b, x):
     t = min(1.0, max(0.0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
-
 
 def section(c, s):
     """The half section at s: NROW points (x half width, z height)."""
@@ -177,7 +170,6 @@ def section(c, s):
     P[R_TOP] = (0.0, top - bub * cab)
     return P
 
-
 def region(c, s0, s1, row):
     """The material of the cage face between rings at s0, s1 and rows row, row+1."""
     sm = (s0 + s1) / 2
@@ -202,16 +194,13 @@ def region(c, s0, s1, row):
         return 'hood'
     return 'paint'
 
-
 def cap_region(c, front, row):
     """The nose or tail face between the two halves, at rows row, row+1."""
     if row < R_ROCKB:
         return 'under'
     return 'paint'
 
-
 MAT_ORDER = ['paint', 'hood', 'glass', 'trim', 'headlamp', 'taillamp', 'grille', 'under']
-
 
 def sweep(c, s, x):
     """Plan view: the nose's and the tail's corners drawn back from the middle (y offset, m)."""
@@ -225,7 +214,6 @@ def sweep(c, s, x):
     if s > c['L'] - tl:
         out += tf * t * (1 - (c['L'] - s) / tl) ** 2
     return out
-
 
 def build_cage(cid):
     c = CARS[cid]
@@ -337,172 +325,12 @@ def build_cage(cid):
     sub.boundary_smooth = 'PRESERVE_CORNERS'
     return c, ob
 
-
-# ---------------------------------------------------------------- decals: lamps, intakes, vents
-
-def closed_curve(pts, n=96):
-    """A closed Catmull-Rom curve through the outline's points."""
-    out = []
-    m = len(pts)
-    for i in range(m):
-        p0, p1, p2, p3 = pts[(i - 1) % m], pts[i], pts[(i + 1) % m], pts[(i + 2) % m]
-        k = max(2, n // m)
-        for j in range(k):
-            t = j / k
-            t2, t3 = t * t, t * t * t
-            out.append(tuple(0.5 * ((2 * p1[d]) + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2
-                                    + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3) for d in (0, 1)))
-    return out
-
-
-def inside(p, poly):
-    x, y = p
-    c = False
-    j = len(poly) - 1
-    for i in range(len(poly)):
-        xi, yi = poly[i]
-        xj, yj = poly[j]
-        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-            c = not c
-        j = i
-    return c
-
-
-def body_bvh(ob):
-    from mathutils.bvhtree import BVHTree
-    dg = bpy.context.evaluated_depsgraph_get()
-    ev = ob.evaluated_get(dg)
-    bm = bmesh.new()
-    bm.from_mesh(ev.to_mesh())
-    bm.transform(ob.matrix_world)
-    t = BVHTree.FromBMesh(bm)
-    ev.to_mesh_clear()
-    return t, bm
-
-
-def decal(c, bvh, spec, name):
-    """A thin skin laid on the body inside an outline drawn in one view, mirrored to both sides."""
-    from mathutils import geometry
-    nose = c['wheelbase'] / 2 + c['front']
-    view = spec['view']
-    poly = closed_curve(spec['pts'], spec.get('n', 96))
-    xs = [p[0] for p in poly]
-    ys = [p[1] for p in poly]
-    step = spec.get('step', 0.012)
-    pts = list(poly)
-    nx = int((max(xs) - min(xs)) / step) + 1
-    ny = int((max(ys) - min(ys)) / step) + 1
-    for i in range(nx):
-        for j in range(ny):
-            q = (min(xs) + (i + 0.5) * step, min(ys) + (j + 0.5) * step)
-            if inside(q, poly):
-                # Keep clear of the outline so no sliver triangles form.
-                if min((q[0] - a) ** 2 + (q[1] - b) ** 2 for a, b in poly) > (step * 0.45) ** 2:
-                    pts.append(q)
-    edges = [(i, (i + 1) % len(poly)) for i in range(len(poly))]
-    res = geometry.delaunay_2d_cdt([Vector(p) for p in pts], edges, [], 0, 1e-6)
-    V2, F = res[0], res[2]
-    off = spec.get('off', 0.003)
-    tilt = spec.get('tilt', (0.0, 0.0))
-
-    def ray(u, v):
-        if view == 'side':
-            d = Vector((-1.0, -tilt[0], -tilt[1])).normalized()
-            return Vector((0.0, nose - u, v)) - d * 3, d
-        if view == 'front':
-            d = Vector((-tilt[0], -1.0, -tilt[1])).normalized()
-            return Vector((u, nose, v)) - d * 3, d
-        if view == 'rear':
-            d = Vector((-tilt[0], 1.0, -tilt[1])).normalized()
-            return Vector((u, nose - c['L'], v)) - d * 3, d
-        d = Vector((0.0, 0.0, -1.0))
-        return Vector((u, nose - v, 3.0)), d
-
-    P3 = []
-    for q in V2:
-        o, d = ray(q[0], q[1])
-        loc, nrm, _, _ = bvh.ray_cast(o, d, 8)
-        if loc is None or (nrm is not None and nrm.dot(d) > -0.05):
-            P3.append(None)
-        else:
-            P3.append(loc + nrm * off)
-    obs = []
-    for mirror in (False, True):
-        bm = bmesh.new()
-        vmap = {}
-        for f in F:
-            cen = (sum(V2[i][0] for i in f) / 3, sum(V2[i][1] for i in f) / 3)
-            if not inside(cen, poly) or any(P3[i] is None for i in f):
-                continue
-            vs = []
-            for i in f:
-                if i not in vmap:
-                    p = P3[i].copy()
-                    if mirror:
-                        p.x = -p.x
-                    vmap[i] = bm.verts.new(p)
-                vs.append(vmap[i])
-            try:
-                bm.faces.new(vs if not mirror else vs[::-1])
-            except ValueError:
-                pass
-        # Face the outside: the normal agrees with the ray's reverse.
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        for f in bm.faces:
-            f.smooth = True
-        me = bpy.data.meshes.new(name)
-        bm.to_mesh(me)
-        bm.free()
-        ob = bpy.data.objects.new(name + ('_l' if mirror else '_r'), me)
-        bpy.context.scene.collection.objects.link(ob)
-        me.materials.append(material(spec['mat']))
-        obs.append(ob)
-        if view in ('front', 'rear', 'top') and spec.get('centre'):
-            break
-    return obs
-
-
-def mirrors(c):
-    """Door mirrors on short stalks at the foot of the A pillars."""
-    nose = c['wheelbase'] / 2 + c['front']
-    s0 = c['cowl'] + c.get('mirrorBack', 0.2)
-    P = section(c, s0)
-    x0, z0 = P[R_BELT]
-    obs = []
-    for sx in (1, -1):
-        bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=1.0)
-        for v in bm.verts:
-            # A teardrop housing: blunt at the front, its glass at the back.
-            x, y, z = v.co
-            y = y * (0.09 if y > 0 else 0.03)
-            v.co = Vector((x * 0.11, y, z * 0.065))
-        bmesh.ops.translate(bm, vec=(sx * (x0 + 0.12), nose - s0, z0 + 0.06), verts=bm.verts)
-        stalk = bmesh.ops.create_cube(bm, size=1.0)
-        sv = stalk['verts']
-        bmesh.ops.scale(bm, vec=(0.12, 0.05, 0.025), verts=sv)
-        bmesh.ops.translate(bm, vec=(sx * (x0 + 0.04), nose - s0 + 0.01, z0 + 0.03), verts=sv)
-        for f in bm.faces:
-            f.smooth = True
-        me = bpy.data.meshes.new('mirror')
-        bm.to_mesh(me)
-        bm.free()
-        ob = bpy.data.objects.new('mirror', me)
-        bpy.context.scene.collection.objects.link(ob)
-        me.materials.append(material('paint'))
-        obs.append(ob)
-    return obs
-
-
-# ---------------------------------------------------------------- materials (for previews)
-
 COLORS = {
     'paint': (0.75, 0.22, 0.03, 1), 'hood': (0.75, 0.22, 0.03, 1), 'glass': (0.01, 0.012, 0.015, 1),
     'trim': (0.015, 0.015, 0.016, 1), 'headlamp': (0.8, 0.82, 0.85, 1), 'taillamp': (0.5, 0.01, 0.01, 1),
     'grille': (0.005, 0.005, 0.005, 1), 'under': (0.01, 0.01, 0.01, 1), 'tyre': (0.02, 0.02, 0.02, 1),
     'rim': (0.6, 0.6, 0.62, 1), 'caliper': (0.6, 0.03, 0.02, 1), 'disc': (0.3, 0.3, 0.3, 1),
 }
-
 
 def material(name):
     m = bpy.data.materials.get(name)
@@ -528,91 +356,6 @@ def material(name):
     else:
         p.inputs['Roughness'].default_value = 0.5
     return m
-
-
-# ---------------------------------------------------------------- wheels
-
-def wheel(c, k):
-    """Tyre, rim, disc and caliper for axle k, as one object facing +X (its outside)."""
-    r, w = c['wheelR'][k], c['tyreW'][k]
-    rim_r = r * 0.69
-    bm = bmesh.new()
-
-    def lathe(prof, seg, mat):
-        rings = []
-        for (rr, xx) in prof:
-            rings.append([bm.verts.new((xx, rr * math.cos(2 * math.pi * i / seg), rr * math.sin(2 * math.pi * i / seg))) for i in range(seg)])
-        for a, b in zip(rings, rings[1:]):
-            for i in range(seg):
-                j = (i + 1) % seg
-                try:
-                    f = bm.faces.new((a[i], b[i], b[j], a[j]))
-                    f.material_index = mat
-                    f.smooth = True
-                except ValueError:
-                    pass
-    # Tyre: bead, sidewall bulge, shoulder, tread, and back.
-    prof = []
-    for t in [i / 16 for i in range(17)]:
-        a = math.pi * t
-        prof.append((r - 0.06 * (1 - math.sin(a)) ** 3 - 0.004 * math.sin(a * 8) ** 2 * (0.2 < t < 0.8), w / 2 * math.cos(a)))
-    prof = [(rim_r + 0.005, w / 2 - 0.01), (r - 0.07, w / 2 + 0.006)] + prof + [(r - 0.07, -w / 2 - 0.006), (rim_r + 0.005, -w / 2 + 0.01)]
-    lathe(prof, 72, 0)
-    # Rim: lip, barrel, the dish.
-    lathe([(rim_r + 0.012, w / 2 - 0.005), (rim_r + 0.014, w / 2 - 0.02), (rim_r - 0.004, w / 2 - 0.03), (rim_r - 0.006, -w / 2 + 0.02),
-           (rim_r + 0.01, -w / 2 + 0.01)], 72, 1)
-    # Spokes: tapered, dished, in pairs if split.
-    face_x = w / 2 - 0.045
-    n, split = c['spokes'], c['split']
-    for i in range(n):
-        for pk in ((-1, 1) if split else (0,)):
-            a = 2 * math.pi * i / n + pk * 0.075
-            ca, sa = math.cos(a), math.sin(a)
-            r0, r1 = r * 0.16, rim_r - 0.006
-            wid0, wid1 = (0.024, 0.016) if split else (0.042, 0.03)
-            th = 0.02
-            pts = []
-            for (rr, ww, xx) in ((r0, wid0, face_x - 0.03), (r1, wid1, face_x)):
-                for sgn in (-1, 1):
-                    py = rr * ca - sgn * ww * sa
-                    pz = rr * sa + sgn * ww * ca
-                    pts.append((xx, py, pz))
-            vs_f = [bm.verts.new(p) for p in pts]
-            vs_b = [bm.verts.new((p[0] - th, p[1], p[2])) for p in pts]
-            quads = [(0, 1, 3, 2)]
-            fb = [(vs_f[0], vs_f[2], vs_f[3], vs_f[1]), (vs_b[0], vs_b[1], vs_b[3], vs_b[2]),
-                  (vs_f[0], vs_f[1], vs_b[1], vs_b[0]), (vs_f[2], vs_b[2], vs_b[3], vs_f[3]),
-                  (vs_f[0], vs_b[0], vs_b[2], vs_f[2]), (vs_f[1], vs_f[3], vs_b[3], vs_b[1])]
-            for q in fb:
-                f = bm.faces.new(q)
-                f.material_index = 1
-    # Hub and nuts.
-    lathe([(0.001, face_x - 0.005), (r * 0.17, face_x - 0.005), (r * 0.18, face_x - 0.04)], 32, 1)
-    # Disc behind the spokes and the caliper at the back of it.
-    lathe([(0.001, -0.01), (r * 0.56, -0.01), (r * 0.56, -0.04), (0.001, -0.04)], 48, 3)
-    me = bpy.data.meshes.new('wheel')
-    bm.normal_update()
-    bm.to_mesh(me)
-    bm.free()
-    ob = bpy.data.objects.new(f'wheel{k}', me)
-    bpy.context.scene.collection.objects.link(ob)
-    for m in ('tyre', 'rim', 'caliper', 'disc'):
-        me.materials.append(material(m))
-    # The caliper: a block over the disc's rear top.
-    cal = bpy.data.meshes.new('cal')
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=(0.05, 0.16, 0.09), verts=bm.verts)
-    bmesh.ops.translate(bm, vec=(0.005, -r * 0.3, r * 0.42), verts=bm.verts)
-    bm.to_mesh(cal)
-    bm.free()
-    cob = bpy.data.objects.new('cal', cal)
-    bpy.context.scene.collection.objects.link(cob)
-    cal.materials.append(material('caliper'))
-    return ob, cob
-
-
-# ---------------------------------------------------------------- preview
 
 def render(cid, c, outdir, views=('front34', 'rear34', 'side')):
     import mathutils
@@ -656,44 +399,3 @@ def render(cid, c, outdir, views=('front34', 'rear34', 'side')):
         co.rotation_euler = (Vector((0, 0, 0.55)) - Vector(poses[v])).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(outdir, f'{cid}_{v}.png')
         bpy.ops.render.render(write_still=True)
-
-
-def place_wheels(c):
-    nose = c['wheelbase'] / 2 + c['front']
-    obs = []
-    for k in (0, 1):
-        ax = c['front'] + c['wheelbase'] * k
-        y = nose - ax
-        for sx in (-1, 1):
-            w, cal = wheel(c, k)
-            for o in (w, cal):
-                o.location = (sx * (c['track'][k] / 2), y, c['wheelR'][k])
-                if sx < 0:
-                    o.scale.x = -1
-            obs += [w, cal]
-    return obs
-
-
-def main():
-    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--render', default=None)
-    ap.add_argument('--out', default=None)
-    ap.add_argument('--only', default=None)
-    ap.add_argument('--views', default='front34,rear34,side')
-    a = ap.parse_args(argv)
-    import addon_utils
-    addon_utils.enable('cycles')
-    for cid in CARS:
-        if a.only and cid != a.only:
-            continue
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        addon_utils.enable('cycles')
-        c, ob = build_cage(cid)
-        place_wheels(c)
-        if a.render:
-            render(cid, c, a.render, a.views.split(','))
-
-
-if __name__ == '__main__':
-    main()

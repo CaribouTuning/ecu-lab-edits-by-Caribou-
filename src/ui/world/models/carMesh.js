@@ -32,7 +32,6 @@ import gtcoupe from './meshes/gtcoupe.js';
  * @property {number} hoodFront the bonnet's leading edge
  * @property {number} nose
  * @property {number} tail
- * @property {number[]} plateFront [x, height]
  * @property {number[]} plateRear [x, height]
  * @property {Record<string, PackedPart>} parts
  */
