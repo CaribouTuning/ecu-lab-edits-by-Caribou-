@@ -188,7 +188,7 @@ export const ACTIONS = Object.freeze({
  *   ecuInjectorCc: number, octaneIdx: number, ethanolPct: number, exhaustDiaIdx: number,
  *   ve: number[][], timing: number[][], afr: number[][],
  *   ecu?: object, mafScalar?: number, assumed?: string[], layout?: import('../../sim/layouts.js').Layout|null,
- *   factoryInduction?: BuildState['factoryInduction'], factoryInjIdx?: number,
+ *   factoryInduction?: BuildState['factoryInduction'], factoryInjIdx?: number, plugGapMm?: number,
  * }}} ApplyPresetAction
  */
 
@@ -699,6 +699,7 @@ function baseReducer(state, action) {
           ...stockEcuParts(),
           // ...except the tank, which holds what the preset's calibration was made for.
           ethanolPct: p.ethanolPct,
+          plugGapMm: p.plugGapMm ?? 1.0,
           presetId: p.presetId,
           engineReady: true,
           // The figures of the player's own engine the app filled in because they were left

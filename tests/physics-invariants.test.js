@@ -355,7 +355,8 @@ describe('whole pulls on random builds', () => {
       }
       const score = S.computeTuningScore(pull).score;
       if (!(score >= 0 && score <= 100)) failures.push(`seed ${build.seed}: score ${score}`);
-      if (pull.peakHp !== Math.max(...pull.points.map((p) => p.hp))) failures.push(`seed ${build.seed}: peakHp is not the highest point`);
+      // Never below zero: an engine that does not fire is motored by the dyno and made no power.
+      if (pull.peakHp !== Math.max(0, ...pull.points.map((p) => p.hp))) failures.push(`seed ${build.seed}: peakHp is not the highest point`);
       const wear = Object.values(pull.wear);
       if (!wear.every((w) => Number.isFinite(w) && w >= 0)) failures.push(`seed ${build.seed}: wear ${JSON.stringify(pull.wear)}`);
       if (failures.length >= 5) break;

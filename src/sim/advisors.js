@@ -1459,7 +1459,10 @@ function judgeAgainstPull(spark, pull, inForce, timing) {
     // -1 degrees under a 150 kPa cell left at 12). Full throttle at idle speed is a tip-in.
     // Nor a cell already at the least spark the table holds that is inside its margin but short
     // of knocking: there is no lower number to type (a GTI's 220 kPa cell at 1450 RPM, "-5 to -5").
-    const spent = c.current <= SPARK_MIN_DEG && !c.knocking;
+    // And "no spark is safe here" is the pull's to say: a cell it did not catch knocking is not
+    // listed for it, or the timing step could never be finished (a B58 on 93 with a point more
+    // compression: its 190 kPa cell at 1500 RPM, -2.5 degrees and clean on every pull).
+    const spent = c.current <= SPARK_MIN_DEG || (c.sparkCannotFix && !c.knocking);
     if (c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG) { if (!spent && (c.rpm > IDLE_COLUMN_MAX_RPM || c.map < OPEN_LOOP_KPA)) overAdvanced.push(c); }
     else if (c.current - c.mbt > PAST_MBT_TOLERANCE_DEG) pastMbt.push(c);
     else if (c.suggested > c.current) {

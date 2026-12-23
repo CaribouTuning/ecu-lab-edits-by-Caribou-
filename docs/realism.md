@@ -89,6 +89,13 @@ breathing turns on it, so this is not yet evidence against the physics.
   LR4 now run, at full load, the mean of their own calibrations' spark (summary data, by rpm, at their
   own air charge) wherever it is under the physics'. The LS1 keeps best power: no base-LS1
   calibration is in the source, and no engine borrows another's.
+- **Plug gap is each engine's own.** The turbo presets leave the factory closed up to 0.8 mm
+  (B58 and N54 0.030 in, EJ257 0.032 in, EA888 about 0.8 mm; sources:
+  [NGK for the B58](https://www.ecstuning.com/b-ngk-parts/b58-performance-spark-plug-set/94201kt2/),
+  [N54 plug guide](https://bmwtuning.co/bmw-n54-spark-plugs-guide/),
+  [Subaru 22401AA670](https://www.rallysportdirect.com/products/22401aa670-subaru-oem-ngk-spark-plug)).
+  The FA20DIT's was not found and is given the same. The naturally aspirated ones keep 1.0 mm,
+  their real gaps not found either; at their cylinder pressure it does not misfire.
 - **Truck head flow.** That spark took the trucks' horsepower 5.5% under their ratings: the over-
   advanced spark had been hiding top-end breathing the model gave them too little of. The trucks' heads
   had no bench figure, so the model sized their ports from the valve alone (195 cfm on the 706 / 862,

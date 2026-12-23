@@ -114,8 +114,11 @@ describe('a number typed as TUNE marks it stays typed', { timeout: 120000 }, () 
     it(name, () => {
       const { changed, spark, p, a, step } = followTheMarks(make());
       expect(changed).toEqual([]);
-      // One sitting of spark marks, and nothing after it.
-      expect(spark.slice(1).every((n) => n === 0)).toBe(true);
+      // One sitting of spark marks, and nothing after it on the same fuelling. Correcting the VE
+      // moves the charge, so spark is looked at once more: a few cells at most, and (`changed`,
+      // above) none that takes back a number already typed.
+      expect(spark[1]).toBe(0);
+      expect(spark[2]).toBeLessThanOrEqual(5);
       expect(a.overAdvanced.filter((c) => !c.sparkCannotFix)).toEqual([]);
       expect(p.events.filter((e) => KNOCK.includes(e.type)).map((e) => e.msg)).toEqual([]);
       expect(step.done).toBe(true);

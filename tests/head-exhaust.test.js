@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
 
-const base = S.applyPreset(S.presetById('vq35de-revup')).engineConfig;
+const stated = S.applyPreset(S.presetById('vq35de-revup')).engineConfig;
+const base = stated;
 const RPMS = [2000, 3500, 5000, 6500];
 /** A full set of bolt-ons, the stock ones unless named. @param {object} [m] */
 const M = (m = {}) => ({ ...S.DEFAULT_MODS, ...m });
@@ -18,6 +19,8 @@ const veRow = (cfg, mods = {}, kpa = 100) => {
 
 describe('the defaults are the model itself', () => {
   it('typing in the figure the model already uses changes no cell', () => {
+    // The preset states its own cam's lift: what the model assumes is asked of an engine that does not.
+    const { intakeLiftMm: _in, exhaustLiftMm: _ex, ...base } = stated;
     const d = S.headDefaultsOf(base);
     const explicit = {
       ...base, intakeLiftMm: d.intakeLiftMm, exhaustLiftMm: d.exhaustLiftMm, exhaustValveMm: d.exhaustValveMm,

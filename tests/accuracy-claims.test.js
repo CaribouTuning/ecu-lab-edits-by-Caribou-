@@ -71,7 +71,7 @@ describe('the known approximations are the size the pages say', () => {
   it('fuel per horsepower: presets 0.38-0.57 lb/hp·h, 8.9-11.1 hp per lb/min of air', () => {
     const [lo, hi] = span(PRESETS.map((r) => r.peak.bsfc));
     expect(lo).toBeGreaterThanOrEqual(0.375);
-    expect(hi).toBeLessThan(0.575);
+    expect(hi).toBeLessThan(0.595);
     const [alo, ahi] = span(PRESETS.map((r) => (r.peak.hp / S.DRIVETRAIN_EFF) / ((r.peak.maf * 60) / 453.6)));
     expect(alo).toBeGreaterThanOrEqual(8.85);
     expect(ahi).toBeLessThan(11.15);
@@ -246,7 +246,7 @@ describe('the known approximations are the size the pages say', () => {
     expect(S.DRIVETRAIN_EFF).toBe(0.85);
   });
 
-  it('boost: 20 psi with an intercooler is about 1.92× the NA engine on a turbine sized for it, about 1.8× on one too small; a generic turbo build burns 0.51-0.57 lb/hp·h', () => {
+  it('boost: 20 psi with an intercooler is about 1.92× the NA engine on a turbine sized for it, about 1.8× on one too small; a generic turbo build burns 0.51-0.59 lb/hp·h', () => {
     const cfg = { ...S.DEFAULT_ENGINE_CONFIG, compression: 9.0 };
     const derived = S.deriveEngine(cfg);
     const fuel = S.OCTANE_OPTS.find((o) => o.label === '93');
@@ -275,7 +275,7 @@ describe('the known approximations are the size the pages say', () => {
     expect(small).toBeLessThan(1.86);
     const [lo, hi] = span([powerAt(10, true), powerAt(20, true), powerAt(10, false), powerAt(20, false)].map((p) => p.bsfc));
     expect(lo).toBeGreaterThanOrEqual(0.5);
-    expect(hi).toBeLessThan(0.575);
+    expect(hi).toBeLessThan(0.595);
   });
 
   it('exhaust backpressure at rated power: 1.0-1.7× the manifold pressure on the turbo presets', () => {

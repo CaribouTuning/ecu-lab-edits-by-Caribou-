@@ -72,7 +72,7 @@ export const FACTORY_KNOCK_MARGIN_DEG = 2;
  * @property {import('./engine.js').EngineConfig} engine
  * @property {object} induction
  * @property {{injectorIdx: number, exhaustDiaIdx: number, octaneIdx: number,
- *   ethanolPct?: number}} parts `octaneIdx` indexes FUEL_CHOICES; `ethanolPct` is what a
+ *   ethanolPct?: number, plugGapMm?: number}} parts `octaneIdx` indexes FUEL_CHOICES; `ethanolPct` is what a
  *   flex tank holds (E0 if absent)
  * @property {object} mods
  * @property {object} [fuel] the tank's fuel (`tankFuel`), when it is not one of OCTANE_OPTS
@@ -224,7 +224,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : r < 4500 ? 8.5
         : r < 5500 ? 7.2 : r < 6500 ? 6.2 : 5.2)),
     },
-    parts: { injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -293,7 +293,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 13 : r < 4500 ? 11
         : r < 5500 ? 9 : r < 6500 ? 8 : r < 7500 ? 7 : 6.5)),
     },
-    parts: { injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -370,7 +370,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 17 : r < 4500 ? 14
         : r < 6500 ? 12 : r < 7500 ? 11 : 10.5)),
     },
-    parts: { injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -414,7 +414,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 16 : r < 3500 ? 14
         : r < 4500 ? 13 : r < 5500 ? 11.2 : r < 6500 ? 9.5 : 8.5)),
     },
-    parts: { injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -456,7 +456,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 16 : r < 3500 ? 17
         : r < 4500 ? 17 : r < 5500 ? 16.5 : r < 6500 ? 15.8 : 15.2)),
     },
-    parts: { injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   // ---------------------------------------------------------------------------------
@@ -822,7 +822,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 9 : r < 4500 ? 17 : r < 5500 ? 16
         : r < 6500 ? 14 : 10)),
     },
-    parts: { injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 0 },
+    parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   {
@@ -871,7 +871,7 @@ export const ENGINE_PRESETS = [
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 8 : r < 3500 ? 11 : r < 4500 ? 16
         : r < 5500 ? 15.5 : r < 6500 ? 15 : 13)),
     },
-    parts: { injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
 ];
@@ -1335,6 +1335,31 @@ export function factoryCalibrationOn(preset, layout) {
   return factoryCalibration(preset, layout);
 }
 
+/** Worked out once an engine: finding the schedule fills the cylinder at every cam position. */
+const FACTORY_VVT = new Map();
+/**
+ * The cam-phaser settings a preset leaves the factory with: what its VVT page calls factory.
+ * @param {Preset} preset
+ * @returns {ReturnType<typeof defaultEcuCalibration>['vvt']}
+ */
+export function factoryVvtOf(preset) {
+  if (!FACTORY_VVT.has(preset.id)) FACTORY_VVT.set(preset.id, factoryCalibration(preset).ecu.vvt);
+  return FACTORY_VVT.get(preset.id);
+}
+
+/**
+ * The spark plug gap an engine leaves the factory with, mm, to BUILD's tenth. A boosted engine
+ * is gapped tighter, because the denser charge takes more voltage to jump: 0.030 in (0.76 mm)
+ * on the B58 and N54, 0.8 mm on the EA888, 0.032 in (0.81 mm) on the EJ257, as the plugs'
+ * sellers list the factory part (ECS Tuning, BMW Tuning, RallySport Direct). The FA20DIT's was
+ * not found; it is given the same. At the default 1.0 mm a B58 ran at its coils' limit
+ * stock, and a point more compression misfired on half its events.
+ * @param {Preset|null|undefined} preset
+ */
+export function stockPlugGapMm(preset) {
+  return preset?.parts?.plugGapMm ?? 1.0;
+}
+
 /**
  * Everything the app needs to switch to this engine, as one patch.
  *
@@ -1369,6 +1394,8 @@ export function applyPreset(preset, layout = null) {
     factoryInjIdx: preset.parts.injectorIdx,
     ecuInjectorCc: INJECTOR_OPTS[preset.parts.injectorIdx].cc,
     ...presetTank(preset),
+    // The plugs it left the factory with (`stockPlugGapMm`).
+    plugGapMm: stockPlugGapMm(preset),
     exhaustDiaIdx: preset.parts.exhaustDiaIdx,
     ve, timing, afr,
     // The breakpoints the three tables are on, kept with them.
@@ -1603,7 +1630,7 @@ export function stockModsOf(build) {
  *
  * @param {{engineConfig: object, turboOn: boolean, boostCurve: number[], turbineIdx: number,
  *   turbineCount?: number, compressorIdx: number, injIdx: number, exhaustDiaIdx: number,
- *   octaneIdx: number, ethanolPct?: number, mods?: object, blowerId?: string|null, presetId?: string|null,
+ *   octaneIdx: number, ethanolPct?: number, plugGapMm?: number, mods?: object, blowerId?: string|null, presetId?: string|null,
  *   factoryInduction?: {turboOn: boolean, turbineIdx: number, turbineCount?: number, compressorIdx: number, boostCurve: number[]}|null,
  *   portKit?: {injIdx: number, ecuInjectorCc: number}|null}} build the BUILD
  *   slice (or the fields of it named)
