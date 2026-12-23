@@ -41,14 +41,14 @@ describe('pageCommands', () => {
     expect(list).toContain('page:live');
     expect(list.some((id) => id.startsWith('page:live/'))).toBe(false);
     // The laptop's reading apps: LEARN's pages and PHYSICS's pages, one at a time as TUNE's.
-    expect(list.slice(-19)).toEqual([
-      'page:learn', 'page:learn/start', 'page:learn/air', 'page:learn/fuel', 'page:learn/spark', 'page:learn/pull',
+    expect(list.slice(-20)).toEqual([
+      'page:learn', 'page:learn/start', 'page:learn/week', 'page:learn/air', 'page:learn/fuel', 'page:learn/spark', 'page:learn/pull',
       'page:learn/job', 'page:learn/boost', 'page:learn/ecu', 'page:learn/engine', 'page:learn/model',
       'page:physics', 'page:physics/model', 'page:physics/intake', 'page:physics/header', 'page:physics/exhaust',
       'page:physics/cylinder', 'page:physics/calc', 'page:physics/wear',
     ]);
-    // Tabs, their sections (LEARN's ten pages among them), and PHYSICS's seven pages.
-    expect(list).toHaveLength(6 + 33 + 7);
+    // Tabs, their sections (LEARN's eleven pages among them), and PHYSICS's seven pages.
+    expect(list).toHaveLength(6 + 34 + 7);
   });
 
   it('prints the tab before a section, and not before a tab', () => {

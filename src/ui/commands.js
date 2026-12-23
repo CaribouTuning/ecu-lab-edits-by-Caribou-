@@ -40,6 +40,7 @@ export const TAB_KEYWORDS = {
  */
 export const SECTION_LABELS = {
   'learn/start': { label: 'Start here', keywords: ['basics', 'loop', 'horsepower', 'torque'] },
+  'learn/week': { label: 'Your first week', keywords: ['path', 'course', 'plan', 'day', 'beginner', 'exam'] },
   'learn/air': { label: 'Air and VE', keywords: ['ve', 'maf', 'speed density', 'sensors'] },
   'learn/fuel': { label: 'Fuel', keywords: ['lambda', 'afr', 'injectors', 'trims'] },
   'learn/spark': { label: 'Spark and knock', keywords: ['timing', 'mbt', 'knock', 'octane'] },

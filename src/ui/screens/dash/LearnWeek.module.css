@@ -1,0 +1,65 @@
+/* Learn: the first week. A ruled list of days, one open at a time, as the guide's other
+   lists are ruled rather than boxed. */
+
+.count { margin: 10px 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+
+.days { margin: 0; padding: 0; list-style: none; }
+.day { border-top: 1px solid var(--line); }
+
+.dayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.dayHead svg { flex: none; color: var(--ok-ink); }
+
+.dayBody { padding: 0 0 14px; }
+.dayBody p { margin: 0 0 8px; }
+.dayBody h4 { margin: 12px 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+
+.link { color: var(--acc-ink); font-weight: 600; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+
+.tasks { margin: 0; padding: 0; list-style: none; }
+.tasks li { padding: 5px 0 7px; }
+.tasks label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
+.tasks input { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--acc); }
+.tasks .link { display: inline-block; margin-left: 25px; font-size: var(--fs-sm); }
+
+.quiz { margin: 0 0 14px; }
+.dayBody .ask { margin-bottom: 6px; color: var(--ink); }
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  margin: 0 0 4px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.option svg { flex: none; }
+.option[data-right='true'] { border-color: var(--ok); }
+.option[data-right='false'] { border-color: var(--danger); }
+
+.dayBody .why { min-height: 0; margin: 6px 0 0; font-size: 13px; }
+.dayBody .why:empty { display: none; }
