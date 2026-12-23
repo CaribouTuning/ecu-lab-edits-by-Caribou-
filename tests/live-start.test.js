@@ -65,3 +65,11 @@ describe("the day's air", () => {
     expect(Math.abs(cool.corrected / hot.corrected - 1)).toBeLessThan(0.03);
   });
 });
+
+describe('a pull that cannot fire', () => {
+  it('reads no power rather than negative power', () => {
+    const p = S.buildRig({ preset: 'ls1', faults: { oil: 'low' } }).pull(100);
+    expect(p.peakHp).toBe(0);
+    expect(p.events.map((e) => e.type)).toContain('oilprot');
+  });
+});
