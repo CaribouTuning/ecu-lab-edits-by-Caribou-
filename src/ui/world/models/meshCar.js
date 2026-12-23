@@ -10,9 +10,9 @@ import { grained } from '../grain.js';
 import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
 
 /** A palette's paint, as deep as the real thing: a swatch is drawn for a flat screen, not a lit room. */
-const PAINT_DEPTH = 0.55;
+const PAINT_DEPTH = 0.8;
 /** A strong colour is deeper still, and purer: lit like the white, a red goes to brick. */
-const VIVID_DEPTH = 0.36;
+const VIVID_DEPTH = 0.38;
 /** @param {string} paint */
 function paintColour(paint) {
   const c = new THREE.Color(paint);
@@ -40,13 +40,13 @@ function carMaterials(paint, rim) {
     // bright line of a lamp. A rough shine in the base itself washed a red car's shoulder pink.
     paint: new THREE.MeshPhysicalMaterial({ color: paintColour(paint), metalness: 0.12, roughness: 0.62, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1 }),
     // Tinted glass: near black, so what shows in it is the lamps.
-    glass: clear(W.black, 0.82, { roughness: 0.04, envMapIntensity: 0.9 }),
+    glass: clear(W.black, 0.88, { roughness: 0.04, envMapIntensity: 0.55, specularIntensity: 0.6 }),
     amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
     lens: clear(W.headlight, 0.12),
     // Smoked: dark against any paint until the lamp behind it shows through.
     tail: clear(W.tailSmoke, 0.6),
-    trim: grained(std(W.plastic, 0.72, 0, { envMapIntensity: 0.4 }), 'plastic'),
-    gloss: std(W.black, 0.34, 0, { envMapIntensity: 0.6 }),
+    trim: grained(std(W.plastic, 0.66, 0, { envMapIntensity: 1 }), 'plastic'),
+    gloss: std(new THREE.Color(W.plastic).multiplyScalar(0.55), 0.42, 0, { envMapIntensity: 1 }),
     gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
     grille: std(W.black, 0.75, 0, { envMapIntensity: 0.3 }),
     under: std(W.black, 0.95, 0, { envMapIntensity: 0.15 }),

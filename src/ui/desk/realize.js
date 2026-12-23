@@ -205,22 +205,32 @@ export function carReflections(renderer) {
   const s = new THREE.Scene();
   const flat = (/** @type {number} */ v, warm = 0) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)), side: THREE.DoubleSide });
   const add = (/** @type {THREE.BufferGeometry} */ g, /** @type {THREE.Material} */ m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); s.add(o); return o; };
-  add(new THREE.BoxGeometry(16, 6, 15), flat(0.05), 0, 2);
+  add(new THREE.BoxGeometry(16, 6, 15), flat(0.035), 0, 2);
   // The slab throws a little back up: the sills and the tail are never quite black.
-  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.16, 0.08), 0, -0.9);
-  // The rows of tubes, along the room.
-  for (const x of [-4.4, -1.4, 1.4, 4.4]) add(new THREE.BoxGeometry(0.34, 0.05, 9), flat(6, 0.05), x, 3.6, 0);
+  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.075, 0.08), 0, -0.9);
+  // Three rows of tubes along the car, each fading out at its ends: cut off square, the end of a
+  // tube shows on a curved panel as a hook.
+  for (const x of [-3.2, 0, 3.2]) {
+    for (let k = -9; k <= 9; k += 1) {
+      const fade = Math.cos((k / 9) * Math.PI / 2) ** 1.5;
+      if (fade > 0.02) add(new THREE.BoxGeometry(0.2, 0.05, 0.62), flat(4.2 * fade, 0.05), x, 3.5, k * 0.6);
+    }
+  }
   // Each wall washed from above, brightest at the top: a horizon for the flanks.
   for (const sx of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.05, 0.5, 11), flat(1.1, 0.06), sx * 7.6, 2.5);
-    add(new THREE.BoxGeometry(0.05, 1.2, 12), flat(0.22, 0.1), sx * 7.7, 1.3);
+    add(new THREE.BoxGeometry(0.05, 0.5, 11), flat(0.55, 0.06), sx * 7.6, 2.5);
+    add(new THREE.BoxGeometry(0.05, 1.2, 12), flat(0.13, 0.1), sx * 7.7, 1.3);
   }
   for (const sz of [-1, 1]) {
-    add(new THREE.BoxGeometry(7, 0.4, 0.05), flat(1.6, 0.08), 0, 2.3, sz * 7);
-    add(new THREE.BoxGeometry(12, 1.2, 0.05), flat(0.24, 0.12), 0, 1.0, sz * 7.2);
+    add(new THREE.BoxGeometry(7, 0.4, 0.05), flat(0.6, 0.08), 0, 2.3, sz * 7);
+    add(new THREE.BoxGeometry(12, 1.2, 0.05), flat(0.16, 0.12), 0, 1.0, sz * 7.2);
   }
   const pm = new THREE.PMREMGenerator(renderer);
-  const tex = pm.fromScene(s, 0.012).texture;
+  // Drawn at twice the size fromScene() has, or a tube's edge is a smear.
+  const cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
+  new THREE.CubeCamera(0.1, 100, cube).update(renderer, s);
+  const tex = pm.fromCubemap(cube.texture).texture;
+  cube.dispose();
   pm.dispose();
   s.traverse((o) => { const m = /** @type {THREE.Mesh} */ (o); if (m.isMesh) { m.geometry.dispose(); /** @type {THREE.Material} */ (m.material).dispose(); } });
   return tex;
@@ -233,7 +243,7 @@ let dab = null;
  * densest at its foot, gone a hand's width out.
  * @param {number} w @param {number} d what stands there, metres @param {number} [reach] how far past it the dark runs
  */
-export function contactShadow(w, d, reach = 0.16, strength = 0.62) {
+export function contactShadow(w, d, reach = 0.16, strength = 0.85) {
   if (!dab) {
     const n = 64;
     const px = new Uint8Array(n * n * 4);
