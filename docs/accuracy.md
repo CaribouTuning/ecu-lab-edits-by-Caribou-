@@ -36,22 +36,22 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 
 | Engine | Rated | Simulated | Peak power RPM (rated / sim) | λ | Timing | BSFC lb/hp·h | hp per lb/min air | EGT °C | Peak cyl. bar | BMEP bar at peak torque |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 285 hp / 265 lb-ft | 6400 / 6600 | 0.851 | 29.9° | 0.444 | 10.8 | 747 | 70 | 12.9 |
-| Nissan VQ35HR | 306 hp / 268 lb-ft | 293 hp / 269 lb-ft | 6800 / 6800 | 0.876 | 30.9° | 0.438 | 10.7 | 763 | 73 | 13.1 |
-| BMW N54 | 302 hp / 295 lb-ft | 305 hp / 294 lb-ft | 5800 / 5900 | 0.862 | 25.3° | 0.420 | 11.3 | 753 | 83 | 16.8 |
-| BMW B58B30M0 | 320 hp / 330 lb-ft | 322 hp / 329 lb-ft | 5500–6500 / 6900 | 0.954 | 25.0° | 0.386 | 11.1 | 775 | 79 | 18.8 |
-| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5500 | 0.959 | 15.6° | 0.363 | 11.7 | 785 | 92 | 21.0 |
-| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 221 hp / 259 lb-ft | 4700–6200 / 4800 | 0.977 | 18.9° | 0.372 | 11.3 | 790 | 92 | 22.2 |
-| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 293 hp / 280 lb-ft | 5400–6500 / 5600 | 0.947 | 18.0° | 0.363 | 11.9 | 784 | 101 | 24.1 |
-| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 348 hp / 398 lb-ft | 5600 / 5400 | 0.836 | 29.5° | 0.477 | 10.2 | 737 | 66 | 12.0 |
-| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 388 hp / 399 lb-ft | 6000 / 6300 | 0.848 | 24.3° | 0.496 | 9.7 | 764 | 66 | 12.0 |
-| GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 388 lb-ft | 5200 / 4800 | 0.834 | 17.0° | 0.520 | 9.4 | 783 | 43 | 11.1 |
-| GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 291 hp / 365 lb-ft | 5200 / 4800 | 0.794 | 19.9° | 0.519 | 9.9 | 742 | 49 | 11.7 |
-| GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 288 hp / 340 lb-ft | 5200 / 4900 | 0.832 | 24.3° | 0.477 | 10.3 | 741 | 58 | 12.0 |
-| Chrysler 6.4 HEMI (392) | 475 hp / 470 lb-ft | 495 hp / 482 lb-ft | 6000 / 6300 | 0.845 | 22.3° | 0.434 | 11.2 | 746 | 76 | 12.8 |
-| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 200 hp / 168 lb-ft | 7000 / 7400 | 0.841 | 26.5° | 0.427 | 11.4 | 696 | 83 | 14.3 |
-| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 259 lb-ft | 5600 / 5900 | 0.795 | 18.1° | 0.457 | 11.3 | 751 | 88 | 22.1 |
-| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 301 hp / 291 lb-ft | 6000 / 6000 | 0.770 | 24.3° | 0.533 | 10.0 | 811 | 69 | 20.1 |
+| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 304 hp / 276 lb-ft | 6400 / 6800 | 0.837 | 30.1° | 0.466 | 10.4 | 743 | 71 | 13.5 |
+| Nissan VQ35HR | 306 hp / 268 lb-ft | 299 hp / 274 lb-ft | 6800 / 6800 | 0.863 | 31.0° | 0.461 | 10.3 | 760 | 72 | 13.3 |
+| BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.801 | 25.5° | 0.465 | 11.0 | 724 | 90 | 16.8 |
+| BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 6300 | 0.977 | 24.8° | 0.395 | 10.6 | 771 | 87 | 18.7 |
+| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.961 | 15.8° | 0.383 | 11.1 | 786 | 93 | 21.0 |
+| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 222 hp / 258 lb-ft | 4700–6200 / 4900 | 0.974 | 16.6° | 0.392 | 10.7 | 801 | 88 | 22.2 |
+| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 294 hp / 280 lb-ft | 5400–6500 / 5700 | 0.944 | 15.5° | 0.395 | 11.0 | 791 | 100 | 24.1 |
+| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 366 hp / 412 lb-ft | 5600 / 5600 | 0.845 | 30.1° | 0.499 | 9.7 | 740 | 69 | 12.4 |
+| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 392 hp / 412 lb-ft | 6000 / 5700 | 0.847 | 23.4° | 0.498 | 9.7 | 754 | 67 | 12.4 |
+| GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 389 lb-ft | 5200 / 4700 | 0.835 | 16.7° | 0.540 | 9.1 | 780 | 44 | 11.1 |
+| GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 304 hp / 364 lb-ft | 5200 / 5300 | 0.801 | 18.4° | 0.572 | 8.9 | 755 | 48 | 11.6 |
+| GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 309 hp / 340 lb-ft | 5200 / 5400 | 0.834 | 24.9° | 0.510 | 9.6 | 746 | 59 | 12.0 |
+| Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 496 hp / 513 lb-ft | 6100 / 5700 | 0.859 | 21.8° | 0.435 | 10.9 | 741 | 81 | 13.6 |
+| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.438 | 11.0 | 699 | 81 | 14.4 |
+| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 298 hp / 291 lb-ft | 6000 / 6000 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
@@ -65,11 +65,15 @@ not published). Every pull above is the app's own: the hardware's breathing from
 the truth and the ECU in the loop (`src/sim/rig.js`). Every power peak lands within 500 RPM of
 its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets.test.js`):
 
-- **The VQ35HR makes about 4% under its 306 hp** (293), on its measured head flow
-  (presets.js, my4dsc.com flow bench).
-- **The GM truck V8s read high on peak torque**: the LQ4 5%, the LM7 9% and the LR4 15% over,
-  the peak 600–800 RPM before the published 4000, on 87 and on GM's own full-load spark
-  (docs/realism.md). Stock LM7 trucks measure 253–295 lb-ft at the wheels.
+- **Rated power is within 5% on 15 of the 16** (the VQ35HR 2% under, the LS1 5% over). The LR4 4.8
+  makes 309 hp against 285, 9% over.
+- **Rated torque is within 10% on 14 of the 16.** The LR4 reads 15% over its 295 lb-ft on GM's own
+  full-load spark; the 5.3 with the same heads, cam and intake manifold reads 9%. No measured stock
+  4.8 curve was found to say whether the rating or the model is out (docs/realism.md). The FA20D
+  makes 156 lb-ft at Subaru's 6400 RPM against 151, but 169 lower down, where the real engine's
+  curve dips and the model's does not.
+- **Peak torque on the other naturally aspirated engines comes 300–1100 RPM before the published
+  speed.** Their curves are flat there: at the makers' own speed every one but the LR4 is within 8%.
 - **The factory turbo engines land on their rated torque** because their engine computers hold
   it, by trimming boost, as BMW's and VW's load-based computers do (presets.js
   `factoryTorqueLimit`; the pull log shows it as a note). The torque is the physics' own up to
