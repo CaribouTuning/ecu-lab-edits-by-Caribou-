@@ -12,6 +12,7 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 
 import { FAULTABLE_SENSORS, LOG_CHANNELS, ecuHardwareOf } from '../../../sim/index.js';
 import { CorrectionStack } from '../../components/ecu/CorrectionStack.jsx';
+import { FaultCodes } from '../../components/ecu/FaultCodes.jsx';
 import { MapSlots } from '../../components/ecu/MapSlots.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
 import { Eyebrow } from '../../primitives/Eyebrow.jsx';
@@ -93,6 +94,7 @@ export function LiveEcuPanel() {
         <p className={styles.muted}>Start the engine to see the ECU's controllers at work.</p>
       )}
       {e?.limp && <div className={styles.limp}>LIMP MODE — {e.limp}. Reduced power until it clears.</div>}
+      <FaultCodes dtc={e?.dtc} onClear={() => setSession('liveAux', { ...aux, dtcClears: (aux.dtcClears ?? 0) + 1 })} />
 
       <div className={styles.slots}>
         <MapSlots compact />
