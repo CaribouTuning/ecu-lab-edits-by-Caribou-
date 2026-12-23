@@ -18,7 +18,8 @@ export function makeLift() {
   // Posts' centres either side: about three metres between their inner faces, as a
   // symmetric lift is set out for a car with its doors open.
   const gap = 1.62;
-  const post = W.engine.stand;
+  const post = W.engine.standDark;
+  const arm = W.cone;
   const H = 3.4;
   for (const s of [-1, 1]) {
     const x = s * gap;
@@ -28,6 +29,14 @@ export function makeLift() {
     g.add(box(0.26, H, 0.3, post, { x, y: 0.025 + H / 2 }));
     g.add(box(0.02, H - 0.3, 0.13, W.black, { x: x - s * 0.131, y: 0.2 + (H - 0.3) / 2, edge: false, cast: false }));
     g.add(box(0.3, 0.05, 0.34, post, { x, y: H + 0.05 }));
+    // The channel's returned lips either side of the slot, and the maker's band round the post.
+    for (const z of [-1, 1]) g.add(box(0.035, H - 0.1, 0.05, post, { x: x - s * 0.135, y: 0.025 + (H - 0.1) / 2, z: z * 0.115 }));
+    g.add(box(0.268, 0.16, 0.308, arm, { x, y: 2.75 }));
+    g.add(box(0.272, 0.02, 0.312, W.metalLight, { x, y: 2.65, edge: false }));
+    // Hazard tape at the foot, where a shin finds it.
+    g.add(box(0.266, 0.05, 0.306, W.hazard, { x, y: 0.25, edge: false }));
+    // The lock's release cable down the back.
+    g.add(cyl(0.006, 0.006, H - 0.6, W.metalLight, { x: x + s * 0.137, y: H / 2, z: 0.08, seg: 8, edge: false, cast: false }));
     // A rubber guard on the post's corner at door height.
     g.add(box(0.03, 0.9, 0.05, W.rubber, { x: x - s * 0.13, y: 1.15, z: 0.16, edge: false }));
     // The extension up to the overhead bar.
@@ -60,8 +69,8 @@ export function makeLift() {
       const pad = [s * 0.62, 0.06, z * 0.92];
       const mid = [pivot[0] + (pad[0] - pivot[0]) * 0.62, 0.06, pivot[2] + (pad[2] - pivot[2]) * 0.62];
       carriage.add(cyl(0.05, 0.05, 0.12, W.metalDark, { ...{ x: pivot[0], y: 0.06, z: pivot[2] }, seg: 10, edge: false }));
-      carriage.add(strut(/** @type {any} */ (pivot), /** @type {any} */ (mid), 0.11, 0.08, W.toolYellow));
-      carriage.add(strut(/** @type {any} */ (mid), /** @type {any} */ (pad), 0.08, 0.06, W.toolYellow));
+      carriage.add(strut(/** @type {any} */ (pivot), /** @type {any} */ (mid), 0.11, 0.08, arm));
+      carriage.add(strut(/** @type {any} */ (mid), /** @type {any} */ (pad), 0.08, 0.06, arm));
       carriage.add(cyl(0.07, 0.07, 0.04, W.metalDark, { x: pad[0], y: 0.1, z: pad[2], seg: 12, edge: false }));
       carriage.add(cyl(0.03, 0.03, 0.17, W.metalLight, { x: pad[0], y: 0.2, z: pad[2], seg: 8, edge: false }));
       carriage.add(cyl(0.075, 0.075, 0.035, W.rubber, { x: pad[0], y: 0.29, z: pad[2], seg: 12, edge: false }));
@@ -93,7 +102,7 @@ export function makeDyno(owned = true, o = {}) {
   // The deck: chequer plate in a steel angle frame, cut round two roller openings.
   const DW = 2.9; const DL = 4.8; const T = 0.03;
   const ox0 = 0.42; const ox1 = 1.18; const oz = 0.42;
-  const plate = (x0, x1, z0, z1) => g.add(box(x1 - x0, T, z1 - z0, W.metal, { x: (x0 + x1) / 2, y: T / 2, z: (z0 + z1) / 2, cast: false }));
+  const plate = (x0, x1, z0, z1) => g.add(box(x1 - x0, T, z1 - z0, W.steel, { x: (x0 + x1) / 2, y: T / 2, z: (z0 + z1) / 2, cast: false }));
   plate(-DW / 2, DW / 2, -DL / 2, rz - oz);
   plate(-DW / 2, DW / 2, rz + oz, DL / 2);
   plate(-ox0, ox0, rz - oz, rz + oz);

@@ -133,6 +133,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
     return {
       dispose() {
+        shop.dispose();
         live.current.onSurfaces?.(null);
         layer.remove();
         stage.canvas.removeEventListener('pointermove', onMove);
