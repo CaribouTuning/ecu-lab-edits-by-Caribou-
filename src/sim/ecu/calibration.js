@@ -5,7 +5,7 @@
  * DEFAULTS ARE THE ORIGINAL MODEL. Every correction table starts at zero, every
  * strategy starts where the app's physics always implicitly had it (idle at 800 RPM,
  * warm-up enrichment at 0.4% per degree below 80 °C, a fuel-cut rev limiter 100 RPM past
- * redline, trims that leave a quarter of an error behind, a knock controller that finds
+ * redline, a knock controller that finds
  * the limit) and every sensor's scaling matches the part fitted. Run the default
  * calibration and the engine does what it did before the ECU layer existed — unless a
  * protection genuinely has something to protect, which is the point of having one.
@@ -127,7 +127,6 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       ltftLimit: COEFF.TRIM_LIMIT,
       stftGain: COEFF.STFT_GAIN,
       ltftRate: COEFF.LTFT_LEARN_RATE,
-      trimResidual: 0.25,
       warmup: curve(ECT_AXIS, (t) => Math.max(0, (80 - t) * 0.4)),
       afterStart: curve(ECT_AXIS, (t) => Math.max(3, 15 - t * 0.15)),
       afterStartDecayS: 8,
@@ -417,7 +416,7 @@ export const ECU_META = [
   { path: 'injector.pressureComp', section: 'injectors', group: 'Fuel pressure', label: 'Pressure compensation', kind: 'enum',
     options: [{ id: 'none', label: 'None (assumes constant)' }, { id: 'manifold', label: 'Fixed rail, MAP-referenced' }, { id: 'sensor', label: 'Rail pressure sensor' }],
     help: 'An injector flows as the square root of the pressure across it. A return-style regulator keeps that constant; a returnless rail does not, and under boost the injectors flow less unless the ECU compensates.' },
-  { path: 'injector.refPressureKpa', section: 'injectors', group: 'Fuel pressure', label: 'Assumed rail pressure', kind: 'number', unit: 'kPa', min: 200, max: 600, step: 5, pro: true,
+  { path: 'injector.refPressureKpa', section: 'injectors', group: 'Fuel pressure', label: 'Assumed rail pressure', kind: 'number', unit: 'kPa', min: 200, max: 600, step: 5,
     help: 'The rail pressure the ECU sizes every pulse for: held constant across the injectors with no compensation, or at atmospheric manifold pressure on a fixed rail. Set it to the base pressure on BUILD → FUEL SYSTEM. A rail pressure sensor measures the pressure instead.' },
   { path: 'injector.maxDutyPct', section: 'injectors', group: 'Fuel pressure', label: 'Maximum duty', kind: 'number', unit: '%', min: 50, max: 100, step: 1,
     help: 'The longest pulse the ECU will command as a share of the cycle. Past about 90% an injector never fully closes between events and stops metering.' },

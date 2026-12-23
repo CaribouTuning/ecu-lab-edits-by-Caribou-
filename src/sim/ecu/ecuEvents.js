@@ -12,6 +12,7 @@ import { clamp, groupRuns, mergeNearbyRuns } from '../math.js';
 import { ballisticFromMs, busiestBank } from '../point.js';
 import { ECU_META } from './calibration.js';
 
+import { setupEvents } from './fuelCauses.js';
 import { LINEAR_SCALES } from './sensors.js';
 
 /**
@@ -42,9 +43,10 @@ const REPORT = Object.freeze({
  * @param {number} ctx.hardCut
  * @param {number} ctx.endRpm
  * @param {boolean} [ctx.intercooled] an intercooler is fitted: the iatprot fix cannot ask for one
+ * @param {number} [ctx.volts] battery voltage the pull ran at
  * @returns {object[]}
  */
-export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false }) {
+export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5 }) {
   const events = [];
   if (!points.length) return events;
   const label = (run) => (run[0].rpm === run[run.length - 1].rpm ? `${run[0].rpm} RPM` : `${run[0].rpm}–${run[run.length - 1].rpm} RPM`);
@@ -433,6 +435,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         : 'On TUNE → FUEL, set the fuel the ECU assumes back to "Matches tank".',
     });
   }
+
+  events.push(...setupEvents(points, { cal, hw, volts }));
 
   const wbMis = (hw.sensorHw?.wideband ?? 'lambda-0.5-1.5') !== cal.sensors.wideband
     && points.find((p) => p.openLoop === false && Math.abs(p.sensedLambda - (p.lambdaExhaust ?? p.lambda)) > REPORT.WIDEBAND_MISREAD_LAMBDA);

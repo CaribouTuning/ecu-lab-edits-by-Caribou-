@@ -18,6 +18,7 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { clamp, curveAt, groupRuns, interp1 } from './math.js';
 import { evaluatePoint, portKitBlend, stagedPortShare } from './point.js';
 import { wearEffects } from './damage.js';
+import { setupCause } from './ecu/fuelCauses.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
 import { veCorrections, veSamplesFromPull } from './veLearn.js';
@@ -89,19 +90,19 @@ export const offSpray = (p) => !((p.nitrousLbMin ?? 0) > 0);
 
 /**
  * Why the engine missed the mixture its AFR table asks for, in the order a tuner checks:
- * injectors out of time, the pump, the injector flow the ECU is set for, the MAF scaling, and
- * only then the ECU's air estimate (the VE table).
+ * injectors out of time, the pump, the injector flow the ECU is set for, any other constant that
+ * does not describe the parts fitted (`setupCause`: the MAF, a sensor, the fuel, its pressure, the
+ * dead time), and only then the ECU's air estimate (the VE table).
  * @param {object[]} points the pull points where it missed
  * @param {{injectorCc?: number, ecuInjectorCc?: number}} parts
- * @returns {'injectors'|'pump'|'injscale'|'maf'|'ve'}
+ * @returns {'injectors'|'pump'|'injscale'|'ve'|keyof typeof import('./ecu/fuelCauses.js').SETUP_CAUSES}
  */
 export function missedMixCause(points, { injectorCc, ecuInjectorCc } = {}) {
   const lean = points.some((p) => p.afr > p.afrCommanded);
   if (lean && points.some((p) => p.fuelLimited)) return 'injectors';
   if (lean && points.some((p) => p.fuelStarved)) return 'pump';
   if (injectorCc && ecuInjectorCc && Math.abs(injectorCc / ecuInjectorCc - 1) > 0.02) return 'injscale';
-  if (points.some((p) => p.mafFlag)) return 'maf';
-  return 've';
+  return setupCause(points) ?? (points.some((p) => p.mafFlag) ? 'maf' : 've');
 }
 
 /** The mixtures a production calibration actually runs at full load, as lambda. */
