@@ -40,7 +40,7 @@ def srgb(h):
 
 def materials():
     M = {}
-    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=3.2, rough=0.2, tint=(0.05, 0.05, 0.051), contrast=0.2, nstr=0.15, finish='floor')
+    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=3.2, rough=0.2, tint=(0.05, 0.053, 0.058), contrast=0.2, nstr=0.15, finish='floor')
     # The dado: concrete block painted the shop's charcoal, its joints showing through the paint
     # (440 x 215 mm blocks, half-bonded).
     def blocks(x, y):
@@ -50,14 +50,14 @@ def materials():
         by = (y * 4) % 1
         joint = (bx < 0.022) | (by < 0.045)
         v = np.where(joint, 0.02, 0.031) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
-        return v, v * 0.98, v * 0.96
+        return v, v * 1.02, v * 1.06
     M['block'] = pattern_material('wall_block', 512, blocks, tile=0.88, rough=0.7, finish='matte')
-    M['sheet'] = mat('wall_plaster', tex='painted_plaster_wall', tile=2.6, rough=0.8, tint=(0.062, 0.061, 0.061), contrast=0.4, finish='matte')
-    M['slat'] = mat('wall_slat', tex='plywood', tile=1.1, rough=0.42, tint=(0.105, 0.05, 0.024), contrast=0.9, finish='satin')
+    M['sheet'] = mat('wall_plaster', tex='painted_plaster_wall', tile=2.6, rough=0.8, tint=(0.062, 0.064, 0.068), contrast=0.4, finish='matte')
+    M['slat'] = mat('wall_slat', tex='plywood', tile=1.1, rough=0.42, tint=(0.085, 0.056, 0.040), contrast=0.9, finish='satin')
     M['brick'] = mat('wall_brick', tex='red_brick', tile=2.0, rough=0.75, tint=(0.05, 0.046, 0.043), contrast=0.9, finish='matte')
     M['ceil'] = mat('ceiling', tex='box_profile_metal_sheet', tile=2.2, rough=0.7, tint=(0.012, 0.012, 0.012), contrast=0.6, finish='matte')
     M['shutter'] = mat('door_shutter', tex='painted_metal_shutter', tile=1.6, rough=0.5, tint=(0.05, 0.049, 0.048), contrast=0.7, finish='satin')
-    M['wood'] = mat('bench_top', tex='wood_table_worn', tile=1.2, rough=0.55, finish='satin')
+    M['wood'] = mat('bench_top', tex='wood_table_worn', tile=1.2, tint=(0.16, 0.115, 0.08), rough=0.5, finish='satin')
     M['mat_rubber'] = mat('rubber_mat', tex='rubber_tiles', tile=0.8, rough=0.9, tint=(0.02, 0.02, 0.022), finish='matte')
     M['tread'] = mat('tread_plate', tex='metal_plate', tile=0.6, rough=0.35, metal=0.9, finish='metal')
     M['steel'] = mat('steel_frame', color=srgb('#2c3138'), rough=0.45, metal=0.3, finish='satin')
@@ -78,8 +78,8 @@ def materials():
     M['tyre'] = mat('tyre', color=srgb('#121314'), rough=0.78, finish='matte')
     M['plastic'] = mat('plastic_black', color=srgb('#1c1e21'), rough=0.45, finish='satin')
     M['plastic_grey'] = mat('plastic_grey', color=srgb('#5c6168'), rough=0.5, finish='satin')
-    M['card'] = mat('cardboard', color=srgb('#8a6a48'), rough=0.9, finish='matte')
-    M['card_dark'] = mat('cardboard_dark', color=srgb('#6a4e34'), rough=0.9, finish='matte')
+    M['card'] = mat('cardboard', color=srgb('#6b5a48'), rough=0.9, finish='matte')
+    M['card_dark'] = mat('cardboard_dark', color=srgb('#4f4236'), rough=0.9, finish='matte')
     M['white'] = mat('paint_white', color=srgb('#b9b6b0'), rough=0.4, finish='satin')
     M['oil_blue'] = mat('bottle_blue', color=srgb('#26344c'), rough=0.35, finish='gloss')
     M['oil_green'] = mat('bottle_green', color=srgb('#3a3f36'), rough=0.35, finish='gloss')
@@ -97,7 +97,7 @@ def materials():
     M['glass'] = mat('glass_dark', color=srgb('#0f1418'), rough=0.05, finish='glass')
     # Light: the fixtures' diffusers and the windows' frosted glass. Not baked: drawn as light.
     M['led'] = mat('glow_led', color=(1, 1, 1), emit=(1.0, 0.85, 0.68), emit_str=26.0, finish='glow')
-    M['window'] = mat('glow_window', color=(1, 1, 1), emit=(0.10, 0.17, 0.34), emit_str=0.9, finish='glow')
+    M['window'] = mat('glow_window', color=(1, 1, 1), emit=(0.12, 0.17, 0.28), emit_str=0.7, finish='glow')
     M['proxy'] = mat('proxy', color=(0.3, 0.3, 0.3), rough=0.6, finish='matte')
     return M
 
@@ -201,9 +201,9 @@ SPOTS = (
     ((-2.3, 2.6), (-2.0, 0.9, 0.6), 38, 260),      # the build bench
     ((0.9, 3.6), (1.05, 0.9, 1.6), 38, 260),       # the run stand
     ((-0.6, 9.8), (0.0, 0.76, 5.2), 30, 420),      # the desk
-    ((-6.3, -5.55), (-6.3, 3.0, -7.0), 62, 170),   # down the timber wall
-    ((-4.85, -5.55), (-4.85, 3.0, -7.0), 62, 230),
-    ((-3.4, -5.55), (-3.4, 3.0, -7.0), 62, 170),
+    ((-6.5, -5.35), (-6.5, 2.9, -7.0), 80, 210),   # down the timber wall
+    ((-4.85, -5.35), (-4.85, 2.9, -7.0), 80, 230),
+    ((-3.2, -5.35), (-3.2, 2.9, -7.0), 80, 210),
     ((1.6, -4.9), (1.6, 1.6, -7.0), 70, 90),       # the door
     ((6.3, -5.1), (6.5, 1.2, -6.7), 54, 110),      # the racking
     ((-6.0, 3.4), (-7.5, 0.9, 3.5), 58, 150),      # the tool chests
@@ -250,7 +250,7 @@ SIGN_FONT = os.environ.get('SHOP_FONT', '/usr/share/fonts/opentype/inter/InterDi
 def sign(M):
     """The shop's name in cut metal letters, stood off the timber on pins and lit from above."""
     import bmesh
-    for text, size, y, spacing in (('CARIBOU TUNING', 0.62, 3.40, 1.05), ('ENGINE BUILDING  AND  DYNO TUNING', 0.16, 3.05, 1.3)):
+    for text, size, y, spacing in (('CARIBOU TUNING', 0.7, 3.3, 1.04),):
         cu = bpy.data.curves.new('sign', 'FONT')
         cu.body = text
         cu.font = bpy.data.fonts.load(SIGN_FONT)
@@ -674,7 +674,7 @@ def shop_floor_kit(M):
         with at(-7.4, 0, 4.4, ry=PI / 2):
             tool_chest(M, M['black_paint'])
         with at(-7.4, 0, 2.6, ry=PI / 2):
-            tool_chest(M, M['red'])
+            tool_chest(M, M['graphite'] if 'graphite' in M else M['black_paint'])
         with at(-7.95, 3.6, 3.8, ry=PI / 2):
             clock(M)
         with at(6.9, 0, 0.9, ry=-0.3):
@@ -769,14 +769,14 @@ def lights():
         b = V((aim[0], -aim[2], aim[1]))
         o.matrix_world = mathutils.Matrix.Translation(a) @ V((0, 0, -1)).rotation_difference(b - a).to_matrix().to_4x4()
         return o
-    warm = (1.0, 0.80, 0.58)
+    warm = (1.0, 0.83, 0.64)
     for (cx, cz) in BAYS:
         for sx in (-1, 1):
             L = bpy.data.lights.new('bar', 'AREA')
             L.shape = 'RECTANGLE'
             L.size, L.size_y = 0.10, BAR[1]
-            L.energy = 330
-            L.color = (1.0, 0.87, 0.71)
+            L.energy = 430
+            L.color = (1.0, 0.95, 0.88)
             # Louvred: the light goes down on the car, not across the room.
             L.spread = math.radians(125)
             x = cx + sx * BAR[0]
@@ -795,7 +795,7 @@ def lights():
         L.shape = 'RECTANGLE'
         L.size, L.size_y = 9.0, 4.0
         L.energy = 70
-        L.color = (1.0, 0.88, 0.76)
+        L.color = (0.93, 0.96, 1.0)
         put(L, (0, 4.6, z), (0, 0, z))
     # Dusk outside: a little blue from the high windows, against all that is warm.
     for (wx, y, wz, ry, w) in WINDOWS:

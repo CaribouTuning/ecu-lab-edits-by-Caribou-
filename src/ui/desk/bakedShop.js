@@ -13,12 +13,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+import { world as W } from '../tokens.js';
 import { THREE } from '../world/gfx.js';
 import { MIRROR, MIRROR_PARS } from './floorMirror.js';
 
 import glbUrl from './shop/shop.glb?url';
 import envUrl from './shop/shop_env.hdr?url';
-import skyUrl from './shop/window_sky.jpg?url';
 import meta from './shop/shop.json';
 
 /**
@@ -48,7 +48,7 @@ const NO_IBL_DIFFUSE = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradi
 export async function loadBakedShop() {
   try {
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [gltf, env, sky] = await Promise.all([gl.loadAsync(glbUrl), new RGBELoader().loadAsync(envUrl), new THREE.TextureLoader().loadAsync(skyUrl)]);
+    const [gltf, env] = await Promise.all([gl.loadAsync(glbUrl), new RGBELoader().loadAsync(envUrl)]);
     env.mapping = THREE.EquirectangularReflectionMapping;
     /** @type {Record<string, THREE.Group>} */
     const groups = {};
@@ -72,7 +72,7 @@ export async function loadBakedShop() {
     // The windows: the evening sky beyond, and the glass. They stay with the walls, drawn in
     // every view.
     const m = /** @type {any} */ (meta);
-    if (m.windows) groups.shell.add(windows(m, sky));
+    if (m.windows) groups.shell.add(windows(m));
     return { shell: groups.shell, over: groups.over, dress: groups.dress, env };
   } catch {
     return null;
@@ -111,7 +111,8 @@ function setUp(mesh, group, scale) {
     // Blender's diffuse light is radiance for a white surface: three.js wants irradiance.
     src.lightMapIntensity = Math.PI * scale;
     const finish = /** @type {keyof typeof REFLECT} */ (finishOf(src.name));
-    src.envMapIntensity = REFLECT[finish] ?? 0.5;
+    // Overhead, the reflection is of the lit floor, which paled the dark roof steel.
+    src.envMapIntensity = (REFLECT[finish] ?? 0.5) * (group === 'over' ? 0.15 : 1);
     if (src.name.startsWith('floor_epoxy')) {
       // The epoxy's look is its mirror: sharper and darker underneath than Blender's export
       // makes it (its roughness map scaled down, its base a shade darker), so the battens
@@ -162,38 +163,46 @@ vec3 boxProject( vec3 v ) {
   return normalize( vBoxPos + v * t - ${fmt(ROOM.eye)} );
 }`;
 
+/** The last light of the evening, darkest overhead: what stands outside the windows. */
+function duskSky() {
+  const cv = document.createElement('canvas');
+  cv.width = 4; cv.height = 128;
+  const g = cv.getContext('2d');
+  if (g) {
+    const grad = g.createLinearGradient(0, 0, 0, 128);
+    for (const [at, c] of /** @type {Array<[number, string]>} */ (W.windowDusk)) grad.addColorStop(at, c);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 4, 128);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /**
- * Each window as the room sees it: the last blue of the evening beyond the opening (a
- * photographed sky, Poly Haven's CC0 "Kloofendal 48d partly cloudy", darkened to dusk) and a
- * pane of glass that mirrors the room.
+ * Each window as the room sees it: the dusk beyond the opening, and a pane of glass that
+ * mirrors the room.
  * @param {{windows: number[][], winH: number}} m
- * @param {THREE.Texture} sky
  */
-function windows(m, sky) {
+function windows(m) {
   const g = new THREE.Group();
   g.name = 'windows';
-  sky.colorSpace = THREE.SRGBColorSpace;
-  m.windows.forEach(([x, y, z, ry, w], i) => {
-    const h = m.winH;
+  const sky = new THREE.MeshBasicMaterial({ map: duskSky(), fog: false });
+  const clear = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 1, depthWrite: false,
+  });
+  for (const [x, y, z, ry, w] of m.windows) {
     const inward = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
     const centre = new THREE.Vector3(x, y, z);
-    // The sky, half a metre out, a little larger than the opening so its edges never show.
-    const t = sky.clone();
-    t.offset.x = (i * 0.31) % 1;
-    t.repeat.x = 0.55;
-    t.wrapS = THREE.RepeatWrapping;
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.2, h + 0.9), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.16, 0.26, 0.5), fog: false }));
+    // Half a metre out, a little larger than the opening so its edges never show.
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.2, m.winH + 0.9), sky);
     pane.position.copy(centre).addScaledVector(inward, -0.55);
     pane.rotation.y = ry;
-    g.add(pane);
-    // The glass: nearly clear, catching the room's light.
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhysicalMaterial({
-      color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 1, depthWrite: false,
-    }));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, m.winH), clear);
     glass.position.copy(centre).addScaledVector(inward, -0.06);
     glass.rotation.y = ry;
-    g.add(glass);
-  });
+    g.add(pane, glass);
+  }
   return g;
 }
 

@@ -131,11 +131,30 @@ function caster(x, z, r = 0.045) {
  * @param {'dyno'|'stand'|'build'} kind
  */
 /**
+ * What the floor's shadow catcher is made of: three's shadow material, with each lamp's shadow
+ * fading out toward the edge of its beam as its light does. Without that a shadow running past
+ * the beam stops dead, a hard straight edge across the floor.
+ * @param {number} opacity
+ * @returns {THREE.ShadowMaterial}
+ */
+function softShadowMaterial(opacity) {
+  const mat = new THREE.ShadowMaterial({ opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  mat.onBeforeCompile = (shader) => {
+    const chunk = THREE.ShaderChunk.shadowmask_pars_fragment;
+    const lamp = 'shadow *= receiveShadow ? getShadow( spotShadowMap[ i ], spotLight.shadowMapSize, spotLight.shadowIntensity, spotLight.shadowBias, spotLight.shadowRadius, vSpotLightCoord[ i ] ) : 1.0;';
+    const fading = lamp.replace('shadow *= receiveShadow ?', 'shadow *= receiveShadow ? mix( 1.0,')
+      .replace(' ) : 1.0;', ' ), 1.0 - smoothstep( 0.35, 0.95, 2.0 * length( vSpotLightCoord[ i ].xy / vSpotLightCoord[ i ].w - 0.5 ) ) ) : 1.0;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmask_pars_fragment>', chunk.replace(lamp, fading));
+  };
+  return mat;
+}
+
+/**
  * The outline round a station the next step is at: an inverted hull, each of the cart's meshes
  * drawn again from the inside, pushed out along its normals, in one bright colour that pulses,
  * so the whole station stands outlined against the shop.
  */
-const OUTLINE_UNIFORMS = { uTime: { value: 0 }, uColor: { value: new THREE.Color(W.nextOutline) }, uWidth: { value: 0.022 } };
+const OUTLINE_UNIFORMS = { uTime: { value: 0 }, uColor: { value: new THREE.Color(W.nextOutline) }, uWidth: { value: 0.009 } };
 const outlineMaterial = new THREE.ShaderMaterial({
   uniforms: OUTLINE_UNIFORMS,
   side: THREE.BackSide,
@@ -165,6 +184,19 @@ function outlineOf(root) {
   return shell;
 }
 
+/**
+ * Draw what never moves on its own as one mesh per finish: an engine is about two hundred
+ * parts and a station forty, and each was drawn by itself, twice more for its shadow and its
+ * reflection. Its looks must be final (realize) before this. @param {THREE.Object3D} g
+ */
+function settleMeshes(g) {
+  if (g.userData.settled) return;
+  g.userData.settled = true;
+  mergeStatic(g);
+  // Merged, a thing has bounds of its own again: leave it out when it is off the screen.
+  for (const o of g.children) if (/** @type {THREE.Mesh} */ (o).isMesh) o.frustumCulled = true;
+}
+
 function makeCart(kind) {
   const g = new THREE.Group();
   g.userData.spot = kind;
@@ -187,6 +219,7 @@ function makeCart(kind) {
    */
   const shape = ({ mw, mh, cw, ch, side = false }) => {
     body.clear();
+    body.userData.settled = false;
     const top = 0.86;
     const tilt = side ? 0.12 : 0.42;
     const my = side ? 1.5 : 0.96 + (ch / 2) * Math.cos(tilt) + 0.12 + mh / 2;
@@ -241,6 +274,7 @@ function makeCart(kind) {
     if (key !== idleKey) { idleKey = key; idleMat.map?.dispose(); idleMat.map = idleScreen(kind, mw / mh); idleMat.needsUpdate = true; }
     panel.w = cw; panel.h = ch;
     realize(body);
+    settleMeshes(body);
   };
   /** Pointed at from across the shop: the screen brightens, the way a hovered thing does. @param {boolean} on */
   const hover = (on) => { idleMat.color.setScalar(on ? 1.35 : 1); };
@@ -467,6 +501,7 @@ function makeEngineStand(at, run, turn) {
    */
   const fit = (front) => {
     fitted.clear();
+    fitted.userData.settled = false;
     if (!run) return;
     const c = W.engine.standDark;
     const x0 = POST_X - 0.15;
@@ -507,6 +542,8 @@ function makeEngineStand(at, run, turn) {
     group,
     duct,
     get engine() { return /** @type {ReturnType<typeof makeEngine>} */ (engine); },
+    /** Once its finishes are final. */
+    settleMeshes() { if (engine) settleMeshes(engine.group); settleMeshes(fitted); settleMeshes(duct); },
     /** @param {import('../world/models/engine.js').EngineSpec} spec @param {boolean} [jolt] */
     setSpec(spec, jolt = false) {
       if (engine) mount.remove(engine.group);
@@ -524,6 +561,7 @@ function makeEngineStand(at, run, turn) {
     /** The failure, played: once, when it happens. */
     blowUp() { engine?.blowUp(); },
     busy() { return !!engine?.busy(); },
+    settling() { return settle > 0; },
     /** @param {number} dt @param {number} rpm */
     update(dt, rpm) {
       if (!engine) return;
@@ -584,6 +622,7 @@ export function buildShopScene(stage, init) {
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
       const mirror = createFloorMirror(stage, [baked.shell, baked.over]);
       stage.before = mirror.draw;
+      stage.unmirror = mirror.off;
       offMirror = mirror.dispose;
     }
     // Light for what the game draws into the room (the cars, the engine, the stations): a warm
@@ -591,8 +630,8 @@ export function buildShopScene(stage, init) {
     // cannot have (it never saw these). The baked surfaces ignore them (bakedShop.js); the
     // floor shows their shadows through a catcher laid on it.
     scene.environmentIntensity = 0.85;
-    for (const [x, z, tx, tz, watts, spread] of [[-4.6, -0.9, -4.6, -1.6, 74, 0.85], [4.6, -0.9, 4.6, -1.6, 74, 0.85], [-0.4, 3.3, -0.4, 1.1, 52, 0.62]]) {
-      const key = new THREE.SpotLight(W.lampWarm, watts, 15, spread, 0.8, 1.6);
+    for (const [x, z, tx, tz, watts, spread] of [[-4.6, -0.9, -4.6, -1.6, 66, 0.9], [4.6, -0.9, 4.6, -1.6, 66, 0.9], [0.1, 2.4, 0.1, 1.4, 46, 0.95]]) {
+      const key = new THREE.SpotLight(W.shopLamp, watts, 15, spread, 1, 1.6);
       key.position.set(x, 4.45, z);
       key.target.position.set(tx, 0, tz);
       key.castShadow = true;
@@ -606,9 +645,7 @@ export function buildShopScene(stage, init) {
     }
     // Laid a centimetre over the baked floor and pulled toward the camera, or the floor's own
     // depth hides it (at 4 mm it never showed, and nothing in the shop stood on the ground).
-    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), new THREE.ShadowMaterial({
-      opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    }));
+    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 15), softShadowMaterial(0.5));
     catcher.rotation.x = -Math.PI / 2;
     catcher.position.set(0, 0.01, 0);
     catcher.receiveShadow = true;
@@ -753,7 +790,11 @@ export function buildShopScene(stage, init) {
    * and a colour) or nothing, which leaves the rollers bare or the lift down.
    * @param {ShopCars} cars
    */
+  // The shadows are drawn again only when something that casts one has moved.
+  stage.renderer.shadowMap.autoUpdate = false;
+  let shadowDue = 3;
   const placeCars = (cars) => {
+    shadowDue = 3;
     const rollers = cars.rollers !== false;
     if (!!dyno.userData.rollers !== rollers) {
       root.remove(dyno);
@@ -1075,7 +1116,7 @@ export function buildShopScene(stage, init) {
       if (lastPose === 'dyno' || lastPose === 'stand' || lastPose === 'build') api.setPose(/** @type {any} */ (lastPose));
     },
     /** What it holds outside the scene. */
-    dispose() { stage.before = null; offMirror(); },
+    dispose() { stage.before = null; stage.unmirror = null; offMirror(); },
     /** @returns {boolean} the camera is still on its way somewhere */
     moving() { return blend < 1; },
     /** Whether smoke, debris or a flash is still moving and has to be drawn. */
@@ -1126,6 +1167,9 @@ export function buildShopScene(stage, init) {
       buildStand.setSpec(spec, true);
       runStand.setSpec(spec);
       realize(root);
+      buildStand.settleMeshes();
+      runStand.settleMeshes();
+      shadowDue = 3;
       // A bigger or smaller engine changes what the stands' views have to fit.
       for (const k of [...poseCache.keys()]) if (k.startsWith('station:stand') || k.startsWith('station:build')) poseCache.delete(k);
       if (lastPose === 'stand' || lastPose === 'build') api.setPose(lastPose);
@@ -1175,6 +1219,8 @@ export function buildShopScene(stage, init) {
         dynoPuffT += dt * (10 * Math.exp(-dynoWreckAge / 3) + 0.8);
         while (dynoPuffT > 1) { dynoPuffT -= 1; dynoFx.smoke.emit(dynoBay, { color: W.engine.smokeDark, size: 0.12, rise: 0.4, life: 2.8, opacity: 0.4, spread: 0.4 }); }
       }
+      if (buildStand.busy() || runStand.busy() || buildStand.settling() || dynoFx.debris.busy()) shadowDue = 2;
+      if (shadowDue > 0) { shadowDue -= 1; stage.renderer.shadowMap.needsUpdate = true; }
       dynoFx.smoke.update(dt);
       dynoFx.debris.update(dt);
       dynoFx.flash.update(dt);
@@ -1192,5 +1238,7 @@ export function buildShopScene(stage, init) {
     },
   };
   realize(scene);
+  buildStand.settleMeshes();
+  runStand.settleMeshes();
   return api;
 }

@@ -13,6 +13,9 @@ const SKY = W.sky;
 const VIEW = { walk: { fog: [40, 130], ink: [60, 105] }, drive: { fog: [70, 250], ink: [90, 190] } };
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
+/** The most pixels the lit shop draws, whatever the screen: about 2200 x 1450. */
+const REAL_PIXELS = 3.2e6;
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {{quality?: keyof typeof PIXEL_ROWS, shadows?: boolean, preserve?: boolean, sketch?: boolean, hatch?: boolean, maxDpr?: number, real?: boolean, hardwareOnly?: boolean}} [opts]
@@ -212,6 +215,8 @@ export function createStage(canvas, opts = {}) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   let maxDpr = opts.maxDpr ?? 2;
+  /** Draw `before` (the floor's live reflections) at all. */
+  let mirrored = true;
   let quality = opts.quality ?? 'normal';
   let cssW = 0;
   let cssH = 0;
@@ -234,7 +239,10 @@ export function createStage(canvas, opts = {}) {
       // A sketch is drawn at full resolution: pen lines, not pixels.
       // A sketch is drawn at the screen's own resolution, retina included (to 2x): pen
       // lines, not pixels, and sharp on a phone.
-      factor = opts.sketch ? 1 / Math.min(maxDpr, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
+      // The lit shop also stops at a pixel budget: past it a big screen on a laptop's own
+      // graphics pays for pixels its smoothed edges already hide.
+      const most = opts.real ? Math.max(1, Math.sqrt(REAL_PIXELS / (cssW * cssH))) : Infinity;
+      factor = opts.sketch ? 1 / Math.min(maxDpr, most, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
       const { w: iw, h: ih } = stage.size;
       renderer.setSize(iw, ih, false);
       target.setSize(iw, ih);
@@ -259,6 +267,23 @@ export function createStage(canvas, opts = {}) {
      * @param {number} n
      */
     setMaxDpr(n) { maxDpr = n; stage.resize(cssW, cssH); },
+
+    /**
+     * How much is drawn besides the room (stageGovernor.js, LOOKS).
+     * @param {{dpr: number, mirror: boolean, ao: boolean, glow: boolean, shadows: boolean}} look
+     */
+    setLook(look) {
+      mirrored = look.mirror;
+      if (!look.mirror) stage.unmirror?.();
+      for (const [name, on] of /** @type {Array<[string, boolean]>} */ ([['AO', look.ao], ['GLOW', look.glow]])) {
+        if (!on && name in post.defines) { delete post.defines[name]; post.needsUpdate = true; }
+      }
+      // Mipmaps are only for the glow; the picture is not read smaller without it.
+      target.texture.generateMipmaps = look.glow;
+      if (!look.glow) target.texture.minFilter = THREE.LinearFilter;
+      if (!look.shadows) scene.traverse((o) => { if (/** @type {THREE.Light} */ (o).isLight) o.castShadow = false; });
+      stage.setMaxDpr(look.dpr);
+    },
 
     /**
      * Light and sky for a time of day. `t` runs 0 (noon) to 3 (the dead of night) and
@@ -322,6 +347,8 @@ export function createStage(canvas, opts = {}) {
 
     /** Drawn before the picture itself: a mirror's view of the scene. @type {null|(() => void)} */
     before: null,
+    /** What to do when the mirror is no longer drawn. @type {null|(() => void)} */
+    unmirror: null,
     render() { drawOutlined(); },
 
     /** A PNG of what is on screen, scaled up to the display size, for photo mode. @returns {Promise<Blob|null>} */
@@ -362,7 +389,7 @@ export function createStage(canvas, opts = {}) {
     if (sky.group.visible) sky.follow(camera.position);
     // Drawn pixels a metre covers at a metre away: how wide the contact shading reaches.
     post.uniforms.projScale.value = target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-    stage.before?.();
+    if (mirrored) stage.before?.();
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);

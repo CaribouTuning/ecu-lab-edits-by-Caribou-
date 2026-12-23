@@ -93,6 +93,8 @@ export function createFloorMirror(stage, hidden) {
       hidden.forEach((o, i) => { o.visible = was[i]; });
       MIRROR.uOn.value = 1;
     },
+    /** Nothing in it: the floor shows the room's own reflection alone. */
+    off() { MIRROR.uOn.value = 0; },
     dispose() { MIRROR.uOn.value = 0; MIRROR.tMirror.value = null; target.dispose(); },
   };
 }
