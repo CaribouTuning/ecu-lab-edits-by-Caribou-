@@ -22,6 +22,15 @@ import { customerCar, idleTest, overrunTest } from './cars.js';
  */
 const DAMAGING_WEAR = 3;
 
+/** The throttle a cruise check pulls at: the dyno's own part-throttle key. */
+const CRUISE_THROTTLE = 40;
+/** The manifold pressures judged as cruising: well under where open loop begins. */
+const CRUISE_MAX_KPA = 80;
+/** The hot day a tune's margin is proved on, °C. */
+export const HOT_DAY_C = 40;
+/** Pull-log entries that are knock, heard or not. */
+const KNOCK_EVENTS = ['knock', 'unheardknock', 'knockprot'];
+
 /** What the shop pays when the car's engine failed in its care: a rebuild, at the same
  *  rate per health point as any other damage it sends home. */
 const REBUILD_COST = 100 * 60;
@@ -58,13 +67,16 @@ export const HOW_TO_SEE = {
   fuelIs: 'BUILD › FUEL SYSTEM: the fuel the customer asked for.',
   naOnly: 'BUILD › INDUCTION: no turbo, supercharger or nitrous.',
   maxRedline: 'BUILD › SHORT BLOCK: the rev limit.',
+  fullLambda: 'DYNO › CURVES: the AFR chart at full throttle. On petrol, lambda is the AFR divided by 14.7.',
+  cruise: 'DYNO: run a pull at 40% throttle and read the mixture it got, on DYNO › CURVES.',
+  hotDay: 'LIVE: under Conditions, set the ambient temperature to 40 °C. Pull the car on the dyno and read the log, then set it back to 25 °C.',
   pops: 'TUNE › SPARK, Overrun burble. Then LIVE: rev it and lift off, with the Pops channel shown on the stand computer\'s ECU screen: what lights in the exhaust is what the customer hears.',
   overrunEgt: 'LIVE: rev it and lift off, and watch the EGT channel on the stand computer\'s ECU screen while it pops. Later burble timing and a longer burble run it hotter.',
 };
 
 /**
  * @param {Criterion} c
- * @param {{r: any, state: any, delivered: any, idle: () => ReturnType<typeof idleTest>, overrun: () => ReturnType<typeof overrunTest>, score: number}} ctx
+ * @param {{r: any, state: any, delivered: any, idle: () => ReturnType<typeof idleTest>, overrun: () => ReturnType<typeof overrunTest>, at: (session: object) => any, score: number}} ctx
  * @returns {CheckResult}
  */
 function check(c, ctx) {
@@ -130,6 +142,22 @@ function check(c, ctx) {
       const rl = ctx.state.build.engineConfig.redline;
       return { check: c, pass: rl <= c.max, measured: `rev limit ${rl} RPM; ${c.max} allowed` };
     }
+    case 'fullLambda': {
+      const lam = wot.map((p) => p.lambda);
+      const lo = Math.min(...lam);
+      const hi = Math.max(...lam);
+      return { check: c, pass: lo >= c.min && hi <= c.max, measured: `lambda ${lo.toFixed(2)} to ${hi.toFixed(2)} at full throttle; ${c.min.toFixed(2)} to ${c.max.toFixed(2)} wanted` };
+    }
+    case 'cruise': {
+      const pts = ctx.at({ loadKpa: CRUISE_THROTTLE }).points.filter((p) => !p.openLoop && p.map <= CRUISE_MAX_KPA);
+      const worst = pts.reduce((w, p) => (Math.abs(p.lambda - 1) > Math.abs(w.lambda - 1) ? p : w), { lambda: 1, rpm: 0 });
+      return { check: c, pass: pts.length > 0 && Math.abs(worst.lambda - 1) * 100 <= c.pct, measured: `worst lambda ${worst.lambda.toFixed(2)}${worst.rpm ? ` at ${worst.rpm} RPM` : ''} at part throttle; within ${c.pct}% of 1.00 needed` };
+    }
+    case 'hotDay': {
+      const hot = ctx.at({ env: { ...ctx.state.session.env, ambientC: HOT_DAY_C } });
+      const hit = hot.events.filter((e) => KNOCK_EVENTS.includes(e.type));
+      return { check: c, pass: hit.length === 0, measured: hit.length ? `at ${HOT_DAY_C} °C: ${hit[0].msg}` : `no knock at ${HOT_DAY_C} °C` };
+    }
     case 'score':
       return { check: c, pass: ctx.score >= c.min, measured: `Tuning Score ${ctx.score}; ${c.min} needed` };
     case 'pops': {
@@ -182,7 +210,9 @@ export function evaluateJob(job, handedBack) {
   const idle = () => (idleCache ??= idleTest(state));
   let overrunCache = null;
   const overrun = () => (overrunCache ??= overrunTest(state));
-  const results = job.checks.map((c) => check(c, { r, state, delivered, idle, overrun, score }));
+  // The same car pulled in other conditions: part throttle, or a hot day.
+  const at = (session) => simulateSweep(pullInputs({ ...state, session: { ...state.session, ...session } }).args);
+  const results = job.checks.map((c) => check(c, { r, state, delivered, idle, overrun, at, score }));
   // Judged on the calibration handed back, not on the pulls it took to find the fault:
   // a customer's car often arrives doing damage (that is why it came in), and a
   // diagnosis pull on it is not the shop's fault. What is the shop's fault is sending it
