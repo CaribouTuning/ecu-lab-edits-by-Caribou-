@@ -124,7 +124,7 @@ export const TRAINING = [
     id: 'nitrous', title: 'Nitrous tuning', price: 1200, rep: 30, requires: ['spark'], pages: ['nitrous'],
     summary: 'The nitrous window, fuel while spraying, and retard per shot.',
     lesson: [
-      'Nitrous is oxygen from a bottle. More oxygen burns more fuel, so it needs its own fuel while it sprays, and the extra cylinder pressure lowers the knock limit: about 2° out per 50 hp of shot is the rule of thumb.',
+      'Nitrous carries extra oxygen into the engine from a bottle. More oxygen burns more fuel, so it needs its own fuel while it sprays, and the extra cylinder pressure lowers the knock limit: about 2° out per 50 hp of shot is the rule of thumb.',
       'A speed-density ECU cannot see the air the nitrous vapour displaces, so a wet kit tends to run rich; a lean nitrous mixture melts pistons in seconds.',
     ],
     deeper: 'Learn article 36',
@@ -181,6 +181,7 @@ export const MILESTONES = [
   { id: 'first-job', title: 'First customer paid', test: (c) => c.history.some((h) => h.paid > 0) },
   { id: 'first-training', title: 'First training course', test: (c) => c.trained.length > 0 },
   { id: 'five-jobs', title: 'Five happy customers', test: (c) => c.history.filter((h) => h.verdict === 'pass').length >= 5 },
+  { id: 'first-file', title: 'First tune file, from a start-up file', test: (c) => !!c.done['first-file'] },
   { id: 'first-boost', title: 'First boosted car', test: (c) => c.history.some((h) => h.verdict === 'pass' && h.boosted) },
   { id: 'first-build', title: 'First engine built to order', test: (c) => c.history.some((h) => h.built) },
   { id: 'respected', title: 'A respected shop', test: (c) => c.rep >= 130 },

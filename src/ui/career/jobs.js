@@ -21,6 +21,9 @@
  *   fuelIs   runs on the fuel the customer asked for (`octaneIdx`)
  *   naOnly   no turbo, supercharger or nitrous
  *   maxRedline  the rev limit no higher than `max`
+ *   fullLambda  measured lambda at full throttle between `min` and `max`
+ *   cruise   measured lambda within `pct` of 1.00 at part throttle
+ *   hotDay   no knock on the same pull at 40 °C: the margin a tune is left with
  * `kind` sorts them: the complaint is what they came in for, safety is what keeps the
  * engine alive, and request is anything else they asked for.
  */
@@ -28,10 +31,11 @@
 import { MIXTURE_TOLERANCE_PCT } from '../../sim/index.js';
 import { IDLES, SAFE, withMods } from './criteria.js';
 import { generatedJob } from './generate.js';
+import { startUpFile } from './startUpFile.js';
 
 /**
  * @typedef {object} Criterion
- * @property {'events'|'mixture'|'minHp'|'maxEgt'|'maxDuty'|'untouched'|'idle'|'score'|'fuelIs'|'naOnly'|'maxRedline'|'pops'|'overrunEgt'} type
+ * @property {'events'|'mixture'|'minHp'|'maxEgt'|'maxDuty'|'untouched'|'idle'|'score'|'fuelIs'|'naOnly'|'maxRedline'|'pops'|'overrunEgt'|'fullLambda'|'cruise'|'hotDay'} type
  * @property {'complaint'|'safety'|'request'} kind
  * @property {string} label what the customer would call it
  * @property {string[]} [types]
@@ -140,6 +144,29 @@ export const JOBS = [
     teaches: 'Idle is a control loop. Without enough damping the controller overshoots every correction, and the engine hunts until it stalls.',
   },
   // ------------------------------------------------------------------ tier 2: enthusiast
+  // The capstone of Learn's first week (article 43): nothing here is a fault to find. The car
+  // is on a generic start-up file, and every table in it is the player's to make.
+  {
+    id: 'first-file', tier: 2,
+    customer: { name: 'Lou', car: '2006 Nissan 350Z', color: 'pewter', body: 'coupe' },
+    says: 'I knew your dad. Intake, headers and a cat-back are on, and 440 cc injectors for later. The old ECU died, so this one has only the maker’s start-up file in it: enough to run, not a tune for my car.',
+    wants: 'My own file, from the start. Clean at full throttle, right at a steady cruise, and with enough margin for a hot day in August. This is the job Ray gave every new tuner.',
+    work: ['Set up what the ECU knows about the parts', 'Correct the air, then set the mixture', 'Bring the spark up from the safe side', 'Prove it: part throttle, and a hot day'],
+    car: { preset: 'vq35de-revup', build: (b) => ({ injIdx: 1, mods: { ...b.mods, intake: true, headers: true, exhaust: true } }), tune: startUpFile },
+    needs: { training: ['spark'] }, minRep: 10, pay: 1100, rep: 10,
+    checks: [
+      { type: 'events', kind: 'complaint', types: ['injscale', 'maf', 'rich', 'misfire'], label: 'The ECU knows the injectors and the airflow sensor' },
+      { type: 'mixture', kind: 'complaint', pct: 3, label: 'Full-throttle mixture on the target you set' },
+      { type: 'fullLambda', kind: 'complaint', min: 0.82, max: 0.9, label: 'A full-throttle target that makes power and stays safe' },
+      { type: 'cruise', kind: 'complaint', pct: 6, label: 'Cruises at lambda 1' },
+      // About 275 whp: the finished file makes 279, the same file on the start-up spark 262.
+      { type: 'minHp', kind: 'complaint', hpOf: { spec: { preset: 'vq35de-revup' }, share: 1.065 }, label: 'The power these parts make' },
+      { type: 'hotDay', kind: 'complaint', label: 'Still no knock on a 40 °C day' },
+      ...SAFE, IDLES,
+    ],
+    hint: 'It isn’t finished yet. Look at your own sheet: which of the things I asked for have you not measured?',
+    teaches: 'You built a file from the start: what the ECU knows about the parts, then air, then mixture, then spark, then proof. On a real car the order is the same. Learn, article 45, has what a real car adds: the health check, the wideband, and when to stop.',
+  },
   {
     id: 'cam-swap', tier: 2,
     customer: { name: 'Big Mike', car: '3.5 V6 project car', color: 'orange', body: 'coupe' },

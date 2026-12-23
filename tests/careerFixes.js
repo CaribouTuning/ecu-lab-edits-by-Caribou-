@@ -173,12 +173,53 @@ export const storyVeFromLogs = (st, passes = 3) => {
 };
 const zmul = (st, path, f) => { const t = getCal(st, path); return setCal(st, path, { ...t, z: t.z.map((v) => v * f) }); };
 
+/** The table cells of `t` at `min` kPa and up set by `f`, the rest left. */
+const setRows = (st, t, f) => {
+  const { load, rpm } = axesOf(st, t);
+  return { ...st, tune: { ...st.tune, [t]: st.tune[t].map((row, ri) => row.map((v, ci) => f(v, load[ri], rpm[ci]))) } };
+};
+/** The car pulled on a hot day, as LIVE's ambient slider sets it. */
+export const hotPull = (st, ambientC = 40) => pull({ ...st, session: { ...st.session, env: { ...st.session.env, ambientC } } });
+/**
+ * Spark brought up from the safe side by the dyno alone, never the advisor: 2° a pull at each
+ * speed, on a hot day, while the torque there still rises; where it knocks, 3° back out.
+ */
+export const sparkFromBelow = (st) => {
+  const { rpm } = axesOf(st, 'timing');
+  const near = (r, x) => r.points.reduce((a, b) => (Math.abs(b.rpm - x) < Math.abs(a.rpm - x) ? b : a));
+  const add = (x, d) => setRows(x, 'timing', (v, kpa, n) => (kpa >= 85 ? v + d[rpm.indexOf(n)] : v));
+  const open = rpm.map((n) => n >= 1500);
+  let s = st;
+  let last = hotPull(s);
+  for (let i = 0; i < 12 && open.some(Boolean); i += 1) {
+    const next = add(s, open.map((o) => (o ? 2 : 0)));
+    const r = hotPull(next);
+    const back = rpm.map((n, ci) => {
+      if (!open[ci]) return 0;
+      // A knock at any speed that reads this column stops it.
+      const lo = rpm[ci - 1] ?? 0; const hi = rpm[ci + 1] ?? 1e9;
+      if (r.points.some((p) => p.rpm > lo && p.rpm < hi && p.knock)) { open[ci] = false; return -3; }
+      if (near(r, n).torque <= near(last, n).torque) { open[ci] = false; return -2; }
+      return 0;
+    });
+    s = add(next, back);
+    last = r;
+  }
+  return s;
+};
+
 /** How each story job is really fixed. Every one uses only controls the job's training opens. */
 export const STORY_FIXES = {
   'intake-maf': (s) => setBuild(s, { mafScalar: 1.11 }),
   'injector-scaling': (s) => setBuild(s, { ecuInjectorCc: S.INJECTOR_OPTS[s.build.injIdx].cc }),
   'headers-lean': (s) => storyVeFromLogs(s, 2),
   'idle-hunt': (s) => setCal(s, 'idle.damp', 0.025),
+  // The whole file, in the order Learn teaches: the parts, the air, the mixture, the spark.
+  'first-file': (s) => {
+    const air = storyVeFromLogs(mafFix(storyVeFromLogs(mafFix(scaleFix(s)), 1)), 2);
+    const mixed = setRows(air, 'afr', (_v, kpa) => (kpa >= 85 ? 12.6 : 14.7));
+    return storyVeFromLogs(sparkFromBelow(mixed), 1);
+  },
   'cam-swap': (s) => storyVeFromLogs(s, 3),
   // The injectors the ECU is told about, then the fuelling corrected from the log on the new
   // fuel, as an E85 conversion is finished.
