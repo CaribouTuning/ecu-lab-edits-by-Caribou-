@@ -2,10 +2,11 @@ import argparse, math, os, sys
 import bpy, bmesh
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mathutils.bvhtree import BVHTree
 import cars2 as C2
 from carve import cut, recess, skin, offset, strip, smooth_closed, smooth_open, circle, VIEWS
 
-MATS = ['paint', 'trim', 'gloss', 'glass', 'gap', 'grille', 'under', 'reflector', 'lens', 'led', 'tail', 'tailled', 'chrome', 'rim', 'tyre', 'disc', 'caliper', 'cabin', 'seat', 'mirror']
+MATS = ['paint', 'trim', 'gloss', 'glass', 'gap', 'grille', 'under', 'reflector', 'lens', 'led', 'tail', 'tailled', 'chrome', 'rim', 'tyre', 'disc', 'caliper', 'cabin', 'seat', 'mirror', 'amber']
 MI = {m: i for i, m in enumerate(MATS)}
 C2.MAT_ORDER[:] = MATS
 
@@ -29,6 +30,7 @@ SHAPES = {
         door=[(1.70, .925), (1.60, .72), (1.61, .42), (1.70, .305), (2.3, .285), (2.78, .295), (2.92, .42), (3.01, .64), (2.99, .83), (2.93, .975)],
         handle=(2.80, .80), hatch=[(-.63, 3.2), (-.69, 3.7), (-.64, 4.02), (0, 4.10), (.64, 4.02), (.69, 3.7), (.63, 3.2)],
         fvent=[(1.42, .60, 'c'), (1.55, .63, 'c'), (1.545, .50), (1.49, .42, 'c')],
+        spoiler=(4.27, .70, .062), marker=(.50, .455, .485, .10),
         swage=None,
     ),
     'zcoupe': dict(
@@ -48,7 +50,7 @@ SHAPES = {
         rvent=None, plate=(0.31, .60, .75), tips=[(.60, .285)], tipR=.045,
         door=[(1.58, .905), (1.52, .70), (1.54, .42), (1.62, .31), (2.3, .29), (2.80, .30), (2.93, .42), (3.02, .66), (3.02, .86), (2.98, 1.0)],
         handle=None, vhandle=(2.935, .80, .965), hatch=[(-.62, 2.95), (-.70, 3.5), (-.67, 3.90), (0, 3.98), (.67, 3.90), (.70, 3.5), (.62, 2.95)],
-        fvent=None, swage=None,
+        fvent=None, swage=None, spoiler=(4.20, .66, .030), marker=(.47, .43, .53, .030),
     ),
 }
 
@@ -79,7 +81,7 @@ def material(name):
     m.use_nodes = True
     p = m.node_tree.nodes['Principled BSDF']
     I = p.inputs
-    I['Base Color'].default_value = (*COL[name], 1)
+    I['Base Color'].default_value = (*COL.get(name, (.9, .45, .02)), 1)
     I['Roughness'].default_value = {'paint': .35, 'gloss': .04, 'glass': .02, 'lens': .0, 'reflector': .12, 'chrome': .08, 'rim': .28, 'disc': .35, 'tail': .06, 'tyre': .75, 'trim': .45, 'mirror': .02}.get(name, .6)
     I['Metallic'].default_value = {'paint': .55, 'reflector': 1, 'chrome': 1, 'rim': 1, 'disc': 1, 'mirror': 1}.get(name, 0)
     if name == 'paint':
@@ -88,7 +90,7 @@ def material(name):
     if name in ('glass', 'lens', 'tail'):
         I['Alpha'].default_value = {'glass': .72, 'lens': .12, 'tail': .8}[name]
     if name in ('led', 'tailled'):
-        I['Emission Color'].default_value = (*COL[name], 1)
+        I['Emission Color'].default_value = (*COL.get(name, (.9, .45, .02)), 1)
         I['Emission Strength'].default_value = 4 if name == 'led' else 2.5
     return m
 
@@ -150,7 +152,8 @@ class Body:
             f.material_index = MI[mat]
 
     def seam(self, view, line, where=None, w=.0055, depth=.012):
-        got = self.cut(view, strip(line, w), where)
+        # Only where the panel faces the view: drawn onto one falling away, a hairline smears wide.
+        got = [f for f in self.cut(view, strip(line, w), where) if f.normal.dot(VIEWS[view][2]) > .32]
         recess(self.bm, got, depth, MI['gap'], MI['gap'])
 
 
@@ -194,6 +197,7 @@ def build(cid):
     front = lambda co: co.y > ny - .75
     rear = lambda co: co.y < ny - L + .7
     extra = bmesh.new()     # small solid parts, normals of their own
+    dress(B, q, extra)
 
     # --- glass: a black surround, then the pane ---
     def window(view, poly, where, band=.022):
@@ -218,7 +222,7 @@ def build(cid):
 
     # --- lamps ---
     def lamp(vw, pts, sg, wh):
-        f = B.cut(vw, offset(pts, .006), wh)
+        f = B.cut(vw, offset(pts, .003), wh)
         B.paintit(f, 'gap')
         f = B.cut(vw, pts, wh)
         cen = [near(f, (sg * x, None, z)) for (x, z) in q['proj']]
@@ -237,7 +241,7 @@ def build(cid):
     B.both('front', smooth_closed(q['head'], 8), lamp, front)
 
     def tail(vw, pts, sg, wh):
-        f = B.cut(vw, offset(pts, .006), wh)
+        f = B.cut(vw, offset(pts, .0022), wh)
         B.paintit(f, 'gap')
         f = B.cut(vw, pts, wh)
         lines = []
@@ -251,7 +255,7 @@ def build(cid):
             skin(bm, g, -.008, MI['tailled'])
         f = B.cut(vw, pts, wh)
         skin(bm, f, .001, MI['tail'])
-        recess(bm, f, .03, MI['trim'], MI['trim'], shrink=.06, along=Vector((sg * .3, -.95, 0)))
+        recess(bm, f, .024, MI['tail'], MI['trim'], shrink=.03, along=Vector((sg * .3, -.95, 0)))
     B.both('rear', smooth_closed(q['tail'], 8), tail, rear)
 
     # --- intakes ---
@@ -330,14 +334,17 @@ def build(cid):
 
         def vh(vw, p, sg, wh):
             f = B.cut(vw, p, wh)
-            at = near(f, (None, ny - s, (z0 + z1) / 2))
-            recess(bm, f, .022, MI['gloss'], MI['gloss'], along=Vector((sg, 0, 0)))
-            vv = bmesh.ops.create_cube(extra, size=1)['verts']
-            bmesh.ops.scale(extra, vec=(.012, .024, (z1 - z0) * 1.06), verts=vv)
-            bmesh.ops.translate(extra, vec=(at.x + sg * .006, ny - s, (z0 + z1) / 2), verts=vv)
-            for v in vv:
-                for g in v.link_faces:
-                    g.material_index = MI['chrome']
+            spine = [near(f, (None, ny - s, z0 + .004 + (z1 - z0 - .008) * i / 6)) for i in range(7)]
+            recess(bm, f, .010, MI['gloss'], MI['gloss'], along=Vector((sg, 0, 0)))
+            # The pull itself stands along the door's own lean.
+            rows = []
+            for i in range(7):
+                t = i / 6
+                z = z0 + .004 + (z1 - z0 - .008) * t
+                p = spine[i]
+                b = .016 * math.sin(math.pi * (.12 + .76 * t))
+                rows.append([Vector((p.x + sg * (.002 + b * k), ny - s + w, z)) for w, k in ((-.013, .2), (-.011, 1), (.011, 1), (.013, .2))])
+            loft(extra, rows, 'chrome')
         B.both('side', pts, vh)
 
     # --- the bonnet, a panel of its own ---
@@ -353,6 +360,94 @@ def build(cid):
 
     mirrors(B, q, extra)
     return B, hood, extra
+
+
+def loft(bm, rings, mat, smooth=True, caps=True):
+    """Skins a run of like sections, closed round each."""
+    vs = [[bm.verts.new(p) for p in r] for r in rings]
+    n = len(vs[0])
+    for a, b in zip(vs, vs[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            f = bm.faces.new((a[i], a[j], b[j], b[i]))
+            f.material_index = MI[mat]
+            f.smooth = smooth
+    if caps:
+        for r in (vs[0], vs[-1]):
+            f = bm.faces.new(r)
+            f.material_index = MI[mat]
+            f.smooth = False
+
+
+def dress(B, q, extra):
+    """What stands proud of the shell, laid on it before anything is cut: the lip under the nose,
+    the arches' rolled edges, the tail's spoiler, the side markers."""
+    c, ny, L = B.c, B.nose, B.c['L']
+    tree = BVHTree.FromBMesh(B.bm)
+    # The splitter: a blade following the nose round to the front arches.
+    pts = []
+    for k in range(-26, 27):
+        a = k / 26 * 1.38
+        o = Vector((0, ny - .75, .17))
+        d = Vector((math.sin(a), math.cos(a), 0))
+        hit = tree.ray_cast(o + d * 3, -d)
+        if hit[0]:
+            pts.append((hit[0], d))
+    if pts:
+        rings = []
+        for p, d in pts:
+            t = min(1, abs(p.x) / .8)
+            out = .034 - .014 * t
+            rings.append([p - d * .06 + Vector((0, 0, .012)), p + d * out + Vector((0, 0, -.018 + .010 * t)), p + d * (out + .003) + Vector((0, 0, -.026 + .010 * t)), p + d * out + Vector((0, 0, -.033 + .010 * t)), p - d * .06 + Vector((0, 0, -.033))])
+        loft(extra, rings, 'gloss')
+    # The arches' rolled lips, body colour.
+    for k in (0, 1):
+        yc, zc, r = ny - c['front'] - c['wheelbase'] * k, c['wheelR'][k], c['wheelR'][k] * 1.12
+        for sg in (1, -1):
+            rings = []
+            for i in range(41):
+                a = math.radians(-4) + math.radians(188) * i / 40
+                dy, dz = math.cos(a), math.sin(a)
+                hit = tree.ray_cast(Vector((sg * 2, yc + (r + .012) * dy, zc + (r + .012) * dz)), Vector((-sg, 0, 0)))
+                if not hit[0]:
+                    continue
+                o = Vector((hit[0].x, yc + (r + .004) * dy, zc + (r + .004) * dz))
+                rad = Vector((0, dy, dz))
+                rings.append([o + rad * (.012 * math.cos(b)) + Vector((sg * .009 * math.sin(b), 0, 0)) for b in [math.pi * 2 * j / 8 for j in range(8)]])
+            if len(rings) > 2:
+                loft(extra, rings, 'paint')
+    # The tail's lip.
+    if q.get('spoiler'):
+        s, half, h = q['spoiler']
+        rings = []
+        for i in range(33):
+            x = -half + 2 * half * i / 32
+            t = abs(x) / half
+            y = ny - s + .10 * t ** 2
+            a, b = (tree.ray_cast(Vector((x, y + dy, 2)), Vector((0, 0, -1)))[0] for dy in (.13, -.01))
+            if not a or not b:
+                continue
+            k = h * (1 - .45 * t ** 3)
+            rings.append([a + Vector((0, 0, -.006)), a + Vector((0, 0, .001)), a.lerp(b, .6) + Vector((0, 0, k * .42)), b + Vector((0, -.012, k)), b + Vector((0, -.020, k - .004)), b + Vector((0, -.012, k - .014)), b + Vector((0, 0, -.012))])
+        loft(extra, rings, 'paint')
+    # Amber markers, let into the front bumper's corners.
+    s, z0, z1, w = q['marker']
+    for sg in (1, -1):
+        for g, (mat, grow, off) in enumerate((('gloss', .006, .001), ('amber', 0, .004))):
+            rows = []
+            for i in range(9):
+                z = z0 - grow + (z1 - z0 + 2 * grow) * i / 8
+                row = []
+                for j in range(5):
+                    y = ny - s + (w / 2 + grow) * (j / 2 - 1)
+                    h = tree.ray_cast(Vector((sg * 2, y, z)), Vector((-sg, 0, 0)))
+                    row.append(extra.verts.new(h[0] + h[1] * off))
+                rows.append(row)
+            for a, b in zip(rows, rows[1:]):
+                for i in range(4):
+                    f = extra.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+                    f.material_index = MI[mat]
+                    f.smooth = True
 
 
 def _in(f, poly):
@@ -424,7 +519,7 @@ def mirrors(B, q, bm):
 
 def wheel(c, k, cid):
     r, w = c['wheelR'][k], c['tyreW'][k]
-    R = r * .735
+    R = r * .775
     bm = bmesh.new()
     # Tyre: sidewall with a raised band, square shoulders, four grooves in the tread.
     side = [(R + .002, w / 2 - .016), (R + .012, w / 2 - .004), (R + .03, w / 2 + .004), (r - .04, w / 2 + .006), (r - .022, w / 2 + .001), (r - .008, w / 2 - .012), (r - .002, w / 2 - .024)]
@@ -516,8 +611,8 @@ def cabin(B, q):
     slab((.40, .22, .10), (-.36, dash - .06, .92), 'cabin')
     slab((.24, .9, .30), (0, seat + .35, .46), 'cabin')
     slab((1.5, 2.3, .06), (0, seat, .24), 'cabin')
-    slab((1.30, .06, .7), (0, seat - .55, .62), 'cabin')
-    slab((1.25, 1.0, .06), (0, seat - 1.0, .86), 'cabin')
+    slab((1.20, .06, .56), (0, seat - .55, .55), 'cabin')
+    slab((1.02, .56, .05), (0, seat - .80, .74), 'cabin')
     at = Vector((-.36, dash - .26, .84))
     M = __import__('mathutils').Matrix.Rotation(math.radians(-22), 3, 'X')
     n0 = len(bm.verts)
@@ -639,7 +734,7 @@ def export(cid, B, obs, outdir):
         'id': cid, 'label': c['label'], 'len': c['L'], 'wid': c['W'], 'height': c['H'], 'wheelbase': c['wheelbase'],
         'front': c['front'], 'rear': c['rear'], 'track': c['track'], 'wheelR': c['wheelR'], 'tyreW': c['tyreW'],
         'cowl': r3(B.nose - max(p[1] for p in q['hood'])), 'hoodFront': r3(B.nose - min(p[1] for p in q['hood'])),
-        'nose': r3(hw + c['front']), 'tail': r3(-(hw + c['rear'])), 'plateFront': [0.0, .5], 'plateRear': [0.0, r3((q['plate'][1] + q['plate'][2]) / 2)],
+        'nose': r3(hw + c['front']), 'tail': r3(-(hw + c['rear'])), 'plateFront': [0.0, .475], 'plateRear': [0.0, r3((q['plate'][1] + q['plate'][2]) / 2)],
         'parts': {k: pack(o) for k, o in obs.items()},
     }
     path = os.path.join(outdir, f'{cid}.js')

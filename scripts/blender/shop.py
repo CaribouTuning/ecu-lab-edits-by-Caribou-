@@ -5,7 +5,7 @@ The shop, modelled and lit in Blender, then baked and exported for the game.
 
 It needs the `bpy` module (pip install bpy==4.2.0, Python 3.11) and these CC0 texture sets
 from polyhaven.com at 1k (each as <set>_diff.jpg, <set>_rough.jpg, <set>_nor.jpg):
-smooth_concrete_floor, concrete_block_wall_02, box_profile_metal_sheet, painted_metal_shutter,
+smooth_concrete_floor, painted_plaster_wall, plywood, red_brick, box_profile_metal_sheet, painted_metal_shutter,
 wood_table_worn, rubber_tiles, metal_plate.
 
 The layout is shopScene.js's and shopDetail.js's: the same walls, frames, benches, racking
@@ -24,7 +24,7 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(__file__))
 from shoplib import (OBJS, MATS, at, box, cyl, extrude, finish_objects, group, join_group, lathe, lightmap_uv,  # noqa: E402
-                     mat, pattern_material, plane, prop, strut, torus, tube, C)
+                     _obj, mat, pattern_material, plane, prop, strut, torus, tube, C)
 
 PI = math.pi
 
@@ -40,7 +40,7 @@ def srgb(h):
 
 def materials():
     M = {}
-    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=3.2, rough=0.12, tint=(0.05, 0.053, 0.058), contrast=0.16, nstr=0.12, finish='floor')
+    M['floor'] = mat('floor_epoxy', tex='smooth_concrete_floor', tile=3.2, rough=0.2, tint=(0.05, 0.05, 0.051), contrast=0.2, nstr=0.15, finish='floor')
     # The dado: concrete block painted the shop's charcoal, its joints showing through the paint
     # (440 x 215 mm blocks, half-bonded).
     def blocks(x, y):
@@ -49,41 +49,40 @@ def materials():
         bx = (x * 2 + 0.5 * (row % 2)) % 1
         by = (y * 4) % 1
         joint = (bx < 0.022) | (by < 0.045)
-        v = np.where(joint, 0.07, 0.115) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
-        return v, v * 1.03, v * 1.1
+        v = np.where(joint, 0.02, 0.031) * (0.96 + 0.08 * np.sin(x * 61.0 + y * 17.0) * np.sin(y * 43.0))
+        return v, v * 0.98, v * 0.96
     M['block'] = pattern_material('wall_block', 512, blocks, tile=0.88, rough=0.7, finish='matte')
-    M['sheet'] = mat('wall_sheet', tex='box_profile_metal_sheet', tile=2.2, rough=0.55, tint=(0.062, 0.067, 0.076), contrast=0.6, finish='satin')
-    M['brick'] = mat('wall_brick', tex='red_brick', tile=2.0, rough=0.75, tint=(0.115, 0.052, 0.036), contrast=0.9, finish='matte')
-    M['skylight'] = mat('glow_skylight', color=(1, 1, 1), emit=(0.62, 0.8, 1.0), emit_str=7.0, finish='glow')
-    M['neon_c'] = mat('glow_neon_c', color=(1, 1, 1), emit=(0.08, 0.75, 1.0), emit_str=14.0, finish='glow')
-    M['neon_m'] = mat('glow_neon_m', color=(1, 1, 1), emit=(1.0, 0.1, 0.42), emit_str=14.0, finish='glow')
-    M['ceil'] = mat('ceiling', tex='box_profile_metal_sheet', tile=2.2, rough=0.7, tint=(0.018, 0.019, 0.021), contrast=0.6, finish='matte')
-    M['shutter'] = mat('door_shutter', tex='painted_metal_shutter', tile=1.6, rough=0.5, tint=(0.085, 0.09, 0.1), contrast=0.7, finish='satin')
+    M['sheet'] = mat('wall_plaster', tex='painted_plaster_wall', tile=2.6, rough=0.8, tint=(0.062, 0.061, 0.061), contrast=0.4, finish='matte')
+    M['slat'] = mat('wall_slat', tex='plywood', tile=1.1, rough=0.42, tint=(0.105, 0.05, 0.024), contrast=0.9, finish='satin')
+    M['brick'] = mat('wall_brick', tex='red_brick', tile=2.0, rough=0.75, tint=(0.05, 0.046, 0.043), contrast=0.9, finish='matte')
+    M['ceil'] = mat('ceiling', tex='box_profile_metal_sheet', tile=2.2, rough=0.7, tint=(0.012, 0.012, 0.012), contrast=0.6, finish='matte')
+    M['shutter'] = mat('door_shutter', tex='painted_metal_shutter', tile=1.6, rough=0.5, tint=(0.05, 0.049, 0.048), contrast=0.7, finish='satin')
     M['wood'] = mat('bench_top', tex='wood_table_worn', tile=1.2, rough=0.55, finish='satin')
     M['mat_rubber'] = mat('rubber_mat', tex='rubber_tiles', tile=0.8, rough=0.9, tint=(0.02, 0.02, 0.022), finish='matte')
     M['tread'] = mat('tread_plate', tex='metal_plate', tile=0.6, rough=0.35, metal=0.9, finish='metal')
     M['steel'] = mat('steel_frame', color=srgb('#2c3138'), rough=0.45, metal=0.3, finish='satin')
     M['steel_light'] = mat('steel_bright', color=srgb('#b9bec4'), rough=0.3, metal=1.0, finish='metal')
+    M['letters'] = mat('sign_letters', color=srgb('#dcd6cb'), rough=0.34, metal=0.7, finish='satin')
     M['chrome'] = mat('chrome', color=(0.9, 0.9, 0.9), rough=0.08, metal=1.0, finish='chrome')
     M['alu'] = mat('aluminium', color=srgb('#c9ccd0'), rough=0.35, metal=1.0, finish='metal')
     M['galv'] = mat('galvanised', color=srgb('#9aa0a6'), rough=0.5, metal=0.85, finish='metal')
-    M['red'] = mat('paint_red', color=srgb('#b3201c'), rough=0.3, clearcoat=0.6, finish='gloss')
+    M['red'] = mat('paint_red', color=srgb('#74110f'), rough=0.3, clearcoat=0.6, finish='gloss')
     M['black_paint'] = mat('paint_black', color=srgb('#16181b'), rough=0.32, clearcoat=0.5, finish='gloss')
-    M['blue'] = mat('paint_blue', color=srgb('#1f4fa0'), rough=0.35, finish='gloss')
-    M['yellow'] = mat('paint_yellow', color=srgb('#d99a12'), rough=0.35, clearcoat=0.4, finish='gloss')
-    M['orange'] = mat('powder_orange', color=srgb('#d2611c'), rough=0.45, finish='satin')
-    M['line'] = mat('floor_line', color=srgb('#e0641c'), rough=0.38, finish='floor')
+    M['blue'] = mat('paint_blue', color=srgb('#202226'), rough=0.35, finish='gloss')
+    M['yellow'] = mat('paint_yellow', color=srgb('#2b2d31'), rough=0.35, clearcoat=0.4, finish='gloss')
+    M['orange'] = mat('powder_orange', color=srgb('#33353a'), rough=0.45, finish='satin')
+    M['line'] = mat('floor_line', color=srgb('#77756f'), rough=0.38, finish='floor')
     M['line_white'] = mat('floor_line_white', color=srgb('#d8dade'), rough=0.38, finish='floor')
     M['hazard_black'] = mat('floor_line_black', color=srgb('#18191b'), rough=0.38, finish='floor')
     M['rubber'] = mat('rubber', color=srgb('#141516'), rough=0.85, finish='matte')
     M['tyre'] = mat('tyre', color=srgb('#121314'), rough=0.78, finish='matte')
     M['plastic'] = mat('plastic_black', color=srgb('#1c1e21'), rough=0.45, finish='satin')
     M['plastic_grey'] = mat('plastic_grey', color=srgb('#5c6168'), rough=0.5, finish='satin')
-    M['card'] = mat('cardboard', color=srgb('#a27a4f'), rough=0.9, finish='matte')
-    M['card_dark'] = mat('cardboard_dark', color=srgb('#7d5a38'), rough=0.9, finish='matte')
-    M['white'] = mat('paint_white', color=srgb('#e6e8ea'), rough=0.4, finish='satin')
-    M['oil_blue'] = mat('bottle_blue', color=srgb('#244c8f'), rough=0.35, finish='gloss')
-    M['oil_green'] = mat('bottle_green', color=srgb('#2f6b3a'), rough=0.35, finish='gloss')
+    M['card'] = mat('cardboard', color=srgb('#8a6a48'), rough=0.9, finish='matte')
+    M['card_dark'] = mat('cardboard_dark', color=srgb('#6a4e34'), rough=0.9, finish='matte')
+    M['white'] = mat('paint_white', color=srgb('#b9b6b0'), rough=0.4, finish='satin')
+    M['oil_blue'] = mat('bottle_blue', color=srgb('#26344c'), rough=0.35, finish='gloss')
+    M['oil_green'] = mat('bottle_green', color=srgb('#3a3f36'), rough=0.35, finish='gloss')
     M['oil_black'] = mat('bottle_black', color=srgb('#202224'), rough=0.35, finish='gloss')
     M['cast'] = mat('cast_alloy', color=srgb('#a3a7ac'), rough=0.42, metal=1.0, finish='metal')
     # Pegboard: holes on a 25.4 mm pitch, eight to a tile.
@@ -97,10 +96,8 @@ def materials():
     M['pegboard'] = pattern_material('pegboard', 256, holes, tile=0.2032, rough=0.55)
     M['glass'] = mat('glass_dark', color=srgb('#0f1418'), rough=0.05, finish='glass')
     # Light: the fixtures' diffusers and the windows' frosted glass. Not baked: drawn as light.
-    M['led'] = mat('glow_led', color=(1, 1, 1), emit=(1.0, 0.97, 0.93), emit_str=40.0, finish='glow')
-    # The accent strip along the walls: a warm LED cove, the shop's one colour of light.
-    M['accent'] = mat('glow_accent', color=(1, 1, 1), emit=(1.0, 0.42, 0.12), emit_str=12.0, finish='glow')
-    M['window'] = mat('glow_window', color=(1, 1, 1), emit=(0.82, 0.9, 1.0), emit_str=6.0, finish='glow')
+    M['led'] = mat('glow_led', color=(1, 1, 1), emit=(1.0, 0.85, 0.68), emit_str=26.0, finish='glow')
+    M['window'] = mat('glow_window', color=(1, 1, 1), emit=(0.10, 0.17, 0.34), emit_str=0.9, finish='glow')
     M['proxy'] = mat('proxy', color=(0.3, 0.3, 0.3), rough=0.6, finish='matte')
     return M
 
@@ -112,13 +109,6 @@ DOOR_X, DOOR_W, DOOR_H = 1.6, 6.5, 3.6
 # The windows: centre (x, y, z), the turn that faces them in, width; all WIN_H tall.
 WINDOWS = ((6.4, 3.45, -6.98, 0.0, 2.0), (-7.98, 3.45, -1.5, PI / 2, 3.0), (7.98, 3.45, -1.5, -PI / 2, 3.0))
 WIN_H = 1.3
-# Afternoon sun through the left wall's window, heading into the room and toward the open
-# front (so it never enters through the front), three.js axes.
-SUN_DIR = (0.55, -0.72, 0.36)
-# The skylights down the middle of the roof: centre z, all SKY_W by SKY_D, between the frames.
-SKYLIGHTS = (-5.3, -1.7, 1.85)
-SKY_W, SKY_D = 3.0, 2.3
-
 
 def plane_holes(name, w, h, material, x=0.0, y=0.0, z=0.0, ry=0.0, holes=()):
     """A wall plane facing +z with rectangular openings: (u, v, half width, half height), local."""
@@ -169,26 +159,7 @@ def building(M):
         box('door_handle', 0.3, 0.04, 0.05, M['steel_light'], x=DOOR_X, y=0.55, z=-7.04)
 
     with group('over'):
-        # The roof sheet, open where the skylights are; each has a curb and glazing bars.
-        side = (16.6 - SKY_W) / 2
-        for sx in (-1, 1):
-            plane('ceiling', side, 15.0, M['ceil'], x=sx * (SKY_W + side) / 2, y=H, z=0.3, facing='down')
-        edges = [-7.2] + [v for c in SKYLIGHTS for v in (c - SKY_D / 2, c + SKY_D / 2)] + [7.8]
-        for a, b in zip(edges[::2], edges[1::2]):
-            plane('ceiling', SKY_W, b - a, M['ceil'], y=H, z=(a + b) / 2, facing='down')
-        for c in SKYLIGHTS:
-            for sx in (-1, 1):
-                box('curb', 0.03, 0.3, SKY_D, M['white'], x=sx * SKY_W / 2, y=H + 0.13, z=c, bevel=0)
-            for sz in (-1, 1):
-                box('curb', SKY_W, 0.3, 0.03, M['white'], y=H + 0.13, z=c + sz * SKY_D / 2, bevel=0)
-            for k in range(1, 4):
-                box('glaze_bar', 0.035, 0.05, SKY_D, M['black_paint'], x=-SKY_W / 2 + k * SKY_W / 4, y=H + 0.2, z=c, bevel=0)
-            for k in (-1, 1):
-                box('glaze_bar', SKY_W, 0.05, 0.035, M['black_paint'], y=H + 0.2, z=c + k * SKY_D / 6, bevel=0)
-    with group('glow'):
-        for c in SKYLIGHTS:
-            box('skylight', SKY_W, 0.01, SKY_D, M['skylight'], y=H + 0.3, z=c, bevel=0)
-    with group('over'):
+        plane('ceiling', 16.6, 15.0, M['ceil'], y=H, z=0.3, facing='down')
         # Purlins: steel across the frames, carrying the roof sheet.
         for k in range(7):
             x = -6.9 + k * 2.3
@@ -222,96 +193,84 @@ def portal_frames(M):
                     box('rafter_flange', 15.5, 0.016, 0.18, M['steel'], y=Hc - 0.08 + fy * 0.13, bevel=0.002)
 
 
-def hex_cells():
-    """The honeycomb's cell centres: rows across the shop, clear of the frames' haunches."""
-    R = 0.8
-    out = []
-    dx, dz = R * math.sqrt(3), R * 1.5
-    for j in range(-3, 4):
-        for i in range(-5, 6):
-            x, z = i * dx + (dx / 2 if j % 2 else 0), j * dz
-            # Over the two car bays: the middle of the shop has the daylight.
-            if 2.3 <= abs(x) <= 6.0:
-                out.append((x, z))
-    return R, out
+BAYS = ((-4.6, -1.6), (4.6, -1.6))
+BAR = (1.0, 4.4)      # each bay's pair of light bars: half their spacing, their length
+BAR_Y = 4.42
+# Track spots: where each hangs, what it is aimed at, its beam (degrees) and its power (W).
+SPOTS = (
+    ((-2.3, 2.6), (-2.0, 0.9, 0.6), 38, 260),      # the build bench
+    ((0.9, 3.6), (1.05, 0.9, 1.6), 38, 260),       # the run stand
+    ((-0.6, 9.8), (0.0, 0.76, 5.2), 30, 420),      # the desk
+    ((-6.3, -5.55), (-6.3, 3.0, -7.0), 62, 170),   # down the timber wall
+    ((-4.85, -5.55), (-4.85, 3.0, -7.0), 62, 230),
+    ((-3.4, -5.55), (-3.4, 3.0, -7.0), 62, 170),
+    ((1.6, -4.9), (1.6, 1.6, -7.0), 70, 90),       # the door
+    ((6.3, -5.1), (6.5, 1.2, -6.7), 54, 110),      # the racking
+    ((-6.0, 3.4), (-7.5, 0.9, 3.5), 58, 150),      # the tool chests
+    ((6.2, 4.0), (7.4, 0.8, 5.0), 58, 90),
+)
 
 
 def fixtures(M):
-    """A honeycomb of LED tubes hung under the frames: the light a car's paint is judged by."""
-    R, cells = hex_cells()
-    y = 4.5
-    seen, joints = set(), set()
-    for (cx, cz) in cells:
-        pts = [(cx + R * math.sin(math.radians(60 * k)), cz + R * math.cos(math.radians(60 * k))) for k in range(6)]
-        for k in range(6):
-            a, b = pts[k], pts[(k + 1) % 6]
-            ka, kb = [(round(p[0], 2), round(p[1], 2)) for p in (a, b)]
-            joints.update((ka, kb))
-            key = tuple(sorted((ka, kb)))
-            if key in seen:
-                continue
-            seen.add(key)
-            d = (b[0] - a[0], b[1] - a[1])
-            f = .045
-            a2, b2 = (a[0] + d[0] * f, y, a[1] + d[1] * f), (b[0] - d[0] * f, y, b[1] - d[1] * f)
-            with group('glow'):
-                strut('led', a2, b2, 0.034, 0.022, M['led'], bevel=0)
-            with group('over'):
-                strut('led_back', (a[0], y + .024, a[1]), (b[0], y + .024, b[1]), 0.04, 0.024, M['black_paint'], bevel=0)
-    with group('over'):
-        for (jx, jz) in joints:
-            cyl('led_joint', 0.032, 0.045, M['black_paint'], x=jx, y=y + .012, z=jz, seg=6)
-        for (cx, cz) in cells[::3]:
-            cyl('led_wire', 0.004, 0.42, M['galv'], x=cx, y=y + .24, z=cz + R, seg=5)
-
-
-def accent_strip(M):
-    """A warm LED cove along both side walls and the back wall at the top of the dado."""
+    """Two slim light bars along each car, and black track spots for everything else."""
+    for (cx, cz) in BAYS:
+        for sx in (-1, 1):
+            with at(cx + sx * BAR[0], BAR_Y, cz):
+                with group('over'):
+                    box('bar_body', 0.13, 0.07, BAR[1] + 0.06, M['black_paint'], y=0.03, bevel=0.006)
+                    for sz in (-1, 1):
+                        cyl('bar_wire', 0.003, 0.45, M['steel'], y=0.29, z=sz * BAR[1] * 0.38, seg=5)
+                with group('glow'):
+                    box('bar_face', 0.10, 0.006, BAR[1], M['led'], y=-0.007, bevel=0)
     import mathutils
-    sc = bpy.context.scene
-    y = 2.35
-    runs = [(-7.93, -6.9, 6.9, PI / 2), (7.93, -6.9, 6.9, -PI / 2)]
-    for (x, z0, z1, ry) in runs:
-        with at(x, y, (z0 + z1) / 2, ry=ry):
-            with group('shell'):
-                box('cove', z1 - z0, 0.06, 0.08, M['steel'], y=0.04, z=0.04)
-            with group('glow'):
-                box('accent', z1 - z0, 0.026, 0.014, M['accent'], y=0.0, z=0.085, bevel=0)
-        # The light it throws: a long thin area lamp facing into the room.
-        L = bpy.data.lights.new('accent', 'AREA')
-        L.shape = 'RECTANGLE'
-        # Blender's axes: the run (three's z) is its -Y, so the strip's length is the lamp's Y.
-        L.size = 0.03
-        L.size_y = z1 - z0
-        L.energy = 190
-        L.color = (1.0, 0.45, 0.15)
-        o = bpy.data.objects.new('accent', L)
-        sc.collection.objects.link(o)
-        d = mathutils.Vector((-math.copysign(1.0, x), 0.0, 0.0))
-        rot = mathutils.Vector((0, 0, -1)).rotation_difference(d).to_matrix().to_4x4()
-        o.matrix_world = mathutils.Matrix.Translation((x - math.copysign(0.12, x), -(z0 + z1) / 2, y - 0.02)) @ rot
-
-
-def sign_halo(M):
-    """The strip behind the shop's sign, washing the wall round it."""
-    import mathutils
-    w, h = 4.6, 1.15
-    with at(-4.85, 3.35, -6.965):
+    for (x, z), aim, _, _ in SPOTS:
+        d = (mathutils.Vector(aim) - mathutils.Vector((x, 4.3, z))).normalized()
+        a, b = mathutils.Vector((x, 4.3, z)) - d * 0.09, mathutils.Vector((x, 4.3, z)) + d * 0.09
+        with group('over'):
+            strut('spot_can', tuple(a), tuple(b), 0.10, 0.10, M['black_paint'], bevel=0.02)
+            cyl('spot_stem', 0.009, 0.36, M['black_paint'], x=x, y=4.52, z=z, seg=8)
+            box('spot_track', 0.5, 0.03, 0.035, M['black_paint'], x=x, y=4.70, z=z, bevel=0)
         with group('glow'):
-            for sy in (-1, 1):
-                box('accent', w + .03, .02, .02, M['accent'], y=sy * (h / 2 + .012), bevel=0)
-            for sx in (-1, 1):
-                box('accent', .02, h + .03, .02, M['accent'], x=sx * (w / 2 + .012), bevel=0)
-    for (dy, dx, ln, turn) in ((h / 2 + .06, 0, w, 0), (-h / 2 - .06, 0, w, 0), (0, w / 2 + .06, h, 1), (0, -w / 2 - .06, h, 1)):
-        L = bpy.data.lights.new('halo', 'AREA')
-        L.shape = 'RECTANGLE'
-        L.size, L.size_y = (.04, ln) if turn else (ln, .04)
-        L.energy = 14 * ln
-        L.color = (1.0, 0.45, 0.15)
-        o = bpy.data.objects.new('halo', L)
-        bpy.context.scene.collection.objects.link(o)
-        # Facing the wall (three's -z is Blender's +y).
-        o.matrix_world = mathutils.Matrix.Translation((-4.85 + dx, 6.88, 3.35 + dy)) @ mathutils.Matrix.Rotation(PI / 2, 4, 'X')
+            strut('spot_face', tuple(b), tuple(b + d * 0.004), 0.07, 0.07, M['led'], bevel=0)
+
+
+def timber_wall(M):
+    """Walnut slats up the back wall, left of the door, over the benches: what the sign hangs on."""
+    x0, x1, y0, y1 = -7.8, -1.86, 1.27, 4.72
+    with group('shell'):
+        box('slat_back', x1 - x0, y1 - y0, 0.012, M['plastic'], x=(x0 + x1) / 2, y=(y0 + y1) / 2, z=-6.985, bevel=0)
+        n = int((x1 - x0) / 0.085)
+        for i in range(n):
+            box('slat', 0.052, y1 - y0, 0.036, M['slat'], x=x0 + 0.04 + i * 0.085, y=(y0 + y1) / 2, z=-6.962, bevel=0.004)
+
+
+SIGN_FONT = os.environ.get('SHOP_FONT', '/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf')
+
+
+def sign(M):
+    """The shop's name in cut metal letters, stood off the timber on pins and lit from above."""
+    import bmesh
+    for text, size, y, spacing in (('CARIBOU TUNING', 0.62, 3.40, 1.05), ('ENGINE BUILDING  AND  DYNO TUNING', 0.16, 3.05, 1.3)):
+        cu = bpy.data.curves.new('sign', 'FONT')
+        cu.body = text
+        cu.font = bpy.data.fonts.load(SIGN_FONT)
+        cu.size = size
+        cu.space_character = spacing
+        cu.align_x = 'CENTER'
+        cu.extrude = 0.016 if size > 0.2 else 0.006
+        cu.bevel_depth = 0.0025 if size > 0.2 else 0.0
+        cu.bevel_resolution = 1
+        cu.resolution_u = 5
+        tmp = bpy.data.objects.new('sign_tmp', cu)
+        bpy.context.scene.collection.objects.link(tmp)
+        bpy.context.view_layer.update()
+        me = tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bpy.data.objects.remove(tmp)
+        bmesh.ops.translate(bm, verts=bm.verts, vec=(-4.85, y, -6.885))
+        with group('dress'):
+            _obj('sign_letters', bm, M['letters'])
 
 
 def windows(M):
@@ -342,14 +301,8 @@ def floor_marks(M):
         for cx in (-4.6, 4.6):
             cz = -1.6
             for s in (-1, 1):
-                box('bay_line', 0.06, 0.004, 6.2, M['line'], x=cx + s * 2.1, y=0.002, z=cz, bevel=0)
-                box('bay_line', 4.26, 0.004, 0.06, M['line'], x=cx, y=0.002, z=cz + s * 3.1, bevel=0)
-        # Hazard hatching across the door's threshold.
-        for i in range(13):
-            box('hazard', 0.24, 0.004, 0.9, M['line'] if i % 2 else M['hazard_black'], x=-1.5 + i * 0.5, y=0.002, z=-6.4, ry=0.6, bevel=0)
-        # A walkway line down the middle, as a shop marks where people walk.
-        for s in (-1, 1):
-            box('walk_line', 0.035, 0.004, 6.4, M['line_white'], x=s * 0.75, y=0.002, z=3.2, bevel=0)
+                box('bay_line', 0.04, 0.004, 6.2, M['line'], x=cx + s * 2.1, y=0.002, z=cz, bevel=0)
+                box('bay_line', 4.24, 0.004, 0.04, M['line'], x=cx, y=0.002, z=cz + s * 3.1, bevel=0)
         # The drain: a grated channel across the middle of the floor.
         box('drain_frame', 0.66, 0.012, 0.66, M['galv'], x=0, y=0.004, z=-1.2, bevel=0.002)
         for i in range(9):
@@ -489,7 +442,7 @@ def pegboard_wall(M):
         # A coil of yellow air hose on a hook, and a socket rail.
         torus('air_hose', 0.17, 0.014, M['yellow'], x=1.7, y=-0.15, z=0.04, axis='z', seg=36, seg2=8)
         torus('air_hose', 0.15, 0.014, M['yellow'], x=1.72, y=-0.17, z=0.07, axis='z', seg=36, seg2=8)
-        box('socket_rail', 0.6, 0.02, 0.025, M['red'], x=-1.4, y=-0.25, z=0.03, bevel=0.005)
+        box('socket_rail', 0.6, 0.02, 0.025, M['black_paint'], x=-1.4, y=-0.25, z=0.03, bevel=0.005)
         for i in range(12):
             cyl('socket', 0.009 + i * 0.0012, 0.035 + i * 0.002, M['chrome'], x=-1.66 + i * 0.047, y=-0.22, z=0.045, seg=12)
         # A shop light and a multimeter.
@@ -563,7 +516,7 @@ def compressor(M):
         a = PI / 2 * (k / 8)
         prof.append((0.3 * math.cos(a), 0.48 + 0.1 * math.sin(a)))
     prof.append((0.0, 0.58))
-    lathe('cp_tank', prof, M['red'], seg=48, y=0.42, axis='x')
+    lathe('cp_tank', prof, M['black_paint'], seg=48, y=0.42, axis='x')
     for s in (-1, 1):
         box('cp_foot', 0.06, 0.14, 0.5, M['steel'], x=s * 0.38, y=0.07)
         cyl('cp_wheel', 0.08, 0.05, M['rubber'], x=s * 0.38, y=0.08, z=0.3, axis='x', seg=20) if s > 0 else None
@@ -574,7 +527,7 @@ def compressor(M):
     box('cp_pump', 0.2, 0.18, 0.22, M['cast'], x=0.18, y=0.84, bevel=0.01)
     for s in (-1, 1):
         cyl('cp_head', 0.06, 0.08, M['cast'], x=0.18, y=0.97, z=s * 0.06, seg=16)
-    box('cp_guard', 0.5, 0.2, 0.03, M['red'], y=0.86, z=-0.2, bevel=0.02)
+    box('cp_guard', 0.5, 0.2, 0.03, M['black_paint'], y=0.86, z=-0.2, bevel=0.02)
     cyl('cp_gauge', 0.04, 0.02, M['white'], x=0.4, y=0.82, z=0.12, axis='z', seg=24)
     cyl('cp_gauge_rim', 0.045, 0.012, M['chrome'], x=0.4, y=0.82, z=0.115, axis='z', seg=24)
 
@@ -606,8 +559,8 @@ def clock(M):
 
 def floor_jack(M):
     """A low-profile trolley jack: red chassis, long handle, steel wheels."""
-    box('fj_chassis', 0.34, 0.12, 0.85, M['red'], y=0.1, bevel=0.012)
-    box('fj_arm', 0.1, 0.08, 0.5, M['red'], y=0.2, z=-0.28, rx=-0.18, bevel=0.01)
+    box('fj_chassis', 0.34, 0.12, 0.85, M['black_paint'], y=0.1, bevel=0.012)
+    box('fj_arm', 0.1, 0.08, 0.5, M['black_paint'], y=0.2, z=-0.28, rx=-0.18, bevel=0.01)
     cyl('fj_saddle', 0.075, 0.035, M['steel_light'], y=0.27, z=-0.53, seg=24)
     strut('fj_handle', (0, 0.18, 0.4), (0, 1.0, 1.05), 0.032, 0.032, M['steel'], round_=True)
     cyl('fj_grip', 0.02, 0.18, M['rubber'], x=0, y=0.97, z=1.02, rx=-0.9, seg=12)
@@ -621,8 +574,8 @@ def axle_stand(M):
     """A ratchet axle stand: four legs, the column, the saddle."""
     for k in range(4):
         a = PI / 4 + k * PI / 2
-        strut('as_leg', (0.2 * math.cos(a), 0.0, 0.2 * math.sin(a)), (0.04 * math.cos(a), 0.38, 0.04 * math.sin(a)), 0.035, 0.035, M['red'])
-    cyl('as_column', 0.045, 0.1, M['red'], y=0.38, seg=16)
+        strut('as_leg', (0.2 * math.cos(a), 0.0, 0.2 * math.sin(a)), (0.04 * math.cos(a), 0.38, 0.04 * math.sin(a)), 0.035, 0.035, M['black_paint'])
+    cyl('as_column', 0.045, 0.1, M['black_paint'], y=0.38, seg=16)
     box('as_ratchet', 0.025, 0.06, 0.02, M['steel'], x=0.05, y=0.4)
     cyl('as_post', 0.025, 0.25, M['steel_light'], y=0.52, seg=12)
     box('as_saddle', 0.12, 0.03, 0.06, M['steel'], y=0.66, bevel=0.006)
@@ -630,7 +583,7 @@ def axle_stand(M):
 
 def creeper(M):
     box('cr_board', 0.48, 0.04, 1.05, M['plastic'], y=0.1, bevel=0.015)
-    box('cr_pad', 0.42, 0.04, 0.3, M['red'], y=0.135, z=-0.36, bevel=0.015)
+    box('cr_pad', 0.42, 0.04, 0.3, M['black_paint'], y=0.135, z=-0.36, bevel=0.015)
     for (cx, cz) in ((-0.2, 0.45), (0.2, 0.45), (-0.2, -0.45), (0.2, -0.45), (-0.2, 0), (0.2, 0)):
         cyl('cr_caster', 0.035, 0.03, M['rubber'], x=cx, y=0.04, z=cz, axis='x', seg=16)
 
@@ -644,7 +597,7 @@ def engine_hoist(M):
     box('eh_base', 0.82, 0.09, 0.12, Y, y=0.08, z=-0.3, bevel=0.008)
     box('eh_mast', 0.12, 1.85, 0.12, Y, y=1.0, z=-0.3, bevel=0.008)
     box('eh_boom', 0.1, 0.12, 1.6, Y, y=1.95, z=0.35, rx=0.35, bevel=0.008)
-    strut('eh_ram', (0, 0.9, -0.22), (0, 1.7, 0.15), 0.07, 0.07, M['red'], round_=True)
+    strut('eh_ram', (0, 0.9, -0.22), (0, 1.7, 0.15), 0.07, 0.07, M['black_paint'], round_=True)
     strut('eh_ram_rod', (0, 1.6, 0.1), (0, 1.86, 0.25), 0.03, 0.03, M['chrome'], round_=True)
     cyl('eh_chain', 0.008, 0.5, M['steel'], y=1.5, z=1.05, seg=6)
     box('eh_hook', 0.05, 0.1, 0.03, M['steel'], y=1.22, z=1.05, bevel=0.008)
@@ -690,26 +643,6 @@ def tyre_rack(M):
                 tyre('tr_tyre', .325, .225, M, y=y + .31, z=-L / 2 + .17 + i * .27, axis='z')
 
 
-def neon(M):
-    """A neon tachometer on the left wall: the arc and its marks in blue, the needle and redline in pink."""
-    R = .62
-    pt = lambda r, deg: (r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg)), 0)
-    with at(-7.86, 3.3, 1.85, ry=PI / 2):
-        with group('glow'):
-            tube('neon', [pt(R, a) for a in range(215, 24, -6)], .014, M['neon_c'])
-            tube('neon', [pt(R, a) for a in range(18, -36, -6)], .014, M['neon_m'])
-            for a in range(215, 24, -25):
-                tube('neon', [pt(R - .16, a), pt(R - .06, a)], .011, M['neon_c'])
-            for a in (15, -10, -35):
-                tube('neon', [pt(R - .16, a), pt(R - .06, a)], .011, M['neon_m'])
-            tube('neon', [pt(-.1, 40), pt(.44, 40)], .014, M['neon_m'])
-            tube('neon', [pt(.06, a) for a in range(0, 361, 30)], .012, M['neon_c'])
-        with group('shell'):
-            for a in (200, 120, 60, -20):
-                x, y, _ = pt(R, a)
-                cyl('neon_post', .008, .07, M['black_paint'], x=x, y=y, z=-.04, axis='z', seg=8)
-
-
 def loose_wheel(M, x, z, ry=0.0):
     """A wheel and tyre lying flat on the floor."""
     with at(x, 0.115, z, ry=ry):
@@ -738,7 +671,6 @@ def shop_floor_kit(M):
         with at(5.2, 0.9, -6.92):
             extinguisher(M)
         tyre_rack(M)
-        neon(M)
         with at(-7.4, 0, 4.4, ry=PI / 2):
             tool_chest(M, M['black_paint'])
         with at(-7.4, 0, 2.6, ry=PI / 2):
@@ -763,7 +695,7 @@ def shop_floor_kit(M):
         # An air line along the left wall to a reel, as every shop has.
         box('air_pipe', 0.03, 0.03, 12.0, M['galv'], x=-7.94, y=2.6, z=0.0, bevel=0)
         with at(-7.9, 2.0, -0.6, ry=PI / 2):
-            cyl('reel_drum', 0.2, 0.12, M['red'], axis='z', seg=32)
+            cyl('reel_drum', 0.2, 0.12, M['black_paint'], axis='z', seg=32)
             torus('reel_hose', 0.15, 0.03, M['rubber'], axis='z', seg=32, seg2=8, z=0.0)
             box('reel_bracket', 0.3, 0.4, 0.03, M['steel'], z=-0.08)
         # Power: a conduit and outlets along the dado's top.
@@ -790,17 +722,12 @@ def photo_props():
     prop('cleaner_tin_01', -3.92, top, -6.66, tex=256)
     prop('multi_cleaner_5_litre', -3.75, top, -6.62, ry=-0.2, tex=512)
     # Floor, left wall: the welding cart and its bottle, a tyre inflator by the tyres.
-    prop('portable_welding_cart', -7.15, 0, 0.75, ry=PI / 2, tex=1024)
-    prop('propane_tank', -7.35, 0, 1.55, tex=512)
-    prop('tire_pump', -7.0, 0, -3.75, ry=0.4, tex=512)
     # A customer's car waiting under its cover, front left.
     # Back wall right: fuel cans by the racking, crates by the drums.
     prop('metal_jerrycan', 4.95, 0, -6.5, ry=0.1, tex=512)
-    prop('plastic_jerrycan', 4.6, 0, -6.45, ry=-0.3, tex=512)
     prop('plastic_crate_01', 7.5, 0, -5.65, ry=PI / 2, tex=512)
     prop('plastic_crate_01', 7.5, 0.26, -5.65, ry=PI / 2 + 0.1, tex=512)
     # Right wall: the tool cart by the hoist, a sack truck, boxes come in.
-    prop('tool_cart', 7.35, 0, 2.0, ry=-PI / 2, tex=1024)
     prop('hand_truck', 7.6, 0, 4.4, ry=-PI / 2, tex=512)
     prop('cardboard_box_01', 7.55, 0, 5.15, ry=0.2, tex=512, finish='matte')
     prop('cardboard_box_01', 7.5, 0.34, 5.1, ry=-0.15, tex=512, finish='matte')
@@ -831,76 +758,61 @@ def proxies(M):
 # ---------------------------------------------------------------- light
 
 def lights():
-    sc = bpy.context.scene
-    for x in (-4.2, 0.2, 4.4):
-        for z in (-3.6, 0.2, 3.4):
-            L = bpy.data.lights.new('led', 'AREA')
-            L.shape = 'RECTANGLE'
-            L.size = 2.6
-            L.size_y = 1.9
-            L.energy = 90 if abs(x) < 1 else 230
-            L.color = (0.96, 0.98, 1.0)
-            o = bpy.data.objects.new('led', L)
-            sc.collection.objects.link(o)
-            o.matrix_world = C @ __import__('mathutils').Matrix.Translation((x, 4.44, z)) @ __import__('mathutils').Matrix.Rotation(-PI / 2, 4, 'X')
-    # Daylight through the high windows: cool, soft, coming in.
-    for (wx, y, wz, ry, w) in WINDOWS:
-        # Just inside the opening: the sky's light through it.
-        x, z = wx - math.copysign(0.08, wx) * (abs(wx) > 7), wz + 0.08 * (wz < -6.9)
-        L = bpy.data.lights.new('day', 'AREA')
-        L.shape = 'RECTANGLE'
-        L.size = w
-        L.size_y = WIN_H
-        L.energy = 160
-        L.color = (0.8, 0.88, 1.0)
-        o = bpy.data.objects.new('day', L)
-        sc.collection.objects.link(o)
-        import mathutils
-        o.matrix_world = C @ mathutils.Matrix.Translation((x, y, z)) @ mathutils.Matrix.Rotation(ry + PI, 4, 'Y')
-    for c in SKYLIGHTS:
-        L = bpy.data.lights.new('skyl', 'AREA')
-        L.shape = 'RECTANGLE'
-        L.size, L.size_y = SKY_W - .2, SKY_D - .2
-        L.energy = 170
-        L.color = (0.74, 0.86, 1.0)
-        o = bpy.data.objects.new('skyl', L)
-        sc.collection.objects.link(o)
-        o.matrix_world = mathutils.Matrix.Translation((0, -c, H - .02))
-    # The neon's own colour on the wall round it.
-    for (dz, col) in ((-.5, (0.1, 0.7, 1.0)), (.45, (1.0, 0.12, 0.45))):
-        L = bpy.data.lights.new('neon', 'POINT')
-        L.energy = 26
-        L.color = col
-        L.shadow_soft_size = .2
-        o = bpy.data.objects.new('neon', L)
-        sc.collection.objects.link(o)
-        o.location = (-7.6, -(1.85 + dz), 3.45)
-    # The sun: in through the left window, a warm afternoon light (Cycles' W/m2).
-    d3 = mathutils.Vector(SUN_DIR).normalized()
-    db = mathutils.Vector((d3.x, -d3.z, d3.y))
-    S = bpy.data.lights.new('sun', 'SUN')
-    S.energy = 110.0
-    S.angle = math.radians(0.8)
-    S.color = (1.0, 0.84, 0.64)
-    so = bpy.data.objects.new('sun', S)
-    sc.collection.objects.link(so)
-    so.matrix_world = mathutils.Vector((0, 0, -1)).rotation_difference(db).to_matrix().to_4x4()
-    # The sign's lamp: warm, on the back wall left of the door.
     import mathutils
-    L = bpy.data.lights.new('sign', 'SPOT')
-    L.energy = 120
-    L.spot_size = 1.1
-    L.spot_blend = 0.6
-    L.color = (1.0, 0.85, 0.65)
-    L.shadow_soft_size = 0.05
-    o = bpy.data.objects.new('sign', L)
-    sc.collection.objects.link(o)
-    d = mathutils.Vector((0, -1.5, -0.8))
-    o.matrix_world = C @ mathutils.Matrix.Translation((-4.85, 4.7, -6.2)) @ mathutils.Vector((0, 0, -1)).rotation_difference(d).to_matrix().to_4x4()
-    # The world: the dark outside the open front, a little sky fill.
+    V = mathutils.Vector
+    sc = bpy.context.scene
+
+    def put(L, at, aim):
+        o = bpy.data.objects.new(L.name, L)
+        sc.collection.objects.link(o)
+        a = V((at[0], -at[2], at[1]))
+        b = V((aim[0], -aim[2], aim[1]))
+        o.matrix_world = mathutils.Matrix.Translation(a) @ V((0, 0, -1)).rotation_difference(b - a).to_matrix().to_4x4()
+        return o
+    warm = (1.0, 0.80, 0.58)
+    for (cx, cz) in BAYS:
+        for sx in (-1, 1):
+            L = bpy.data.lights.new('bar', 'AREA')
+            L.shape = 'RECTANGLE'
+            L.size, L.size_y = 0.10, BAR[1]
+            L.energy = 330
+            L.color = (1.0, 0.87, 0.71)
+            # Louvred: the light goes down on the car, not across the room.
+            L.spread = math.radians(125)
+            x = cx + sx * BAR[0]
+            put(L, (x, BAR_Y - 0.02, cz), (x, 0, cz))
+    for (x, z), aim, beam, watts in SPOTS:
+        L = bpy.data.lights.new('spot', 'SPOT')
+        L.energy = watts * 2.3
+        L.color = warm
+        L.spot_size = math.radians(beam)
+        L.spot_blend = 0.75
+        L.shadow_soft_size = 0.045
+        p = V((x, 4.3, z))
+        put(L, tuple(p + (V(aim) - p).normalized() * 0.12), aim)
+    for z in (-2.5, 3.0):
+        L = bpy.data.lights.new('fill', 'AREA')
+        L.shape = 'RECTANGLE'
+        L.size, L.size_y = 9.0, 4.0
+        L.energy = 70
+        L.color = (1.0, 0.88, 0.76)
+        put(L, (0, 4.6, z), (0, 0, z))
+    # Dusk outside: a little blue from the high windows, against all that is warm.
+    for (wx, y, wz, ry, w) in WINDOWS:
+        n = V((math.sin(ry), 0, math.cos(ry)))
+        a = V((wx, y, wz)) + n * 0.08
+        L = bpy.data.lights.new('dusk', 'AREA')
+        L.shape = 'RECTANGLE'
+        L.size, L.size_y = w, WIN_H
+        L.energy = 34
+        L.color = (0.42, 0.58, 1.0)
+        o = bpy.data.objects.new('dusk', L)
+        sc.collection.objects.link(o)
+        o.matrix_world = C @ mathutils.Matrix.Translation(a) @ mathutils.Matrix.Rotation(ry + PI, 4, 'Y')
+    # The world: the dark beyond the open front.
     w = bpy.data.worlds.new('w')
     w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.015, 0.016, 0.02, 1)
+    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.010, 0.011, 0.014, 1)
     w.node_tree.nodes['Background'].inputs['Strength'].default_value = 1.0
     sc.world = w
 
@@ -956,8 +868,8 @@ def build(args):
     building(M)
     portal_frames(M)
     fixtures(M)
-    accent_strip(M)
-    sign_halo(M)
+    timber_wall(M)
+    sign(M)
     windows(M)
     floor_marks(M)
     shop_floor_kit(M)
@@ -1023,8 +935,8 @@ def bake_and_export(out, samples, sizes):
         p = m.node_tree.nodes['Principled BSDF']
         saved[m.name] = p.inputs['Metallic'].default_value
         p.inputs['Metallic'].default_value = 0.0
-    # The windows and the sun, for the game's sky panes, glass and light shafts (bakedShop.js).
-    meta = {'lightmaps': {}, 'sun': list(SUN_DIR), 'windows': [list(w) for w in WINDOWS], 'winH': WIN_H, 'skylights': [[0, H, c, SKY_W, SKY_D] for c in SKYLIGHTS]}
+    # The windows, for the game's sky panes and glass (bakedShop.js).
+    meta = {'lightmaps': {}, 'windows': [list(w) for w in WINDOWS], 'winH': WIN_H}
     for g in ('shell', 'over', 'dress'):
         o = joined[g]
         S = sizes[g]

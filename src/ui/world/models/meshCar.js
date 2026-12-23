@@ -22,7 +22,9 @@ function carMaterials(paint, rim) {
   });
   return {
     paint: new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.025, envMapIntensity: 1.25 }),
-    glass: clear(W.glassDark, 0.78),
+    // Tinted glass: near black, so what shows in it is the room.
+    glass: clear(W.black, 0.72),
+    amber: std(W.paint.sunset, 0.12, 0, { envMapIntensity: 1.1, emissive: W.paint.sunset, emissiveIntensity: 0.12 }),
     lens: clear(W.headlight, 0.14),
     tail: clear(W.taillight, 0.72),
     trim: std(W.plastic, 0.5, 0, { envMapIntensity: 0.7 }),
@@ -32,7 +34,7 @@ function carMaterials(paint, rim) {
     under: std(W.black, 0.95, 0, { envMapIntensity: 0.15 }),
     reflector: std(W.metalLight, 0.16, 0.95, { envMapIntensity: 1.3 }),
     chrome: std(W.metalLight, 0.1, 1, { envMapIntensity: 1.4 }),
-    mirror: std(W.metalLight, 0.03, 1, { envMapIntensity: 1.3 }),
+    mirror: std(W.metalDark, 0.03, 1, { envMapIntensity: 0.9 }),
     led: std(W.headlight, 0.4, 0, { emissive: W.headlight, emissiveIntensity: 0.9 }),
     tailled: std(W.taillight, 0.4, 0, { emissive: W.taillight, emissiveIntensity: 0.9 }),
     cabin: std(W.black, 0.75, 0, { envMapIntensity: 0.5 }),
@@ -118,7 +120,7 @@ export function makeMeshCar(spec, makeEngineBay) {
   // ---- plates, placed on the shell where it actually is ----
   const front = surface(shell, new THREE.Vector3(0, M.plateFront[1] - drop, M.nose + 1), new THREE.Vector3(0, 0, -1));
   const platef = sign(spec.plate ?? 'ECU LAB', { w: 0.52, h: 0.11, bg: W.plate, fg: W.black });
-  platef.position.set(0, M.plateFront[1] - drop, (front?.z ?? M.nose) + 0.012);
+  platef.position.set(0, M.plateFront[1] - drop, (front?.z ?? M.nose) + 0.02);
   car.add(platef);
   const rear = surface(shell, new THREE.Vector3(0, M.plateRear[1] - drop, M.tail - 1), new THREE.Vector3(0, 0, 1));
   const plate = sign(spec.plate ?? 'ECU LAB', { w: 0.52, h: 0.11, bg: W.plate, fg: W.black });
