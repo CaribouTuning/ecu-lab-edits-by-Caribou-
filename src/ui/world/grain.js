@@ -25,9 +25,9 @@ import steel from './surfaces/steel.webp?url';
 
 /** @type {Record<string, Grain>} */
 export const GRAIN = {
-  cast: { url: cast, tile: 0.26, bump: 1.3, rough: 0.45, shade: 0.07 },
+  cast: { url: cast, tile: 0.16, bump: 0.8, rough: 0.2, shade: 0.02 },
   machined: { url: machined, tile: 0.3, bump: 0.8, rough: 1.0, shade: 0.12 },
-  steel: { url: steel, tile: 0.5, bump: 0.8, rough: 1.0, shade: 0.18 },
+  steel: { url: steel, tile: 0.5, bump: 0.5, rough: 0.45, shade: 0.06 },
   powder: { url: powder, tile: 0.25, bump: 0.9, rough: 1.0, shade: 0.15 },
   plastic: { url: plastic, tile: 0.2, bump: 1.0, rough: 1.0, shade: 0.15 },
   rubber: { url: rubber, tile: 0.18, bump: 1.2, rough: 1.2, shade: 0.35 },

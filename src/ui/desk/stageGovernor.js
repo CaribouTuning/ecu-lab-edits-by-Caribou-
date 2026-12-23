@@ -32,10 +32,16 @@ export const STALL_MS = 500;
  * stay down, since it never steps back up.
  */
 export const WARMUP_FRAMES = 60;
+/** The same in time (ms): on a machine that crawls, sixty frames is ten seconds of crawling. */
+export const WARMUP_MS = 3000;
+/** Slower than this (ms) with nothing left to give up, under about 8 a second, is no picture at all. */
+export const HOPELESS_FRAME_MS = 120;
+/** Such frames in a row before the 3D is given up for the flat shop. */
+export const HOPELESS_RUN = 25;
 
 /**
  * @param {number} [start] the rung a previous visit settled on
- * @returns {{rung: number, dpr: number, look: Look, frame: (ms: number, drew: boolean) => boolean}}
+ * @returns {{rung: number, dpr: number, look: Look, hopeless: boolean, frame: (ms: number, drew: boolean) => boolean}}
  *   `frame` takes the gap since the last frame and whether this one was drawn, and returns
  *   true when the stage should step down to `dpr` now
  */
@@ -44,10 +50,14 @@ export function createGovernor(start = 0) {
   let slow = 0;
   let lastDrew = false;
   let drawn = 0;
+  let warm = 0;
+  let hopelessRun = 0;
   return {
     get rung() { return rung; },
     get dpr() { return DPR_LADDER[rung]; },
     get look() { return LOOKS[rung]; },
+    /** The last rung, and still too slow to use: show the flat shop. */
+    get hopeless() { return hopelessRun >= HOPELESS_RUN; },
     frame(ms, drew) {
       // Judged across frames drawn back to back: an idle picture draws nothing, and the gaps
       // between its redraws say nothing about how fast it can draw.
@@ -55,10 +65,14 @@ export function createGovernor(start = 0) {
       lastDrew = drew;
       if (!drew) { slow = 0; return false; }
       drawn += 1;
-      if (!judged || drawn <= WARMUP_FRAMES) return false;
+      if (!judged) return false;
+      if (drawn <= WARMUP_FRAMES && warm < WARMUP_MS) { warm += ms; return false; }
+      const last = DPR_LADDER.length - 1;
+      hopelessRun = rung === last && ms > HOPELESS_FRAME_MS ? hopelessRun + 1 : 0;
       slow = ms > SLOW_FRAME_MS ? slow + (ms > CRAWL_FRAME_MS ? 3 : 1) : Math.max(0, slow - 2);
-      if (slow >= SLOW_RUN && rung < DPR_LADDER.length - 1) {
-        rung += 1;
+      if (slow >= SLOW_RUN && rung < last) {
+        // At a crawl one rung is not enough, and each wait for the next is seconds long.
+        rung = Math.min(last, rung + (ms > CRAWL_FRAME_MS ? 2 : 1));
         slow = 0;
         return true;
       }

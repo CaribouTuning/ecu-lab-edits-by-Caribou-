@@ -10,7 +10,18 @@ import { grained } from '../grain.js';
 import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
 
 /** A palette's paint, as deep as the real thing: a swatch is drawn for a flat screen, not a lit room. */
-const PAINT_DEPTH = 0.62;
+const PAINT_DEPTH = 0.55;
+/** A strong colour is deeper still, and purer: lit like the white, a red goes to brick. */
+const VIVID_DEPTH = 0.36;
+/** @param {string} paint */
+function paintColour(paint) {
+  const c = new THREE.Color(paint);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  const vivid = Math.max(0, Math.min(1, (hsl.s - 0.25) / 0.4)) * (1 - Math.abs(hsl.l * 2 - 1) ** 4);
+  c.setHSL(hsl.h, Math.min(1, hsl.s * (1 + 0.25 * vivid)), hsl.l);
+  return c.multiplyScalar(PAINT_DEPTH + (VIVID_DEPTH - PAINT_DEPTH) * vivid);
+}
 
 const paintOf = (k) => W.paint[k] ?? W.paint.silver;
 
@@ -22,14 +33,14 @@ const paintOf = (k) => W.paint[k] ?? W.paint.silver;
 function carMaterials(paint, rim) {
   const std = (color, roughness, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
   const clear = (color, opacity, o = {}) => new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.12, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 0.9, ...o,
+    color, roughness: 0.05, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 0.9, ...o,
   });
   return {
-    // Mostly flake under a clear coat gone soft with washing. The flake tints the lamps' light
-    // with the paint's own colour, so a red car's shoulder is a brighter red, never pink.
-    paint: new THREE.MeshPhysicalMaterial({ color: new THREE.Color(paint).multiplyScalar(PAINT_DEPTH), metalness: 0.78, roughness: 0.46, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.75 }),
-    // Tinted glass: near black, so what shows in it is the room.
-    glass: clear(W.black, 0.8, { envMapIntensity: 0.22 }),
+    // Solid colour under a clear coat: the colour stays put, and what moves over it is the thin
+    // bright line of a lamp. A rough shine in the base itself washed a red car's shoulder pink.
+    paint: new THREE.MeshPhysicalMaterial({ color: paintColour(paint), metalness: 0.12, roughness: 0.62, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1 }),
+    // Tinted glass: near black, so what shows in it is the lamps.
+    glass: clear(W.black, 0.82, { roughness: 0.04, envMapIntensity: 0.9 }),
     amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
     lens: clear(W.headlight, 0.12),
     // Smoked: dark against any paint until the lamp behind it shows through.
@@ -48,6 +59,8 @@ function carMaterials(paint, rim) {
     seat: grained(std(W.plastic, 0.85, 0, { envMapIntensity: 0.35 }), 'rubber'),
     tyre: grained(std(W.tyre, 0.94, 0, { envMapIntensity: 0.25 }), 'rubber'),
     rim: grained(std(new THREE.Color(rim).multiplyScalar(0.24), 0.38, 0.85, { envMapIntensity: 0.9 }), 'machined'),
+    // A projector's glass: dark, with the lamps small and sharp in it.
+    lensball: std(W.black, 0.03, 0.4, { envMapIntensity: 1.6 }),
     disc: grained(std(new THREE.Color(W.brake).multiplyScalar(0.3), 0.5, 0.7, { envMapIntensity: 0.7 }), 'machined'),
     caliper: std(new THREE.Color(W.toolRed).multiplyScalar(0.5), 0.55, 0, { envMapIntensity: 0.5 }),
   };
