@@ -217,8 +217,8 @@ describe('ResultScreen ghost curve', () => {
 
   it('draws both ghost series, named for the comparison, when there is one', () => {
     mount(<ResultScreen chartData={CHART} engineDerived={{ redline: 7000 }} ghostLabel="Run 4" />);
-    expect(screen.getByText('Run 4 WHP')).toBeTruthy();
-    expect(screen.getByText('Run 4 TQ')).toBeTruthy();
+    expect(screen.getByText('Run 4, wheel hp')).toBeTruthy();
+    expect(screen.getByText('Run 4, torque')).toBeTruthy();
   });
 
   it('draws no ghost series at all when there is no comparison', () => {
@@ -231,9 +231,9 @@ describe('ResultScreen ghost curve', () => {
     // never letting the two load-bearing `toBe(null)` assertions below it run at
     // all. `queryAllByText` never throws on multiple matches, so a real regression
     // lands on the assertion that actually names it.
-    expect(screen.queryAllByText(/WHP$/)).toHaveLength(1);
-    expect(screen.queryByText(/ WHP$/)).toBe(null);
-    expect(screen.queryByText(/ TQ$/)).toBe(null);
+    expect(screen.queryAllByText(/[Ww]heel hp$/)).toHaveLength(1);
+    expect(screen.queryByText(/, wheel hp$/)).toBe(null);
+    expect(screen.queryByText(/, torque$/)).toBe(null);
   });
 });
 
@@ -241,7 +241,7 @@ describe('DataScreen', () => {
   it('reads the pull result off the store, not a prop — DataScreen takes none', () => {
     mountWithResult(<DataScreen />, { result: FAKE_RESULT, histogram: null });
     expect(screen.getByText('Datalog')).toBeTruthy();
-    expect(screen.getByText('1500 RPM')).toBeTruthy();
+    expect(screen.getByText('1,500 rpm')).toBeTruthy();
     // `veTable` (80) and `ve` (84) deliberately differ in FAKE_POINT, which is what
     // drives the "table says X, engine actually flowed Y" branch — proves the row is
     // built from the seeded result's own fields, not a recomputation.
@@ -260,30 +260,30 @@ describe('DataScreen', () => {
     const logged = { ...FAKE_POINT, openLoop: true, sensedLambda: 13.0 / 14.7, sensedMap: 100 };
     mountWithResult(<DataScreen />, { result: { ...FAKE_RESULT, points: [logged, logged, logged] }, histogram: null });
 
-    fireEvent.click(screen.getByRole('button', { name: 'BUILD HISTOGRAM FROM THIS PULL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build histogram from this pull' }));
     expect(screen.getByText('+4.0')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'APPLY CORRECTIONS TO VE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply corrections to VE' }));
     // The histogram controls put themselves away once applied.
-    expect(screen.queryByRole('button', { name: 'APPLY CORRECTIONS TO VE' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'BUILD HISTOGRAM FROM THIS PULL' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Apply corrections to VE' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Build histogram from this pull' })).toBeTruthy();
   });
 
   it('opens on peak power and shows that point, not the first or the last', () => {
     // Which end. 5200 is neither end of the array, so a first-point or
     // last-point implementation lands somewhere visibly different.
     mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
-    expect(screen.getByText('5200 RPM')).toBeTruthy();
-    expect(screen.queryByText('4500 RPM')).toBeNull();
-    expect(screen.queryByText('6500 RPM')).toBeNull();
+    expect(screen.getByText('5,200 rpm')).toBeTruthy();
+    expect(screen.queryByText('4,500 rpm')).toBeNull();
+    expect(screen.queryByText('6,500 rpm')).toBeNull();
   });
 
   it('opens on the focus RPM a chart band set, rather than on peak power', () => {
     // The other branch of the seeding rule, asserted through the rendered screen
     // rather than only through the pure function.
     mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: 6500 });
-    expect(screen.getByText('6500 RPM')).toBeTruthy();
-    expect(screen.queryByText('5200 RPM')).toBeNull();
+    expect(screen.getByText('6,500 rpm')).toBeTruthy();
+    expect(screen.queryByText('5,200 rpm')).toBeNull();
   });
 
   it('no longer renders one card per VE-table breakpoint', () => {
@@ -300,8 +300,8 @@ describe('DataScreen', () => {
     mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
     const headings = [...document.querySelectorAll('span')]
       .map((el) => el.textContent)
-      .filter((t) => /^\d+ RPM$/.test(t));
-    expect(headings).toEqual(['5200 RPM']);
+      .filter((t) => /^[\d,]+ rpm$/.test(t));
+    expect(headings).toEqual(['5,200 rpm']);
   });
 
   it('renders exactly the eight gauges, and nothing that belongs in a row', () => {
@@ -309,12 +309,12 @@ describe('DataScreen', () => {
       <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null },
     );
     // Scoped to the gauge grid itself, not the whole document: "EGT" and
-    // "PEAK P" are now also, verbatim, bold words in the "How to read a
+    // "Peak pressure" are now also, verbatim, bold words in the "How to read a
     // datalog" panel below (FIX 9 made those match what the gauges actually
     // say), so an unscoped getByText would find two matches for each and
     // throw rather than prove anything about the grid.
     const grid = container.querySelector('[data-gauge]').parentElement;
-    for (const label of ['AIRFLOW', 'MAP', 'IAT', 'LAMBDA', 'DUTY', 'INJ PW', 'EGT', 'PEAK P']) {
+    for (const label of ['Airflow', 'MAP', 'IAT', 'Lambda', 'Injector duty', 'Injector pulse', 'EGT', 'Peak pressure']) {
       expect(within(grid).getByText(label)).toBeTruthy();
     }
     // The other half, asserted as the WHOLE SET rather than as three absent
@@ -366,7 +366,7 @@ describe('DataScreen', () => {
     );
     const heat = container.querySelector('[data-risk-note="heat"]');
     expect(heat).toBeTruthy();
-    expect(heat.textContent).toBe('Exhaust running hot — retard and lean mixture are what put it there.');
+    expect(heat.textContent).toBe('Exhaust running hot: retard and lean mixture are what put it there.');
     expect(container.querySelector('[data-risk-note="pressure"]')).toBeNull();
   });
 
@@ -381,7 +381,7 @@ describe('DataScreen', () => {
     );
     const inj = container.querySelector('[data-risk-note="injectors"]');
     expect(inj).toBeTruthy();
-    expect(inj.textContent).toBe('Injectors at the limit \u2014 6.1 ms of the 18.5 ms available.');
+    expect(inj.textContent).toBe('Injectors at the limit: 6.1 ms of the 18.5 ms available.');
   });
 
   it('names the port kit, and its pulse width, when the port bank is the busier one', () => {
@@ -392,7 +392,7 @@ describe('DataScreen', () => {
       <DataScreen />, { result: { points: [portBound], events: [], peakHp: 111, peakTq: 222 }, histogram: null, logFocusRpm: 6500 },
     );
     const inj = container.querySelector('[data-risk-note="injectors"]');
-    expect(inj.textContent).toBe('Port injectors at the limit \u2014 17.7 ms of the 18.5 ms available.');
+    expect(inj.textContent).toBe('Port injectors at the limit: 17.7 ms of the 18.5 ms available.');
   });
 
   it('shows the pressure risk sentence for a point with pressureRisk, and not the heat one', () => {
@@ -405,7 +405,7 @@ describe('DataScreen', () => {
     );
     const pressure = container.querySelector('[data-risk-note="pressure"]');
     expect(pressure).toBeTruthy();
-    expect(pressure.textContent).toBe('Past what stock pistons and rods take — a mechanical limit, not detonation.');
+    expect(pressure.textContent).toBe('Past what stock pistons and rods take: a mechanical limit, not detonation.');
     expect(container.querySelector('[data-risk-note="heat"]')).toBeNull();
   });
 
@@ -438,12 +438,12 @@ describe('DataScreen', () => {
 
   it('moves the readout when the track moves', () => {
     mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
-    expect(screen.getByText('5200 RPM')).toBeTruthy();
+    expect(screen.getByText('5,200 rpm')).toBeTruthy();
     fireEvent.change(screen.getByRole('slider', { name: 'Scrub the pull by RPM' }), {
       target: { value: '4500' },
     });
-    expect(screen.getByText('4500 RPM')).toBeTruthy();
-    expect(screen.queryByText('5200 RPM')).toBeNull();
+    expect(screen.getByText('4,500 rpm')).toBeTruthy();
+    expect(screen.queryByText('5,200 rpm')).toBeNull();
   });
 
   it('moves the gauges too, not only the RPM label', () => {

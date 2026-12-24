@@ -45,29 +45,29 @@ describe('the Challenges app', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Start A mile high' }));
     expect(screen.getByText('This replaces the engine on your bench.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('This replaces the engine on your bench.')).toBeNull();
-    expect(screen.queryByText('ACTIVE')).toBeNull();
+    expect(screen.queryByText('Active')).toBeNull();
   });
 
   it('starts once confirmed, and shows the last grade on the running card', () => {
     const { dispatch } = mount();
     fireEvent.click(screen.getByRole('button', { name: 'Start A mile high' }));
-    fireEvent.click(screen.getByRole('button', { name: 'REPLACE MY ENGINE' }));
-    expect(screen.getByText('ACTIVE')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace my engine' }));
+    expect(screen.getByText('Active')).toBeTruthy();
     const c = CHALLENGES.find((x) => x.id === 'mile-high');
     dispatch({
       type: ACTIONS.CHALLENGE_GRADED, id: 'mile-high', verdict: 'fail',
       results: c.checks.map((check) => ({ check, pass: check.kind !== 'complaint', measured: check.kind === 'complaint' ? '211 whp; 240 needed' : 'fine' })),
     });
-    expect(screen.getByText('NOT YET')).toBeTruthy();
+    expect(screen.getByText('Not yet')).toBeTruthy();
     expect(screen.getByText('211 whp; 240 needed')).toBeTruthy();
   });
 
   it('ticks a passed challenge', () => {
     const { dispatch } = mount();
     dispatch({ type: ACTIONS.RESTORE_CHALLENGES, challenges: { passed: ['breathe'] } });
-    expect(screen.getByText('PASSED')).toBeTruthy();
+    expect(screen.getByText('Passed')).toBeTruthy();
     expect(screen.getByText(CHALLENGES.find((x) => x.id === 'breathe').teaches)).toBeTruthy();
   });
 });

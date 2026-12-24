@@ -15,10 +15,10 @@
 .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .panelTitle { margin: 0 0 10px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
 .physPanel > .panelTitle, .physPanel > .panelHead {
-  margin: 0 -12px 10px; padding: 5px 12px; min-height: 30px;
+  margin: 0 -12px 10px; padding: 5px 12px; min-height: 30px; box-sizing: border-box;
   background: linear-gradient(var(--strip-hi), var(--strip-lo)); box-shadow: inset 0 -1px 0 var(--glass-edge);
 }
-.physPanel > .panelTitle { text-align: center; }
+.physPanel > .panelTitle { padding: 7px 12px; line-height: 16px; text-align: center; }
 .physPanel > .panelHead .panelTitle { margin: 0; }
 .physWide { grid-column: 1 / -1; }
 .panelNote { margin: 0 0 10px; font-size: var(--fs-sm); color: var(--ink2); line-height: 1.5; }
@@ -364,7 +364,7 @@ svg:has(:global(#cut-hatch)) .cutBlock, svg:has(:global(#cut-hatch)) .cutHead, s
 .learnHead { margin: 2px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line-hi); }
 .learnHead small { font-size: var(--fs-xs); color: var(--ink2); }
 .learnHead h2 { margin: 2px 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
-.learnHead p { margin: 0; max-width: 70ch; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-soft); }
+.learnHead p { margin: 0; max-width: 72ch; text-wrap: pretty; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
 .learnTurn { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-hi); }
 .learnTurn button {
   display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 14px; max-width: 48%;

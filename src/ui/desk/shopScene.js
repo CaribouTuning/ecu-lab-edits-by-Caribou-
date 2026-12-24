@@ -1,6 +1,6 @@
 /** Your shop, behind the laptop: the room the sandbox happens in. */
 
-import { world as W } from '../tokens.js';
+import { tokens, world as W } from '../tokens.js';
 import { THREE, box, cyl, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
 import { createFloorMirror } from './floorMirror.js';
 import { concreteFloor, realize, roomReflections, shopFilm, carReflections, contactShadow } from './realize.js';
@@ -70,8 +70,8 @@ function idleScreen(kind, aspect) {
         for (let i = 0; i <= 40; i += 1) { const t = i / 40; const x = pad + t * (w - 2 * pad); const y = bot - f(t) * (bot - top); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
         g.stroke();
       };
-      curve(W.screen, (t) => 0.15 + 0.75 * Math.sin(t * 1.45) ** 1.3);
-      curve(W.screenAmber, (t) => 0.55 + 0.25 * Math.sin(t * 2.6 + 0.2) - 0.2 * t * t);
+      curve(tokens.screenAcc, (t) => 0.15 + 0.75 * Math.sin(t * 1.45) ** 1.3);
+      curve(tokens.screenData2, (t) => 0.55 + 0.25 * Math.sin(t * 2.6 + 0.2) - 0.2 * t * t);
     } else if (kind === 'stand') {
       // A tachometer: its arc, the redline, the needle at idle.
       const cx = w / 2; const cy = top + (bot - top) * 0.62; const rad = Math.min(w * 0.38, (bot - top) * 0.6);
@@ -80,20 +80,20 @@ function idleScreen(kind, aspect) {
       g.strokeStyle = W.taillight;
       g.beginPath(); g.arc(cx, cy, rad, Math.PI * 2.0, Math.PI * 2.2); g.stroke();
       const a = Math.PI * 0.95;
-      g.strokeStyle = W.screen; g.lineWidth = 5;
+      g.strokeStyle = W.white; g.lineWidth = 5;
       g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * rad * 0.9, cy + Math.sin(a) * rad * 0.9); g.stroke();
       g.fillStyle = W.white; g.font = `700 ${tall ? 30 : 36}px system-ui, sans-serif`; g.textAlign = 'center';
       g.fillText('0 rpm', cx, cy + rad * 0.35);
       g.textAlign = 'left';
     } else {
       // The engine's parts, in the order it goes together.
-      const parts = ['Engine', 'Short block', 'Heads and cam', 'Induction', 'Fuel system', 'Bolt-ons'];
+      const parts = ['Engine', 'Short block', 'Heads and cam', 'Ignition', 'Induction', 'Fuel system', 'Bolt-ons'];
       const row = (bot - top) / parts.length;
       g.font = `500 ${Math.min(22, row * 0.6)}px system-ui, sans-serif`;
       parts.forEach((name, i) => {
         const y = top + row * (i + 0.5);
         g.fillStyle = W.metal; g.fillText(String(i + 1), pad, y);
-        g.fillStyle = i === 0 ? W.screen : W.white; g.fillText(name, pad + 30, y);
+        g.fillStyle = i === 0 ? tokens.screenAccInk : W.white; g.fillText(name, pad + 30, y);
       });
     }
     // A status line, as a program left running shows.

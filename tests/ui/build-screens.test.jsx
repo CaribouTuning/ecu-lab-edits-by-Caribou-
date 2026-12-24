@@ -310,7 +310,7 @@ describe('EngineScreen — the undo offer', () => {
     expect(screen.getByText(
       'Preset · Nissan VQ35DE Rev-Up replaced your tune. Undo restores the tables and hardware as they were before it.',
     )).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Undo Preset · / }).textContent).toBe('UNDO');
+    expect(screen.getByRole('button', { name: /^Undo Preset · / }).textContent).toBe('Undo');
 
     fireEvent.click(screen.getByRole('button', { name: /^Undo Preset · / }));
 
@@ -360,7 +360,7 @@ describe('EngineScreen — the undo offer', () => {
     expect(screen.getByText(
       'Reset to stock replaced your tune. Undo restores the tables and hardware as they were before it.',
     )).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Undo Reset to stock' }).textContent).toBe('UNDO');
+    expect(screen.getByRole('button', { name: 'Undo Reset to stock' }).textContent).toBe('Undo');
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo Reset to stock' }));
 

@@ -99,14 +99,14 @@ describe('pointGauges', () => {
     // value this table does not contain. Spot-checking two of eight would
     // accept six wrong ones.
     const expected = {
-      maf: ['AIRFLOW', 214, 'g/s'],
+      maf: ['Airflow', 214, 'g/s'],
       map: ['MAP', 99, 'kPa'],
       iat: ['IAT', 41, '°C'],
-      lambda: ['LAMBDA', 0.88, 'λ'],
-      duty: ['DUTY', 60, '%'],
-      pw: ['INJ PW', 9.1, 'ms'],
+      lambda: ['Lambda', 0.88, 'λ'],
+      duty: ['Injector duty', 60, '%'],
+      pw: ['Injector pulse', 9.1, 'ms'],
       egt: ['EGT', 835, '°C'],
-      peakPressure: ['PEAK P', 62, 'bar'],
+      peakPressure: ['Peak pressure', 62, 'bar'],
     };
     for (const [key, [label, value, unit]] of Object.entries(expected)) {
       const g = byKey(CLEAN, key);

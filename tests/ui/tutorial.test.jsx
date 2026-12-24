@@ -66,7 +66,7 @@ describe('the tutorial is short', () => {
     render(<TutorialScreen onDone={onDone} />);
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${TUTORIAL.lessons.length} `) }));
     expect(screen.queryByRole('button', { name: 'Open the course' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'START TUNING' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start tuning' }));
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(onDone).toHaveBeenCalledTimes(2);
   });

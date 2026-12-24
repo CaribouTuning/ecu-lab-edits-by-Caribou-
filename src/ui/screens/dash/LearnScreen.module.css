@@ -108,7 +108,7 @@
 
 /* The Learn app's pages: each article an open section under a rule, with its title, as the
    Physics app draws its panels. */
-.panel { min-width: 0; padding: 14px 0 6px; border-top: 1px solid var(--line-hi); }
+.panel { min-width: 0; padding: 16px 0; border-top: 1px solid var(--line-hi); }
 .panel:first-of-type { border-top: 0; padding-top: 4px; }
 .panelTitle { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 8px; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--ink); }
 .panelNum { flex: none; font-size: var(--fs-xs); font-weight: 500; color: var(--ink2); }

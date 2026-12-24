@@ -26,7 +26,8 @@
   /* The border inside that height, or the dialog's overflow clips the bottom edge. */
   box-sizing: border-box;
   border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
+  /* A pane's corner, as the windows and cards behind it have. */
+  border-radius: 14px;
   background: var(--panel);
   color: var(--ink);
   overflow: hidden;

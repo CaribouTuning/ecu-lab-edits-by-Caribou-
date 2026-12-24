@@ -17,7 +17,10 @@
   order: 2; position: sticky; bottom: 0; z-index: 2; flex: none;
   /* A size container with an auto height is zero tall: the Run button went with it. */
   container-type: inline-size; height: auto; min-height: 96px;
-  box-shadow: 0 -8px 16px color-mix(in srgb, var(--bg) 85%, transparent);
+  /* Solid, and the gap under it filled: a long page (Data) read through the console and came
+     out again below it. */
+  background: var(--panel3);
+  box-shadow: 0 -8px 16px color-mix(in srgb, var(--bg) 85%, transparent), 0 var(--sp-lg) 0 var(--bg);
 }
 
 

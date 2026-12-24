@@ -391,7 +391,7 @@ describe('InjectorsScreen', () => {
   it('derives the duty panel fuel note from the store octane selection, not a fuel prop', () => {
     // InjectorsScreen does not take a `fuel` prop at all (see the brief's
     // Interfaces block) — the duty panel's stoich note has to come from
-    // `OCTANE_OPTS[octaneIdx]` read off the store. The Fuel Octane `Seg` itself now
+    // `OCTANE_OPTS[octaneIdx]` read off the store. The Fuel octane `Seg` itself now
     // lives on BUILD > Fuel System (Task 4), so `OctaneProbe` dispatches the same
     // `SET_BUILD_FIELD` action it would, under the same StoreProvider as
     // InjectorsScreen. Default octaneIdx is 91 octane (stoich 14.7, note hidden
@@ -448,10 +448,10 @@ describe('SensorsScreen', () => {
 
   it('shows the FUEL TRIM chart only when the shell says a pull result exists', () => {
     mount(<SensorsScreen {...quietProps} result={null} />);
-    expect(screen.queryByText('FUEL TRIM — LAST PULL')).toBeNull();
+    expect(screen.queryByText('Fuel trim, last pull')).toBeNull();
     cleanup();
     mount(<SensorsScreen {...quietProps} result={{ points: [] }} chartData={[{ rpm: 1500, trimPct: 2 }]} />);
-    expect(screen.getByText('FUEL TRIM — LAST PULL')).toBeTruthy();
+    expect(screen.getByText('Fuel trim, last pull')).toBeTruthy();
   });
 
   it('keeps injector scaling off the sensors screen', () => {

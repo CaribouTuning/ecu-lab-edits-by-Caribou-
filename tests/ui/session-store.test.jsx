@@ -394,13 +394,13 @@ describe('running a dyno pull', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
-    fireEvent.click(screen.getByRole('button', { name: 'BUILD HISTOGRAM FROM THIS PULL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build histogram from this pull' }));
     // Guard: the APPLY/DISCARD pair only exists while `histogram` is set, so this also
     // proves the build-side write landed before the clear is asserted below.
-    fireEvent.click(screen.getByRole('button', { name: 'APPLY CORRECTIONS TO VE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply corrections to VE' }));
 
-    expect(screen.queryByRole('button', { name: 'APPLY CORRECTIONS TO VE' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'BUILD HISTOGRAM FROM THIS PULL' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Apply corrections to VE' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Build histogram from this pull' })).toBeTruthy();
   }, DYNO_PULL_MS + 4000);
 
   it('resets the tach to the start of the sweep when a second pull begins', async () => {

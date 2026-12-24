@@ -142,7 +142,7 @@ async function sweep() {
     { timeout: DYNO_PULL_MS + 2000 });
   clickButton('Data');
   collect();
-  clickButton('BUILD HISTOGRAM FROM THIS PULL'); // mounts APPLY CORRECTIONS / DISCARD
+  clickButton('Build histogram from this pull'); // mounts APPLY CORRECTIONS / DISCARD
   collect();
   // The pull is what TUNE > AIRFLOW corrects VE from: APPLY HALF / APPLY ALL mount
   // only once there is a log to apply.
@@ -166,7 +166,7 @@ function variantsOn(el) {
 const EXPECTED = [
   'RESET ALL TO STOCK', 'Flat across all', 'Spool ramp', 'Zero',
   'Apply half', 'Apply all', 'Done', 'RESCALE ECU TO',
-  'BUILD HISTOGRAM FROM THIS PULL', 'APPLY CORRECTIONS TO VE', 'DISCARD',
+  'Build histogram from this pull', 'Apply corrections to VE', 'Discard',
 ];
 
 describe('every Button the app mounts', () => {
@@ -228,9 +228,9 @@ describe('the danger variant', () => {
     const preset = [...picker.querySelectorAll('option')].map((o) => o.value).find((v) => v && v !== '__custom__');
     fireEvent.change(picker, { target: { value: preset } });
 
-    expect(screen.getByRole('button', { name: /^LOAD / }).classList.contains(styles.danger)).toBe(true);
+    expect(screen.getByRole('button', { name: /^Load / }).classList.contains(styles.danger)).toBe(true);
     // Its partner is not: backing out of the prompt destroys nothing.
-    expect(screen.getByRole('button', { name: 'CANCEL' }).classList.contains(styles.ghost)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Cancel' }).classList.contains(styles.ghost)).toBe(true);
   });
 });
 

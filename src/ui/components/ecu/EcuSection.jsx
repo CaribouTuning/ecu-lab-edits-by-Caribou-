@@ -248,7 +248,7 @@ function Field({ meta, value, def, onChange, liveVars }) {
         {/* Short names sit in one row; long ones (an air-mass strategy) in a grid of keys,
             rather than wrapping to three lines each. */}
         {meta.options.some((o) => String(o.label).length > 14)
-          ? <PickList label={meta.label} columns={2} options={meta.options.map((o) => ({ value: String(o.id), label: o.label }))} value={String(value)}
+          ? <PickList label={meta.label} columns={meta.options.length === 3 ? 3 : 2} options={meta.options.map((o) => ({ value: String(o.id), label: o.label }))} value={String(value)}
             onChange={(v) => { const o = meta.options.find((x) => String(x.id) === v); if (o) onChange(o.id); }} />
           : <Seg variant="rule" label={meta.label} options={meta.options} value={value} onChange={onChange} equal />}
       </div>

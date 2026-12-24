@@ -66,10 +66,10 @@ export function LogScreen({ flagged = [], axes = GAME_LAYOUT.timing }) {
 
   return (
     <>
-      <Eyebrow icon={AlertTriangle}>Pull Log</Eyebrow>
+      <Eyebrow icon={AlertTriangle}>Pull log</Eyebrow>
       {problems.length === 0 ? (
         <div className={styles.clean}>
-          Clean pull — no knock, fueling, or trim issues across the sweep.
+          Clean pull: no knock, fueling or trim faults across the sweep.
           {flagged.length > 0 && (() => {
             // The rows named off the table's own breakpoints: the game grid's six load rows are
             // not every table's, and on a longer one the rows past the sixth came out blank

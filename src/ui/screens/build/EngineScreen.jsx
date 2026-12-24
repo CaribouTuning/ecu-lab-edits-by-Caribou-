@@ -352,10 +352,10 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
                   Select, so `style`, not `className`, is what actually reaches it
                   without discarding its variant class. */}
               <Button variant="danger" style={{ flex: 1 }} onClick={() => applyEnginePreset(presetPrompt)}>
-                LOAD {presetPrompt.name.toUpperCase()}
+                Load {presetPrompt.name}
               </Button>
               <Button variant="ghost" style={{ flex: 1 }} onClick={() => dispatch({ type: ACTIONS.SET_PRESET_PROMPT, value: null })}>
-                CANCEL
+                Cancel
               </Button>
             </div>
           </div>
@@ -363,7 +363,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
 
         {!veAdvice.inSync && (
           <div className={styles.callout}>
-            <b className={styles.calloutAccent}>Your VE table is now stale.</b> This hardware breathes differently than the engine your table was logged on. Log it again — a dyno pull for full throttle, a LIVE drive for the rest — and correct it from the log on <b className={styles.em}>TUNE &rsaquo; AIRFLOW</b>.
+            <b className={styles.calloutAccent}>Your VE table is now stale.</b> This hardware breathes differently than the engine your table was logged on. Log it again (a dyno pull for full throttle, a LIVE drive for the rest) and correct it from the log on <b className={styles.em}>TUNE &rsaquo; AIRFLOW</b>.
           </div>
         )}
         <ExpandableInfo title="Why changing hardware does not update your VE table">
@@ -407,7 +407,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
               aria-label={`Undo ${top.label}`}
               onClick={() => dispatch({ type: ACTIONS.UNDO })}
             >
-              UNDO
+              Undo
             </Button>
           </div>
         )}
@@ -510,7 +510,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`${springText(engineConfig, engineDerived, hd)} · float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
           {floating && (
           <div className={styles.floatWarning}>
-            Springs float below redline — cylinder filling collapses above {Math.round(engineDerived.floatRpm)} RPM. Stiffen them or fit a milder cam.
+            Springs float below redline: cylinder filling collapses above {Math.round(engineDerived.floatRpm)} RPM. Stiffen them or fit a milder cam.
           </div>
         )}
           <ExpandableInfo title="Why springs decide how far a cam can go">

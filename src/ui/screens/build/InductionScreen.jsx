@@ -146,7 +146,7 @@ export function InductionScreen({ active, onToggle }) {
             At {redline} RPM and {U.fmtBoost(peakPsi, U.metric ? 2 : 0)} this engine needs about {Math.round(needLbMin)} lb/min of air. {turbineCount > 1 ? 'The two compressors choke' : 'This compressor chokes'} at about {Math.round(chokeLbMin)} lb/min.
             {chokes && ' It cannot feed that: boost will fall away near redline while exhaust back-pressure climbs. Fit a bigger compressor or a second turbo.'}
           </div>
-          <ExpandableInfo title="Turbine vs. compressor — different jobs">
+          <ExpandableInfo title="Turbine and compressor: different jobs">
             The turbine sits in the exhaust and spins from exhaust energy — its size sets how quickly it spools (small = fast but chokes exhaust flow up top; large = laggy but flows more at redline). The compressor sits in the intake and does the actual pressurizing — its size sets a practical boost ceiling before it's forced outside its efficient operating range, where a real compressor makes hot, inefficient, knock-prone air. (This app reads the compressor's efficiency off its map at the flow and pressure ratio it runs, so pushed past the ceiling, or choked at the top end, it heats the charge more and the knock limit falls with it — see Learn article 34.)
             <br /><br />Real turbo shops size compressors by required <b className={styles.em}>airflow</b>, not boost pressure. The industry rule of thumb is about <b className={styles.em}>10 crank horsepower per lb/min of air</b> (roughly 8.5 whp after drivetrain loss) — so a 400 whp target needs a compressor good for roughly 47 lb/min, which you then check against the manufacturer's compressor map. (This app's engines land on that rule, 9.3–10.7 crank hp per lb/min across its factory engines; Learn article 34 has the detail.)
             <br /><br />Big engines often need more air than any one sensible turbo passes, which is why many run a <b className={styles.em}>twin</b> setup: two turbos in parallel, each with its own compressor, pass twice the air at the same boost, and each smaller turbine spools sooner than one huge one would. The line under the Turbos picker compares what your engine draws at the rev limit with where the fitted compressors choke.
@@ -160,7 +160,7 @@ export function InductionScreen({ active, onToggle }) {
             <>
               <div className={styles.labelTight}>Spring Pressure</div>
               <Seg variant="rule" label="Wastegate spring pressure" options={[4, 5, 7, 10, 14].map((p) => ({ id: p, label: U.fmtBoost(p, U.metric ? 2 : 0) }))} value={gate.springPsi} onChange={(v) => setGate({ springPsi: Number(v) })} equal />
-              <div className={styles.hint}>The gate opens at its spring pressure on its own. The boost solenoid can hold it shut longer — it can never open it sooner.</div>
+              <div className={styles.hint}>The gate opens at its spring pressure on its own. The boost solenoid can hold it shut longer; it can never open it sooner.</div>
             </>
           )}
 
@@ -215,7 +215,7 @@ export function InductionScreen({ active, onToggle }) {
                 STARTER PULLEY (~8 PSI)
               </Button>
             </div>
-            <div className={styles.hint}>Crank pulley over blower pulley. A smaller blower pulley — a higher ratio — spins it faster and makes more boost.</div>
+            <div className={styles.hint}>Crank pulley over blower pulley. A smaller blower pulley (a higher ratio) spins it faster and makes more boost.</div>
           </Panel>
 
           <div className={styles.boostLabel}>Boost it makes at full throttle</div>
@@ -247,7 +247,7 @@ export function InductionScreen({ active, onToggle }) {
 
           <Note tone="warn">A supercharger makes boost from the first press of the throttle, and the stock SPARK table was never tuned for it. Take timing out of the boost rows on TUNE › SPARK and run a pull before you trust it.</Note>
 
-          <ExpandableInfo title="Roots, twin-screw, centrifugal — three ways to make boost">
+          <ExpandableInfo title="Roots, twin-screw, centrifugal: three ways to make boost">
             A <b className={styles.em}>Roots</b> blower is a pair of meshing lobes that carry a fixed volume of air round the outside of the case with every turn. It does not squeeze the air inside itself: the pressure builds in the manifold as the engine fails to swallow it all, which is why a classic Roots like the M90 runs near 50-55% efficient and heats the air the most. Eaton's TVS rotors — four lobes twisted 160° and a high-flow outlet — get a Roots to about 75%. A <b className={styles.em}>twin-screw</b> moves the same kind of fixed volume but squeezes it between its rotors on the way through, so it runs 70-78% efficient and delivers cooler air at the same boost. Both are <i>positive displacement</i>: they pump a fixed amount per turn, and since the engine's appetite also rises with RPM, they make boost from just off idle. The boost is what the blower delivers over what the engine swallows, so it dips where the engine breathes best and climbs toward redline where the engine starts to run out of breath — the bars above show exactly that for this engine.
             <br /><br />A <b className={styles.em}>centrifugal</b> (ProCharger, Vortech, Paxton) is a turbo's compressor driven by a belt and step-up gears instead of an exhaust turbine. Its pressure comes from impeller tip speed, which rises with RPM, so boost climbs with engine speed and peaks at redline — little low down, a lot at the top.
             <br /><br />Every one of them is driven by the crank, so the power to compress the air is taken from the engine you are trying to make power with: tens of horsepower at a few psi, well over a hundred on big boost. That is the price of having no lag. The pulley is how you tune one: there is no wastegate, so a smaller blower pulley — a higher ratio — is more boost.
@@ -270,12 +270,12 @@ export function InductionScreen({ active, onToggle }) {
           <div className={styles.labelTight}>Bottle</div>
           <Seg variant="rule" label="Bottle size" options={[10, 15].map((lb) => ({ id: lb, label: `${lb} lb` }))}
             value={nitrous.bottleLb} onChange={(v) => setNitrous({ bottleLb: Number(v) })} equal />
-          <Toggle label="Bottle heater" sub={U.metric ? 'Holds the bottle at 29 °C — about 63 bar' : 'Holds the bottle at 85 °F — about 920 psi'} checked={!!nitrous.heater} onChange={(v) => setNitrous({ heater: v })} />
+          <Toggle label="Bottle heater" sub={U.metric ? 'Holds the bottle at 29 °C, about 63 bar' : 'Holds the bottle at 85 °F, about 920 psi'} checked={!!nitrous.heater} onChange={(v) => setNitrous({ heater: v })} />
           <div className={styles.hint}>
             {nitrous.heater
               ? `The bottle sits near ${U.fmtBoost(bottlePsi, 0)}: the jets flow about their rated shot.`
               : `At today's ${Math.round(dayK - KELVIN_OFFSET)} °C the bottle sits near ${U.fmtBoost(bottlePsi, 0)}: the jets flow about ${jetShare}% of their rated shot.`}
-            {nitrous.kit === 'dry' ? ' A dry kit sprays nitrous only — the ECU adds its fuel through the injectors.' : ' A wet kit brings its own fuel through a second jet.'}
+            {nitrous.kit === 'dry' ? ' A dry kit sprays nitrous only: the ECU adds its fuel through the injectors.' : ' A wet kit brings its own fuel through a second jet.'}
           </div>
           <Note>Arm it from LIVE or the dyno; set where it sprays, the timing it takes out and a dry kit's fuel on TUNE › NITROUS.</Note>
           <ExpandableInfo title="How nitrous makes power">

@@ -80,7 +80,7 @@ export function EcuControlScreen({ section, title, icon, liveVars }) {
       )}
       {section === 'boost' && build.turboOn && <div className={styles.note}><BoostTargetEditor /></div>}
       {section === 'nitrous' && !build.nitrous && (
-        <div className={styles.note}><Note>No nitrous kit fitted — these settings take effect once one is, on BUILD → INDUCTION.</Note></div>
+        <div className={styles.note}><Note>No nitrous kit fitted: these settings take effect once one is, on BUILD → INDUCTION.</Note></div>
       )}
       {section === 'vvt' && !vvt.intake && (
         <div className={styles.note}><Note>This engine has fixed cams. Fit cam phasers on BUILD → HEADS AND CAM and the targets below start moving the valve events.</Note></div>

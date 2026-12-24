@@ -103,13 +103,13 @@ export function pointGauges(p) {
   // beside it has to come from the same bank, or the two gauges describe different injectors.
   const { duty, pw } = busiestBank(p);
   return [
-    { key: 'maf', label: 'AIRFLOW', value: p.maf, unit: 'g/s', tone: 'neutral' },
+    { key: 'maf', label: 'Airflow', value: p.maf, unit: 'g/s', tone: 'neutral' },
     { key: 'map', label: 'MAP', value: p.map, unit: 'kPa', tone: 'neutral' },
     { key: 'iat', label: 'IAT', value: p.iat, unit: '°C', tone: 'neutral' },
-    { key: 'lambda', label: 'LAMBDA', value: p.lambda, unit: 'λ', tone: mixture },
-    { key: 'duty', label: 'DUTY', value: duty, unit: '%', tone: utilisationTone(duty) },
-    { key: 'pw', label: 'INJ PW', value: pw, unit: 'ms', tone: p.fuelLimited ? 'danger' : 'neutral' },
+    { key: 'lambda', label: 'Lambda', value: p.lambda, unit: 'λ', tone: mixture },
+    { key: 'duty', label: 'Injector duty', value: duty, unit: '%', tone: utilisationTone(duty) },
+    { key: 'pw', label: 'Injector pulse', value: pw, unit: 'ms', tone: p.fuelLimited ? 'danger' : 'neutral' },
     { key: 'egt', label: 'EGT', value: p.egt, unit: '°C', tone: p.egtRisk ? 'danger' : 'neutral' },
-    { key: 'peakPressure', label: 'PEAK P', value: p.peakPressure, unit: 'bar', tone: p.pressureRisk ? 'danger' : 'neutral' },
+    { key: 'peakPressure', label: 'Peak pressure', value: p.peakPressure, unit: 'bar', tone: p.pressureRisk ? 'danger' : 'neutral' },
   ];
 }
