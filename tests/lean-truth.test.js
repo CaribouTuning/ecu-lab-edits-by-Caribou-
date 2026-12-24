@@ -66,3 +66,21 @@ describe('what the log says about a lean mixture is what the engine does', () =>
     expect(half.pull().events.some((e) => e.type === 'missedmix' && /leaner/.test(e.msg))).toBe(true);
   });
 });
+
+describe('a protection that took the boost out', () => {
+  it('leaves the MAF as the thing to fix on a GTI with an intake, not the turbine', async () => {
+    const { customerCar } = await import('../src/ui/career/cars.js');
+    const { pullInputs } = await import('../src/ui/state/pullInputs.js');
+    const S = await import('../src/sim/index.js');
+    const types = (mafScalar) => {
+      const s = customerCar({ preset: 'ea888-gti', build: (b) => ({ mods: { ...b.mods, intake: true } }) });
+      if (mafScalar) s.build.mafScalar = mafScalar;
+      return S.simulateSweep(pullInputs(s).args).events.map((e) => e.type);
+    };
+    const wrong = types();
+    expect(wrong).toContain('maf');
+    expect(wrong).toContain('leanprot');
+    expect(wrong).not.toContain('backpressure');
+    expect(types(1.21)).not.toContain('backpressure');
+  });
+});

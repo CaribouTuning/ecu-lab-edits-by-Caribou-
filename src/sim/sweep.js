@@ -34,6 +34,8 @@ import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
 
 /** Exhaust over intake pressure past which a turbo engine's turbine is logged as choking it. */
 const BACKPRESSURE_RATIO_LIMIT = 1.8;
+/** The protections that act by taking boost out (strategy.js). */
+const BOOST_CUT_BY = ['lean', 'knock', 'overboost', 'duty', 'limp'];
 
 /** How much leaner than best power a target may sit under load before the log names it, AFR points:
  *  a production engine's full-throttle targets stay inside it (tests/lean-truth.test.js). */
@@ -549,7 +551,7 @@ export function simulateSweep({
           const below = at;
           const both = veDone.thinConflicted(peak);
           if (both.length) {
-            return `Correct VE from logs has done what this pull can around ${peak.rpm} RPM. ${both.length === 1 ? 'One cell the engine reads here' : 'The cells the engine reads here that it could not fit'} (${both.map(cellName).join(' and ')}) ${both.length === 1 ? 'was' : 'were'} crossed too briefly to fit, and the misses either side pull ${both.length === 1 ? 'it' : 'them'} opposite ways (lean one side, rich the other), so a hand edit only trades one miss for the other. What is left (${pct}% ${lean ? 'lean' : 'rich'} at ${peak.rpm} RPM) is inside what a tuner accepts at full throttle and costs the score next to nothing. To take it further, log ${both.length === 1 ? 'that cell' : 'those cells'} on LIVE, holding the engine at that speed and load, and use Correct VE from logs again.`;
+            return `Correct VE from logs has done what this pull can around ${peak.rpm} RPM. ${both.length === 1 ? 'One cell the engine reads here' : 'The cells the engine reads here that it could not fit'} (${both.map(cellName).join(' and ')}) ${both.length === 1 ? 'was' : 'were'} crossed too briefly to fit, and the misses either side pull ${both.length === 1 ? 'it' : 'them'} opposite ways (lean one side, rich the other), so a hand edit only trades one miss for the other. What is left (${pct}% ${lean ? 'lean' : 'rich'} at ${peak.rpm} RPM) is inside what a tuner accepts at full throttle and costs the score next to nothing. To take it further, log ${both.length === 1 ? 'that cell' : 'those cells'} on the engine stand, holding the engine at that speed and load, and use Correct VE from logs again.`;
           }
           return `The VE table already matches this pull as closely as its breakpoints allow: Correct VE from logs finds less than ${MIXTURE_TOLERANCE_PCT / 2}% to change in any cell around ${peak.rpm} RPM. This engine's air flow bends ${below != null && above != null && below !== peak.rpm ? `between the ${below} and ${above} RPM columns` : `around the ${below ?? peak.rpm} RPM column`} faster than the straight lines the ECU reads between its breakpoints, so the speeds between miss (${pct}% ${lean ? 'lean' : 'rich'} at ${peak.rpm} RPM), and moving a cell by hand only moves the miss to the speed beside it. ${layout?.id === 'engine' ? 'These are already the Sized 16 × 16 breakpoints, the finest this ECU offers: this is as close as they go, within what a tuner accepts at full throttle, and it costs the score next to nothing.' : 'On TUNE, set the Table layout to Sized, 16 × 16, whose breakpoints sit closer together, then use Correct VE from logs again. A CAREER shop\'s tables keep their breakpoints: there this is as close as they go, and a job does not count it against you.'}`;
         }
@@ -559,7 +561,7 @@ export function simulateSweep({
         // it 4% at a time, pull after pull (an LR4 with its limiter raised took eleven).
         const colPct = unlogged ? Math.min(25, Math.max(pct, Math.round(pct / share))) : pct;
         const them = thin.length > 1 ? 'them' : 'it';
-        return `Fuel first: the engine is not getting the mixture the AFR table asks for, because the ECU's air estimate is ${pct}% ${lean ? 'low' : 'high'} here, so it fuels for ${lean ? 'less' : 'more'} air than the engine takes in and it runs ${Math.abs(deliveryLean).toFixed(1)} AFR ${lean ? 'lean' : 'rich'} of the table${lean ? '' : ', costing power'}. On TUNE → AIRFLOW ${lean ? 'raise' : 'lower'} the VE cells in ${where} by about ${pct}%, or use Correct VE from logs there, which reads this pull and writes it for you.${thin.length ? ` Correct VE from logs leaves ${thin.join(' and ')} alone (this pull crossed ${them} too briefly to trust): ${lean ? 'raise' : 'lower'} ${them} by hand by about ${pct}%, or log more time there on LIVE and correct from that.` : ''}${unlogged ? ` The ${above} RPM column is past the ${endRpm} RPM redline, where a pull cannot log it, so Correct VE from logs carries it on from the column before it; if the miss stays after that: ${lean ? 'raise' : 'lower'} it by hand by about ${colPct}%, carrying on the trend of the cells before it (at ${peak.rpm} RPM the ECU reads it for only ${Math.round(share * 100)}% of the blend, so it moves by more than the miss).` : ''}`;
+        return `Fuel first: the engine is not getting the mixture the AFR table asks for, because the ECU's air estimate is ${pct}% ${lean ? 'low' : 'high'} here, so it fuels for ${lean ? 'less' : 'more'} air than the engine takes in and it runs ${Math.abs(deliveryLean).toFixed(1)} AFR ${lean ? 'lean' : 'rich'} of the table${lean ? '' : ', costing power'}. On TUNE → AIRFLOW ${lean ? 'raise' : 'lower'} the VE cells in ${where} by about ${pct}%, or use Correct VE from logs there, which reads this pull and writes it for you.${thin.length ? ` Correct VE from logs leaves ${thin.join(' and ')} alone (this pull crossed ${them} too briefly to trust): ${lean ? 'raise' : 'lower'} ${them} by hand by about ${pct}%, or log more time there on the engine stand and correct from that.` : ''}${unlogged ? ` The ${above} RPM column is past the ${endRpm} RPM redline, where a pull cannot log it, so Correct VE from logs carries it on from the column before it; if the miss stays after that: ${lean ? 'raise' : 'lower'} it by hand by about ${colPct}%, carrying on the trend of the cells before it (at ${peak.rpm} RPM the ECU reads it for only ${Math.round(share * 100)}% of the blend, so it moves by more than the miss).` : ''}`;
       }
     }
   };
@@ -872,8 +874,11 @@ export function simulateSweep({
   });
 
   // Backpressure: a turbine too small for the engine's exhaust.
+  // Not where a protection took the boost out: the intake is then at the air's own pressure
+  // because the ECU put it there, and the ratio says nothing about the turbine.
+  const boostCut = (/** @type {{protect?: string[]}} */ p) => (p.protect ?? []).some((k) => BOOST_CUT_BY.includes(k));
   if (turboOn && loadKpa >= 95) {
-    groupRuns(points, (p) => p.rpm >= 3000 && p.emp != null && p.map > 0
+    groupRuns(points, (p) => p.rpm >= 3000 && p.emp != null && p.map > 0 && !boostCut(p)
       && p.emp / p.map >= BACKPRESSURE_RATIO_LIMIT).forEach((run) => {
       if (run.length < 3) return;
       const worst = run.reduce((a, b) => (b.emp / b.map > a.emp / a.map ? b : a));
@@ -989,8 +994,8 @@ export function simulateSweep({
       rpmStart: bottomEnd.ratedRpm, rpmEnd: reachedRpm,
       msg: `Pistons and rods past their rating above ${bottomEnd.ratedRpm.toLocaleString('en-US')} RPM (${peakMs.toFixed(1)} m/s mean piston speed, rated ${bottomEnd.limitMs.toFixed(1)})`,
       cause: factory
-        ? `This engine's factory pistons and rods are rated to its own ${bottomEnd.ratedRpm.toLocaleString('en-US')} RPM limiter, ${bottomEnd.limitMs.toFixed(1)} m/s on its ${derived.stroke} mm stroke. The inertia load on each rod grows with the square of engine speed, so ${reachedRpm.toLocaleString('en-US')} RPM loads them ${Math.round(100 * ((reachedRpm / bottomEnd.ratedRpm) ** 2 - 1))}% harder than the maker ever validated. A pull's few seconds up there show as power, not damage; held there on LIVE, the rod bearings wear out, and a worn-out bearing is how the rod lets go.`
-        : `${bottomEnd.label} are good for about ${bottomEnd.limitMs} m/s of mean piston speed, which this ${derived.stroke} mm stroke reaches at ${bottomEnd.ratedRpm.toLocaleString('en-US')} RPM. Rod inertia load grows with the square of engine speed: at ${reachedRpm.toLocaleString('en-US')} RPM it is ${Math.round(100 * ((reachedRpm / bottomEnd.ratedRpm) ** 2 - 1))}% past what these parts are built for. Production engines run about 16-21 m/s; 25 is NASCAR and Formula One. A pull's few seconds up there show as power, not damage; held there on LIVE, the rod bearings wear out until one spins.`,
+        ? `This engine's factory pistons and rods are rated to its own ${bottomEnd.ratedRpm.toLocaleString('en-US')} RPM limiter, ${bottomEnd.limitMs.toFixed(1)} m/s on its ${derived.stroke} mm stroke. The inertia load on each rod grows with the square of engine speed, so ${reachedRpm.toLocaleString('en-US')} RPM loads them ${Math.round(100 * ((reachedRpm / bottomEnd.ratedRpm) ** 2 - 1))}% harder than the maker ever validated. A pull's few seconds up there show as power, not damage; held there on the engine stand, the rod bearings wear out, and a worn-out bearing is how the rod lets go.`
+        : `${bottomEnd.label} are good for about ${bottomEnd.limitMs} m/s of mean piston speed, which this ${derived.stroke} mm stroke reaches at ${bottomEnd.ratedRpm.toLocaleString('en-US')} RPM. Rod inertia load grows with the square of engine speed: at ${reachedRpm.toLocaleString('en-US')} RPM it is ${Math.round(100 * ((reachedRpm / bottomEnd.ratedRpm) ** 2 - 1))}% past what these parts are built for. Production engines run about 16-21 m/s; 25 is NASCAR and Formula One. A pull's few seconds up there show as power, not damage; held there on the engine stand, the rod bearings wear out until one spins.`,
       fix: `Keep the limiter at or below ${bottomEnd.ratedRpm.toLocaleString('en-US')} RPM on TUNE → PROTECT, or ${factory ? 'build the bottom end for the speed: forged pistons and rods' : 'fit stronger pistons and rods on BUILD → SHORT BLOCK'}, or a shorter stroke.`,
     });
   }

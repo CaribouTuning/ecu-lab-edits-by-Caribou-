@@ -670,7 +670,7 @@ export const ECU_META = [
 
   // ---- LAUNCH (LIVE) ----
   { path: 'arc.launchEnabled', section: 'torque', group: 'Launch control', label: 'Launch control (two-step)', kind: 'bool', options: onOff,
-    help: 'With the clutch in and the throttle pinned, a second rev limiter holds the engine at the launch speed by cutting spark, with timing pulled hard. In LIVE, arm it with the clutch.' },
+    help: 'With the clutch in and the throttle pinned, a second rev limiter holds the engine at the launch speed by cutting spark, with timing pulled hard. On the engine stand, arm it with the clutch.' },
   { path: 'arc.launchRpm', section: 'torque', group: 'Launch control', label: 'Launch RPM', kind: 'number', unit: 'RPM', min: 1500, max: 8000, step: 100,
     help: 'Where the two-step holds the engine. Too low and it bogs off the line; too high and the tyre goes up in smoke.' },
   { path: 'arc.launchRestoreRpm', section: 'torque', group: 'Launch control', label: 'Launch restore', kind: 'number', unit: 'RPM', min: 1000, max: 8000, step: 100, pro: true,
