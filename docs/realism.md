@@ -164,3 +164,32 @@ breathing turns on it, so this is not yet evidence against the physics.
 - **Part load on a turbo build** runs 3–6° more spark than the same engine naturally aspirated, from
   the exhaust backpressure the turbine adds (more residual gas, a slower burn). Not checked against data.
 - No base LS1 calibration is in the source (its "2004 Corvette" image states 5.7L HO, the Z06's LS6).
+
+## GM's high and low octane spark tables
+
+An option on the five GM Gen III engines (LS1, LS6, LQ4, LM7, LR4), off by default: TUNE → SPARK,
+"Low-octane table". Other makers' computers work differently and are not offered it. The code is
+`src/sim/ecu/knockLearn.js`; it changes only the spark commanded.
+
+| What the game does | Source |
+|---|---|
+| The computer looks up both tables and interpolates between them on a learned value: none learned is the high-octane table, and knock moves it toward the low-octane one | HP Tuners help, [spark advance](https://www.hptuners.eu/help/vcm_editor_parameters_gm_eng_spark_advance.htm) |
+| Knock control still pulls spark at once; the learned value is the longer-term part, and returns slowly to the high-octane table when no knock is heard | HP Tuners help, [spark retard](https://www.hptuners.eu/help/vcm_editor_parameters_gm_eng_spark_retard.htm) |
+| Learning only at 50 kPa and up, 300 to 6200 rpm, coolant 55 °C and up, intake air above -40 °C, and 15° of knock retard or less | Stock calibrations in LS_Based_Engine_Repository (above), B6213 to B6218 |
+| Knock retard past 2° moves it 0.488% a step toward the low table; no knock moves it 0.293% a step back | The same images of OS 12212156, B6223 to B6225, by the repository's v6 definition (a community file from its "Need Testing" folder). The commonest value of 11 files, some of them copies of each other: the others are 1°, 0.98 or 0.29% down, 0.15% back |
+| The low-octane table starts 0, 3, 6 and 7° under the main one from light load to full | B5913 less B5914 on stock LM7, LR4, LQ4 and LS6 images, rounded. One 2004 LM7 image has the two tables the same |
+| The learned value is kept between pulls, and a reset puts it back on the high-octane table | B6219: 1.0 (all high octane) after the computer loses power |
+
+**Not sourced:**
+
+- **How often a step is taken.** No source found says. 0.1 s is assumed (`KNOCK_LEARN_STEP_S`): a
+  10 s pull that knocks throughout learns about half way, and full recovery takes about 34 s of
+  loaded running. Only the ratio between the two rates is the calibration's own.
+- **The load axis.** GM's is grams of air per cylinder; the starting table is put on manifold
+  pressure at 0.0075 g per kPa.
+
+**Left out:** the calibration's gains that weight learning by load, speed, coolant and the size of the
+retard (how they combine is not described), and the jump to the low-octane table on a MAF fault (the
+game has no MAF fault). The low-octane table is kept as degrees under the main one, where a real file
+holds whole timing values, so raising the main table here raises both. The game keeps the learned
+value until the page is reloaded or another engine is loaded.
