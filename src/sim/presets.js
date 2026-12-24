@@ -1198,6 +1198,9 @@ export const ENGINE_PRESETS = [
       // Phasers on both sides, 40 crank degrees each (Mercedes-Benz, M177 'Introduction into
       // Service Manual').
       vvt: 'dual', intakePhaserDeg: 40, exhaustPhaserDeg: 40,
+      // NO CYLINDER DEACTIVATION on this car. The E 63's M177 shuts 2, 3, 5 and 8 from 1000 to 3250
+      // RPM, but AMG's release for that later car says it is the system's first use on a turbocharged
+      // AMG engine, so the 2015 C 63 S came without it (mbusa.com, 'Mercedes-AMG-E63.pdf').
       redline: 7000,
     },
     induction: {
