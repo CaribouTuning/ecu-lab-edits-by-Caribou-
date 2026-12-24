@@ -28,7 +28,7 @@ export const LEARN_PAGES = /** @type {const} */ ([
     goal: 'A tune worked start to finish, the order of work on any car, what tuning cannot fix, and what a real car adds.' },
   { id: 'boost', name: 'Boost and adders', short: 'Boost', icon: Rocket, articles: [17, 18, 35, 36],
     goal: 'Turbos, superchargers and nitrous: what each does to the air, and what each costs.' },
-  { id: 'ecu', name: 'The rest of the ECU', short: 'ECU', icon: Cpu, articles: [6, 26, 30, 31],
+  { id: 'ecu', name: 'The rest of the ECU', short: 'ECU', icon: Cpu, articles: [6, 26, 30, 31, 46, 47],
     goal: 'The whole control loop, the controllers and protections, and what you can leave alone.' },
   { id: 'engine', name: 'Engine science', short: 'Science', icon: Flame, articles: [19, 20, 24],
     goal: 'Where the fuel’s heat goes, why the textbook cycle is not your engine, and why it sounds as it does.' },

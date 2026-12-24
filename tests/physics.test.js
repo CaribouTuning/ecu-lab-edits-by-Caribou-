@@ -1298,6 +1298,8 @@ describe('the spark advisor', () => {
       mods: p.mods, turboOn: p.turboOn, boostCurve: p.boostCurve,
       compressor: S.presetCompressor(preset),
       turbine: S.presetTurbine(preset),
+      // Where the calibration holds the cams, as the app passes it.
+      camAt: S.intakeCamAt(p.engineConfig, p.ecu.vvt),
       injectorCc: S.INJECTOR_OPTS[p.injIdx].cc, ecuInjectorCc: p.ecuInjectorCc,
       mafScalar: p.mafScalar, mafErrorBase: S.mafErrorFactor(p.mods, p.turboOn),
       // The engine's own exhaust, as the app passes it: the generator priced its backpressure.
@@ -1483,7 +1485,7 @@ describe('spark advice survives interpolation', () => {
         ve: p.ve, veTruth: p.ve, layout: p.layout, timing: p.timing, afr: p.afr,
         derived: S.deriveEngine(p.engineConfig), fuel: S.tankFuel(p),
         mods: p.mods, turboOn: p.turboOn, boostCurve: p.boostCurve,
-        compressor: S.presetCompressor(preset), turbine: S.presetTurbine(preset),
+        compressor: S.presetCompressor(preset), turbine: S.presetTurbine(preset), camAt: S.intakeCamAt(p.engineConfig, p.ecu.vvt),
         injectorCc: S.INJECTOR_OPTS[p.injIdx].cc, ecuInjectorCc: p.ecuInjectorCc,
         mafScalar: p.mafScalar, mafErrorBase: S.mafErrorFactor(p.mods, p.turboOn),
         exhaustDia: S.EXHAUST_DIA_OPTS[p.exhaustDiaIdx].dia,
