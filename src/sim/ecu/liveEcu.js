@@ -33,6 +33,8 @@ import { chargeTempK, INDUCTION_REF_EXHAUST_K } from '../thermo.js';
 import { solveInduction } from '../turbo.js';
 import { camStateOf, liftStateAt } from '../lift.js';
 import { hasLobes, lobeTarget, onLobe } from './lobes.js';
+import { deacRetardDeg, deacWindow, hasDeac, modelTorqueNm, stepDeac } from './deac.js';
+import { deacCylinders, firingEngine } from '../deactivation.js';
 import { airLoadOf, allowedAdvance, hasLiftControl, liftTargets, liftUnderFault, refAirKpa, requestLoadKpa, solveAirState } from './airPath.js';
 import { boostTarget, gateHoldPsi } from './boost.js';
 import { DYNO_GEAR } from './calibration.js';
@@ -132,6 +134,7 @@ export const LOG_CHANNELS = [
   { id: 'camInTarget', label: 'Intake cam target', unit: '°' },
   // Only an engine with variable valve lift logs these (its `lift`).
   { id: 'vvel', label: 'VVEL duration', unit: '°cam', lift: true },
+  { id: 'cylinders', label: 'Cylinders firing', unit: '', deac: true },
   { id: 'lobe', label: 'Cam lobes (1 small, 2 full)', unit: '', lobes: true },
   { id: 'vvelTarget', label: 'VVEL target', unit: '°cam', lift: true },
   { id: 'vvelLift', label: 'Intake valve lift', unit: 'mm', lift: true },
@@ -416,7 +419,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   let log = null;
   if ((s.running || s.cranking) && s.rpm > 100) {
     const rpmC = clamp(s.rpm, 700, redline);
-    const aFrac = effThrottle / 100;
+    let aFrac = effThrottle / 100;
     // At cranking speed the engine barely pumps, so the manifold sits close to
     // atmospheric whatever the throttle is doing. Running, the opening's manifold pressure
     // is where the plate's flow meets what the engine draws at this speed, on its breathing
@@ -424,9 +427,41 @@ export function liveStepEcu(st, dt, input, cfg) {
     const inletK = chargeTempK(0, mods.intercooler, env);
     // The air warms against the hot manifold on its way in, most of all at idle. The ECU
     // corrects for it from its own coolant and intake sensors.
-    const gpsPerL = s.running ? (lastPt?.maf ?? 0) / derived.displacementL : 1e3;
+    const gpsPerL = s.running ? (lastPt?.maf ?? 0) / firingEngine(derived, e.deac?.shut).displacementL : 1e3;
     const heat = chargeHeatScale(inletK - KELVIN_OFFSET, s.coolantC, gpsPerL);
     const heatSensed = chargeHeatScale(e.sIat, e.sEct, gpsPerL);
+    // CYLINDER DEACTIVATION (deac.js): whether some cylinders may shut, how far along the change
+    // is, and where the blade has to be for the ones that fire. `D` is the engine that fires now.
+    let D = derived;
+    let deacRetard = 0;
+    if (hasDeac(hw.cfg, cal)) {
+      const quiet = s.running && pedal >= 3 && cutFrac === 0 && !limp && !launchArmed && !limiterRetard && !e.highDet && e.torqueRetard === 0 && e.boostCutPsi === 0
+        && e.extraFuelPct === 0 && !(e.nitrousOnS > 0) && Math.abs(e.aePct) < 5 && e.sinceStart > 2;
+      const shutMost = deacCylinders(hw.cfg);
+      const airAt = (frac, shut) => {
+        const firing = firingEngine(derived, shut);
+        const ve = (m) => heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env);
+        const man = solveInduction({
+          rpm: rpmC, loadKpa: frac * BARO_KPA, turboOn, boostTargetPsi: e.gateHold ?? 0, targetIsFinal: true, turbine, compressor, veAt: ve, derived: firing,
+          intakeKAt: (b) => chargeTempK(b, mods.intercooler, env), lambda: 1, exhaustK: INDUCTION_REF_EXHAUST_K, baroKpa: baro,
+          throttle: { boreM: throttleBoreM(derived), coldAirIntake: !!mods.intake }, exhaust: { pipeDiaIn: hw.exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods },
+          intakeKAtEff: (b, eta) => chargeTempK(b, mods.intercooler, env, eta),
+          ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
+        });
+        return { mapKpa: man.mapKpa, empKpa: man.empKpa, ve: ve(man.mapKpa), chargeK: chargeTempK(man.boostPsi, mods.intercooler, env) };
+      };
+      e.deac = stepDeac({
+        c: cal.deac, derived, shut: shutMost, st: e.deac, dt, rpm: rpmC, frac: aFrac, stuck: !!faults.deac, airAt, key: Math.round(e.camIn),
+        allowed: quiet && deacWindow({ c: cal.deac, rpm: s.rpm, ectC: e.sEct, gear: DYNO_GEAR, active: !!e.deac?.on }),
+      });
+      D = firingEngine(derived, e.deac.shut);
+      aFrac = e.deac.blade;
+      if (e.deac.x > 0 && e.deac.x < 1 && lastPt) {
+        const now = modelTorqueNm({ derived, shut: e.deac.shut, rpm: rpmC, mapKpa: e.sMap, empKpa: lastPt.emp, ve: heat * veOnTheDay(hw.veTruthByPhase, rpmC, e.sMap, e.camIn, env), chargeK: e.sIat + KELVIN_OFFSET });
+        deacRetard = deacRetardDeg(e.deac.wantNm / Math.max(1, now));
+      }
+    } else e.deac = null;
+    const hwNow = D === derived ? hw : { ...hw, derived: D };
     // Variable lift: the pedal asks for air, the tables set lift for it, the motor takes its time
     // getting there, and the blade makes up whatever the valves leave (airPath.js).
     /** @type {{refKpa: number, want: any, blade: number, mapKpa?: number}|null} */
@@ -458,7 +493,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       ? BARO_KPA * clamp(E.CRANKING_MAP_FRAC - (s.rpm / 1000) * E.CRANKING_MAP_FALL_PER_KRPM, E.CRANKING_MAP_MIN_FRAC, E.CRANKING_MAP_MAX_FRAC)
       : throttledMapKpa({
         throttleFrac: aFrac, boreM: throttleBoreM(derived), coldAirIntake: !!mods.intake, baroKpa: BARO_KPA, inletK,
-        engineFlowAt: (m) => (heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }, liftX) / 100) * (derived.displacementL / 1000)
+        engineFlowAt: (m) => (heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }, liftX) / 100) * (D.displacementL / 1000)
           * ((m * 1000) / (R_AIR * inletK)) * (rpmC / 120),
       }));
     // MANIFOLD FILLING. The plenum is a volume the throttle fills and the engine empties,
@@ -466,7 +501,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // over what the engine swallows per second: about a fifth of a second at idle, a few
     // hundredths at high speed. That lag is why an idle controller with too much gain
     // hunts, and why a tip-in reaches the cylinders a few cycles after the throttle.
-    const fillTau = E.PLENUM_TO_DISPLACEMENT * 120 / Math.max(300, s.rpm);
+    const fillTau = E.PLENUM_TO_DISPLACEMENT * 120 / Math.max(300, s.rpm) * (derived.displacementL / D.displacementL);
     e.manifold = e.manifold == null ? loadSteady : e.manifold + (loadSteady - e.manifold) * clamp(dt / fillTau, 0, 1);
     const loadKpa = e.manifold;
 
@@ -517,9 +552,10 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.camEx = phase(e.camEx, exT, range.exhaust);
     e.camInTarget = inT;
 
+    e.gateHold = gateHold;
     const steady = solveInduction({
       rpm: rpmC, loadKpa, turboOn, boostTargetPsi: gateHold, targetIsFinal: true, turbine, compressor,
-      veAt: (m) => heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env, liftX), derived,
+      veAt: (m) => heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env, liftX), derived: D,
       intakeKAt: (b) => chargeTempK(b, mods.intercooler, env),
       // The turbine is priced at the reference full-load exhaust temperature the dyno
       // uses, unless the exhaust is running hotter than that — retarded or afterburning
@@ -635,13 +671,13 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.nitrousOnS = nitrousFrac > 0 ? (e.nitrousOnS ?? 0) + dt : 0;
     const condNow = hw.nitrous ? { ...cond, nitrous: { armed, bottleK: s.bottle.tempK } } : cond;
     const res = resolveEcuPoint({
-      cal, hw, cond: condNow, tables, rpm: rpmC, mapKpa, boostPsi: s.boostPsi, veActual,
+      cal, hw: hwNow, cond: condNow, tables, rpm: rpmC, mapKpa, boostPsi: s.boostPsi, veActual,
       cam: camStateOf(hw.cfg, { intakeAdvDeg: e.camIn, exhaustRetDeg: e.camEx }, liftX), empKpa: steady.empKpa, airLoadKpa,
       dyn: {
         sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.aePct + (e.filmCompPct ?? 0),
         afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
-        cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard, extraFuelPct: e.extraFuelPct,
+        cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard + deacRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
           ? clamp((E.IDLE_SPARK_MAX_RPM - s.rpm) / Math.max(100, E.IDLE_SPARK_MAX_RPM - idleTarget - 200), 0, 1) : 0,
         idleSparkDeg: idleSpark, cranking: s.cranking, decel: pedal < 3 && s.rpm > E.IDLE_SPARK_MAX_RPM && !dfco, burble,
@@ -651,6 +687,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       ...(hw.turboOn ? { compressorEff: steady.compressorEff } : {}),
     });
     pt = evaluatePoint(/** @type {any} */ (res.input));
+    if (e.deac) pt.cylinders = D.cyl;
     e.egtK += (pt.egt + 273.15 - e.egtK) * clamp(dt / E.EGT_FILTER_S, 0, 1);
     // Cranking: the engine turns at a few hundred RPM, not the 700 the cycle is solved
     // at, so friction and pumping are the starter's to overcome; only the combustion
@@ -846,6 +883,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       vvel: Number(e.vvel.toFixed(1)), vvelTarget: Number((e.vvelTarget ?? 0).toFixed(1)), vvelLift: Number(liftStateAt(hw.cfg, e.vvel).liftMm.toFixed(2)),
       ...(log ? { airLoad: Number(log.airLoad.toFixed(1)), ecuLoad: log.ecuLoad, blade: Number(log.blade.toFixed(1)) } : {}),
     } : {}),
+    ...(e.deac ? { cylinders: (derived.cyl - e.deac.shut), blade: Number(((e.deac.blade ?? 0) * 100).toFixed(1)) } : {}),
     ...(e.lobe != null ? { lobe: e.lobe + 1, ...(hw.cfg.lift.steps[0].liftMm !== hw.cfg.lift.steps[1].liftMm ? { vvelLift: hw.cfg.lift.steps[e.lobe].liftMm } : {}) } : {}),
     stft: Number(s.stft.toFixed(1)), ltft: Number(s.ltft.toFixed(1)),
     ae: Number((e.aePct + (e.filmCompPct ?? 0)).toFixed(1)), warm: Number(read1(cal.fuel.warmup, e.sEct).toFixed(1)), knockRetard: Number(e.knockRetard.toFixed(1)), knockV: Number((e.knockV ?? 0).toFixed(3)),
@@ -878,6 +916,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
       circuitCode('wideband', wbRd), circuitCode('fuelPressure', fuelRd), circuitCode('oilPressure', oilRd),
       vvelFault && (vvelFault === 'sensor' ? 'P1089' : 'P1091'),
+      e.deac?.tried && 'P3400',
       ...(s.running && log ? failingTests({
         cal, protect: e.protect, closedLoop, row, hardCutRpm: redline + cal.limiter.offsetRpm, boostWanted: log.boostWanted, turboOn,
       }) : []),

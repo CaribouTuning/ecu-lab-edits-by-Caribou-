@@ -94,6 +94,7 @@ export function ecuHardwareOf(build) {
     vvt: build.engineConfig?.vvt ?? 'none',
     // Continuously variable intake lift, which brings its own tables (airPath.js).
     ...(build.engineConfig?.lift?.type === 'continuous' ? { vvel: true } : {}),
+    ...(build.engineConfig?.deac ? { deac: true } : {}),
     ...(build.engineConfig?.lift?.type === 'steps' ? { lobes: true } : {}),
     coil: build.coil ?? DEFAULT_ECU_HW.coil,
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,

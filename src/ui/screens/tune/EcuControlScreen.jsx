@@ -46,6 +46,8 @@ export function EcuControlScreen({ section, title, icon, liveVars }) {
     vvt: running && vvt.intake ? [
       ['Intake cam', row.camIn.toFixed(1), '°'], ['Target', row.camInTarget.toFixed(1), '°'],
       row.vvel != null ? ['VVEL', `${row.vvel.toFixed(1)} / ${row.vvelTarget.toFixed(1)}`, '°cam'] : ['Exhaust cam', row.camEx.toFixed(1), '°'],
+      ...(row.cylinders != null ? [['Cylinders', String(row.cylinders), 'firing']] : []),
+      ...(row.lobe != null ? [['Cam lobes', row.lobe === 1 ? 'small' : 'full', '']] : []),
       ...(row.vvel != null ? [['Valve lift', row.vvelLift.toFixed(1), 'mm'], ['Load', (row.airLoad ?? 0).toFixed(0), 'kPa'], ['Blade', (row.blade ?? 0).toFixed(0), '%']] : []),
     ] : null,
     idle: running ? [

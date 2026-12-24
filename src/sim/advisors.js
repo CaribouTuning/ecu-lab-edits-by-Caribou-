@@ -748,7 +748,7 @@ export function calibrationAdvice({
       const limitHere = carried ?? Math.min(limitOf(pt), fuelledRight);
       const knockCeiling = limitHere - KNOCK_SAFETY_DEG;
       const mbt = mbtAtRow({
-        rpm, mapKpa: truthAt?.stateAt ? runAt(rpm, gradeKpa).mapKpa : gradeKpa, veCell, afrCell, ...(truthAt?.stateAt ? { cam: runAt(rpm, gradeKpa).cam } : {}),
+        rpm, mapKpa: truthAt?.stateAt ? runAt(rpm, gradeKpa).mapKpa : gradeKpa, veCell, afrCell, ...(truthAt?.stateAt || camAt?.exhaust ? { cam: runAt(rpm, gradeKpa).cam } : {}),
         fuel, mods, derived: kitAt(rpm, gradeKpa, pt.fuelCmd / 1000)?.derived ?? derived, turboOn, turbine, exhaustDia,
         compressorEff: inductionAt(rpm, gradeKpa).compressorEff ?? null,
       });

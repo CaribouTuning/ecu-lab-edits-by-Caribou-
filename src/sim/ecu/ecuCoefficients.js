@@ -343,6 +343,16 @@ export const ECU_COEFF = Object.freeze({
   DTC_UNDERBOOST_FROM_RPM: 4000,
 
   // ---- Variable valve lift (airPath.js).
+  // CYLINDER DEACTIVATION (deac.js), all estimated.
+  /** Gross indicated work per kg of trapped air at lambda 1 and best spark, J, in the ECU's torque model. */
+  DEAC_WORK_PER_KG_AIR: 1.06e6,
+  /** Room in RPM between switching on and off. */
+  DEAC_RPM_HYST: 100,
+  /** A whole changeover, s: Audi's own page on the 4.0 TFSI. */
+  DEAC_CHANGE_S: 0.3,
+  /** Torque lost per degree of retard squared, and the most retard a changeover uses. */
+  DEAC_RETARD_LOSS_PER_DEG2: 6e-4,
+  DEAC_RETARD_MAX_DEG: 30,
   /** Fuel is cut above this with a VVEL fault set, RPM: Nissan's G37 service manual, EC section. */
   VVEL_FAILSAFE_RPM: 3500,
   /** Load the lift table is read at while cranking, share of full: its low-load rows. */

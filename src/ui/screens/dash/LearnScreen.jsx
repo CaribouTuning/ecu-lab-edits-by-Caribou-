@@ -353,6 +353,15 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>What the app leaves out.</b> It counts the saved pumping work, about 3% less fuel at a cruise. Nissan reports 10% for the whole system, which also turns more easily at small lift.
       </Article>
 
+      <Article g="ecu" title="Cylinder deactivation: a V8 on four">
+        <b className={styles.em}>In short:</b> the Audi 4.0 TFSI can stop using four of its eight cylinders at light load. The other four do the whole job and the engine burns less fuel. You keep the same torque.
+        <br /><br /><b className={styles.em}>Why it saves.</b> A big engine at a cruise is mostly throttled: the pistons pull against the vacuum behind the plate, and that work is lost. Shut four cylinders and the four that are left have to work about twice as hard, so the manifold runs nearer outside pressure and there is less vacuum to pull against. They also lose less heat for each bit of work. Friction does not go away: all eight pistons still move.
+        <br /><br /><b className={styles.em}>What happens in a shut cylinder.</b> The cams slide to a lobe with no lift, so both valves stay closed, and the injector and spark plug stop. The gas trapped inside is squeezed and lets go again, like a spring. It gives back most of what it takes.
+        <br /><br /><b className={styles.em}>How the ECU runs it.</b> It waits for steady driving inside the limits on TUNE → VVT: speed, coolant, gear and torque. Then it raises the manifold pressure, shuts cylinders 2, 3, 5 and 8 one after the other, and holds the spark back for a moment so you do not feel the extra air. Ask for more torque than four can give and all eight come back in about a third of a second. A full-throttle pull always runs all eight.
+        <br /><br /><b className={styles.em}>What a tuner changes.</b> Mostly nothing, or off. Raising the torque line past where four cylinders stay in closed loop costs fuel instead of saving it. The VE, spark and AFR tables are read at the higher manifold pressure while four run, so a mistake in the middle rows shows up at a cruise.
+        <br /><br /><b className={styles.em}>Try it:</b> pick the Audi 4.0 TFSI on BUILD, start LIVE and add the Cylinders firing channel to the log. Hold a light, steady pedal for a few seconds, watch the count and the manifold pressure, and listen to the exhaust. Then switch on the fault and read the code.
+      </Article>
+
       <Article g="ecu" title="31. Protections, limiters, launch and map switching">
         <b className={styles.em}>In short:</b> protections are the ECU saving the engine from a problem. When one trips, fix the problem; do not switch the protection off.
         <br /><br /><b className={styles.em}>Protections</b> watch what the ECU measures: lean mixture under boost, hot exhaust (it adds fuel to cool it), heavy knock, injectors nearly flat out, low oil or fuel pressure, overheating. The Pull Log names any that stepped in.

@@ -567,6 +567,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <SpecField label="Cam phasers">
             <Seg label="Cam phasers" variant="rule" equal options={VVT_OPTS.map((o) => ({ id: o.id, label: o.label }))} value={engineConfig.vvt ?? 'none'} onChange={(v) => setCfg({ vvt: v })} />
           </SpecField>
+          {engineConfig.deac && <Note>This engine can shut four of its cylinders at light load. TUNE → VVT sets when the ECU may do it.</Note>}
           {engineConfig.lift?.type === 'steps' && <Note>This engine switches between two sets of cam lobes. The cam figures here are the full-load lobes; the part-load ones are fixed, and TUNE → VVT sets where the ECU changes over.</Note>}
           {engineConfig.lift?.type === 'continuous' && <Note>This engine has VVEL: the intake lobe&apos;s duration and lift come from TUNE → VVT, not from the intake cam figures here. The exhaust cam is a plain one.</Note>}
           <ExpandableInfo title="What a cam phaser does — and what it does not">

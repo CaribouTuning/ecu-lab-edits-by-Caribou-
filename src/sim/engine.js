@@ -260,6 +260,7 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [runnerMm] intake runner length, mm, where the engine sets its own
  * @property {{camDuration: number, exhaustCamDuration?: number}} [manifoldCam] the cam the intake
  *   runners were tuned with; the current cam where absent (a save from before it existed)
+ * @property {{cylinders: number[], firingOrder: number[]}} [deac] cylinders its ECU can shut (deactivation.js)
  * @property {import('./lift.js').LiftConfig} [lift] variable intake valve lift (lift.js), where the engine has it
  * @property {number} [intakePhaserDeg] the intake phaser's range, crank degrees of advance
  *   from parked, where the engine's maker publishes it; absent means VVT_AUTHORITY's (vvt.js)
@@ -299,6 +300,7 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} DerivedEngine
+ * @property {any} [whole] the whole engine, when some of its cylinders are shut (deactivation.js)
  * @property {number} cyl cylinder count
  * @property {number} displacementL total displacement, litres
  * @property {number} ratio bore ÷ stroke

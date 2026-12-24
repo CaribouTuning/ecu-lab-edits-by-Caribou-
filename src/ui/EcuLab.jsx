@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import {
-  COMPRESSOR_OPTS, DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, compressorWithCount, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbineWithCount, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  COMPRESSOR_OPTS, DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, compressorWithCount, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbineWithCount, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -1272,14 +1272,15 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
       // and how many primaries meet at each collector, displacement sets their length and
       // bore, the pipe menu sets the tailpipe, and the gas temperature the cycle computed
       // sets the speed of sound that every one of those lengths is divided by.
-      geometry: exhaustGeometry({
+      // Cylinders the ECU has shut put nothing into the pipes (deactivation.js).
+      geometry: withShutCylinders(exhaustGeometry({
         displacementL: engineDerived.displacementL, cyl: engineDerived.cyl,
         bore: engineConfig.bore, compression: engineConfig.compression,
         configuration: engineConfig.configuration,
         pipeDiaIn: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia, gasTempK: drive.gasTempK,
         headers: Boolean(mods.headers), turboFitted: Boolean(turboOn),
         evoAtdc: evoAtdcDeg(engineDerived.exhaustCamDuration, engineDerived.camDuration),
-      }),
+      }), { deac: engineConfig.deac }, onLive || onDyno ? engineDerived.cyl - (point?.cylinders ?? engineDerived.cyl) : 0),
       rpm,
       configuration: engineConfig.configuration,
       load,
@@ -1303,7 +1304,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
 
   }, [live.rpm, live.running, live.cranking, live.effThrottle, live.fuelCut, live.live, liveAfterfire, soundOn,
       blower, blowerRatio,
-      engineDerived, engineConfig.configuration, engineConfig.bore, engineConfig.compression,
+      engineDerived, engineConfig.configuration, engineConfig.deac, engineConfig.bore, engineConfig.compression,
       exhaustDiaIdx, compressor,
       mods.intake, mods.exhaust, mods.headers, turboOn, volume, dynoPhase,
       running, currentRpm, revealCount, result, tab]);

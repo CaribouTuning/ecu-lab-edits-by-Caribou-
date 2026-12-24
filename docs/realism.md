@@ -151,6 +151,30 @@ lobe on the throttle, with 64 kPa in the manifold instead of 46. Nissan's paper 
 cam phaser 10%. The model has the pumping work only: easier-to-turn valve gear at low lift and
 better mixing past a barely open valve are not in it.
 
+## Cylinder deactivation: the Audi 4.0 TFSI on four
+
+`src/sim/deactivation.js` has the shut cylinder, `src/sim/ecu/deac.js` the ECU's part. While four
+cylinders are shut the point is solved as the smaller engine that fires, at the manifold pressure
+that engine runs at, carrying the whole engine's rubbing friction and the shut cylinders' gas
+springs. No number in it multiplies fuel: the saving is what is left when pumping falls and each
+firing cylinder loses less heat for its work.
+
+| What | Where it comes from |
+|---|---|
+| Cylinders 2, 3, 5 and 8 shut; 960 to 3500 RPM; third gear up; coolant 30 °C up; about 300 ms to change; one fresh charge trapped | Audi's own page on the engine (audi-technology-portal.de, "4.0 TFSI engine with cylinder on demand") |
+| Torque line: 120 Nm at 1000 RPM rising to 140 | The 120 is Audi's. Audi's line reaches 250 Nm; ours stops where four cylinders leave closed loop in this model, an **estimate** |
+| 3 s of steady running first, 10 Nm of room, the spark held back during a change, the ECU's torque model | **Estimates** |
+| Gas spring loss, about 4 kPa of mean pressure | Computed: a closed cylinder with the model's own wall heat loss and its leakage settled |
+
+The saving at one steady point is 11% at 147 Nm and 2000 RPM, 16% at 70 Nm, and more below that.
+Audi states about 5% over a drive cycle, most of which is spent outside the window, and up to 20%
+in moderate driving (its 2013 RS 6 and RS 7 release).
+
+**Still different from the car:** the boosted part of Audi's window is not used; active engine
+mounts and noise cancelling are not modelled, so the shake is only described; the stand and the
+dyno run in fourth gear, so the gear limit never acts there; the valve springs' share of friction
+is not taken off the shut cylinders.
+
 ## What is open
 
 - **GM truck torque**: with GM's own spark, the bench head flow and the one intake manifold the three

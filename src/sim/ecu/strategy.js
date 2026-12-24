@@ -38,6 +38,8 @@ import {
 import { airLoadOf, airStateAtLoad, hasLiftControl, liftTargets, liftUnderFault, refAirKpa, requestLoadKpa, solveAirState } from './airPath.js';
 import { read1, read2 } from './ecuTables.js';
 import { camStateOf, liftStateAt } from '../lift.js';
+import { deacCylinders, firingEngine } from '../deactivation.js';
+import { deacThrottle, deacWindow, hasDeac } from './deac.js';
 import { hasLobes, lobeCorrection, lobeTarget, onLobe } from './lobes.js';
 import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
@@ -502,8 +504,11 @@ export function evaluateEcu(args) {
     const resolved = resolveEcuPoint(args);
     return { pt: evaluatePoint(/** @type {any} */ (resolved.input)), resolved };
   }
-  const dist = cylinderDistribution(hw.derived, hw.cfg?.configuration);
-  const solveAll = (dynExtra) => dist.map((d, i) => {
+  // With some cylinders shut only the ones that fire are solved, each under its own number.
+  const dist = cylinderDistribution(hw.derived.whole ?? hw.derived, hw.cfg?.configuration);
+  const firing = dist.map((d, i) => i).filter((i) => !(hw.derived.whole && hw.cfg.deac.cylinders.includes(i + 1)));
+  const solveAll = (dynExtra) => firing.map((i) => {
+    const d = dist[i];
     const r = resolveEcuPoint({ ...args, cylIdx: i, dyn: { ...(args.dyn ?? {}), dist, bank: d.bank, ...dynExtra } });
     return { r, pt: evaluatePoint(/** @type {any} */ (r.input)) };
   });
@@ -755,8 +760,10 @@ function settledTrims(run, readLambda, fuel) {
  * @returns {{pt: object, resolved: ReturnType<typeof resolveEcuPoint>, solved: ReturnType<typeof solveOperatingPoint>,
  *   trims: {stftPct: number, ltftPct: number}|null}} `trims` null in open loop
  */
-function settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m) {
-  const solved = solveOperatingPoint({ cal, hw, cond, rpm, loadKpa: loadKpa * m.loadScale, throttlePct, gear, boostCutPsi: m.boostCutPsi });
+function settle({ cal, hw: whole, cond, tables, rpm, loadKpa, throttlePct, gear }, m) {
+  const deac = settledDeac({ cal, hw: whole, cond, rpm, loadKpa, throttlePct, gear }, m);
+  const hw = deac?.hw ?? whole;
+  const solved = deac?.solved ?? solveOperatingPoint({ cal, hw, cond, rpm, loadKpa: loadKpa * m.loadScale, throttlePct, gear, boostCutPsi: m.boostCutPsi });
   const run = (trims) => evaluateEcu({
     cal, hw, cond, tables, rpm, mapKpa: solved.man.mapKpa, boostPsi: solved.man.boostPsi,
     veActual: solved.veActual, cam: solved.cam, empKpa: solved.man.empKpa, airLoadKpa: solved.air?.loadKpa ?? null,
@@ -769,7 +776,34 @@ function settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m) {
     ...(hw.turboOn ? { compressorEff: solved.man.compressorEff } : {}),
   });
   const { pt, resolved, trims } = settledTrims(run, (p) => sensedLambdaOf(p, cal, hw, cond), cal.fuel);
+  if (hasDeac(whole.cfg, cal)) pt.cylinders = hw.derived.cyl;
+  if (solved.cam?.lift != null && hasLobes(whole.cfg, cal.vvt)) pt.lobe = solved.cam.lift + 1;
+  if (deac?.short) pt.deacShort = true;
   return { pt, resolved, solved, trims };
+}
+
+/**
+ * The settled point on fewer cylinders, where the ECU would run it (deac.js), or null: the blade
+ * where the cylinders that fire make what all of them made. Nothing but plain running
+ * qualifies: any protection, limiter or nitrous holds every cylinder on.
+ * @param {any} at @param {Interventions} m
+ * @returns {{hw?: any, solved?: any, short?: boolean}|null}
+ */
+function settledDeac({ cal, hw, cond, rpm, loadKpa, throttlePct, gear }, m) {
+  if (!hasDeac(hw.cfg, cal) || loadKpa >= BARO_KPA || m.loadScale < 1 || m.cutFrac > 0 || m.highDet || m.nitrousFrac > 0 || m.boostCutPsi > 0 || m.extraRetardDeg > 0 || m.extraFuelPct > 0) return null;
+  if (/** @type {any} */ (cond.faults)?.deac || !deacWindow({ c: cal.deac, rpm, ectC: cond.ectC, gear, active: false })) return null;
+  const shut = deacCylinders(hw.cfg);
+  const on = { ...hw, derived: firingEngine(hw.derived, shut) };
+  let last = null;
+  const airAt = (frac, n) => {
+    last = solveOperatingPoint({ cal, hw: n ? on : hw, cond, rpm, loadKpa: frac * BARO_KPA, throttlePct, gear });
+    return { mapKpa: last.man.mapKpa, empKpa: last.man.empKpa, ve: last.veActual, chargeK: chargeTempK(last.man.boostPsi, hw.mods.intercooler, cond.env) };
+  };
+  const plan = deacThrottle({ c: cal.deac, derived: hw.derived, shut, rpm, frac: loadKpa / BARO_KPA, active: false, airAt });
+  if (plan.short) return { short: true };
+  if (!plan.ok) return null;
+  airAt(plan.frac, shut);
+  return { hw: on, solved: last };
 }
 
 /** What the ECU reads on its wideband at a solved point. */

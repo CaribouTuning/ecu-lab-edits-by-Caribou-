@@ -533,6 +533,23 @@ export const ECU_META = [
     help: 'Degrees the exhaust cam is retarded. More overlap keeps burned gas in the cylinder — internal EGR — and a later exhaust opening lets the gas work longer on the piston.' },
   // Only an engine with Nissan's VVEL has these (`vvt.lift`, presets.js vvelCalibration). The two
   // targets carry the axes EcuTek's Nissan tables have; its unit is cam degrees too.
+  // Only an engine that can shut cylinders has these (`cal.deac`, ecu/deac.js).
+  { path: 'deac.enabled', section: 'vvt', group: 'Cylinder deactivation', label: 'Allow four cylinders', kind: 'bool', options: onOff, needs: 'deac',
+    help: 'At light load the cams stop opening the valves of four cylinders. The other four do the whole job at a higher manifold pressure, so less work goes into pumping air and the engine burns less. Full throttle always runs all of them.' },
+  { path: 'deac.maxNm', section: 'vvt', group: 'Cylinder deactivation', label: 'Most torque on four', kind: 'curve', unit: 'Nm', xLabel: 'RPM', min: 0, max: 300, step: 5, needs: 'deac',
+    help: 'Above this the ECU brings the other cylinders back. Set it past what four can make and they run out of air first; set it past where they stay in closed loop and the richer mixture eats the saving.' },
+  { path: 'deac.hystNm', section: 'vvt', group: 'Cylinder deactivation', label: 'Room before shutting again', kind: 'number', unit: 'Nm', min: 0, max: 60, step: 1, needs: 'deac', pro: true,
+    help: 'How far below the line the torque has to be before the cylinders shut. Too little and a steady cruise near the line changes back and forth.' },
+  { path: 'deac.minRpm', section: 'vvt', group: 'Cylinder deactivation', label: 'Not below', kind: 'number', unit: 'RPM', min: 800, max: 3000, step: 10, needs: 'deac',
+    help: 'Four firings in two turns of a V8 are far apart at low speed, and the car shakes with them.' },
+  { path: 'deac.maxRpm', section: 'vvt', group: 'Cylinder deactivation', label: 'Not above', kind: 'number', unit: 'RPM', min: 1000, max: 4500, step: 10, needs: 'deac',
+    help: 'The cams have to change over within one turn, so the change has a top speed.' },
+  { path: 'deac.minEctC', section: 'vvt', group: 'Cylinder deactivation', label: 'Coolant at least', kind: 'number', unit: '°C', min: 0, max: 100, step: 1, needs: 'deac',
+    help: 'A cold engine keeps every cylinder working until it is warm enough.' },
+  { path: 'deac.minGear', section: 'vvt', group: 'Cylinder deactivation', label: 'Gear at least', kind: 'number', unit: '', min: 1, max: 7, step: 1, needs: 'deac', pro: true,
+    help: 'Low gears pass more of the shake on to the car. The dyno and LIVE run in fourth.' },
+  { path: 'deac.holdS', section: 'vvt', group: 'Cylinder deactivation', label: 'Wait between changes', kind: 'number', unit: 's', min: 0, max: 20, step: 0.5, decimals: 1, needs: 'deac', pro: true,
+    help: 'How long the engine has to run steadily with all cylinders on before four shut. A change costs a little fuel, so it has to be worth it.' },
   // Only an engine with two sets of cam lobes has these (`vvt.lobes`, presets.js lobeCalibration).
   { path: 'vvt.lobes.switchKpa', section: 'vvt', group: 'Two-step cam lobes', label: 'Full lobes above', kind: 'curve', unit: 'kPa', xLabel: 'RPM', min: 0, max: 160, step: 1, needs: 'lobes',
     help: 'The manifold pressure above which the ECU changes from the small cam lobes to the full ones. 0 keeps the full lobes in at that speed. Too high and the small lobes run out of air before the change; too low and the engine loses the light-load saving. Full throttle always runs the full lobes.' },

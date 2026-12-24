@@ -10,6 +10,7 @@
  * physics layer testable in plain Node.
  */
 
+import { deacFrictionPa } from './deactivation.js';
 import { STOCK_EXHAUST_DIA_IN } from './hardware.js';
 import { DRIVETRAIN_EFF, INJ_DEADTIME_MS, KELVIN_OFFSET, MIXTURE_TOLERANCE_PCT } from './constants.js';
 import { COEFF } from './coefficients.js';
@@ -379,7 +380,9 @@ export function evaluatePoint(input) {
   // Pumping is exhaust manifold pressure minus intake: a loss when throttled, and
   // genuinely negative — work returned to the piston — when boost exceeds backpressure.
   const pmepPa = pumpingFmepPa(mapKpa, empKpa, valveLossKpa);
-  const rubbingPa = rubbingFmepPa(rpm, derived.springPa || 0, derived, loadKpa);
+  // With some cylinders shut (deactivation.js) `derived` is the engine that fires, and it still turns
+  // the whole one.
+  const rubbingPa = derived.whole ? deacFrictionPa(rpm, derived, loadKpa) : rubbingFmepPa(rpm, derived.springPa || 0, derived, loadKpa);
   // A supercharger is driven off the crank, so the power it takes to compress the air is
   // a load on the engine like friction: FMEP = power ÷ (displacement × firing rate).
   const blowerPa = blower ? blower.driveW / ((derived.displacementL / 1000) * (rpm / 120)) : 0;

@@ -15,6 +15,8 @@ import { ECU_META } from './calibration.js';
 import { setupEvents } from './fuelCauses.js';
 import { LINEAR_SCALES } from './sensors.js';
 import { hasLiftControl } from './airPath.js';
+import { hasDeac } from './deac.js';
+import { read1 } from './ecuTables.js';
 import { bestFillingValves } from './context.js';
 
 /**
@@ -406,6 +408,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
   });
 
   if (hasLiftControl(hw.cfg, cal.vvt)) events.push(...vvelEvents(points, { hw, label, span, imp }));
+  if (hasDeac(hw.cfg, cal)) events.push(...deacEvents(points, { cal, cyl: hw.derived?.cyl ?? 8, label, span, imp }));
 
   const satRun = groupRuns(points, (p) => p.sensedMap < p.map - 6);
   satRun.forEach((run) => {
@@ -462,6 +465,34 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
  * RPM), so a smaller limit would call the factory table wrong.
  */
 const VVEL_LOST_AIR_PCT = 8;
+
+/**
+ * What a part-load log says about limits set wrong for cylinder deactivation (deac.js).
+ * @param {any[]} points
+ * @param {{cal: any, cyl: number, label: (run: any[]) => string, span: (run: any[]) => any, imp: (base: number, run: any[]) => number}} at
+ */
+function deacEvents(points, { cal, cyl, label, span, imp }) {
+  const short = points.filter((p) => p.deacShort);
+  if (short.length) {
+    const p = short[0];
+    return [{
+      type: 'deac', severity: 1, impact: imp(6, short), ...span(short),
+      msg: `Cylinder deactivation is allowed more torque than four cylinders can make across ${label(short)}`,
+      cause: `At ${p.rpm} RPM this load is under the ${Math.round(read1(cal.deac.maxNm, p.rpm))} Nm line, but four cylinders with the throttle wide open fall short of it, so the ECU kept all of them on.`,
+      fix: 'On TUNE → VVT, bring Most torque on four down around that speed. The factory line stops where four cylinders still have air in hand.',
+    }];
+  }
+  // Four cylinders past the closed-loop line: the ECU goes to its richer full-load mixture.
+  const rich = points.filter((p) => p.cylinders < cyl && p.sensedMap >= cal.fuel.openLoopKpa);
+  if (!rich.length) return [];
+  const p = rich[0];
+  return [{
+    type: 'deac', severity: 1, impact: imp(4, rich), ...span(rich),
+    msg: `Four cylinders run past closed loop across ${label(rich)}`,
+    cause: `Doing the work of eight takes them to ${Math.round(p.map)} kPa at ${p.rpm} RPM, where the ECU stops trimming and the AFR table asks for a richer mixture. That fuel eats the saving.`,
+    fix: 'On TUNE → VVT, bring Most torque on four down around that speed, so the other cylinders come back first.',
+  }];
+}
 
 /**
  * The log's entries for variable valve lift: a fail-safe, and a lift table that costs air.

@@ -37,6 +37,7 @@ import { DEFAULT_ECU_HW, airBodyOf, camOf, factoryIntakeSchedule, intakeCamAt, p
 import { manifoldAt } from './ecu/airPath.js';
 import { onLobe } from './ecu/lobes.js';
 import { camStateOf } from './lift.js';
+import { deacCylinders } from './deactivation.js';
 import { read2 } from './ecu/ecuTables.js';
 import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
@@ -1091,7 +1092,7 @@ export const ENGINE_PRESETS = [
     name: 'Audi 4.0 TFSI (C7 S6)',
     manufacturer: 'Audi',
     years: '2013-2018',
-    blurb: 'A 4.0 litre V8 with both turbos inside the vee, in the S6\'s mild state of tune. Low boost and a torque plateau from 1400 RPM: the same family as the RS 6 engine, and a lot of room before you reach it. Its cam timing is an estimate.',
+    blurb: 'A 4.0 litre V8 with both turbos inside the vee, in the S6\'s mild state of tune. Low boost and a torque plateau from 1400 RPM, and it runs on four cylinders at a light cruise to save fuel. The same family as the RS 6 engine. Its cam timing is an estimate.',
     factory: {
       // 420 hp @ 5500-6400, 406 lb-ft @ 1400-5200 (Audi of America, 2013 S6 technical
       // specifications).
@@ -1113,6 +1114,9 @@ export const ENGINE_PRESETS = [
       // Phasers on all four cams; 50 degrees is what Audi gives this engine's successor (Self-
       // Study Program 920493, the EA825), the exhaust's left at the model's usual.
       vvt: 'dual', intakePhaserDeg: 50,
+      // CYLINDER ON DEMAND: 2, 3, 5 and 8 can be shut, leaving 1-4-6-7 firing (Audi's own page on
+      // this engine; ecu/deac.js has the window). The firing order is Audi's V8 order.
+      deac: { cylinders: [2, 3, 5, 8], firingOrder: [1, 5, 4, 8, 6, 3, 7, 2] },
       redline: 6500,
     },
     induction: {
@@ -1614,6 +1618,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // Tables written for the boost the engine will actually be asked for: where the limit
   // took boost out, the calibration is generated again at the limited curve (once — the
   // limit is already met there), so RESET, which starts from that curve, gives it back.
+  if (deacCylinders(preset.engine)) ecu.deac = deacCalibration();
   if (preset.engine.lift?.type === 'steps') {
     ecu.vvt.lobes = lobeCalibration(preset, hw, ecu.vvt, (rpm, kpa, small) => { const c = cellAt(rpm, kpa, small); return Math.min(c.safe, c.mbt); },
       (rpm, kpa) => readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa)));
@@ -1623,6 +1628,15 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   }
   return { ve, timing, afr, mafScalar, layout: L, ecu, boost };
 }
+
+/**
+ * When the ECU may shut cylinders (ecu/deac.js, with the sources). The torque line runs from Audi's
+ * 120 Nm at the bottom of the window to its 250 at the top.
+ */
+const deacCalibration = () => ({
+  enabled: true, minRpm: 960, maxRpm: 3500, maxNm: { x: [1000, 1500, 2000, 3500], z: [120, 130, 140, 140] },
+  hystNm: 10, minEctC: 30, minGear: 3, holdS: 3,
+});
 
 /** Pressures the small-lobe corrections are written at, kPa. */
 const LOBE_KPA = [20, 27, 35, 50, 65, 80, 100, 125, 150];

@@ -41,6 +41,7 @@ export function LiveEcuPanel() {
   const blowerFitted = !build.turboOn && !!build.blowerId;
   const portKitFitted = !!ecuHardwareOf(build).portKit;
   const vvelFitted = !!ecuHardwareOf(build).vvel;
+  const deacFitted = !!ecuHardwareOf(build).deac;
   const lobesFitted = !!ecuHardwareOf(build).lobes;
   const live = /** @type {Record<string, any>} */ (session.live);
   const e = live.ecu;
@@ -126,7 +127,7 @@ export function LiveEcuPanel() {
         <button type="button" className={styles.chip} onClick={exportCsv} disabled={!e?.log?.length}>Export CSV</button>
       </div>
       <div className={styles.channels} role="group" aria-label="Logged channels shown">
-        {LOG_CHANNELS.filter((c) => c.id !== 't' && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
+        {LOG_CHANNELS.filter((c) => c.id !== 't' && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
           <button key={c.id} type="button" className={styles.channel} aria-pressed={channels.includes(c.id)} onClick={() => toggleChannel(c.id)}>{c.label}</button>
         ))}
       </div>
@@ -201,6 +202,14 @@ export function LiveEcuPanel() {
                 <option value="ok">Working</option><option value="failed">Failed</option>
               </select>
             </label>
+            {deacFitted && (
+              <label className={styles.fault}>
+                <span>Cylinder deactivation</span>
+                <select value={faults.deac ?? 'ok'} aria-label="Cylinder deactivation fault" onChange={(ev) => { const { deac: _was, ...rest } = faults; setSession('faults', ev.target.value === 'ok' ? rest : { ...faults, deac: ev.target.value }); }}>
+                  <option value="ok">Working</option><option value="stuck">Cams do not switch</option>
+                </select>
+              </label>
+            )}
             {vvelFitted && (
               <label className={styles.fault}>
                 <span>VVEL (valve lift)</span>
