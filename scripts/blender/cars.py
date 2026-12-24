@@ -276,7 +276,7 @@ def build(cid):
         # front left the projectors standing out of it.
         face = sum((h.normal * h.calc_area() for h in f), Vector()).normalized()
         inn = (face + Vector((sg * .35, .94, 0)) * .8).normalized()
-        recess(bm, f, .062, MI['trim'], MI['trim'], shrink=.12, along=inn)
+        recess(bm, f, .062, MI['slat'], MI['slat'], shrink=.12, along=inn)
         for p in cen:
             at = p - inn * .058
             r = .031
@@ -765,7 +765,9 @@ def occlusion(B, obs):
     def put(ob, m=None):
         n = len(V)
         V.extend((m @ v.co) if m else v.co.copy() for v in ob.data.vertices)
-        F.extend([n + i for i in p.vertices] for p in ob.data.polygons)
+        # Glass and lamp covers let the light through to what is behind them.
+        clear = {i for i, mt in enumerate(ob.data.materials) if mt and mt.name in ('glass', 'lens', 'tail')}
+        F.extend([n + i for i in p.vertices] for p in ob.data.polygons if p.material_index not in clear)
     for k in ('body', 'hood', 'extra', 'cabin'):
         put(obs[k])
     where = {}
@@ -810,6 +812,14 @@ def occlusion(B, obs):
                     # The floor is lit, so it only half hides the light; close to it, less gets under.
                     shut += .55 * (1 - .8 * (o.z / -d.z) / reach)
             vals.append(min(1.0, shut / N))
+        # Evened out over the mesh, or a hard edge between two sizes of triangle shows as teeth.
+        near = [[] for _ in vals]
+        for e in ob.data.edges:
+            a, b = e.vertices
+            near[a].append(b)
+            near[b].append(a)
+        for _ in range(3):
+            vals = [(v + sum(vals[j] for j in near[i])) / (1 + len(near[i])) for i, v in enumerate(vals)]
         out[name] = vals
     return out
 
