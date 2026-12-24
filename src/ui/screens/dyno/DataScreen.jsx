@@ -52,8 +52,7 @@ function PairRows({ point: p }) {
         : `${p.map} kPa manifold: table and engine agree at ${p.ve}%`,
       ok: Math.abs(p.veTable - p.ve) / Math.max(1, p.ve) < 0.03 },
     { id: 'timing', k: 'Timing', asked: `${p.commandedTiming}°`, got: `${p.timing}°`,
-      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}°: too advanced for this cylinder pressure` : 'ran your commanded value',
-      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}° — too advanced for this cylinder pressure`
+      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}°: too advanced for this cylinder pressure`
         : p.learnDeg > 0 ? `the ECU asked for ${p.learnDeg.toFixed(1)}° less than your table: knock learn is ${Math.round(p.knockLearn)}% toward the low-octane table` : 'ran your commanded value',
       ok: !p.knock },
     { id: 'mixture', k: 'Mixture', asked: `${p.afrCommanded}:1`, got: `${p.afr}:1`,
