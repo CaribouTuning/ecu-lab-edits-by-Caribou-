@@ -25,6 +25,8 @@ beforeEach(() => {
   // Assigning the empty string removes the fragment entirely (per the HTML spec's
   // Location#hash setter), which is what `parseRoute` reads as the start screen.
   window.location.hash = '';
+  // The mode a tab was last in (EcuLab.jsx MODE_KEY) is the tab's, and one jsdom window is shared the same way.
+  window.sessionStorage?.removeItem('ecu-lab-mode');
 });
 
 /**
