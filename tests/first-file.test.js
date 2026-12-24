@@ -6,10 +6,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { layoutById } from '../src/sim/index.js';
+import { calibrationAdvice, intakeCamAt, layoutById, simulateSweep } from '../src/sim/index.js';
 import { customerCar } from '../src/ui/career/cars.js';
 import { evaluateJob } from '../src/ui/career/evaluate.js';
 import { jobById } from '../src/ui/career/jobs.js';
+import { pullInputs } from '../src/ui/state/pullInputs.js';
 
 import { STORY_FIXES } from './careerFixes.js';
 
@@ -22,7 +23,20 @@ const sparkBy = (d) => {
   return { ...done, tune: { ...done.tune, timing: done.tune.timing.map((r, i) => r.map((v) => (load[i] >= 85 ? v + d : v))) } };
 };
 
+/** Cells TUNE's advisor calls past the knock limit, on the car as it stands. */
+const pastKnock = (st) => {
+  const { args: a, derived, veTruth, mafErrorBase } = pullInputs(st);
+  return calibrationAdvice(/** @type {any} */ ({
+    ...a, veTruth, derived, mafErrorBase, pull: simulateSweep(a), camAt: intakeCamAt(st.build.engineConfig, st.tune.ecu?.vvt),
+  })).overAdvanced.length;
+};
+
 describe('the first tune file', () => {
+  it('starts with no spark cell past the knock limit, at any load, before or after the air and mixture are right', () => {
+    expect(pastKnock(raw)).toBe(0);
+    expect(pastKnock({ ...done, tune: { ...done.tune, timing: raw.tune.timing } })).toBe(0);
+  });
+
   it('arrives safe to run, and wrong everywhere', () => {
     const v = evaluateJob(job, raw);
     expect(v.verdict).toBe('fail');
