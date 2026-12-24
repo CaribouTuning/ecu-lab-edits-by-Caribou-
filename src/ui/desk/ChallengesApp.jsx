@@ -53,7 +53,7 @@ export function ChallengesApp() {
         <h2>Challenges</h2>
         <small>{passed.filter((id) => CHALLENGES.some((c) => c.id === id)).length} of {CHALLENGES.length} passed</small>
       </header>
-      <p className={styles.intro}>A car and a target. START puts the car on your bench; GRADE, at the top of the window, runs the pull and checks it.</p>
+      <p className={styles.intro}>A car and a target. Start puts the car on your bench; Grade, at the top of the window, runs the pull and checks it.</p>
       <ul className={styles.list}>
         {CHALLENGES.map((c) => {
           const running = session.challenge === c.id;
@@ -63,12 +63,12 @@ export function ChallengesApp() {
             <li key={c.id} className={styles.card} data-active={running || undefined}>
               <div className={styles.head}>
                 <span className={styles.title}>{c.title}</span>
-                {done && <span className={styles.passed}><Check size={13} aria-hidden="true" /> PASSED</span>}
+                {done && <span className={styles.passed}><Check size={13} aria-hidden="true" /> Passed</span>}
                 {running
-                  ? <span className={styles.active}>ACTIVE</span>
+                  ? <span className={styles.active}>Active</span>
                   : (
                     <Button size="sm" aria-label={`Start ${c.title}`} disabled={session.running}
-                      onClick={() => (build.engineReady === false ? start(c) : setAsking(c.id))}>START</Button>
+                      onClick={() => (build.engineReady === false ? start(c) : setAsking(c.id))}>Start</Button>
                   )}
               </div>
               <div className={styles.car}>{c.carName}</div>
@@ -77,15 +77,15 @@ export function ChallengesApp() {
               {asking === c.id && (
                 <div className={styles.confirm} role="group" aria-label={`Start ${c.title}?`}>
                   <span>This replaces the engine on your bench.</span>
-                  <Button size="sm" disabled={session.running} onClick={() => start(c)}>REPLACE MY ENGINE</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>CANCEL</Button>
+                  <Button size="sm" disabled={session.running} onClick={() => start(c)}>Replace my engine</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Cancel</Button>
                 </div>
               )}
               {grade && (
                 <ul ref={gradeRef} className={styles.grade} aria-label={`Last grade of ${c.title}`}>
                   {grade.results.map((x) => (
                     <li key={x.check.label} className={styles.result} data-pass={x.pass || undefined}>
-                      <span className={styles.verdict}>{x.pass ? 'PASS' : 'NOT YET'}</span>
+                      <span className={styles.verdict}>{x.pass ? 'Pass' : 'Not yet'}</span>
                       <span className={styles.label}>{U.powerText(x.check.label)}</span>
                       <span className={styles.measured}>{U.powerText(x.measured)}</span>
                       {!x.pass && HOW_TO_SEE[x.check.type] && <span className={styles.how}>How to see it: {HOW_TO_SEE[x.check.type]}</span>}

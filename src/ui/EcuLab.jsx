@@ -1673,17 +1673,13 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
 
             {tunePage && tuneView === 'injectors' && (
               <InjectorsScreen dutyPreview={dutyPreview} dutyRpm={dutyRpm} injectorCc={injectorCc}>
-                <div style={{ padding: '0 16px' }}>
-                  <EcuSection embedded section="injectors" title="Injector settings" icon={Fuel} liveVars={liveVars} />
-                </div>
+                <EcuSection embedded section="injectors" title="Injector settings" icon={Fuel} liveVars={liveVars} />
               </InjectorsScreen>
             )}
 
             {tunePage && tuneView === 'sensors' && (
               <SensorsScreen needsMafRecal={needsMafRecal} chartData={chartData} result={result}>
-                <div style={{ padding: '0 16px' }}>
-                  <EcuSection embedded section="sensors" title="Sensor calibration" icon={Activity} liveVars={liveVars} />
-                </div>
+                <EcuSection embedded section="sensors" title="Sensor calibration" icon={Activity} liveVars={liveVars} />
               </SensorsScreen>
             )}
 

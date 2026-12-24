@@ -71,7 +71,7 @@ export class ErrorBoundary extends React.Component {
               background: T.panel2, color: T.inkSoft, fontWeight: 700, fontSize: 13.5,
             }}
           >
-            RELOAD
+            Reload
           </button>
         </div>
         <div style={{ fontSize: 10.5, color: T.ink2, fontFamily: T.mono }}>{BUILD_VERSION}</div>

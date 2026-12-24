@@ -73,7 +73,7 @@ export function SparkScreen({ calAdvice, children }) {
     <>
       <div className={styles.wrap}>
         <div className={styles.main}>
-          <Panel title="Ignition Timing" tools={<UndoControls />} className={styles.tablePanel}>
+          <Panel title="Ignition timing" tools={<UndoControls />} className={styles.tablePanel}>
             <div className={styles.intro}>Degrees of spark advance before top dead center (° BTDC).</div>
             {/* One toolbar, as a table editor has: the axes, how a tap selects, what the cells show. */}
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6, margin: '8px 0 10px' }}>

@@ -36,11 +36,11 @@ export function SensorsScreen({ needsMafRecal, chartData, result, children }) {
 
   return (
     <div className={styles.wrap}>
-      <Eyebrow icon={Zap}>Fuel Control &amp; MAF Scaling</Eyebrow>
+      <Eyebrow icon={Zap}>Fuel control and MAF scaling</Eyebrow>
       <Panel className={styles.mafPanel} data-tour="sensors-maf">
         <div className={styles.mafHead}>
-          <span>MAF RECAL STATUS</span>
-          <span className={styles.mafStatus} data-needs-recal={needsMafRecal ? 'true' : 'false'}>{needsMafRecal ? 'Hardware changed' : 'STOCK — OK'}</span>
+          <span>MAF recalibration</span>
+          <span className={styles.mafStatus} data-needs-recal={needsMafRecal ? 'true' : 'false'}>{needsMafRecal ? 'Hardware changed' : 'Stock'}</span>
         </div>
         {needsMafRecal && (
           <div className={styles.mafNote}>
@@ -48,12 +48,12 @@ export function SensorsScreen({ needsMafRecal, chartData, result, children }) {
           </div>
         )}
       </Panel>
-      <div className={styles.scalarLabel}>MAF Scalar</div>
+      <div className={styles.scalarLabel}>MAF scalar</div>
       <div className={styles.scalarRow}>
         <input type="range" aria-label="MAF scalar" data-tour="sensors-scalar" min={0.75} max={1.25} step={0.01} value={mafScalar} onChange={(e) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'mafScalar', value: Number(e.target.value) })} className={styles.scalarSlider} />
         <div className={styles.scalarValue}>{mafScalar.toFixed(2)}</div>
       </div>
-      <ExpandableInfo quiet title="VE tuning vs. MAF tuning — platforms differ">
+      <ExpandableInfo quiet title="VE tuning vs. MAF tuning: platforms differ">
         This sandbox exposes a VE table because that is the clearest way to teach airflow. Real platforms split into two camps.
         <br /><br /><b className={styles.em}>Speed-density platforms</b> (GM via HP Tuners/EFILive) index a VE table by RPM and MAP — exactly the axes here — and you tune VE directly.
         <br /><br /><b className={styles.em}>MAF-based platforms</b> (Nissan via UpRev) barely expose VE at all. Instead you tune a <b className={styles.em}>MAF curve indexed by sensor voltage</b>, whose values map to grams per second, plus the K-fuel multiplier and a fuel compensation table. Same physics, different control surface: on a Nissan you correct airflow by reshaping the MAF curve rather than a VE grid.
@@ -66,7 +66,7 @@ export function SensorsScreen({ needsMafRecal, chartData, result, children }) {
       </ExpandableInfo>
       {result && (
         <Panel tight className={styles.trimPanel} data-tour="sensors-trim">
-          <div className={styles.trimLabel}>FUEL TRIM — LAST PULL</div>
+          <div className={styles.trimLabel}>Fuel trim, last pull</div>
           <ResponsiveContainer width="100%" height={150}>
             <LineChart data={chartData} margin={{ top: 4, right: 12, left: -14, bottom: 0 }}>
               <CartesianGrid stroke="var(--line)" />

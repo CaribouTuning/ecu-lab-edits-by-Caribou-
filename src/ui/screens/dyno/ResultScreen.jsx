@@ -139,8 +139,8 @@ export function afrScale(rows) {
 function afrMiss(d) {
   if (!Number.isFinite(d.afrCommanded) || d.afrCommanded <= 0) return '';
   const pct = (d.afr / d.afrCommanded - 1) * 100;
-  if (Math.abs(pct) < 0.5) return ' · on target';
-  return ` · ${Math.abs(pct).toFixed(1)}% ${pct > 0 ? 'lean' : 'rich'}`;
+  if (Math.abs(pct) < 0.5) return ', on target';
+  return `, ${Math.abs(pct).toFixed(1)}% ${pct > 0 ? 'lean' : 'rich'}`;
 }
 const VALUE_AXIS = { stroke: 'var(--line-hi)', tickLine: false, axisLine: false, tick: { fill: 'var(--ink2)', fontSize: 11 } };
 const TOOLTIP = {
@@ -174,7 +174,7 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
   // The value axis rounded to the tallest of everything drawn, the previous pull included.
   // chartData arrives in the units on screen (EcuLab converts it); only labels are set here.
   const U = useUnits();
-  const whp = U.metric ? 'Wheel kW' : 'WHP';
+  const whp = U.metric ? 'Wheel kW' : 'Wheel hp';
   const powerScale = niceScale(Math.max(1, ...chartData.flatMap((d) => [d.hp, d.torque, d.prevHp, d.prevTorque].filter((v) => Number.isFinite(v)))));
 
   // The dyno cursor. Dyno software reads a curve at one speed: a line you drag along it, the
@@ -223,14 +223,16 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
         )}
         <ResponsiveContainer width="100%" height={200}>
           <LineChart
-            data={chartData} margin={{ top: 4, right: 12, left: -14, bottom: 0 }}
+            // The spark axis below takes 36 px at the right; the same room here keeps one rpm at one
+            // place on both charts.
+            data={chartData} margin={{ top: 4, right: 48, left: -14, bottom: 0 }}
             onClick={handleChartClick} {...dragProps}
           >
             <CartesianGrid {...GRID} />
             <XAxis {...RPM_AXIS} domain={[1500, dynoChartMaxRpm]} ticks={rpmTicks(dynoChartMaxRpm)} />
             <YAxis {...VALUE_AXIS} width={44} {...powerScale} />
             {cursorLine(null)}
-            <Tooltip {...TOOLTIP} formatter={(v, name) => [Math.round(Number(v)), /TQ$|Torque/.test(String(name)) ? `${name}, ${U.torqueUnit}` : `${name}, ${U.powerUnit}`]} />
+            <Tooltip {...TOOLTIP} formatter={(v, name) => [Math.round(Number(v)), /torque$/i.test(String(name)) ? `${name}, ${U.torqueUnit}` : `${name}, ${U.powerUnit}`]} />
             {/* Above the chart, where it is read first: at the foot of a small screen it was missed. */}
             <Legend verticalAlign="top" height={26} iconType="plainline" wrapperStyle={{ fontSize: 12.5 }} />
             {bands.map((b) => (
@@ -239,8 +241,8 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
                 shape={(shapeProps) => <Band {...shapeProps} band={b} onSelectRpm={onSelectRpm} />}
               />
             ))}
-            {ghostLabel && <Line dataKey="prevHp" name={`${ghostLabel} ${whp}`} stroke="var(--acc)" strokeWidth={1.5} strokeDasharray="5 4" opacity={0.5} dot={false} isAnimationActive={false} />}
-            {ghostLabel && <Line dataKey="prevTorque" name={`${ghostLabel} TQ`} stroke="var(--data2)" strokeWidth={1.5} strokeDasharray="5 4" opacity={0.5} dot={false} isAnimationActive={false} />}
+            {ghostLabel && <Line dataKey="prevHp" name={`${ghostLabel}, wheel ${U.metric ? 'kW' : 'hp'}`} stroke="var(--acc)" strokeWidth={1.5} strokeDasharray="5 4" opacity={0.5} dot={false} isAnimationActive={false} />}
+            {ghostLabel && <Line dataKey="prevTorque" name={`${ghostLabel}, torque`} stroke="var(--data2)" strokeWidth={1.5} strokeDasharray="5 4" opacity={0.5} dot={false} isAnimationActive={false} />}
             <Line dataKey="hp" name={whp} stroke="var(--acc)" strokeWidth={2} dot={false} isAnimationActive={false} />
             <Line dataKey="torque" name="Torque" stroke="var(--data2)" strokeWidth={2} dot={false} isAnimationActive={false} />
             {at && <ReferenceDot x={at.rpm} y={at.hp} r={4.5} fill="var(--acc)" stroke="var(--bg)" strokeWidth={2} />}
@@ -281,7 +283,7 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             {cursorLine('afr')}
             {/* Mixture and spark on their own scales: on one axis, AFR around 12 against
                 timing up to 30 degrees drew the mixture as a flat line. */}
-            <YAxis {...VALUE_AXIS} yAxisId="afr" width={44} {...afrAxis} tickFormatter={(v) => Number(v).toFixed(1)} />
+            <YAxis {...VALUE_AXIS} yAxisId="afr" width={44} interval={0} {...afrAxis} tickFormatter={(v) => Number(v).toFixed(1)} />
             <YAxis {...VALUE_AXIS} yAxisId="deg" orientation="right" width={36} tickFormatter={(v) => `${v}°`} />
             <Tooltip {...TOOLTIP} formatter={(v, name) => [Number(v).toFixed(1), /Timing/.test(String(name)) ? `${name}, ° BTDC` : `${name}, :1`]} />
             <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
@@ -311,8 +313,8 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
           {/* The verb agrees as well as the noun: pluralising only `finding` left
               the singular reading "1 finding apply to the whole pull". */}
           {wholePullCount === 1
-            ? '1 finding applies to the whole pull — open the log'
-            : `${wholePullCount} findings apply to the whole pull — open the log`}
+            ? '1 finding applies to the whole pull: open the log'
+            : `${wholePullCount} findings apply to the whole pull: open the log`}
         </button>
       )}
     </>

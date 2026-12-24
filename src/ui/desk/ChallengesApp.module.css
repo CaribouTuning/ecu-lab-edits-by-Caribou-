@@ -11,8 +11,9 @@
 .card {
   padding: var(--sp-md) var(--sp-lg);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--panel2);
+  /* A pane, as the Jobs app's cards are. */
+  border-radius: 14px;
+  background: var(--glass-soft);
 }
 
 .card[data-active] { border-color: var(--acc); }
@@ -25,11 +26,10 @@
   align-items: center;
   gap: 4px;
   font-size: var(--fs-micro);
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 700;
 }
 .passed { color: var(--acc-ink); }
-.active { color: var(--acc-ink); padding: 2px 8px; border-radius: var(--r-sm); background: var(--acc-bg); }
+.active { color: var(--acc-ink); padding: 2px 8px; border-radius: 999px; background: var(--acc-bg); }
 
 .car { margin-top: 2px; font-size: var(--fs-xs); font-weight: 700; color: var(--ink2); }
 .goal { margin: var(--sp-sm) 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink); }
@@ -43,14 +43,14 @@
   margin-top: var(--sp-md);
   padding: var(--sp-sm) var(--sp-md);
   border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
+  border-radius: 10px;
   font-size: var(--fs-sm);
   color: var(--ink);
 }
 
 .grade { scroll-margin: 64px 0 16px; display: flex; flex-direction: column; gap: var(--sp-xs); margin: var(--sp-md) 0 0; padding: 0; list-style: none; }
 .result { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--sp-sm); font-size: var(--fs-xs); line-height: 1.45; }
-.verdict { font-weight: 800; letter-spacing: 0.08em; color: var(--warn-ink); }
+.verdict { font-weight: 700; color: var(--warn-ink); }
 .result[data-pass] .verdict { color: var(--acc-ink); }
 .label { font-weight: 700; color: var(--ink); }
 .measured, .how { grid-column: 2; color: var(--ink2); }

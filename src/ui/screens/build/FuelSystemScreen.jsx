@@ -56,10 +56,10 @@ export function FuelSystemScreen({ active, onToggle }) {
       icon={Fuel} label="Fuel System"
       sub={`${flexTank ? `Flex E${Math.round(build.ethanolPct ?? 0)}` : FUEL_CHOICES[octaneIdx].label}, ${injectorLabel(injIdx, stockInjectorIdx(build))}`}
     >
-      <div className={styles.label}>Fuel Octane</div>
-      <Seg variant="rule" equal label="Fuel Octane" options={FUEL_ORDER.map((i) => ({ label: FUEL_CHOICES[i].label, id: FUEL_CHOICES[i].label }))} value={FUEL_CHOICES[octaneIdx].label} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'octaneIdx', value: FUEL_CHOICES.findIndex((o) => o.label === v) })} />
+      <div className={styles.label}>Fuel octane</div>
+      <Seg variant="rule" equal label="Fuel octane" options={FUEL_ORDER.map((i) => ({ label: FUEL_CHOICES[i].label, id: FUEL_CHOICES[i].label }))} value={FUEL_CHOICES[octaneIdx].label} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'octaneIdx', value: FUEL_CHOICES.findIndex((o) => o.label === v) })} />
       <SetupNote paths={['config.stoichMode']} />
-      <ExpandableInfo title="What Fuel Octane actually does — and what E85 costs you">
+      <ExpandableInfo title="What Fuel octane actually does, and what E85 costs you">
         Octane measures a fuel's resistance to auto-igniting under heat and pressure before the spark fires it — not energy content or "power." Higher octane tolerates more cylinder pressure and temperature before knock, letting a tuner run more advance or more boost safely. It does not add power on its own; it raises the ceiling for how much timing/boost you can use before knock becomes the limit. The number on the pump is the average of two lab tests, (RON + MON) ÷ 2; how your engine weighs them depends on how hot its charge runs for its pressure (Learn article 5), which is why boosted, direct-injected engines get more from a high-octane fuel than its pump number suggests.
         <br /><br /><b className={styles.em}>E85 is not a free upgrade.</b> Its stoichiometric point is about 9.8:1, not gasoline's 14.7:1 — so hitting the same lambda takes roughly <b className={styles.emAcc}>1.43× the fuel volume</b>. Switch to E85 without upsizing injectors and you will run out of duty cycle long before you cash in that knock margin. Watch the duty preview on <b className={styles.em}>TUNE &rsaquo; Injectors</b> change the moment you select it.
         <br /><br />That trade — huge knock resistance, huge fuel demand — is exactly why serious E85 builds pair it with bigger injectors and a bigger pump, and why "just run E85" is not a shortcut around a fuel system.
@@ -71,7 +71,7 @@ export function FuelSystemScreen({ active, onToggle }) {
           <input type="range" min={0} max={85} step={1} value={build.ethanolPct ?? 0} aria-label="Ethanol content in the tank"
             className={styles.slider}
             onChange={(e) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'ethanolPct', value: Number(e.target.value) })} />
-          <Toggle label="Ethanol content sensor" sub="Tells the ECU what blend is actually in the tank — needed for flex fuelling on TUNE › FUEL"
+          <Toggle label="Ethanol content sensor" sub="Tells the ECU what blend is actually in the tank: needed for flex fuelling on TUNE › FUEL"
             checked={!!sensorHw.flex} onChange={(v) => setSensors({ flex: v })} />
           <SetupNote paths={['config.flexEnabled']} okText="The ECU reads this sensor and fuels for the blend it measures." />
         </>
@@ -85,7 +85,7 @@ export function FuelSystemScreen({ active, onToggle }) {
           <br /><br />Swap one for the other and the fuel tables stay the engine&apos;s own: re-tune after the change, as you would on a real conversion.
         </ExpandableInfo>
 
-      <div className={styles.labelSpaced}>Fuel Injectors</div>
+      <div className={styles.labelSpaced}>Fuel injectors</div>
       <PickList options={INJECTOR_OPTS.map((o, i) => ({ label: injectorLabel(i, stockInjectorIdx(build)), value: String(i) }))} value={String(injIdx)} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'injIdx', value: Number(v) })} columns={3} />
 
       {build.engineConfig?.injection === 'direct' && (
@@ -111,12 +111,12 @@ export function FuelSystemScreen({ active, onToggle }) {
         </>
       )}
 
-      <div className={styles.labelSpaced}>Fuel Pump</div>
+      <div className={styles.labelSpaced}>Fuel pump</div>
       <PickList options={PUMP_OPTS.map((o) => ({ label: o.label, value: o.id }))} value={PUMP_OPTS[fuelSystem.pumpIdx]?.id} onChange={(v) => setFs({ pumpIdx: PUMP_OPTS.findIndex((o) => o.id === v) })} />
-      <div className={styles.labelSpaced}>Pressure Regulation</div>
+      <div className={styles.labelSpaced}>Pressure regulation</div>
       <Seg variant="rule" label="Pressure regulation" options={REGULATOR_OPTS.map((o) => ({ id: o.id, label: o.label }))} value={fuelSystem.regulator} onChange={(v) => setFs({ regulator: v })} equal />
       <SetupNote paths={['injector.pressureComp']} />
-      <div className={styles.labelSpaced}>Base Fuel Pressure</div>
+      <div className={styles.labelSpaced}>Base fuel pressure</div>
       <Seg variant="rule" label="Base fuel pressure" options={[250, 300, 350, 400].map((k) => ({ id: k, label: U.metric ? `${(k / 100).toFixed(1)} bar` : `${(k / 6.895).toFixed(0)} psi` }))} value={fuelSystem.basePressureKpa} onChange={(v) => setFs({ basePressureKpa: Number(v) })} equal />
       <SetupNote paths={['injector.refPressureKpa']} />
       <ExpandableInfo title="Pump, regulator and why pressure is fuel">

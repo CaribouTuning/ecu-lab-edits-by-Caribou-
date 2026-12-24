@@ -88,7 +88,7 @@ export function HistoryScreen() {
   if (runs.length === 0) {
     return (
       <>
-        <Eyebrow icon={History}>Run History</Eyebrow>
+        <Eyebrow icon={History}>Run history</Eyebrow>
         <div className={styles.empty}>
           No pulls yet. Run a dyno pull and it lands here, with every pull after it.
         </div>
@@ -98,7 +98,7 @@ export function HistoryScreen() {
 
   return (
     <>
-      <Eyebrow icon={History}>Run History</Eyebrow>
+      <Eyebrow icon={History}>Run history</Eyebrow>
       <ul className={styles.list}>
         {rows.map(({ run, prev, tone, changed, pinned, deltaText, when, spark }) => (
           <li key={run.id} className={styles.row} data-pinned={pinned}>

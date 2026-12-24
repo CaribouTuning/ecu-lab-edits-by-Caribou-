@@ -52,11 +52,11 @@ function PairRows({ point: p }) {
         : `${p.map} kPa manifold: table and engine agree at ${p.ve}%`,
       ok: Math.abs(p.veTable - p.ve) / Math.max(1, p.ve) < 0.03 },
     { id: 'timing', k: 'Timing', asked: `${p.commandedTiming}°`, got: `${p.timing}°`,
-      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}° — too advanced for this cylinder pressure` : 'ran your commanded value',
+      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}°: too advanced for this cylinder pressure` : 'ran your commanded value',
       ok: !p.knock },
     { id: 'mixture', k: 'Mixture', asked: `${p.afrCommanded}:1`, got: `${p.afr}:1`,
-      note: p.fuelLimited ? 'injectors out of time — mixture leaned out on its own'
-        : p.richRisk ? 'far richer than commanded — check injector scaling'
+      note: p.fuelLimited ? 'injectors out of time, so the mixture leaned out on its own'
+        : p.richRisk ? 'far richer than commanded: check injector scaling'
           : `lambda ${p.lambda}, best power here is ${p.bestAfr}:1`,
       ok: !p.fuelLimited && !p.richRisk && !p.leanRisk },
   ];
@@ -124,15 +124,15 @@ export function DataScreen() {
   const riskNotes = [
     utilisationTone(busiest.duty) === 'danger' && {
       key: 'injectors',
-      text: `${busiest.port ? 'Port injectors' : 'Injectors'} at the limit — ${busiest.pw} ms of the ${(120000 / shown.rpm).toFixed(1)} ms available.`,
+      text: `${busiest.port ? 'Port injectors' : 'Injectors'} at the limit: ${busiest.pw} ms of the ${(120000 / shown.rpm).toFixed(1)} ms available.`,
     },
     shown.egtRisk && {
       key: 'heat',
-      text: 'Exhaust running hot — retard and lean mixture are what put it there.',
+      text: 'Exhaust running hot: retard and lean mixture are what put it there.',
     },
     shown.pressureRisk && {
       key: 'pressure',
-      text: 'Past what stock pistons and rods take — a mechanical limit, not detonation.',
+      text: 'Past what stock pistons and rods take: a mechanical limit, not detonation.',
     },
   ].filter(Boolean);
   const bad = shown.knock || shown.fuelLimited || shown.leanRisk || shown.richRisk || shown.pressureRisk;
@@ -193,7 +193,7 @@ export function DataScreen() {
     <>
       <Eyebrow icon={Info}>Datalog</Eyebrow>
       <div className={styles.intro}>
-        Every point of the pull, one at a time. Each line pairs <b className={styles.em}>what you asked for</b> with <b className={styles.em}>what the engine actually did</b> — a mismatch is the ECU telling you something.
+        Every point of the pull, one at a time. Each line pairs <b className={styles.em}>what you asked for</b> with <b className={styles.em}>what the engine actually did</b>. Where they differ, the ECU is telling you something.
       </div>
 
       {/* Native range, not a hand-built drag surface: keyboard, touch, pointer and
@@ -228,7 +228,7 @@ export function DataScreen() {
 
       <div className={styles.card} data-tone={tone}>
         <div className={styles.cardHead}>
-          <span className={styles.cardRpm}>{shown.rpm} RPM</span>
+          <span className={styles.cardRpm}>{shown.rpm.toLocaleString('en-US')} rpm</span>
           <span className={styles.cardStat}>{`${U.fmtWheel(shown.hp)}, ${U.fmtTorque(shown.torque)}`}</span>
         </div>
         <div className={styles.gauges}>
@@ -300,7 +300,7 @@ export function DataScreen() {
            like every other action. */
         <div className={styles.buildWrap}>
           <Button onClick={buildHistogram}>
-            BUILD HISTOGRAM FROM THIS PULL
+            Build histogram from this pull
           </Button>
         </div>
       ) : (
@@ -332,12 +332,12 @@ export function DataScreen() {
           <div className={styles.legend}>Cells show % airflow error (blank = not visited during this pull). Rows are MAP kPa, columns RPM.</div>
           <div className={styles.actions}>
             <Button style={{ flex: 2 }} onClick={applyHistogram}>
-              APPLY CORRECTIONS TO VE
+              Apply corrections to VE
             </Button>
             {/* Not `danger`: discarding throws away a histogram that
                 BUILD HISTOGRAM regenerates from the same pull. */}
             <Button variant="ghost" style={{ flex: 1 }} onClick={() => dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'histogram', value: null })}>
-              DISCARD
+              Discard
             </Button>
           </div>
         </div>

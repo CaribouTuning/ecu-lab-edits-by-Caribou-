@@ -24,10 +24,10 @@ export function ChallengeBar({ challenge, running, onGrade, onLeave }) {
   return (
     <section className={styles.bar} aria-label="Challenge">
       <Trophy size={14} aria-hidden="true" className={styles.icon} />
-      <span className={styles.tag}>CHALLENGE</span>
+      <span className={styles.tag}>Challenge</span>
       <span className={styles.title}>{challenge.title}</span>
-      <Button size="sm" onClick={onGrade} disabled={running}>GRADE</Button>
-      <Button size="sm" variant="ghost" onClick={onLeave}>LEAVE</Button>
+      <Button size="sm" onClick={onGrade} disabled={running}>Grade</Button>
+      <Button size="sm" variant="ghost" onClick={onLeave}>Leave</Button>
     </section>
   );
 }

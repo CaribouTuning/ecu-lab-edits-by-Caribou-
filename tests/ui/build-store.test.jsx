@@ -232,12 +232,12 @@ describe('opening and dismissing the overwrite prompt', () => {
       .map((o) => o.value)
       .find((v) => v && v !== seed.id && v !== '__custom__');
     fireEvent.change(picker, { target: { value: other } });
-    expect(screen.getByRole('button', { name: /^LOAD / })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Load / })).toBeTruthy();
     expect(headerEngineName()).toBe(seed.name);
 
     // Backing out of the prompt is not a hardware edit either.
-    fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }));
-    expect(screen.queryByRole('button', { name: /^LOAD / })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: /^Load / })).toBeNull();
     expect(headerEngineName()).toBe(seed.name);
   });
 });
@@ -452,12 +452,12 @@ describe('applying a fuel-trim histogram', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
-    fireEvent.click(screen.getByRole('button', { name: 'BUILD HISTOGRAM FROM THIS PULL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build histogram from this pull' }));
 
     // Guard: BUILD HISTOGRAM swaps its own button for an APPLY/DISCARD pair only once
     // `histogram` is actually set. If that click's handler were missing, this query
     // would throw instead of silently finding nothing.
-    const applyBtn = screen.getByRole('button', { name: 'APPLY CORRECTIONS TO VE' });
+    const applyBtn = screen.getByRole('button', { name: 'Apply corrections to VE' });
     const veBefore = tune.ve;
 
     fireEvent.click(applyBtn);
@@ -593,8 +593,8 @@ describe('every segmented control', () => {
     // treat `max-height: 0` as hidden (only display:none/hidden/aria-hidden are
     // excluded), so this first count already picks up every Seg on BUILD: three on
     // EngineScreen (Configuration, Block Material, Head Material), one on
-    // InductionScreen (Compressor Size), one on FuelSystemScreen (Fuel Octane) and
-    // one on BoltonsScreen (Exhaust Diameter) — six — regardless of which section is
+    // InductionScreen (Compressor Size), one on FuelSystemScreen (Fuel octane) and
+    // one on BoltonsScreen (Exhaust diameter) — six — regardless of which section is
     // open.
     // BUILD is the engine stand's build software, one part of the engine at a time (its
     // Engine part is a picker and a form, with no segmented control on it).

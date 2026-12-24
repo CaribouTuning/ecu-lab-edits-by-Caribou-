@@ -34,5 +34,5 @@ export const TUTORIAL = {
   outcomes: QUICK_OUTCOMES,
   chapters: QUICK_CHAPTERS,
   lessons: numbered(QUICK_CHAPTERS),
-  doneLabel: 'START TUNING',
+  doneLabel: 'Start tuning',
 };

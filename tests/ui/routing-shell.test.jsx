@@ -72,7 +72,7 @@ describe('a deep link on a cold load', () => {
     mount();
 
     expect(screen.queryByRole('button', { name: /^Sandbox/ })).toBeNull();
-    expect(screen.getByText('Ignition Timing')).toBeTruthy();
+    expect(screen.getByText('Ignition timing')).toBeTruthy();
   });
 
   it('lands on the tab when the section is stale, rather than on nothing', () => {
@@ -98,7 +98,7 @@ describe('clicking a tab', () => {
     // Sub-tab strips are part of the address too, one level down.
     fireEvent.click(screen.getByRole('button', { name: 'Spark' }));
     expect(window.location.hash).toBe('#/tune/spark');
-    expect(screen.getByText('Ignition Timing')).toBeTruthy();
+    expect(screen.getByText('Ignition timing')).toBeTruthy();
   });
 
   it('opens each tab on its first section, the way the old per-tab defaults did', () => {
@@ -132,11 +132,11 @@ describe('clicking a tab', () => {
     launch();
     goTo('TUNE');
     const views = {
-      'Airflow (VE)': 'Volumetric Efficiency',
-      Spark: 'Ignition Timing',
+      'Airflow (VE)': 'Volumetric efficiency',
+      Spark: 'Ignition timing',
       Fuel: 'Air-Fuel Ratio Target',
       Injectors: 'Injectors',
-      Sensors: 'Fuel Control & MAF Scaling',
+      Sensors: 'Fuel control and MAF scaling',
     };
     for (const [tabLabel, ownEyebrow] of Object.entries(views)) {
       fireEvent.click(screen.getByRole('button', { name: tabLabel }));
@@ -170,7 +170,7 @@ describe('the back button', () => {
   it('returns to the previous screen', async () => {
     launch();
     goTo('TUNE');
-    expect(screen.getByText('Volumetric Efficiency')).toBeTruthy();
+    expect(screen.getByText('Volumetric efficiency')).toBeTruthy();
 
     // Tune was opened from the laptop's desktop, so that is where back goes.
     window.history.back();

@@ -99,8 +99,8 @@ export function BoltonsScreen({ active, onToggle }) {
       </ExpandableInfo>
       </div>
 
-      <div className={styles.label}>Exhaust Diameter</div>
-      <Seg variant="rule" equal label="Exhaust Diameter" options={EXHAUST_DIA_OPTS.map((o) => ({ label: U.metric ? U.fmtLength(o.dia) : o.label, id: o.label }))} value={EXHAUST_DIA_OPTS[exhaustDiaIdx].label} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'exhaustDiaIdx', value: EXHAUST_DIA_OPTS.findIndex((o) => o.label === v) })} />
+      <div className={styles.label}>Exhaust diameter</div>
+      <Seg variant="rule" equal label="Exhaust diameter" options={EXHAUST_DIA_OPTS.map((o) => ({ label: U.metric ? U.fmtLength(o.dia) : o.label, id: o.label }))} value={EXHAUST_DIA_OPTS[exhaustDiaIdx].label} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'exhaustDiaIdx', value: EXHAUST_DIA_OPTS.findIndex((o) => o.label === v) })} />
       <div className={styles.idealNote} data-testid="exhaust-sizing">
         {sizing
           ? <>This pipe costs about {(sizing.fitted * 100).toFixed(1)}% of full power{sizing.boosted ? ' at full boost' : ''}. The smallest that costs under 1%: {U.metric ? U.fmtLength(sizing.freeDia) : `${sizing.freeDia.toFixed(1)} in`}.</>
