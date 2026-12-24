@@ -27,6 +27,7 @@ import { loadFor, needsAirmass, readEcuTable, truthReader } from './layouts.js';
 import { CURVE_RPM, IDLE_COLUMN_MAX_RPM, LOAD, OPEN_LOOP_KPA, RPM, SPARK_MIN_DEG } from './tables.js';
 import { ecuSweepEvents } from './ecu/ecuEvents.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
+import { knockLearnActive, stepKnockLearn } from './ecu/knockLearn.js';
 import { setupCause, setupFixText } from './ecu/fuelCauses.js';
 import { ecuDemandPoint, ecuSteadyPoint } from './ecu/strategy.js';
 import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
@@ -237,7 +238,7 @@ export function dutyPreviewRpm(derived) {
  *
  * @param {object} input
  * @returns {{points: object[], events: object[], wear: object, peakHp: number, peakTq: number, loadKpa: number, needsMafRecal: boolean,
- *   failure?: {rpm: number, part: import('./damage.js').Part, title: string, cause: string}|null}}
+ *   knockLearn?: number, failure?: {rpm: number, part: import('./damage.js').Part, title: string, cause: string}|null}}
  */
 export function simulateSweep({
   loadKpa, ve, veTruth, timing, afr, turboOn, boostCurve, octaneLabel,
@@ -264,6 +265,11 @@ export function simulateSweep({
   const nc = ecu && nitrous ? ecu.cond.nitrous : null;
   let bottle = nc ? { massKg: (nitrous.bottleLb ?? 10) * 0.45359237, tempK: nc.bottleK } : null;
   const dtPerPoint = SWEEP_STEP_RPM / ECU_COEFF.DYNO_SWEEP_RPM_PER_S;
+  // GM's learned blend toward the low-octane table, carried from point to point: each point
+  // runs on what the ones before it taught. `learned[i]` is the value after point i.
+  const learns = !!ecu && knockLearnActive(ecu.cal, ecuHw, ecu.cond);
+  let learn = learns ? ecu.cond.knockLearn : 0;
+  const learned = [];
   for (let rpm = SWEEP_START_RPM; rpm <= endRpm; rpm += SWEEP_STEP_RPM) {
     // One speed only (the Physics page's cylinder at the speed it shows): the rest are skipped.
     if (onlyRpm != null && rpm !== onlyRpm) continue;
@@ -273,8 +279,12 @@ export function simulateSweep({
       const cond = bottle
         ? { ...ecu.cond, nitrous: { ...nc, armed: nc.armed && bottle.massKg > 0, bottleK: bottle.tempK } }
         : ecu.cond;
-      const pt = ecuSteadyPoint({ cal: ecu.cal, hw: ecuHw, cond, tables: { ve, timing, afr, layout }, rpm, loadKpa, traceCycle: rpm === traceRpm });
+      const pt = ecuSteadyPoint({ cal: ecu.cal, hw: ecuHw, cond: learns ? { ...cond, knockLearn: learn } : cond, tables: { ve, timing, afr, layout }, rpm, loadKpa, traceCycle: rpm === traceRpm });
       points.push(pt);
+      if (learns) {
+        learn = stepKnockLearn(learn, { knockRetardDeg: pt.knockPull, rpm, mapKpa: pt.sensedMap ?? pt.map, ectC: pt.sensedEct, iatC: pt.sensedIat, dt: dtPerPoint });
+        learned.push(learn);
+      }
       if (bottle && pt.nitrousLbMin > 0) {
         bottle = stepBottle(bottle, (pt.nitrousLbMin * 0.45359237 / 60) * dtPerPoint, dtPerPoint, {
           heater: !!nitrous.heater, setK: nc.setK ?? nc.bottleK, ambientK: ecu.cond.env.ambientK,
@@ -1030,7 +1040,7 @@ export function simulateSweep({
   // A run that never fires is motored by the dyno: it made no power, not less than none.
   const peakHp = Math.max(0, ...points.map((p) => p.hp));
   const peakTq = Math.max(0, ...points.map((p) => p.torque));
-  return { points, events, wear, peakHp, peakTq, loadKpa, needsMafRecal, ...(health ? { failure } : {}) };
+  return { points, events, wear, peakHp, peakTq, loadKpa, needsMafRecal, ...(health ? { failure } : {}), ...(learns ? { knockLearn: learned[points.length - 1] ?? learn } : {}) };
 }
 
 /**

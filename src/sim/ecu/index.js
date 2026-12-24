@@ -16,6 +16,7 @@ export * from './ecuTables.js';
 export * from './faultCodes.js';
 export * from './fuelBlend.js';
 export * from './fuelCauses.js';
+export * from './knockLearn.js';
 export * from './knockSensor.js';
 export * from './liveEcu.js';
 export * from './sensors.js';
