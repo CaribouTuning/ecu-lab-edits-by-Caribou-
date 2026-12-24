@@ -709,7 +709,7 @@ export function flameDevelopmentDeg(airG, n2oG) {
  * @param {number} input.lambda delivered lambda
  * @param {{lhv: number, octane: number, stoich: number}} input.fuel
  * @param {import('./engine.js').DerivedEngine} input.derived
- * @param {{intakeAdvDeg?: number, exhaustRetDeg?: number}} [input.cam] where the cam
+ * @param {{intakeAdvDeg?: number, exhaustRetDeg?: number, ivcAbdcDeg?: number, overlapDeg?: number}} [input.cam] where the cam
  *   phasers have put the camshafts, crank degrees from their parked position. Advancing
  *   the intake closes the intake valve earlier (more effective compression, more
  *   trapped charge at low speed) and opens it earlier into the exhaust stroke (more
@@ -732,9 +732,10 @@ export function cycleInputsFor({
   const intakeAdv = cam?.intakeAdvDeg ?? 0;
   const exhaustRet = cam?.exhaustRetDeg ?? 0;
   // The installed cam's closing (deriveEngine), moved earlier by an intake phaser's advance.
-  const ivcAbdc = (derived.ivcAbdcDeg ?? ivcAfterBdcDeg(derived.camDuration)) - intakeAdv;
+  // A variable-lift setting brings its own lobe's closing and overlap (lift.js `camStateOf`).
+  const ivcAbdc = (cam?.ivcAbdcDeg ?? derived.ivcAbdcDeg ?? ivcAfterBdcDeg(derived.camDuration)) - intakeAdv;
   const vIvc = cylinderVolumeM3(-180 + ivcAbdc, clearanceM3, sweptM3, COEFF.ROD_RATIO);
-  const overlapDeg = Math.max(0, (derived.overlapDeg || 0) + intakeAdv + exhaustRet);
+  const overlapDeg = Math.max(0, (cam?.overlapDeg ?? (derived.overlapDeg || 0)) + intakeAdv + exhaustRet);
 
   const residualFrac = residualFraction({
     mapKpa, empKpa, overlapDeg, compression: derived.compression,
