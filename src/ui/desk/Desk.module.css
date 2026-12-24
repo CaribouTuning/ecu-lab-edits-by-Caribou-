@@ -354,7 +354,7 @@
   .search { width: auto; }
   .taskbar { height: calc(30px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
   .titleBar { padding-left: max(10px, env(safe-area-inset-left)); }
-  .pageBar { padding-top: env(safe-area-inset-top); height: calc(46px + env(safe-area-inset-top)); }
+  .pageBar { box-sizing: border-box; min-height: 0; padding-top: env(safe-area-inset-top); padding-bottom: 0; height: calc(50px + env(safe-area-inset-top)); }
 }
 /* On its side there is height for one row of apps, not two. */
 @media (max-height: 500px) {
@@ -447,7 +447,8 @@
 /* The app's last line clears the phone's own home indicator. */
 .phoneApp > .windowBody { padding-bottom: env(safe-area-inset-bottom); }
 @media (max-height: 500px) {
-  .appGrid { grid-template-columns: repeat(4, 96px); justify-content: center; padding-top: 18px; }
+  /* Clear of the dock, which stands along the right edge here. */
+  .appGrid { grid-template-columns: repeat(4, minmax(0, 96px)); justify-content: center; padding-top: 18px; padding-right: calc(116px + env(safe-area-inset-right)); }
   .dock { left: auto; right: max(10px, env(safe-area-inset-right)); top: 10px; bottom: 10px; flex-direction: column; justify-content: center; padding: 14px 12px; }
 }
 
@@ -488,6 +489,11 @@
   box-shadow: inset 0 1px 0 var(--glass-hi), 0 2px 6px var(--glass-shade);
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
+/* On a touch screen, more to hit than is drawn: the buttons stay slim, their edges do not. */
+@media (pointer: coarse) {
+  .nextGo { position: relative; }
+  .nextGo::after { content: ''; position: absolute; inset: -8px -4px; }
+}
 .nextGo:hover { filter: brightness(1.08); }
 .nextGo:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* On the laptop it is the Mac's: its own greys, under the menu of the window below it. */
@@ -519,7 +525,7 @@
    the engine's status line steps aside (the laptop shows it), and a station's page holds
    still so the station lays its screen and console side by side (Station.module.css). */
 @media (max-height: 500px) and (orientation: landscape) {
-  .pageBar { height: calc(36px + env(safe-area-inset-top)); }
+  .pageBar { box-sizing: border-box; min-height: 0; padding-top: env(safe-area-inset-top); padding-bottom: 0; height: calc(40px + env(safe-area-inset-top)); }
   .pageTitle { font-size: var(--fs-md); }
   .back { height: 28px; }
   .pageBody > [data-strip] { display: none; }
