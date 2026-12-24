@@ -708,6 +708,16 @@ export function buildShopScene(stage, init) {
     shopFilm(stage.renderer);
     stage.renderer.toneMappingExposure = 1.2;
     root.add(baked.shell, baked.dress, baked.over, ...stations);
+    // The floor socket the dyno cart's cable runs to (shop.py: dc_cable's end).
+    const socket = new THREE.Group();
+    const alloy = new THREE.MeshStandardMaterial({ color: W.metalLight, roughness: 0.45, metalness: 0.9 });
+    const cover = new THREE.MeshStandardMaterial({ color: W.plastic, roughness: 0.7 });
+    socket.add(box(0.22, 0.012, 0.22, W.metalLight, { y: 0.006, mat: alloy, edge: false }));
+    socket.add(box(0.15, 0.02, 0.15, W.plastic, { y: 0.014, mat: cover, edge: false }));
+    socket.add(box(0.06, 0.045, 0.045, W.plastic, { x: 0.045, y: 0.03, z: 0.015, mat: cover, edge: false }));
+    socket.position.set(-3.64, 0, 2.33);
+    socket.rotation.y = -0.1;
+    root.add(socket);
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
       const mirror = createFloorMirror(stage, [baked.shell, baked.over]);
       stage.before = mirror.draw;
