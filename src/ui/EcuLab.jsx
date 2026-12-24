@@ -99,6 +99,17 @@ import { EngineStart } from './screens/build/EngineStart.jsx';
 import { ResultScreen } from './screens/dyno/ResultScreen.jsx';
 import { ScoreScreen } from './screens/dyno/ScoreScreen.jsx';
 
+/** Which mode this tab was last in, so a reload (or a phone reopening a page it dropped) goes back to it. */
+const MODE_KEY = 'ecu-lab-mode';
+const lastMode = () => { try { return window.sessionStorage.getItem(MODE_KEY); } catch { return null; } };
+
+/** The career's save, or a new shop. A save this build cannot read is set aside, not written over. */
+async function openCareer() {
+  const saved = await loadShop();
+  if (saved && !canReadCareer(saved)) backupShop(saved);
+  return reviveCareer(saved);
+}
+
 /** The tabs that need an engine; the laptop's reading apps do not. */
 const ENGINE_TABS = ['build', 'tune', 'live', 'dyno', 'physics'];
 
@@ -1024,6 +1035,26 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     return () => clearTimeout(t);
   }, [career, carOnBay, tuneOnBay]);
 
+  // Reloaded in the middle of CAREER, on a page both modes have: the job's car comes back to the
+  // bench and the page stays where it was. Without this it opened as SANDBOX with no engine, and
+  // the job looked lost.
+  const [resuming, setResuming] = useState(() => mode !== 'career' && ['app', 'desk', 'bay', 'messages'].includes(route.view) && lastMode() === 'career');
+  useEffect(() => {
+    if (!resuming) return undefined;
+    let cancelled = false;
+    (async () => {
+      const c = await openCareer();
+      if (cancelled) return;
+      dispatch({ type: ACTIONS.ENTER_CAREER, career: c });
+      setResuming(false);
+    })();
+    return () => { cancelled = true; };
+  }, [resuming, dispatch]);
+  useEffect(() => {
+    if (resuming) return;
+    try { window.sessionStorage.setItem(MODE_KEY, mode); } catch { /* private mode: a reload opens SANDBOX */ }
+  }, [resuming, mode]);
+
   // Opening the shop, from the start screen or straight from a `#/shop` link: load the
   // save (or start one) and put its car on the bay. SANDBOX's car is set aside, whole,
   // until the player goes back to it. A CAREER screen reached any other way (a link
@@ -1032,13 +1063,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     if (appView === 'shop' && mode !== 'career') {
       let cancelled = false;
       (async () => {
-        let c = career;
-        if (!c) {
-          const saved = await loadShop();
-          // A save this build cannot read is set aside, not written over.
-          if (saved && !canReadCareer(saved)) backupShop(saved);
-          c = reviveCareer(saved);
-        }
+        const c = career ?? await openCareer();
         if (cancelled) return;
         dispatch({ type: ACTIONS.ENTER_CAREER, career: c });
         // You start stood in your shop, the laptop shut on the desk in front of you.
@@ -1047,9 +1072,9 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
       return () => { cancelled = true; };
     }
     // Pops's messages are CAREER's.
-    if (appView === 'messages' && mode !== 'career') navigate({ view: 'desk', tab: null, section: null });
+    if (appView === 'messages' && mode !== 'career' && !resuming) navigate({ view: 'desk', tab: null, section: null });
     return undefined;
-  }, [appView, mode, tab, career, dispatch, navigate]);
+  }, [appView, mode, tab, career, resuming, dispatch, navigate]);
 
   // Cmd/Ctrl+Z and Cmd+Shift+Z / Ctrl+Y. This lives here rather than in AppShell,
   // whose header is explicit that the shell owns chrome only and never dispatches to
@@ -1422,7 +1447,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   }
   // Until ENTER_CAREER has landed the bench still holds SANDBOX's car, so the shop
   // waits for it rather than offering to work on the wrong one.
-  if (appView === 'shop' && !inCareer) return <div style={{ minHeight: 'var(--app-h, 100dvh)', background: 'var(--bg)' }} />;
+  if ((appView === 'shop' && !inCareer) || (resuming && !inCareer)) return <div style={{ minHeight: 'var(--app-h, 100dvh)', background: 'var(--bg)' }} />;
   if (appView === 'tutorial') {
     return (
       // From CAREER the tutorial was a detour: back to the shop.

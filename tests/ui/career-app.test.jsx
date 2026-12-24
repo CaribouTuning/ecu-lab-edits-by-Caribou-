@@ -159,4 +159,23 @@ describe('CAREER in the app', () => {
     await openJobBoard();
     expect(screen.getByRole('button', { name: /Work on the car/ })).toBeTruthy();
   });
+
+  it('a reload in the middle of a job stays on the page, with the customer’s car and the work on it', async () => {
+    const first = render(<EcuLab blankStart />);
+    await openShop();
+    tab('Customers');
+    fireEvent.click(screen.getByRole('button', { name: "Take Marcus's car" }));
+    goTo('TUNE');
+    fireEvent.click(screen.getByRole('button', { name: 'Sensors' }));
+    fireEvent.change(screen.getByLabelText('MAF scalar'), { target: { value: '1.11' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 500)); });
+    first.unmount();
+
+    // The page's own address, not the shop's: it used to open as SANDBOX with no engine.
+    expect(window.location.hash).toBe('#/tune/sensors');
+    render(<EcuLab blankStart />);
+    const scalar = /** @type {HTMLInputElement} */ (await screen.findByLabelText('MAF scalar', {}, { timeout: 10000 }));
+    expect(scalar.value).toBe('1.11');
+    expect(screen.getByRole('button', { name: /^Marcus, 2006 Nissan 350Z/ })).toBeTruthy();
+  }, 20_000);
 });
