@@ -45,6 +45,11 @@ function Boot() {
   return <EcuLab blankStart startWith={held} startShown={atStart} />;
 }
 
+// The mark the page left when it had to fetch itself past a kept copy (index.html).
+if (/[?&]fresh=/.test(window.location.search)) {
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+}
+
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>

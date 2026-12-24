@@ -10,8 +10,8 @@ import { useStage } from './useStage.js';
 import styles from './Desk.module.css';
 
 /** What the shop is drawn with, fetched when it first draws (useStage.js). */
-const loadShop = () => Promise.all([import('../world/gfx.js'), import('./shopScene.js')])
-  .then(([gfx, scene]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene }));
+const loadShop = () => Promise.all([import('../world/gfx.js'), import('./shopScene.js'), import('./bakedShop.js').then((m) => m.loadBakedShop()).catch(() => null)])
+  .then(([gfx, scene, baked]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene, baked }));
 
 /** The shop's three hotspots: what each is called and what it opens. */
 export const HOTSPOTS = [
@@ -58,10 +58,14 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   /** @type {React.MutableRefObject<Record<string, HTMLButtonElement|null>>} */
   const spots = useRef({});
 
-  const { canvasRef, failed } = useStage((stage, { THREE, buildShopScene }) => {
+  const { canvasRef, failed, canvasKey } = useStage((stage, { THREE, buildShopScene, baked }) => {
     const v = new THREE.Vector3();
-    const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars });
+    const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
+    // A shop drawn afresh (the phone took the last picture away) has yet to be told these.
+    live.current.specDirty = false;
+    live.current.damageDirty = true;
+    live.current.nextDirty = true;
     let idle = 0;
 
     // ---- the faces the page's controls are laid on ---- Each is an ordinary page element
@@ -133,6 +137,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
     return {
       dispose() {
+        shop.dispose();
         live.current.onSurfaces?.(null);
         layer.remove();
         stage.canvas.removeEventListener('pointermove', onMove);
@@ -229,7 +234,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
   return (
     <div className={styles.backdrop} data-mode={mode}>
-      {failed ? <div className={styles.backdropFallback} /> : <canvas ref={canvasRef} className={styles.backdropCanvas} />}
+      {failed ? <div className={styles.backdropFallback} /> : <canvas key={canvasKey} ref={canvasRef} className={styles.backdropCanvas} />}
       {mode === 'desk' && (
         <button type="button" className={styles.lookUp} onClick={onLook} aria-label="Look up at the shop" />
       )}

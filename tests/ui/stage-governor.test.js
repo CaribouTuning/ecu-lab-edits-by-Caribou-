@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { DPR_LADDER, SLOW_FRAME_MS, SLOW_RUN, STALL_MS, WARMUP_FRAMES, createGovernor } from '../../src/ui/desk/stageGovernor.js';
+import { CRAWL_FRAME_MS, DPR_LADDER, LOOKS, SLOW_FRAME_MS, SLOW_RUN, STALL_MS, WARMUP_FRAMES, WARMUP_MS, createGovernor } from '../../src/ui/desk/stageGovernor.js';
 
 /** A governor past its warm-up, as it is a few seconds into a scene. */
 function warm(start) {
@@ -36,7 +36,7 @@ describe('the stage governor', () => {
     expect(g.dpr).toBe(DPR_LADDER[1]);
     feed(g, 10 * SLOW_RUN, 60);
     expect(g.rung).toBe(DPR_LADDER.length - 1);
-    expect(g.dpr).toBe(1);
+    expect(g.dpr).toBe(DPR_LADDER[DPR_LADDER.length - 1]);
   });
 
   it('never steps back up once it has stepped down', () => {
@@ -71,16 +71,43 @@ describe('the stage governor', () => {
   it('does not judge a scene while it is compiling its shaders: slow first frames never step it down', () => {
     const g = createGovernor();
     // A fast device's first second or two: every frame slow, none of them its real speed.
-    expect(feed(g, WARMUP_FRAMES, 120)).toBe(0);
+    expect(feed(g, Math.floor(WARMUP_MS / 120), 120)).toBe(0);
     expect(g.rung).toBe(0);
     // Then it holds its frame rate, and stays at full resolution.
     expect(feed(g, 2000, 14)).toBe(0);
     expect(g.rung).toBe(0);
   });
 
+  it('a machine too slow for any of it is told so in seconds, not left crawling', () => {
+    const g = createGovernor();
+    let ms = 0;
+    while (!g.hopeless && ms < 60000) { g.frame(200, true); ms += 200; }
+    expect(g.hopeless).toBe(true);
+    expect(ms).toBeLessThan(20000);
+  });
+
+  it('one that manages on the last rung keeps its 3D', () => {
+    const g = createGovernor(DPR_LADDER.length - 1);
+    feed(g, 2000, 90);
+    expect(g.hopeless).toBe(false);
+  });
+
   it('starts where a previous visit settled, clamped to the ladder', () => {
     expect(createGovernor(2).dpr).toBe(DPR_LADDER[2]);
     expect(createGovernor(99).rung).toBe(DPR_LADDER.length - 1);
     expect(createGovernor(-3).rung).toBe(0);
+  });
+
+  it('helps a machine that crawls three times as fast', () => {
+    const g = warm();
+    expect(feed(g, Math.ceil(SLOW_RUN / 3) + 1, CRAWL_FRAME_MS + 10)).toBe(1);
+  });
+
+  it('gives up what costs most first, and nothing it gave up ever comes back further down', () => {
+    for (let i = 1; i < LOOKS.length; i += 1) {
+      expect(LOOKS[i].dpr).toBeLessThanOrEqual(LOOKS[i - 1].dpr);
+      for (const k of ['mirror', 'ao', 'glow', 'shadows']) expect(LOOKS[i][k] && !LOOKS[i - 1][k]).toBe(false);
+    }
+    expect(LOOKS[LOOKS.length - 1]).toMatchObject({ mirror: false, ao: false, glow: false, shadows: false });
   });
 });

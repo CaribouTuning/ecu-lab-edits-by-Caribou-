@@ -11,16 +11,19 @@ const G = () => new THREE.Group();
  * A two-post lift, as one is bolted to a shop floor: two posts either side of the car on base
  * plates, an overhead bar between their tops carrying the hydraulic line and the shut-off bar,
  * the power unit on one post.
+ * @param {{bare?: boolean}} [o] `bare`: only the carriages and arms, for a lift whose posts are
+ *   already there (the baked shop's)
  */
-export function makeLift() {
+export function makeLift({ bare = false } = {}) {
   const g = G();
   g.userData.dynamic = true;
   // Posts' centres either side: about three metres between their inner faces, as a
   // symmetric lift is set out for a car with its doors open.
   const gap = 1.62;
-  const post = W.engine.stand;
+  const post = W.engine.standDark;
+  const arm = W.engine.stand;
   const H = 3.4;
-  for (const s of [-1, 1]) {
+  if (!bare) for (const s of [-1, 1]) {
     const x = s * gap;
     g.add(box(0.52, 0.025, 0.44, W.metalDark, { x, y: 0.0125 }));
     for (const [bx, bz] of [[-0.2, -0.16], [0.2, -0.16], [-0.2, 0.16], [0.2, 0.16]]) g.add(cyl(0.014, 0.014, 0.03, W.metalLight, { x: x + bx, y: 0.035, z: bz, seg: 6, edge: false }));
@@ -28,17 +31,24 @@ export function makeLift() {
     g.add(box(0.26, H, 0.3, post, { x, y: 0.025 + H / 2 }));
     g.add(box(0.02, H - 0.3, 0.13, W.black, { x: x - s * 0.131, y: 0.2 + (H - 0.3) / 2, edge: false, cast: false }));
     g.add(box(0.3, 0.05, 0.34, post, { x, y: H + 0.05 }));
+    // The channel's returned lips either side of the slot, and the maker's band round the post.
+    for (const z of [-1, 1]) g.add(box(0.035, H - 0.1, 0.05, post, { x: x - s * 0.135, y: 0.025 + (H - 0.1) / 2, z: z * 0.115 }));
+    g.add(box(0.268, 0.16, 0.308, arm, { x, y: 2.75 }));
+    g.add(box(0.272, 0.02, 0.312, W.metalLight, { x, y: 2.65, edge: false }));
+    // The lock's release cable down the back.
+    g.add(cyl(0.006, 0.006, H - 0.6, W.metalLight, { x: x + s * 0.137, y: H / 2, z: 0.08, seg: 8, edge: false, cast: false }));
     // A rubber guard on the post's corner at door height.
     g.add(box(0.03, 0.9, 0.05, W.rubber, { x: x - s * 0.13, y: 1.15, z: 0.16, edge: false }));
     // The extension up to the overhead bar.
     g.add(box(0.14, 0.62, 0.16, post, { x, y: H + 0.38 }));
   }
+  const fixed = G();
   // Overhead: the bar, the padded shut-off bar under it (it stops the lift if a roof touches it), the line.
-  g.add(box(gap * 2 + 0.14, 0.12, 0.16, post, { y: H + 0.74 }));
-  g.add(cyl(0.025, 0.025, gap * 2 - 0.5, W.rubber, { axis: 'x', y: H + 0.56, z: 0.04, edge: false }));
-  for (const s of [-1, 1]) g.add(box(0.02, 0.12, 0.02, W.metalDark, { x: s * (gap - 0.3), y: H + 0.62, z: 0.04, edge: false }));
-  g.add(strut([gap + 0.14, 1.5, -0.12], [gap + 0.14, H + 0.66, -0.12], 0.018, 0.018, W.black, { round: true }));
-  g.add(strut([gap + 0.14, H + 0.66, -0.12], [-gap, H + 0.66, -0.1], 0.018, 0.018, W.black, { round: true }));
+  fixed.add(box(gap * 2 + 0.14, 0.12, 0.16, post, { y: H + 0.74 }));
+  fixed.add(cyl(0.025, 0.025, gap * 2 - 0.5, W.rubber, { axis: 'x', y: H + 0.56, z: 0.04, edge: false }));
+  for (const s of [-1, 1]) fixed.add(box(0.02, 0.12, 0.02, W.metalDark, { x: s * (gap - 0.3), y: H + 0.62, z: 0.04, edge: false }));
+  fixed.add(strut([gap + 0.14, 1.5, -0.12], [gap + 0.14, H + 0.66, -0.12], 0.018, 0.018, W.black, { round: true }));
+  fixed.add(strut([gap + 0.14, H + 0.66, -0.12], [-gap, H + 0.66, -0.1], 0.018, 0.018, W.black, { round: true }));
   // The power unit on the outside of one post: motor, pump, the reservoir under them.
   const pu = G();
   pu.position.set(gap + 0.2, 1.1, 0);
@@ -47,7 +57,8 @@ export function makeLift() {
   pu.add(box(0.14, 0.08, 0.14, W.metalDark, { x: 0.1, y: 0.03 }));
   pu.add(box(0.14, 0.24, 0.16, W.plaster, { x: 0.1, y: -0.14 }));
   pu.add(box(0.05, 0.05, 0.03, W.black, { x: 0.1, y: 0.06, z: 0.09, edge: false }));
-  g.add(pu);
+  fixed.add(pu);
+  if (!bare) g.add(...fixed.children.slice());
 
   const carriage = G();
   for (const s of [-1, 1]) {
@@ -60,8 +71,8 @@ export function makeLift() {
       const pad = [s * 0.62, 0.06, z * 0.92];
       const mid = [pivot[0] + (pad[0] - pivot[0]) * 0.62, 0.06, pivot[2] + (pad[2] - pivot[2]) * 0.62];
       carriage.add(cyl(0.05, 0.05, 0.12, W.metalDark, { ...{ x: pivot[0], y: 0.06, z: pivot[2] }, seg: 10, edge: false }));
-      carriage.add(strut(/** @type {any} */ (pivot), /** @type {any} */ (mid), 0.11, 0.08, W.toolYellow));
-      carriage.add(strut(/** @type {any} */ (mid), /** @type {any} */ (pad), 0.08, 0.06, W.toolYellow));
+      carriage.add(strut(/** @type {any} */ (pivot), /** @type {any} */ (mid), 0.11, 0.08, arm));
+      carriage.add(strut(/** @type {any} */ (mid), /** @type {any} */ (pad), 0.08, 0.06, arm));
       carriage.add(cyl(0.07, 0.07, 0.04, W.metalDark, { x: pad[0], y: 0.1, z: pad[2], seg: 12, edge: false }));
       carriage.add(cyl(0.03, 0.03, 0.17, W.metalLight, { x: pad[0], y: 0.2, z: pad[2], seg: 8, edge: false }));
       carriage.add(cyl(0.075, 0.075, 0.035, W.rubber, { x: pad[0], y: 0.29, z: pad[2], seg: 12, edge: false }));
@@ -79,7 +90,7 @@ export function makeLift() {
  * the slab, two pairs of rollers showing through it where the driven wheels sit, each wheel
  * cradled between a pair, and tie-down rings let into the deck.
  * @param {boolean} [owned] false: only the painted bay where one will go
- * @param {{monitor?: boolean, fanZ?: number, rollerZ?: number}} [o] `monitor: false` leaves the stand off (the shop's own
+ * @param {{monitor?: boolean, fanZ?: number, rollerZ?: number, bare?: boolean}} [o] `bare`: only what turns; `monitor: false` leaves the stand off (the shop's own
  */
 export function makeDyno(owned = true, o = {}) {
   const g = G();
@@ -90,67 +101,72 @@ export function makeDyno(owned = true, o = {}) {
     return g;
   }
   const rz = o.rollerZ ?? 0.5;
+  /** What does not move, left out when it is already there. @type {THREE.Object3D} */
+  const still = o.bare ? G() : g;
   // The deck: chequer plate in a steel angle frame, cut round two roller openings.
   const DW = 2.9; const DL = 4.8; const T = 0.03;
   const ox0 = 0.42; const ox1 = 1.18; const oz = 0.42;
-  const plate = (x0, x1, z0, z1) => g.add(box(x1 - x0, T, z1 - z0, W.metal, { x: (x0 + x1) / 2, y: T / 2, z: (z0 + z1) / 2, cast: false }));
+  const plate = (x0, x1, z0, z1) => still.add(box(x1 - x0, T, z1 - z0, W.dynoDeck, { x: (x0 + x1) / 2, y: T / 2, z: (z0 + z1) / 2, cast: false }));
   plate(-DW / 2, DW / 2, -DL / 2, rz - oz);
   plate(-DW / 2, DW / 2, rz + oz, DL / 2);
   plate(-ox0, ox0, rz - oz, rz + oz);
   for (const s of [-1, 1]) plate(s > 0 ? ox1 : -DW / 2, s > 0 ? DW / 2 : -ox1, rz - oz, rz + oz);
   for (const s of [-1, 1]) {
-    g.add(box(0.05, T + 0.008, DL + 0.05, W.metalDark, { x: s * (DW / 2 + 0.025), y: (T + 0.008) / 2, cast: false, edge: false }));
-    g.add(box(DW + 0.1, T + 0.008, 0.05, W.metalDark, { y: (T + 0.008) / 2, z: s * (DL / 2 + 0.025), cast: false, edge: false }));
+    still.add(box(0.05, T + 0.008, DL + 0.05, W.metalDark, { x: s * (DW / 2 + 0.025), y: (T + 0.008) / 2, cast: false, edge: false }));
+    still.add(box(DW + 0.1, T + 0.008, 0.05, W.metalDark, { y: (T + 0.008) / 2, z: s * (DL / 2 + 0.025), cast: false, edge: false }));
   }
   // Chequer: the plate's raised pattern, a strip at a time, catching the light.
   for (let z = -DL / 2 + 0.15; z < DL / 2; z += 0.3) {
     if (Math.abs(z - rz) < oz + 0.05) continue;
-    g.add(box(DW - 0.12, 0.004, 0.012, W.metalLight, { y: T + 0.002, z, cast: false, edge: false }));
+    still.add(box(DW - 0.12, 0.004, 0.012, W.metalLight, { y: T + 0.002, z, cast: false, edge: false }));
   }
   const rollers = [];
   for (const s of [-1, 1]) {
     const cx = s * (ox0 + ox1) / 2;
     // The pit under the opening, and the rollers in it: a pair, the tyre between them.
-    g.add(box(ox1 - ox0, 0.004, oz * 2, W.black, { x: cx, y: 0.003, z: rz, cast: false, edge: false }));
+    still.add(box(ox1 - ox0, 0.004, oz * 2, W.black, { x: cx, y: 0.003, z: rz, cast: false, edge: false }));
     for (const dz of [-0.21, 0.21]) {
-      const r = cyl(0.17, 0.17, ox1 - ox0 - 0.08, W.rimDark, { axis: 'x', x: cx, y: -0.07, z: rz + dz, seg: 20 });
+      const r = G();
+      r.position.set(cx, -0.07, rz + dz);
+      r.add(cyl(0.17, 0.17, ox1 - ox0 - 0.08, W.rimDark, { axis: 'x', seg: 20 }));
       // Knurled bands round the drum, so it reads as turning when it turns.
       for (const k of [-1, 0, 1]) r.add(cyl(0.172, 0.172, 0.02, W.metalLight, { axis: 'x', x: k * 0.22, seg: 20, edge: false, cast: false }));
       g.add(r);
       rollers.push(r);
     }
     // The axle's bearing housings at the opening's ends.
-    for (const e of [-1, 1]) g.add(box(0.06, 0.06, 0.6, W.metalDark, { x: cx + e * ((ox1 - ox0) / 2 + 0.03), y: 0.03, z: rz, edge: false }));
+    for (const e of [-1, 1]) still.add(box(0.06, 0.06, 0.6, W.metalDark, { x: cx + e * ((ox1 - ox0) / 2 + 0.03), y: 0.03, z: rz, edge: false }));
   }
   g.userData.rollers = rollers;
   g.userData.rollerZ = rz;
   // Tie-down rings let into the deck, two each end.
-  for (const s of [-1, 1]) for (const z of [-DL / 2 + 0.35, DL / 2 - 0.35]) g.add(cyl(0.05, 0.05, 0.015, W.metalDark, { x: s * 1.05, y: T + 0.008, z, seg: 12, edge: false }));
+  for (const s of [-1, 1]) for (const z of [-DL / 2 + 0.35, DL / 2 - 0.35]) still.add(cyl(0.05, 0.05, 0.015, W.metalDark, { x: s * 1.05, y: T + 0.008, z, seg: 12, edge: false }));
   // The cooling fan stands in front of the nose: a drum fan, its open shroud on a yoke on a
   // wheeled base, blowing at the radiator. `fanZ` puts it where the car's nose is.
   const fan = G();
   const fanZ = o.fanZ ?? 3.7;
   fan.position.set(0, 0.62, fanZ);
   if (fanZ < 0) fan.rotation.y = Math.PI;
+  const cage = o.bare ? G() : fan;
   const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 28, 1, true), toon(W.metalDark, { side: THREE.DoubleSide }));
   shroud.rotation.x = Math.PI / 2;
   shroud.castShadow = true;
-  fan.add(shroud);
+  cage.add(shroud);
   // The guard: rings and spokes over the face, as on any drum fan.
   for (const r of [0.44, 0.3, 0.16]) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.006, 4, 28), toon(W.metalLight));
     ring.position.z = 0.13;
-    fan.add(ring);
+    cage.add(ring);
   }
   for (let i = 0; i < 4; i += 1) {
     const sp = box(0.008, 0.9, 0.008, W.metalLight, { z: 0.13, edge: false, cast: false });
     sp.rotation.z = (i * Math.PI) / 4;
-    fan.add(sp);
+    cage.add(sp);
   }
-  fan.add(cyl(0.09, 0.09, 0.2, W.black, { axis: 'z', z: -0.08, seg: 16 }));
-  for (const s of [-1, 1]) fan.add(box(0.04, 0.52, 0.04, W.metalDark, { x: s * 0.5, y: -0.26 }));
-  fan.add(box(1.04, 0.05, 0.5, W.metalDark, { y: -0.56 }));
-  for (const s of [-1, 1]) for (const z of [-0.2, 0.2]) fan.add(cyl(0.03, 0.03, 0.03, W.black, { axis: 'x', x: s * 0.44, y: -0.6, z }));
+  cage.add(cyl(0.09, 0.09, 0.2, W.black, { axis: 'z', z: -0.08, seg: 16 }));
+  for (const s of [-1, 1]) cage.add(box(0.04, 0.52, 0.04, W.metalDark, { x: s * 0.5, y: -0.26 }));
+  cage.add(box(1.04, 0.05, 0.5, W.metalDark, { y: -0.56 }));
+  for (const s of [-1, 1]) for (const z of [-0.2, 0.2]) cage.add(cyl(0.03, 0.03, 0.03, W.black, { axis: 'x', x: s * 0.44, y: -0.6, z }));
   const blades = G();
   for (let i = 0; i < 4; i += 1) {
     const b = box(0.12, 0.8, 0.02, W.metalLight, { edge: false });
