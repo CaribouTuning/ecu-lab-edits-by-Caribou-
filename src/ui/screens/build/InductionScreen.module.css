@@ -162,7 +162,7 @@
 .colRpm {
   padding: 3px 0;
   font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 8px;
+  font-size: 10px;
   color: var(--ink2);
 }
 

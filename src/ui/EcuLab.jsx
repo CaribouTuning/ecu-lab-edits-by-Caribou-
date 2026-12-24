@@ -30,6 +30,7 @@ import { T } from './theme.js';
 import { BUILD_VERSION } from '../version.js';
 import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop } from '../storage.js';
 import { StatusStrip } from './AppShell.jsx';
+import { saveSoon } from './state/saveSoon.js';
 import deskApps from './desk/Apps.module.css';
 import { BuildBench } from './desk/BuildBench.jsx';
 import { ChallengesApp } from './desk/ChallengesApp.jsx';
@@ -999,8 +1000,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const sandboxChallenge = mode === 'sandbox' ? session.challenge : sandboxStash?.session?.challenge;
   useEffect(() => {
     if (!sandboxLoaded || !sandboxBench || sandboxBench.build.engineReady === false) return undefined;
-    const t = setTimeout(() => { saveSandbox({ build: sandboxBench.build, tune: sandboxBench.tune, challenge: sandboxChallenge }); }, 600);
-    return () => clearTimeout(t);
+    return saveSoon(() => { saveSandbox({ build: sandboxBench.build, tune: sandboxBench.tune, challenge: sandboxChallenge }); }, 600);
   }, [sandboxLoaded, sandboxBench?.build, sandboxBench?.tune, sandboxChallenge]); // eslint-disable-line react-hooks/exhaustive-deps -- saves when the bench's build, tune or challenge changes, not when the wrapper object is rebuilt
 
   // Career state is written back whenever it moves. A save call inside `doRun` could
@@ -1039,10 +1039,9 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const tuneOnBay = inCareer && career.working ? tune : null;
   useEffect(() => {
     if (!career) return undefined;
-    const t = setTimeout(() => {
+    return saveSoon(() => {
       saveShop(carOnBay && career.working ? storeCar(career, career.working, { build: carOnBay, tune: tuneOnBay }) : career);
     }, 400);
-    return () => clearTimeout(t);
   }, [career, carOnBay, tuneOnBay]);
 
   // Reloaded in the middle of CAREER, on a page both modes have: the job's car comes back to the
@@ -1526,13 +1525,13 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
               <Surface name={tab === 'dyno' ? 'dynoMonitor' : 'standMonitor'} kind="monitor" label="No engine yet"><div style={{ height: '100%', overflowY: 'auto' }}><EngineStart /></div></Surface>
             </Station>
           )
-          : tab === 'build' ? <div className={deskApps.buildPage} role="region" aria-label="Build"><EngineStart onDone={startOnTheBlock} /></div> : <EngineStart />)}
+          : tab === 'build' ? <div className={deskApps.buildPage} data-fill="" role="region" aria-label="Build"><EngineStart onDone={startOnTheBlock} /></div> : <EngineStart />)}
 
         {/* ---------- BUILD: the build bench, the engine on it built a part at a time ---------- */}
         {/* The engine on its build stand in front of you, the bench computer beside it: one
             part of the engine at a time, the engine on the stand changing as you choose. */}
         {tab === 'build' && !engineMissing && (!inCareer || career.working) && (
-          <div className={deskApps.buildPage} role="region" aria-label="Build">
+          <div className={deskApps.buildPage} data-fill="" role="region" aria-label="Build">
                 <BuildLocked.Provider value={inCareer && !buildOpen}>
                   <BuildBench
                     full
@@ -1920,7 +1919,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     if (ch) deskNotices.push({ id: 'goal', text: `${ch.title}: ${ch.goal}`, tone: 'ok', action: 'Messages', go: () => deskGo('messages') });
   }
   if (!inCareer) {
-    if (engineMissing) deskNotices.push({ id: 'engine', text: 'No engine yet: choose one on the engine stand.', tone: 'warn', action: 'Engine stand', go: () => goTab('build') });
+    if (engineMissing) deskNotices.push({ id: 'engine', text: 'No engine yet: choose one on the build bench.', tone: 'warn', action: 'Build bench', go: () => goTab('build') });
     else {
       if (blown) deskNotices.push({ id: 'failed', text: `The engine has failed: ${FAILURE_MODES[blown].title.toLowerCase()}.`, tone: 'danger', action: 'Rebuild', go: repairEngine });
       else if (overallHealth < 60) deskNotices.push({ id: 'health', text: `Engine health is down to ${Math.round(overallHealth)}%.`, tone: overallHealth < 30 ? 'danger' : 'warn', action: 'Repair', go: repairEngine });
@@ -1930,7 +1929,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
       }
       if (result && !scoresStale) deskNotices.push({ id: 'pull', text: `Last pull: ${U.fmtWheel(result.peakHp)}.`, tone: 'ok', action: 'Dyno', go: () => goTab('dyno') });
       // The sandbox's record, kept across sessions (saveCareer).
-      if (pullCount > 0) deskNotices.push({ id: 'record', text: `Your record: best pull ${bestScore}, total score ${totalScore}, ${pullCount} ${pullCount === 1 ? 'pull' : 'pulls'} logged.`, tone: 'ok' });
+      if (pullCount > 0) deskNotices.push({ id: 'record', text: `Your record: best pull score ${bestScore}, total score ${totalScore}, ${pullCount} ${pullCount === 1 ? 'pull' : 'pulls'} logged.`, tone: 'ok' });
     }
   }
 
@@ -1950,6 +1949,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
         onDesktop={() => deskGo('desk')}
         onBay={() => deskGo('bay')} career={inCareer}
         onSearch={openPalette} onMenu={goMenu} onTutorial={goTutorial} onRepair={repairEngine}
+        repairNote={engineMissing || (inCareer && !career.working) ? 'no engine to repair' : Math.round(overallHealth) >= 100 ? 'health is 100%' : null}
         notices={deskNotices}
         engineSpec={engineSpecOf(build, engineDerived)} rpm={session.live.running ? session.live.rpm : 0} dynoRpm={running ? dynoRpm : 0} cars={shopCars} damage={shopDamage}
         status={<StatusStrip actions={false} />}

@@ -649,7 +649,7 @@ describe('career stats saved from a previous session', () => {
     launchOnNotices();
 
     // The load is async, so the first paint legitimately shows a zeroed career.
-    await waitFor(() => expect(screen.getByText('Your record: best pull 812, total score 3405, 7 pulls logged.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Your record: best pull score 812, total score 3405, 7 pulls logged.')).toBeTruthy());
   });
 
   it('does not overwrite a saved career before the load completes', async () => {

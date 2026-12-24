@@ -180,6 +180,7 @@ function NextStrip({ next, place }) {
  * @param {boolean} [props.career] CAREER (the first-run tour is the career's)
  * @param {Record<string, number>} [props.badges] a count to show on an app's icon
  * @param {() => void} [props.onSearch] @param {() => void} [props.onMenu] @param {() => void} [props.onTutorial] @param {() => void} [props.onRepair]
+ * @param {string|null} [props.repairNote] why there is nothing to repair, if there is not
  * @param {Notice[]} [props.notices] what the notifications list holds
  * @param {import('../world/models/engine.js').EngineSpec} props.engineSpec the engine on the stand in the shop
  * @param {number} [props.rpm] that engine's speed while it runs
@@ -196,7 +197,7 @@ function NextStrip({ next, place }) {
  * @returns {React.ReactElement}
  */
 export function Desk({
-  mode, app, onOpen, onDesktop, onBay, apps = null, career = false, badges = {}, onSearch, onMenu, onTutorial, onRepair, notices = [], engineSpec, rpm = 0, dynoRpm = 0, cars, damage = null, status = null, footer = null, next = null, hud = null, children,
+  mode, app, onOpen, onDesktop, onBay, apps = null, career = false, badges = {}, onSearch, onMenu, onTutorial, onRepair, repairNote = null, notices = [], engineSpec, rpm = 0, dynoRpm = 0, cars, damage = null, status = null, footer = null, next = null, hud = null, children,
 }) {
   const [menu, setMenu] = useState(/** @type {null|'settings'|'notices'} */ (null));
   const units = useUnitSystem();
@@ -243,7 +244,7 @@ export function Desk({
     <div className={`${styles.flyout} ink-frame-lg`} data-side="right" data-desk-menu="" role="menu" aria-label="Settings">
       <button type="button" role="menuitem" onClick={() => { setMenu(null); onMenu?.(); }} aria-label="Main menu">Main menu</button>
       <button type="button" role="menuitem" onClick={() => { setMenu(null); onTutorial?.(); }}>Tutorial</button>
-      <button type="button" role="menuitem" onClick={() => { setMenu(null); onRepair?.(); }}>Repair engine</button>
+      <button type="button" role="menuitem" onClick={() => { setMenu(null); onRepair?.(); }} disabled={!!repairNote}>{repairNote ? `Repair engine: ${repairNote}` : 'Repair engine'}</button>
       <button type="button" role="menuitemcheckbox" aria-checked={threeD} onClick={() => { setMenu(null); toggle3d(); }}>{threeD ? 'Turn the 3D shop off' : 'Turn the 3D shop on'}</button>
       <button type="button" role="menuitemcheckbox" aria-checked={units === 'metric'} onClick={() => { setMenu(null); writeUnits(units === 'metric' ? 'imperial' : 'metric'); }}>
         {units === 'metric' ? 'Units: metric (kW, N·m, bar). Switch to hp, lb-ft, psi' : 'Units: hp, lb-ft, psi. Switch to metric (kW, N·m, bar)'}

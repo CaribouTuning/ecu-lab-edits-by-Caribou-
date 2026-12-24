@@ -55,7 +55,7 @@ import { Button } from './primitives/Button.jsx';
 import { isApplePlatform } from './commands.js';
 import { TAB_NAMES } from './routing.js';
 import { buildName } from './state/baseMap.js';
-import { useBuild, useSession } from './state/StoreProvider.jsx';
+import { useBuild, useCareer, useSession } from './state/StoreProvider.jsx';
 import { statusTone } from './theme.js';
 
 import styles from './AppShell.module.css';
@@ -242,6 +242,7 @@ function fuelLabel(fuel, ethanolPct) {
 export function StatusStrip({ onTutorial, onRepair, onSearch, onMenu, actions = true, bar = false, buildLine = true }) {
   const [build] = useBuild();
   const [session] = useSession();
+  const [career] = useCareer();
   const { engineConfig, turboOn, boostCurve, octaneIdx, injIdx } = build;
   const { health, result } = session;
   const U = useUnits();
@@ -249,7 +250,9 @@ export function StatusStrip({ onTutorial, onRepair, onSearch, onMenu, actions = 
   // Keyed on `engineConfig` so the 20 Hz re-render does not re-derive the engine
   // twenty times a second to print the same string.
   const derived = useMemo(() => deriveEngine(engineConfig), [engineConfig]);
-  const noEngine = build.engineReady === false;
+  // CAREER with no customer's car in: the engine on the bench is nobody's, so it is not named.
+  const bayEmpty = session.mode === 'career' && career?.working == null;
+  const noEngine = bayEmpty || build.engineReady === false;
   // The factory engine it started as, "(modified)" once its parts differ; else its size.
   const engineName = buildName(build) ?? `${derived.displacementL.toFixed(1)}L ${engineConfig.configuration}`;
 
@@ -291,7 +294,7 @@ export function StatusStrip({ onTutorial, onRepair, onSearch, onMenu, actions = 
             for a text-based query. */}
         {buildLine && <div className={styles.engine} data-testid="build-line">
           {noEngine
-            ? 'No engine chosen yet'
+            ? bayEmpty ? 'No car on the bay' : 'No engine chosen yet'
             : `${engineName}, ${induction}${build.nitrous ? ` + ${build.nitrous.shotHp} shot` : ''}, ${fuelLabel(FUEL_CHOICES[octaneIdx], build.ethanolPct)}, ${injectorLabel(injIdx, stockInjectorIdx(build))}`}
         </div>}
         {/* Grouped so they wrap as one unit — see `.readouts` in AppShell.module.css

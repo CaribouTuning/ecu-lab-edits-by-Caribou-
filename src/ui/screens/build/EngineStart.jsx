@@ -7,7 +7,7 @@
  * someone else's engine.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { PRESET_GROUPS, applyPreset } from '../../../sim/index.js';
 import { ownEnginePatch } from '../../state/ownEngine.js';
@@ -42,7 +42,7 @@ export function PrebuiltEngines({ onPick, picked = null, detail = undefined }) {
                   <span className={styles.name}>{p.name}</span>
                   <span className={styles.spec}>
                     {p.factory.displacementL.toFixed(1)} L {p.engine.configuration}
-                    {p.induction.turboOn ? ' turbo' : ''}, {U.fmtPower(p.factory.crankHp)}, {p.years}
+                    {p.induction.turboOn ? ' turbo' : ''}, {U.fmtPower(p.factory.crankHp)}, {p.years}{p.id.startsWith('vq35') ? ', 350Z' : ''}
                   </span>
                 </button>
                 {detail && picked?.id === p.id && detail(p)}
@@ -79,10 +79,13 @@ export function EngineStart({ onCancel, onDone, replacing = false } = {}) {
     if (path !== 'factory') return;
     for (const g of PRESET_GROUPS) for (const p of g.presets) warmAhead('preset', { id: p.id });
   }, [path]);
+  // Gone back to the shop while it loads: the engine still arrives, but the player is not pulled back here.
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const load = (preset) => {
     // The worker hands back the preset it worked out: put on the bench as it is, not worked out
     // a second time on the drawing thread (a B58's calibration held the screen for most of a second).
-    const put = (patch) => { dispatch({ type: ACTIONS.APPLY_PRESET, preset: patch ?? applyPreset(preset) }); setLoading(null); onDone?.(); };
+    const put = (patch) => { dispatch({ type: ACTIONS.APPLY_PRESET, preset: patch ?? applyPreset(preset) }); setLoading(null); if (here.current) onDone?.(); };
     const ready = warm('preset', { id: preset.id });
     if (!ready) { put(null); return; }
     setLoading(preset.id);

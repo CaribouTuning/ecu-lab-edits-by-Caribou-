@@ -67,7 +67,7 @@ export function CareerBar({ career, onShop, onHandBack, openAsk = 0, onAsked }) 
               <li key={c.label}>{U.powerText(c.label)}{HOW_TO_SEE[c.type] && <span className={styles.how}>{HOW_TO_SEE[c.type]}</span>}</li>
             ))}
           </ul>
-          {job.build && <p className={styles.note}>An engine-building job: the engine stand's Build is open, and every part you choose is on the customer. Build to their list, then log and tune what you built.</p>}
+          {job.build && <p className={styles.note}>An engine-building job: the customer pays for every part you fit on the build bench. Build to their list, then log and tune what you built.</p>}
           <div className={styles.actions}>
             <Button size="sm" onClick={onHandBack}>Hand back the car</Button>
           </div>
