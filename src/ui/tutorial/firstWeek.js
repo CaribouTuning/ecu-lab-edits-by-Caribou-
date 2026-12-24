@@ -81,7 +81,7 @@ export const FIRST_WEEK = [
     tasks: [
       { text: 'On FUEL, note the full-throttle rows. Set them to 11.6 and pull, then to 12.6 and pull. Compare power and exhaust temperature.', href: '#/tune/fuel', label: 'TUNE › FUEL' },
       { text: 'Pin one of those pulls in HISTORY so the next is drawn against it.', href: '#/dyno/history', label: 'DYNO › HISTORY' },
-      { text: 'Pull at 40% throttle and read the mixture. A tune is driven at part throttle far more than flat out.', href: '#/dyno/data', label: 'DYNO › DATA' },
+      { text: 'Pull at 40% throttle and read the mixture. A tune is driven at part throttle far more than flat out.', href: '#/dyno/data', label: 'DYNO › DATALOG' },
       { text: 'In CAREER, do Tony’s job: all the way to the limiter.', href: '#/shop', label: 'CAREER' },
     ],
     quiz: [
@@ -98,7 +98,7 @@ export const FIRST_WEEK = [
     tasks: [
       { text: 'Take 6° out of the full-throttle rows and pull. Slow, hot and safe.', href: '#/tune/spark', label: 'TUNE › SPARK' },
       { text: 'Add 2° at a time, pulling between. Write down torque each time. Stop at a speed when torque there stops rising, or the log shows knock; then take 2–3° back out.', href: '#/dyno/log', label: 'DYNO › PULL LOG' },
-      { text: 'Under Conditions, set ambient to 40 °C and pull again. If it knocks now, you had no margin. Set it back to 25 °C.', href: '#/live', label: 'LIVE' },
+      { text: 'On the ECU screen, open Conditions, set ambient to 40 °C and pull again. If it knocks now, you had no margin. Set it back to 25 °C.', href: '#/live', label: 'LIVE' },
       { text: 'In CAREER, take the Ignition timing course.', href: '#/shop', label: 'CAREER' },
     ],
     quiz: [

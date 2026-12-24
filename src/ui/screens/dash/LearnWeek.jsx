@@ -51,7 +51,7 @@ function Week() {
   const finished = FIRST_WEEK.filter((d) => dayDone(d, p)).length;
   return (
     <>
-      Seven days, about an hour each, from no knowledge to a tune file of your own. Each day: read a page, do it on the engine, answer two questions. The last day is an exam: a car with only a start-up file in it, graded on the dyno.
+      Seven days, about an hour each, from no knowledge to a tune file of your own. Each day: read a page, do it on the engine, answer two questions. The last day is an exam: a car with only a start-up file in it, graded on the dyno. The engine work is in SANDBOX and the customers are in CAREER: change between them from the start screen.
       <p className={styles.count} role="status">{finished} of {FIRST_WEEK.length} days done</p>
       <ol className={styles.days}>
         {FIRST_WEEK.map((d, di) => {
