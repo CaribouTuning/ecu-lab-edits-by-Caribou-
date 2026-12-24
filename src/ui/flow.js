@@ -31,6 +31,7 @@ import { unitsFor } from './units.js';
  *   the game is explained, and they come before the first job
  * @property {{label: string, measured: string}|null} [short] CAREER: what the ticket asks for that the
  *   fresh pull shows is not met (career/evaluate.js ticketShort)
+ * @property {number} [throttle] the throttle the fresh pull was made at, %
  * @property {boolean} [buildJob] CAREER: an engine-building job
  * @property {string|null} [failed] what failed, when the engine has: nothing else can be done
  *   with it until it is rebuilt
@@ -77,7 +78,11 @@ export function nextStep(f) {
     }
     if (f.attention.length) return fixStep(f.attention[0]);
     if (f.short) {
-      return { id: 'ticket-short', text: unitsFor(f.units ?? 'imperial').powerText(`A clean pull, but the ticket is not met yet. ${f.short.label}: ${f.short.measured}.`), label: 'Ticket', go: 'ticket' };
+      return { id: 'ticket-short', text: unitsFor(f.units ?? 'imperial').powerText(`A clean pull, but the ticket is not met yet. ${f.short.label} (${f.short.measured}).`), label: 'Ticket', go: 'ticket' };
+    }
+    // The customer's car is judged at full throttle: a clean light pull says nothing about that.
+    if ((f.throttle ?? 100) < 100) {
+      return { id: 'full-pull', text: `A clean pull at ${f.throttle}% throttle. Before you hand the car back, a full-throttle pull has to be clean on this tune too.`, label: 'Dyno', go: 'dyno' };
     }
     return { id: 'hand-back', text: 'A clean pull. Check it against the ticket, then hand the car back.', label: 'Ticket', go: 'ticket' };
   }
