@@ -53,8 +53,8 @@ function countIn(arr, selection) {
 export function sparkReport(calAdvice, selection) {
   const report = sparkReportOf(calAdvice, selection);
   // FUEL BEFORE SPARK. Where the engine is not getting the mixture its table asks for, the
-  // knock limits below are the ones for the mixture it is getting: a lean charge lowers them,
-  // and a tuner who retards to them now puts it all back once the fuelling is right.
+  // knock limits below are the ones for the mixture it is getting. They move either way once
+  // it is right (knock.js, leanKnocksSooner), so spark set from them now is set twice.
   const missed = (calAdvice.missedMix ?? []).find((p) => p.lean) ?? (calAdvice.missedMix ?? [])[0];
   const withFuel = missed ? { ...report, fuelFirst: { lean: missed.lean, cause: missed.cause ?? 've' } } : report;
   return withSpray(withFuel, calAdvice, 'knock');

@@ -64,7 +64,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
       <Article g="engine" title="3. Lambda — the only mixture number that matters">
         Gasoline burns completely at about 14.7 parts air to 1 part fuel. Divide any AFR by its fuel's stoichiometric ratio and you get <b className={styles.em}>lambda</b>: 1.00 is exactly complete combustion, below 1 is rich, above 1 is lean.
         <br /><br />Lambda matters because it means the same thing on every fuel. E85 is stoichiometric at about 9.8:1, so 12.5:1 means something completely different on E85 than on pump gas — but lambda 0.85 is lambda 0.85 on both.
-        <br /><br />Best power is slightly rich: around <b className={styles.em}>lambda 0.87</b> naturally aspirated, and richer still under boost — near 0.83 — because the extra fuel cools the charge and the burn and buys a little knock margin (more on a direct-injected engine, whose fuel evaporates in the cylinder&apos;s own air). Leaner than that under load and you lose power while raising both knock risk and exhaust temperature.
+        <br /><br />Best power is slightly rich: around <b className={styles.em}>lambda 0.87</b> naturally aspirated, and richer still under boost — near 0.83 — because the extra fuel cools the charge and the burn and buys a little knock margin (more on a direct-injected engine, whose fuel evaporates in the cylinder&apos;s own air). Leaner than that under load, exhaust temperature climbs toward its peak near lambda 1, and knock is at its worst on the way there, around lambda 0.90. So a lean pull that does not knock is still a hot one, not a safe one.
       </Article>
 
       <Article g="engine" title="4. Why timing makes torque, and where it stops">

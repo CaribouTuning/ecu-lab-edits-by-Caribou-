@@ -74,7 +74,7 @@ function cellReference(kind, row, value, axes) {
   return {
     what: 'Commanded air:fuel ratio, gasoline-equivalent. Divide by 14.7 for lambda.',
     typical: `Typical here: ${typical}.`,
-    affects: 'Sets fuel mass, and therefore pulse width and duty cycle. Richer cools combustion and resists knock; leaner raises EGT and knock risk.',
+    affects: 'Sets fuel mass, and therefore pulse width and duty cycle. Richer than best power cools combustion and resists knock; leaner raises EGT, and knock is worst near lambda 0.90.',
     note: boosted && value > 12.8 ? 'Lean for a boosted cell — this is where lean mixtures burn pistons.' : cruise && value < 14 ? 'Richer than needed for cruise — wastes fuel with no power gain at this load.' : null,
   };
 }
