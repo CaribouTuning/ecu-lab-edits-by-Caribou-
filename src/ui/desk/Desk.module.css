@@ -320,7 +320,9 @@
 .page[data-scene] { background: transparent; pointer-events: none; }
 .page[data-scene] > * { pointer-events: auto; }
 .page[data-scene] .pageBody { display: flex; flex-direction: column; overflow: hidden; pointer-events: none; }
-.page[data-scene] .pageBody > * { pointer-events: auto; flex: none; width: 100%; }
+/* Stretched by the column rather than given 100%, which put a bar with side margins (the
+   customer's ticket, the challenge's) past the right edge, its button cut off. */
+.page[data-scene] .pageBody > * { pointer-events: auto; flex: none; box-sizing: border-box; }
 .page[data-scene] .pageBody > [data-station] { flex: 1; min-height: 0; max-width: none; pointer-events: none; }
 /* With no room to lay the faces on (3D off, or a machine without a GPU), the station is a
    flat page of its own controls, and they must take clicks: the rule above, more specific
