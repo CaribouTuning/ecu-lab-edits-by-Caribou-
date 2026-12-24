@@ -718,6 +718,32 @@ export function buildShopScene(stage, init) {
     socket.position.set(-3.64, 0, 2.33);
     socket.rotation.y = -0.1;
     root.add(socket);
+    // The battery's jump leads on the run stand's trolley (shop.py: its 'carts' at 2.45, 1.9).
+    const trolley = new THREE.Group();
+    trolley.position.set(2.45, 0, 1.9);
+    trolley.rotation.y = 0.4;
+    const rubber = new THREE.MeshStandardMaterial({ color: W.plastic, roughness: 0.75 });
+    const red = new THREE.MeshStandardMaterial({ color: W.taillight, roughness: 0.65 });
+    red.color.multiplyScalar(0.45);
+    [
+      { mat: red, path: [[-0.33, 0.45, 0.05], [-0.35, 0.462, 0.1], [-0.35, 0.4, 0.135], [-0.33, 0.27, 0.145], [-0.27, 0.217, 0.18], [-0.1, 0.214, 0.215], [0.06, 0.214, 0.17], [0.05, 0.214, 0.08], [0.16, 0.216, 0.05]] },
+      { mat: rubber, path: [[-0.15, 0.45, 0.05], [-0.13, 0.462, 0.1], [-0.13, 0.4, 0.135], [-0.11, 0.27, 0.145], [-0.04, 0.217, 0.17], [0.12, 0.214, 0.19], [0.24, 0.214, 0.15], [0.22, 0.216, 0.05]] },
+    ].forEach(({ mat, path }) => {
+      const curve = new THREE.CatmullRomCurve3(path.map((q) => new THREE.Vector3(...q)), false, 'centripetal');
+      const lead = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, 0.0055, 8), mat);
+      lead.castShadow = true;
+      trolley.add(lead);
+      // The clamp on the post, and the one at the free end.
+      [[path[0], 0], [path[path.length - 1], 0.5]].forEach(([[x, y, z], ry]) => {
+        const jaw = new THREE.Group();
+        jaw.add(box(0.022, 0.012, 0.075, W.plastic, { y: 0.008, mat, edge: false }));
+        jaw.add(box(0.02, 0.012, 0.075, W.plastic, { y: -0.008, mat, edge: false }));
+        jaw.position.set(x, y, z);
+        jaw.rotation.y = ry;
+        trolley.add(jaw);
+      });
+    });
+    root.add(trolley);
     if (!window.matchMedia?.('(pointer: coarse)').matches) {
       const mirror = createFloorMirror(stage, [baked.shell, baked.over]);
       stage.before = mirror.draw;

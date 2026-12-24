@@ -369,12 +369,11 @@ def stations(M):
                 box('sc_lip', w - 0.02, 0.035, 0.008, M[m], y=y + 0.016, z=sz * (d / 2 - 0.012), bevel=0.003)
         box('sc_top', w + 0.03, 0.032, d + 0.05, M['wood'], y=top - 0.018, bevel=0.008, seg=3)
         box('sc_rail', w, 0.05, 0.02, M['black_paint'], y=top - 0.06, z=d / 2 - 0.02)
-        # A battery and its leads, oil, a funnel, a box of plugs.
+        # A battery (its leads are the game's), oil, a funnel, a box of plugs.
         box('sc_batt', 0.27, 0.19, 0.175, M['plastic'], x=-0.24, y=0.302, z=0.02, bevel=0.01)
         box('sc_batt_top', 0.27, 0.02, 0.175, M['red'], x=-0.24, y=0.405, z=0.02, bevel=0.006)
-        for sx, m in ((-1, 'red'), (1, 'rubber')):
+        for sx in (-1, 1):
             cyl('sc_post', 0.012, 0.03, M['steel_light'], x=-0.24 + sx * 0.09, y=0.43, z=0.05, seg=12)
-            tube('sc_lead', [(-0.24 + sx * 0.09, 0.44, 0.05), (-0.24 + sx * 0.1, 0.47, 0.14), (-0.2 + sx * 0.12, 0.30, 0.20), (0.02 + sx * 0.05, 0.215, 0.17), (0.12, 0.215, 0.1 + sx * 0.06)], 0.007, M[m])
         for k, m in enumerate(('oil_blue', 'oil_blue', 'oil_black')):
             box('sc_oil', 0.085, 0.24, 0.15, M[m], x=0.10 + k * 0.105, y=0.65, z=0.0, bevel=0.018, seg=3)
             cyl('sc_cap', 0.022, 0.03, M['white'], x=0.10 + k * 0.105, y=0.785, z=0.04, seg=16)
