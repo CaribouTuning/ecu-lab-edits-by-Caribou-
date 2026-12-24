@@ -47,7 +47,8 @@ function carMaterials(paint, rim) {
     // Tinted glass: near black, so what shows in it is the lamps.
     glass: clear(W.black, 0.88, { roughness: 0.04, envMapIntensity: 0.55, specularIntensity: 0.6 }),
     amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
-    lens: clear(W.headlight, 0.12),
+    // Clear plastic has no colour of its own: tinted like the lamp, it went tan across the shop.
+    lens: clear(W.black, 0.1),
     // Smoked: dark against any paint until the lamp behind it shows through.
     tail: clear(W.tailSmoke, 0.6),
     trim: grained(std(new THREE.Color(W.plastic).multiplyScalar(1.35), 0.62, 0, { envMapIntensity: 1 }), 'plastic'),
