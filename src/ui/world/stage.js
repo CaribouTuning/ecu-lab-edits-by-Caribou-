@@ -3,6 +3,7 @@
 import { world as W } from '../tokens.js';
 
 import { SPRITE_LIGHT, THREE } from './gfx.js';
+import { createGlow, GLOW_READ } from './glow.js';
 import { makeSky } from './sky.js';
 
 /** Internal rows of pixels each quality aims for. */
@@ -63,13 +64,24 @@ export function createStage(canvas, opts = {}) {
   // dark line wherever the depth jumps or folds: the outline every model of a pixel-art game
   // has, on everything at once, without a line mesh per box.
   const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
-  const target = new THREE.WebGLRenderTarget(8, 8, opts.real
-    ? { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 }
-    : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
-  target.depthTexture = new THREE.DepthTexture(8, 8);
-  target.depthTexture.minFilter = THREE.NearestFilter;
-  target.depthTexture.magFilter = THREE.NearestFilter;
-  target.texture.colorSpace = THREE.SRGBColorSpace;
+  // No mipmaps on it: some graphics chips will not build them for a float picture and say
+  // nothing, and every pixel then reads black (Safari on a phone and a laptop). The glow makes
+  // its own smaller copies (glow.js).
+  /** @param {boolean} plain every feature a driver might not have left out */
+  const makeTarget = (plain) => {
+    const t = new THREE.WebGLRenderTarget(8, 8, opts.real
+      ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat && !plain ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: plain ? 0 : Math.min(4, renderer.capabilities.maxSamples) }
+      : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+    t.depthTexture = new THREE.DepthTexture(8, 8);
+    t.depthTexture.minFilter = THREE.NearestFilter;
+    t.depthTexture.magFilter = THREE.NearestFilter;
+    t.texture.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  let target = makeTarget(false);
+  const glow = opts.real ? createGlow(renderer) : null;
+  /** How the picture is made: 'full', 'plain' (no smoothing or float), or 'direct' (straight to the screen). */
+  let path = /** @type {'full'|'plain'|'direct'} */ ('full');
   const post = new THREE.ShaderMaterial({
     uniforms: {
       tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
@@ -78,6 +90,7 @@ export function createStage(canvas, opts = {}) {
       sketch: { value: opts.sketch && !opts.real ? 1 : 0 }, hatch: { value: opts.hatch === false ? 0 : 1 }, lw: { value: 1 },
       inkCol: { value: new THREE.Color(W.sketch.ink) },
       projScale: { value: 1 },
+      ...(glow ? glow.uniforms : {}),
     },
     // The shop on a desktop: contact shading where things meet (see `ao` in the shader).
     // A phone or tablet goes without; its frame rate matters more.
@@ -121,16 +134,7 @@ export function createStage(canvas, opts = {}) {
       }
       #endif
       #ifdef GLOW
-      // What is brighter than the film can hold spills over round it, as in any lens: the
-      // light tubes, the sun on chrome. Read from the picture's own smaller copies.
-      vec3 bright(vec2 uv, float lod){
-        vec2 o = texel * exp2(lod) * 0.75;
-        vec3 s = textureLod(tColor, uv + o, lod).rgb + textureLod(tColor, uv - o, lod).rgb
-               + textureLod(tColor, uv + vec2(o.x, -o.y), lod).rgb + textureLod(tColor, uv + vec2(-o.x, o.y), lod).rgb;
-        s *= 0.25;
-        return s * smoothstep(0.7, 1.8, max(s.r, max(s.g, s.b)));
-      }
-      vec3 glow(vec2 uv){ return min(vec3(2.0), bright(uv, 2.0) * 0.05 + bright(uv, 3.0) * 0.05 + bright(uv, 4.0) * 0.05 + bright(uv, 5.0) * 0.04); }
+      ${GLOW_READ}
       #endif
       void main(){
         // The world holds still: edges are found where they are, so walls and floors stay
@@ -246,6 +250,7 @@ export function createStage(canvas, opts = {}) {
       const { w: iw, h: ih } = stage.size;
       renderer.setSize(iw, ih, false);
       target.setSize(iw, ih);
+      glow?.resize(iw, ih);
       post.uniforms.texel.value.set(1 / iw, 1 / ih);
       // The pen's width in drawn pixels: about two of the screen's own, whatever its density.
       post.uniforms.lw.value = opts.sketch ? 2 / factor : 1;
@@ -273,14 +278,11 @@ export function createStage(canvas, opts = {}) {
      * @param {{dpr: number, mirror: boolean, ao: boolean, glow: boolean, shadows: boolean}} look
      */
     setLook(look) {
-      mirrored = look.mirror;
+      mirrored = look.mirror && path === 'full';
       if (!look.mirror) stage.unmirror?.();
       for (const [name, on] of /** @type {Array<[string, boolean]>} */ ([['AO', look.ao], ['GLOW', look.glow]])) {
         if (!on && name in post.defines) { delete post.defines[name]; post.needsUpdate = true; }
       }
-      // Mipmaps are only for the glow; the picture is not read smaller without it.
-      target.texture.generateMipmaps = look.glow;
-      if (!look.glow) target.texture.minFilter = THREE.LinearFilter;
       if (!look.shadows) {
         scene.traverse((o) => {
           const light = /** @type {THREE.Light} */ (o);
@@ -357,6 +359,53 @@ export function createStage(canvas, opts = {}) {
     /** What to do when the mirror is no longer drawn. @type {null|(() => void)} */
     unmirror: null,
     render() { drawOutlined(); },
+    /** Which way the picture is made; see `simplify`. */
+    get path() { return path; },
+
+    /**
+     * How far apart the darkest and brightest values on screen are, 0 to 255, or null if the
+     * context is gone: a picture that did not draw is one flat colour. Called straight
+     * after `render`, before the browser takes the picture. A driver that cannot do a step
+     * draws black without an error: this is the only way to know.
+     * @returns {number|null}
+     */
+    contrast() {
+      const gl = renderer.getContext();
+      if (gl.isContextLost()) return null;
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const row = new Uint8Array(w * 4);
+      let most = 0;
+      let least = 255;
+      for (let i = 1; i < 8; i++) {
+        gl.readPixels(0, Math.floor((h * i) / 8), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+        for (let k = 0; k < row.length; k++) {
+          if (k % 4 !== 1) continue;
+          if (row[k] > most) most = row[k];
+          if (row[k] < least) least = row[k];
+        }
+      }
+      return most - least;
+    },
+
+    /**
+     * The picture came out black: make it with less that can go wrong. @returns {boolean} false
+     * when there is nothing simpler left.
+     */
+    simplify() {
+      if (path === 'direct') return false;
+      path = path === 'full' ? 'plain' : 'direct';
+      mirrored = false;
+      stage.unmirror?.();
+      for (const name of ['AO', 'GLOW']) delete post.defines[name];
+      post.needsUpdate = true;
+      target.dispose();
+      target = makeTarget(true);
+      post.uniforms.tColor.value = target.texture;
+      post.uniforms.tDepth.value = target.depthTexture;
+      stage.resize(cssW, cssH);
+      return true;
+    },
 
     /** A PNG of what is on screen, scaled up to the display size, for photo mode. @returns {Promise<Blob|null>} */
     snapshot() {
@@ -388,6 +437,7 @@ export function createStage(canvas, opts = {}) {
       }
       for (const t of textures) t.dispose();
       target.dispose();
+      glow?.dispose();
       post.dispose();
       renderer.dispose();
     },
@@ -396,9 +446,11 @@ export function createStage(canvas, opts = {}) {
     if (sky.group.visible) sky.follow(camera.position);
     // Drawn pixels a metre covers at a metre away: how wide the contact shading reaches.
     post.uniforms.projScale.value = target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    if (path === 'direct') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
     if (mirrored) stage.before?.();
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
+    if ('GLOW' in post.defines) glow?.draw(target.texture);
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
   }

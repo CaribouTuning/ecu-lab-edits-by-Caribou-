@@ -53,9 +53,9 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 304 hp / 364 lb-ft | 5200 / 5300 | 0.801 | 18.4° | 0.572 | 8.9 | 755 | 48 | 11.6 |
 | GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 309 hp / 340 lb-ft | 5200 / 5400 | 0.834 | 24.9° | 0.510 | 9.6 | 746 | 59 | 12.0 |
 | Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 496 hp / 513 lb-ft | 6100 / 5700 | 0.859 | 21.8° | 0.435 | 10.9 | 741 | 81 | 13.6 |
-| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.438 | 11.0 | 699 | 81 | 14.4 |
+| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.439 | 11.0 | 699 | 83 | 14.4 |
 | Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
-| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 294 hp / 291 lb-ft | 6000 / 5800 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 294 hp / 291 lb-ft | 6000 / 5800 | 0.769 | 22.4° | 0.535 | 9.9 | 802 | 65 | 20.1 |
 | Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 23.1° | 0.479 | 10.7 | 743 | 87 | 18.9 |
 | Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 395 hp / 355 lb-ft | 5850–7000 / 6400 | 0.792 | 14.4° | 0.514 | 10.0 | 795 | 96 | 24.4 |
 | Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5500 | 0.796 | 20.6° | 0.482 | 10.6 | 737 | 85 | 17.3 |
@@ -91,8 +91,8 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   `factoryTorqueLimit`; the pull log shows it as a note). The torque is the physics' own up to
   that limit; above it the boost comes out. Without the limit the N54 makes about 11% more,
   inside what stock cars measure on a dyno.
-- **The FA20D reads 11% over on torque** (168 lb-ft through the mid-range against 151 at
-  6400) while making its 200 hp exactly: the real engine's curve dips near 4000 RPM and peaks
+- **The FA20D reads 12% over on torque** (169 lb-ft through the mid-range against 151 at
+  6400) while making 205 of its 200 hp: the real engine's curve dips near 4000 RPM and peaks
   at 6400, the model's is flat, the naturally aspirated shape gap of #15 and #19.
 - **The turbo Subarus run their own factory turbos and stock boost** (the IHI VF48 and Garrett
   MGT2259S compressors, sized from their published inducers; the boost targets from owners'
@@ -444,7 +444,7 @@ Learn article 34. None of them changes the direction of any lesson.
    cylinder is trapped exhaust, the hot residual sets the end-gas temperature and an
    intercooler barely lowers it, so the denser charge can knock slightly sooner. With any
    sensible turbine the intercooler buys margin, as it does on a real engine.
-7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 70–100 bar
+7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 65–100 bar
    (the EJ257 on 8.2:1 the lowest; NA presets 43–83: the LQ4 on GM's retarded truck spark the
    lowest, the FA20D on 12.5:1 the highest) against about 100–120 bar quoted for production turbo engines (the weakest source
    here); they read 69–82 before the knock model was anchored to real calibrations. The model's mechanical limit, `PEAK_PRESSURE_LIMIT_BAR`

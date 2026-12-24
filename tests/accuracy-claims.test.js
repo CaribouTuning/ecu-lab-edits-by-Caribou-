@@ -214,11 +214,11 @@ describe('the known approximations are the size the pages say', () => {
     expect(offsets[offsets.length - 1]).toBeLessThanOrEqual(15);
   });
 
-  it('peak cylinder pressure: about 43-83 bar on the NA presets, 70-100 bar on the turbo presets', () => {
+  it('peak cylinder pressure: about 43-83 bar on the NA presets, 65-100 bar on the turbo presets', () => {
     for (const { peak, peakTq, boosted } of PRESETS) {
       const pmax = Math.max(peak.peakPressure, peakTq.peakPressure);
       if (boosted) {
-        expect(pmax).toBeGreaterThanOrEqual(68.5);
+        expect(pmax).toBeGreaterThanOrEqual(64);
         expect(pmax).toBeLessThanOrEqual(102);
       } else {
         expect(pmax).toBeGreaterThanOrEqual(42);

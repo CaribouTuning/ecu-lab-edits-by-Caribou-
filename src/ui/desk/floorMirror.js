@@ -9,8 +9,8 @@
 
 import { THREE } from '../world/gfx.js';
 
-/** The mirror's size against the picture's. */
-const SCALE = 0.5;
+/** The mirror's size against the picture's: small, since the floor blurs it. */
+const SCALE = 0.25;
 
 /** What the floor's shader reads (bakedShop.js). `uOn` is 0 until there is a picture. */
 export const MIRROR = {
@@ -32,8 +32,8 @@ vec4 mirrorAt( vec3 at ) {
   vec4 c = vec4( 0.0 );
   for ( int i = 0; i < 8; i ++ ) {
     float a = float( i ) * 2.39996;
-    float r = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * 5.0;
-    c += textureLod( tMirror, uv + vec2( cos( a ), sin( a ) ) * r * px, 2.0 );
+    float r = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * 2.5;
+    c += textureLod( tMirror, uv + vec2( cos( a ), sin( a ) ) * r * px, 0.0 );
   }
   return c / 8.0;
 }`;
@@ -45,7 +45,8 @@ vec4 mirrorAt( vec3 at ) {
 export function createFloorMirror(stage, hidden) {
   const { renderer, scene, camera } = stage;
   const target = new THREE.WebGLRenderTarget(8, 8, {
-    type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+    // No mipmaps: see the picture's own target (stage.js).
+    type: THREE.HalfFloatType, samples: Math.min(4, renderer.capabilities.maxSamples), minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
   });
   const cam = new THREE.PerspectiveCamera();
   cam.matrixAutoUpdate = false;
