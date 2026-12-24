@@ -520,9 +520,9 @@ export const world = Object.freeze({
   talk: Object.freeze({ paper: '#f7f3e8', ink: '#262a33', frame: '#34405e', frameHi: '#9cc1ee', name: '#2f5fb8', choice: '#e2ecfa' }),
   // An engine out of its car (world/models/engine.js): the Build app's model and the stand in the shop.
   engine: Object.freeze({
-    block: '#7d838c', blockDark: '#5c6169', head: '#a9b0b9', blockIron: '#555a61', blockIronDark: '#41454b', headIron: '#696f77', cover: '#2a2c30', coverDark: '#4a4e55', coverOhv: '#2a2d33',
-    plenum: '#b9c0c8', pipe: '#5f5853', pipeHot: '#c46a3a', turbo: '#9aa1aa', turboCold: '#c9ced5', belt: '#18191c',
-    pulley: '#3a3e46', plug: '#1b1c1f', hose: '#22252b', filter: '#3b3f45', cooler: '#5d6470', bottle: '#3a7ad8',
+    block: '#75777a', blockDark: '#4d4f52', head: '#b3b3b0', blockIron: '#46474a', blockIronDark: '#333437', headIron: '#5a5b5e', cover: '#2a2c30', coverDark: '#4a4e55', coverOhv: '#2a2d33',
+    plenum: '#c6c6c3', pipe: '#5f5853', pipeHot: '#c46a3a', turbo: '#9aa1aa', turboCold: '#c9ced5', belt: '#18191c',
+    pulley: '#3a3e46', plug: '#1b1c1f', hose: '#22252b', filter: '#3b3f45', cooler: '#26282b', bottle: '#3a7ad8',
     // Finishes a built engine shows: candy-coloured covers, polished and plated parts.
     coverRed: '#6e0910', coverBlue: '#0a2a66', coverBlack: '#17181b', polished: '#d9dde2', pulleyBright: '#aeb4bc', bolt: '#c4c9cf',
     copper: '#b5642f', brass: '#c39a45', steel: '#b9aa98', filterMedia: '#a81c1c', lead: '#c8141c',
