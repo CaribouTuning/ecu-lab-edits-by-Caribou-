@@ -63,4 +63,17 @@ describe('the spark figures the guide quotes for the lesson engine', () => {
     expect(Math.abs(short(2500) - 3)).toBeLessThan(2);
     expect(short(4000)).toBeLessThan(0.5);
   });
+
+  it('article 13: what 5 psi costs in spark at 3500 RPM, and what an intercooler gives back', () => {
+    const at = (psi, intercooler) => {
+      const car = customerCar({ preset: 'vq35de-revup' });
+      const build = { ...car.build, turboOn: psi > 0, boostCurve: car.build.boostCurve.map(() => psi), mods: { ...car.build.mods, intercooler } };
+      return simulateSweep(pullInputs({ ...car, build }).args).points.find((p) => p.rpm >= 3500);
+    };
+    const boosted = at(5, false);
+    expect(Math.abs(boosted.map - 133)).toBeLessThan(5);
+    expect(Math.abs(at(0, false).threshold - 26)).toBeLessThan(2);
+    expect(Math.abs(boosted.threshold - 17)).toBeLessThan(2);
+    expect(Math.abs(at(5, true).threshold - 19)).toBeLessThan(2);
+  });
 });

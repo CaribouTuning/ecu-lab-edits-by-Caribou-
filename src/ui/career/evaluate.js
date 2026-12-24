@@ -69,7 +69,7 @@ export const HOW_TO_SEE = {
   maxRedline: 'BUILD › SHORT BLOCK: the rev limit.',
   fullLambda: 'DYNO › CURVES: the AFR chart at full throttle. On petrol, lambda is the AFR divided by 14.7.',
   cruise: 'DYNO: run a pull at 40% throttle and read the mixture it got, on DYNO › CURVES.',
-  hotDay: 'LIVE: under Conditions, set the ambient temperature to 40 °C. Pull the car on the dyno and read the log, then set it back to 25 °C.',
+  hotDay: 'LIVE, on the ECU screen: open Conditions and set the ambient temperature to 40 °C. Pull the car on the dyno and read the log, then set it back to 25 °C.',
   pops: 'TUNE › SPARK, Overrun burble. Then LIVE: rev it and lift off, with the Pops channel shown on the stand computer\'s ECU screen: what lights in the exhaust is what the customer hears.',
   overrunEgt: 'LIVE: rev it and lift off, and watch the EGT channel on the stand computer\'s ECU screen while it pops. Later burble timing and a longer burble run it hotter.',
 };
