@@ -472,7 +472,7 @@ export function deriveEngine(cfg) {
     springRate, overlapDeg, floatRpm, springPa, bottomEnd,
     // Only with a cam card's lift, so an engine without one derives what it always did.
     ...(camLift ? { camLift } : {}),
-    ...(cfg.lift ? { variableLift: true } : {}),
+    ...(cfg.lift?.type === 'continuous' ? { variableLift: true } : {}),
     balanceShaftFrac, redline,
     configuration: cfg.configuration, valvetrain, valvesPerCyl, follower,
     intakeValves: valves.intakeValves, intakeValveMm: valves.intakeValveMm, valveAreaRatio: valves.ratio,

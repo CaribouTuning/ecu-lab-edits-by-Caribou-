@@ -709,7 +709,7 @@ export function flameDevelopmentDeg(airG, n2oG) {
  * @param {number} input.lambda delivered lambda
  * @param {{lhv: number, octane: number, stoich: number}} input.fuel
  * @param {import('./engine.js').DerivedEngine} input.derived
- * @param {{intakeAdvDeg?: number, exhaustRetDeg?: number, ivcAbdcDeg?: number, overlapDeg?: number}} [input.cam] where the cam
+ * @param {{intakeAdvDeg?: number, exhaustRetDeg?: number, ivcAbdcDeg?: number, overlapDeg?: number, evoAtdcDeg?: number}} [input.cam] where the cam
  *   phasers have put the camshafts, crank degrees from their parked position. Advancing
  *   the intake closes the intake valve earlier (more effective compression, more
  *   trapped charge at low speed) and opens it earlier into the exhaust stroke (more
@@ -832,7 +832,7 @@ export function cycleInputsFor({
     residualFrac,
     effectiveCr: vIvc / clearanceM3,
     // Where this engine's exhaust lobe opens, moved later by any exhaust phaser's retard.
-    evoAtdc: (derived.evoAtdcDeg ?? evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION,
+    evoAtdc: (cam?.evoAtdcDeg ?? derived.evoAtdcDeg ?? evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION,
       derived.camDuration ?? COEFF.IVC_CAM_REF_DURATION)) + exhaustRet,
     ...(empKpa ? { exhaustManifoldPa: empKpa * 1000 } : {}),
   };

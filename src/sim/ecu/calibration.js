@@ -533,6 +533,15 @@ export const ECU_META = [
     help: 'Degrees the exhaust cam is retarded. More overlap keeps burned gas in the cylinder — internal EGR — and a later exhaust opening lets the gas work longer on the piston.' },
   // Only an engine with Nissan's VVEL has these (`vvt.lift`, presets.js vvelCalibration). The two
   // targets carry the axes EcuTek's Nissan tables have; its unit is cam degrees too.
+  // Only an engine with two sets of cam lobes has these (`vvt.lobes`, presets.js lobeCalibration).
+  { path: 'vvt.lobes.switchKpa', section: 'vvt', group: 'Two-step cam lobes', label: 'Full lobes above', kind: 'curve', unit: 'kPa', xLabel: 'RPM', min: 0, max: 160, step: 1, needs: 'lobes',
+    help: 'The manifold pressure above which the ECU changes from the small cam lobes to the full ones. 0 keeps the full lobes in at that speed. Too high and the small lobes run out of air before the change; too low and the engine loses the light-load saving. Full throttle always runs the full lobes.' },
+  { path: 'vvt.lobes.hystKpa', section: 'vvt', group: 'Two-step cam lobes', label: 'Room before changing back', kind: 'number', unit: 'kPa', min: 2, max: 20, step: 1, needs: 'lobes', pro: true,
+    help: 'How far below the line the pressure has to fall before the small lobes come back. Too little and a steady cruise near the line changes back and forth.' },
+  { path: 'vvt.lobes.lowVe', section: 'vvt', group: 'Two-step cam lobes', label: 'VE on the small lobes', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'MAP kPa', min: -70, max: 120, step: 0.5, needs: 'lobes', pro: true,
+    help: 'The VE table is written for the full lobes. This corrects it while the small ones are in. Wrong numbers here show up as fuel trims at light load only.' },
+  { path: 'vvt.lobes.lowSpark', section: 'vvt', group: 'Two-step cam lobes', label: 'Spark on the small lobes', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: -20, max: 20, step: 0.5, needs: 'lobes', pro: true,
+    help: 'Degrees added to the spark table while the small lobes are in. They fill the cylinder differently, so the best spark moves.' },
   { path: 'vvt.lift.target', section: 'vvt', group: 'VVEL (valve lift)', label: 'VVEL valve duration', kind: 'map', unit: '°cam', xLabel: 'RPM', yLabel: 'Load kPa', min: 26.6, max: 72, step: 0.5, decimals: 1, needs: 'vvel',
     help: 'Cam degrees from the intake valve opening to full lift: a quarter of the whole event in crank degrees. Lift goes with it, about 0.8 mm at 25 and 11.5 mm at 70. The lift decides how much air a cylinder can take, and the throttle blade makes up the rest. Too small at full throttle and the engine runs out of air with the blade wide open. Too large and the valve closes so late at low speed that air is pushed back out.' },
   { path: 'vvt.lift.refAir', section: 'vvt', group: 'VVEL (valve lift)', label: 'Full-load air', kind: 'curve', unit: 'kPa', xLabel: 'RPM', min: 20, max: 140, step: 0.5, decimals: 1, needs: 'vvel', pro: true,

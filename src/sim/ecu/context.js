@@ -94,6 +94,7 @@ export function ecuHardwareOf(build) {
     vvt: build.engineConfig?.vvt ?? 'none',
     // Continuously variable intake lift, which brings its own tables (airPath.js).
     ...(build.engineConfig?.lift?.type === 'continuous' ? { vvel: true } : {}),
+    ...(build.engineConfig?.lift?.type === 'steps' ? { lobes: true } : {}),
     coil: build.coil ?? DEFAULT_ECU_HW.coil,
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,
     cfg: build.engineConfig,
@@ -196,7 +197,7 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
     return at;
   }
   const camAt = intakeCamAt(cfg, vvtCal);
-  if (phases.length === 1 || !camAt) return phases[0];
+  if ((phases.length === 1 && !cfg?.lift) || !camAt) return phases[0];
   /** @type {import('../airflow.js').VeReader} */
   const at = (rpm, kpa) => veAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
   at.valveLossKpa = (rpm, kpa) => valveLossAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
@@ -293,7 +294,7 @@ const FACTORY_PHASE_STEP_DEG = 2.5;
  */
 export function factoryIntakeSchedule(cfg, mods, hwForVe, rpmAx, mapAx) {
   const phases = veTruthByPhaseFor(cfg, mods, hwForVe);
-  if (phases.length === 1) return null;
+  if (phases.length === 1 && cfg?.lift?.type !== 'steps') return null;
   const steps = [];
   const range = phaserRangeOf(cfg).intake;
   for (let d = 0; d <= range + 1e-9; d += FACTORY_PHASE_STEP_DEG) steps.push(d);

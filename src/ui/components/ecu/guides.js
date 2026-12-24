@@ -152,6 +152,10 @@ export const FIELD_TIPS = {
   'boost.overboostAction': 'What overboost protection does: open the wastegate, or cut fuel.',
   // VVT
   'vvt.intakeTarget': 'How far the intake cam is advanced. Advance at low RPM for low-down torque; less at high RPM.',
+  'vvt.lobes.switchKpa': 'When the ECU changes from the small cam lobes to the full ones.',
+  'vvt.lobes.hystKpa': 'Keeps the lobes from changing back and forth.',
+  'vvt.lobes.lowVe': 'Airflow correction while the small lobes are in.',
+  'vvt.lobes.lowSpark': 'Spark correction while the small lobes are in.',
   'vvt.lift.target': 'How far and how long the intake valves open. Small at light load, larger with load and speed.',
   'vvt.lift.refAir': 'What the ECU calls 100% load at each speed.',
   'vvt.lift.min': 'The least lift the ECU may ask for.',

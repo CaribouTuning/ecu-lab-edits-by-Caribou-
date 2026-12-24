@@ -35,8 +35,10 @@ import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { vvelFactoryMaps } from './ecu/vvelMaps.js';
 import { DEFAULT_ECU_HW, airBodyOf, camOf, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel, veTruthByPhaseFor, wideOpenFillKpa } from './ecu/context.js';
 import { manifoldAt } from './ecu/airPath.js';
+import { onLobe } from './ecu/lobes.js';
+import { camStateOf } from './lift.js';
 import { read2 } from './ecu/ecuTables.js';
-import { VVT_OPTS } from './ecu/vvt.js';
+import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
 import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
@@ -1002,6 +1004,12 @@ export const ENGINE_PRESETS = [
       // VarioCam Plus on the intake, a phaser on the exhaust from this engine on (carsales, as
       // above). Ranges not published: the intake's is the 9A1's 40, the exhaust's the usual.
       vvt: 'dual', intakePhaserDeg: 40,
+      // The other half of VarioCam Plus: two intake lobes, a small one for light load. Its 3.6 mm is
+      // Porsche's own figure; its timing is the 9A1's, read second-hand (opens 39 degrees after
+      // TDC, closes 19 after BDC at 1 mm lift: 148 at 0.050 inch, centred 6 degrees earlier than the
+      // full lobe). The full lobe's centres and lift are the model's usual ones, not published.
+      intakeLiftMm: 8.8, iclDeg: 120, lsaDeg: 120,
+      lift: { type: 'steps', steps: [{ durationDeg: 148, liftMm: 3.6, iclDeg: 114 }, { durationDeg: 190, liftMm: 8.8, iclDeg: 120 }] },
       redline: 7500,
     },
     induction: {
@@ -1053,6 +1061,20 @@ export const ENGINE_PRESETS = [
       // the expansion away; the 42 degree phaser is there to bring it back. Audi's own schedule is
       // not published: held near the end of its range everywhere, an ESTIMATE.
       factoryExhaustRetardDeg: 40,
+      // AUDI VALVELIFT SYSTEM, on the exhaust cam: the short lobe serves low and part load, the long
+      // one full load (the same programme). The short lobe's curve reads 194.5 degrees at 0.050
+      // inch, centred 122.6 before TDC, at the same lift. The intake cam has one lobe.
+      lift: {
+        type: 'steps',
+        steps: [
+          { durationDeg: 190, liftMm: 10.7, iclDeg: 127, exhaustDurationDeg: 194.5, exhaustCentreDeg: 122.6 },
+          { durationDeg: 190, liftMm: 10.7, iclDeg: 127, exhaustDurationDeg: 265, exhaustCentreDeg: 158, exhaustHoldDeg: 40 },
+        ],
+        // Audi's operating-range chart (the same programme, p. 14): to the long lobe above 235 Nm at
+        // 1000 RPM rising to 325 at 3000, and always past about 3750; back again some 50 Nm lower.
+        // Here as the manifold pressure at which the model makes those torques on the short lobe.
+        factorySwitch: { rpm: [1000, 2000, 3000, 3700, 3800], kpa: [98, 112, 124, 126, 0], hystKpa: 12 },
+      },
       redline: 7100,
     },
     induction: {
@@ -1264,7 +1286,7 @@ export function presetLayout(preset, depth = {}) {
   if (!depth.rpmCount && !depth.loadCount && !phased && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
   // A load axis in calculated load goes lower than manifold pressure does: this engine idles near
   // 15% (Nissan's own tables start at 10), so two more rows carry it there.
-  const rows = /** @type {any} */ (preset.engine).lift && !depth.loadCount ? { loadCount: 18 } : {};
+  const rows = /** @type {any} */ (preset.engine).lift?.type === 'continuous' && !depth.loadCount ? { loadCount: 18 } : {};
   return engineLayout({ redline, peakMapKpa, ...rows, ...depth });
 }
 
@@ -1443,9 +1465,9 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // written, read the way the running ECU reads it (interpolated to whatever pressure is
   // asked about, between rows too), then un-corrected for the MAF error it was
   // pre-compensated with. That is `evaluatePoint`'s own arithmetic.
-  const cellAt = (rpm, kpa) => {
+  const cellAt = (rpm, kpa, small = /** @type {{ve: number, cam: any}|null} */ (null)) => {
     const induction = inductionAt(rpm, kpa);
-    const veActual = veAt(rpm, kpa);
+    const veActual = small?.ve ?? veAt(rpm, kpa);
     const afrCommanded = readTable(afr, L.afr, rpm, loadOf(L.afr, rpm, kpa));
     // The ECU fuels for the air its VE table CLAIMS. Between rows that is the table's
     // straight-line blend, and breathing is not a straight line in pressure, so the real
@@ -1455,7 +1477,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const veTable = readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa));
     // In closed loop (below OPEN_LOOP_KPA) the trims hold the mixture on target whatever the
     // VE table says, as TUNE's advisor prices it; open loop gets the table's error.
-    const lambda = kpa < OPEN_LOOP_KPA ? afrCommanded / 14.7
+    const lambda = small || kpa < OPEN_LOOP_KPA ? afrCommanded / 14.7
       : (afrCommanded / 14.7) / effectiveMafFactor(mafErrorFactor(preset.mods, preset.induction.turboOn) * mafScalar, kpa)
         * (veActual / veTable);
     const chargeK = chargeKAt(rpm, kpa);
@@ -1481,7 +1503,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       rpm, mapKpa, empKpa, intakeK: chargeK, airChargeG,
       burnedFuelG: Math.min(deliveredFuelG, airChargeG / fuel.stoich), fuelMassG: deliveredFuelG, lambda, fuel,
       derived: kit ? { ...derived, evapInCylinder: kit.evapInCylinder } : derived,
-      ...(stateAt ? { cam: stateAt(rpm, kpa).cam } : camAt ? { cam: camOf(camAt, rpm, kpa) } : {}),
+      ...(small ? { cam: small.cam } : stateAt ? { cam: stateAt(rpm, kpa).cam } : camAt ? { cam: camOf(camAt, rpm, kpa) } : {}),
     });
     return { safe: knockLimitedSpark(cyc) - FACTORY_KNOCK_MARGIN_DEG, mbt: mbtFromBurn(cyc.burnDeg) };
   };
@@ -1592,10 +1614,53 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // Tables written for the boost the engine will actually be asked for: where the limit
   // took boost out, the calibration is generated again at the limited curve (once — the
   // limit is already met there), so RESET, which starts from that curve, gives it back.
+  if (preset.engine.lift?.type === 'steps') {
+    ecu.vvt.lobes = lobeCalibration(preset, hw, ecu.vvt, (rpm, kpa, small) => { const c = cellAt(rpm, kpa, small); return Math.min(c.safe, c.mbt); },
+      (rpm, kpa) => readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa)));
+  }
   if (boost.some((b, i) => b !== preset.induction.boost[i])) {
     return factoryCalibration({ ...preset, induction: { ...preset.induction, boost } }, layout, opts);
   }
   return { ve, timing, afr, mafScalar, layout: L, ecu, boost };
+}
+
+/** Pressures the small-lobe corrections are written at, kPa. */
+const LOBE_KPA = [20, 27, 35, 50, 65, 80, 100, 125, 150];
+
+/**
+ * The ECU's side of two sets of cam lobes (ecu/lobes.js): where it changes over, and how far the
+ * small set's filling and best spark sit from the full set's, which the tables are written for.
+ *
+ * WHERE IT CHANGES comes from the maker where it is published (`lift.factorySwitch`). Porsche says
+ * only that the small lobes serve idle and part load, so for the 9A2 it is an ESTIMATE: as high as the small lobes can be used without the throttle running
+ * out: 80 kPa to 3500 RPM, falling to nothing at 5000.
+ * @param {Preset} preset @param {any} hw @param {any} vvt
+ * @param {(rpm: number, kpa: number, small?: {ve: number, cam: any}) => number} sparkAt
+ * @param {(rpm: number, kpa: number) => number} tableAt the VE table as the ECU reads it, which is
+ *   what the correction multiplies
+ */
+function lobeCalibration(preset, hw, vvt, sparkAt, tableAt) {
+  const cfg = /** @type {any} */ (preset.engine);
+  const phases = veTruthByPhaseFor(cfg, preset.mods, hw);
+  const rpmAx = [...vvt.intakeTarget.x];
+  const known = cfg.lift.factorySwitch;
+  const top = Math.min(cfg.redline ?? 7000, 5500);
+  const at = (rpm, kpa) => {
+    const r = Math.min(rpm, top);
+    const cam = onLobe(cfg, { intakeAdvDeg: read2(vvt.intakeTarget, r, kpa), exhaustRetDeg: read2(vvt.exhaustTarget, r, kpa) }, 0);
+    const ve = veAtPhase(phases, r, kpa, cam.intakeAdvDeg, 0);
+    return { r, ve, vePct: (100 * ve) / tableAt(rpm, kpa) - 100, cam: camStateOf(cfg, cam, 0) };
+  };
+  const cells = LOBE_KPA.map((kpa) => rpmAx.map((rpm) => {
+    const low = at(rpm, kpa);
+    return { ve: Number(low.vePct.toFixed(1)), spark: Number(clamp(Math.floor(2 * (sparkAt(low.r, kpa, low) - sparkAt(low.r, kpa))) / 2, -20, 20).toFixed(1)) };
+  }));
+  return {
+    switchKpa: known ? { x: known.rpm, z: known.kpa } : { x: rpmAx, z: rpmAx.map((r) => Math.round(clamp(80 * (5000 - r) / 1500, 0, 80))) },
+    hystKpa: known?.hystKpa ?? 5,
+    lowVe: { x: rpmAx, y: LOBE_KPA, z: cells.map((row) => row.map((c) => c.ve)) },
+    lowSpark: { x: rpmAx, y: LOBE_KPA, z: cells.map((row) => row.map((c) => c.spark)) },
+  };
 }
 
 /**

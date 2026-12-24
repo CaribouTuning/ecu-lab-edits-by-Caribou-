@@ -148,11 +148,12 @@ export function breathingGeometry(cfg, phase = {}) {
     return breathingGeometry({
       // The runners are one piece of hardware at every setting, tuned with the card's own lobe.
       ...cfg, runnerMm: cfg.runnerMm ?? breathingGeometry({ ...cfg, lift: undefined }).runnerLengthM * 1000,
-      lift: undefined, camDuration: s.durationDeg, exhaustCamDuration: cfg.exhaustCamDuration ?? cfg.camDuration,
+      lift: undefined, camDuration: s.durationDeg, exhaustCamDuration: s.exhaustDurationDeg ?? cfg.exhaustCamDuration ?? cfg.camDuration,
       intakeLiftMm: s.liftMm, iclDeg: s.iclDeg ?? cfg.iclDeg,
       // The exhaust lobe stays where the card puts it, whatever the intake's centre does.
       ...(s.iclDeg != null && cfg.lsaDeg != null && cfg.iclDeg != null ? { lsaDeg: cfg.lsaDeg + (s.iclDeg - cfg.iclDeg) / 2 } : {}),
-    }, { ...phase, lift: null, intakeCheckLiftM: s.checkLiftM });
+      ...(s.exhaustCentreDeg != null && s.iclDeg != null ? { lsaDeg: (s.iclDeg + s.exhaustCentreDeg) / 2 } : {}),
+    }, { ...phase, ...(s.exhaustHoldDeg ? { exhaustCamRetardDeg: s.exhaustHoldDeg } : {}), lift: null, intakeCheckLiftM: s.checkLiftM });
   }
   const { intakeValves, intakeValveMm } = intakeValveAreaRatio(cfg);
   const valvesPerCyl = cfg.valvesPerCyl ?? 4;

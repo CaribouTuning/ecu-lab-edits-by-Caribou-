@@ -57,7 +57,7 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
 | Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 298 hp / 291 lb-ft | 6000 / 6000 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
 | Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 23.1° | 0.479 | 10.7 | 743 | 87 | 18.9 |
-| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 396 hp / 355 lb-ft | 5850–7000 / 6900 | 0.790 | 17.9° | 0.500 | 10.3 | 795 | 94 | 24.4 |
+| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 395 hp / 355 lb-ft | 5850–7000 / 6400 | 0.792 | 14.4° | 0.514 | 10.0 | 795 | 96 | 24.4 |
 | Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5500 | 0.796 | 20.6° | 0.482 | 10.6 | 737 | 85 | 17.3 |
 | Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 519 hp / 504 lb-ft | 6800 / 6800 | 0.843 | 32.3° | 0.467 | 10.4 | 748 | 71 | 13.8 |
 | Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5600 | 0.798 | 16.6° | 0.481 | 10.6 | 752 | 92 | 22.1 |
@@ -113,9 +113,13 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   the engine can make it, not that the cam is right. They hold their torque on about 7 psi (9A2),
   5 (S6) and 11 (M177), less than the real engines are reported to run: the model fills better per
   psi. The RS 3's exhaust cam is held 40° retarded, near the end of its published 42° range, by an
-  estimated schedule. It reads 17% under its rated torque at 1500 RPM and 6% at 2100, where Audi
-  rates it from 1700. The M156 is the E 63's 507 hp version: on its stock cams the model makes
+  estimated schedule. It reaches its rated torque by about 2100 RPM, where Audi rates it from 1700. The M156 is the E 63's 507 hp version: on its stock cams the model makes
   that, not the 451 hp Mercedes held the C 63 to.
+- **Two-step cam lobes** (`src/sim/ecu/lobes.js`): the RS 3's short exhaust lobe and changeover come
+  from Audi's programme; at a light cruise the model saves about 5% of fuel on it. The 9A2's small
+  intake lobe has Porsche's 3.6 mm lift, timing from the 9A1 read second-hand, and an estimated
+  changeover. The model finds almost no saving from it: it does not count the lighter valve spring
+  work or the faster burn a small lift gives, which is what Porsche fits it for.
 - **Left out: the Porsche 9A1 3.8.** On its cam card the model makes the rated 385 hp and 310 lb-ft
   within 2%, but peaks at the 7500 limiter where Porsche says 6500, and only an unreal intake runner
   brings that down.

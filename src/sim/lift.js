@@ -10,6 +10,9 @@
  *   quoted duration is 4x crank degrees; `law` is [x, lift in mm] points.
  * - `{ type: 'steps', steps: [{ durationDeg, liftMm, iclDeg? }] }`: separate lobes the
  *   follower switches between. The setting is the step's index; `durationDeg` is at 0.050 inch.
+ *   The last step is the lobe the engine's own cam figures describe. A step may bring its own
+ *   exhaust lobe too (`exhaustDurationDeg`, `exhaustCentreDeg` before TDC), as Audi's valvelift
+ *   system does, and the exhaust phaser position it runs at (`exhaustHoldDeg`).
  *
  * Nothing here adds air or torque: a setting is a set of valve events, and the gas exchange
  * (breathing.js) and the closed cycle (cycle.js) work out what they do.
@@ -30,7 +33,14 @@ import { clamp, interp1 } from './math.js';
  * @property {number} [maxOpenBtdc] earliest the intake valve may open, degrees before TDC, without
  *   meeting the piston
  * @property {string} [maps] whose factory tables it runs ('vvel')
- * @property {{durationDeg: number, liftMm: number, iclDeg?: number}[]} [steps]
+ * @property {LiftStep[]} [steps]
+ * @property {{rpm: number[], kpa: number[], hystKpa: number}} [factorySwitch] where the maker's ECU
+ *   changes from the small lobes to the full ones, where that is published
+ */
+
+/**
+ * @typedef {{durationDeg: number, liftMm: number, iclDeg?: number, exhaustDurationDeg?: number,
+ *   exhaustCentreDeg?: number, exhaustHoldDeg?: number, label?: string}} LiftStep
  */
 
 /** The settings an engine's lift mechanism spans.
@@ -57,7 +67,8 @@ export function liftSamplesOf(lift) {
  *
  * @param {{lift?: LiftConfig, iclDeg?: number}} cfg engine config
  * @param {number} x the setting
- * @returns {{x: number, liftMm: number, quotedDeg: number|null, durationDeg: number, checkLiftM: number, iclDeg: number|null}}
+ * @returns {{x: number, liftMm: number, quotedDeg: number|null, durationDeg: number, checkLiftM: number, iclDeg: number|null,
+ *   exhaustDurationDeg?: number, exhaustCentreDeg?: number, exhaustHoldDeg?: number}}
  */
 export function liftStateAt(cfg, x) {
   const lift = cfg.lift;
@@ -65,7 +76,9 @@ export function liftStateAt(cfg, x) {
   const at = clamp(x, min, max);
   if (lift.type === 'steps') {
     const s = lift.steps[Math.round(at)];
-    return { x: Math.round(at), liftMm: s.liftMm, quotedDeg: null, durationDeg: s.durationDeg, checkLiftM: DURATION_CHECK_LIFT_M, iclDeg: s.iclDeg ?? cfg.iclDeg ?? null };
+    return { x: Math.round(at), liftMm: s.liftMm, quotedDeg: null, durationDeg: s.durationDeg, checkLiftM: DURATION_CHECK_LIFT_M, iclDeg: s.iclDeg ?? cfg.iclDeg ?? null,
+      ...(s.exhaustDurationDeg ? { exhaustDurationDeg: s.exhaustDurationDeg, exhaustCentreDeg: s.exhaustCentreDeg } : {}),
+      ...(s.exhaustHoldDeg != null ? { exhaustHoldDeg: s.exhaustHoldDeg } : {}) };
   }
   const liftMm = interp1(lift.law.map((p) => p[0]), lift.law.map((p) => p[1]), at);
   const quotedDeg = 4 * at;
@@ -83,11 +96,22 @@ export function liftStateAt(cfg, x) {
  * @param {object} cfg engine config
  * @param {{intakeAdvDeg: number, exhaustRetDeg: number}} cam
  * @param {number} [x] the lift setting
- * @returns {{intakeAdvDeg: number, exhaustRetDeg: number, lift?: number, ivcAbdcDeg?: number, overlapDeg?: number}}
+ * @returns {{intakeAdvDeg: number, exhaustRetDeg: number, lift?: number, ivcAbdcDeg?: number, overlapDeg?: number, evoAtdcDeg?: number}}
  */
 export function camStateOf(cfg, cam, x) {
   if (!cfg?.lift || x == null) return cam;
   const s = liftStateAt(cfg, x);
+  if (cfg.lift.type === 'steps') {
+    // The full lobe is the cam card's own, which the derived engine already carries.
+    if (s.x === cfg.lift.steps.length - 1) return { ...cam, lift: x };
+    const centre = s.exhaustCentreDeg ?? 2 * cfg.lsaDeg - cfg.iclDeg;
+    const dur = s.exhaustDurationDeg ?? cfg.exhaustCamDuration ?? cfg.camDuration;
+    return {
+      ...cam, lift: x, ivcAbdcDeg: s.iclDeg + s.durationDeg / 2 - 180,
+      overlapDeg: ((s.durationDeg + dur) / 2 - 210) * COEFF.CAM_OVERLAP_PER_DEG + 2 * (120 - (s.iclDeg + centre) / 2),
+      evoAtdcDeg: 360 - centre - dur / 2,
+    };
+  }
   const exDur = cfg.exhaustCamDuration ?? cfg.camDuration;
   const icl = s.iclDeg ?? 118;
   return {
@@ -95,4 +119,17 @@ export function camStateOf(cfg, cam, x) {
     ivcAbdcDeg: icl + s.durationDeg / 2 - 180,
     overlapDeg: ((s.durationDeg + exDur) / 2 - 210) * COEFF.CAM_OVERLAP_PER_DEG + 2 * (120 - (cfg.lsaDeg ?? 120)),
   };
+}
+
+/**
+ * Which lobe a two-step engine should be on. The ECU switches at a manifold pressure, and the two
+ * lobes need different pressures for the same air, so going down it asks what the small lobe WOULD
+ * run at (its share of the full lobe's filling, `lowVe`) and leaves `hystKpa` of room. That keeps
+ * a steady cruise from switching back and forth.
+ * @param {{switchKpa: number, hystKpa: number, lowVePct: number, mapKpa: number, now: number}} at
+ * @returns {0|1}
+ */
+export function lobeFor({ switchKpa, hystKpa, lowVePct, mapKpa, now }) {
+  if (now === 0) return mapKpa > switchKpa ? 1 : 0;
+  return mapKpa / Math.max(0.2, 1 + lowVePct / 100) < switchKpa - hystKpa ? 0 : 1;
 }

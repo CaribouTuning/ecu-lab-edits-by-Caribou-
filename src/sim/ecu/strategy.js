@@ -38,6 +38,7 @@ import {
 import { airLoadOf, airStateAtLoad, hasLiftControl, liftTargets, liftUnderFault, refAirKpa, requestLoadKpa, solveAirState } from './airPath.js';
 import { read1, read2 } from './ecuTables.js';
 import { camStateOf, liftStateAt } from '../lift.js';
+import { hasLobes, lobeCorrection, lobeTarget, onLobe } from './lobes.js';
 import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
@@ -250,7 +251,8 @@ export function resolveEcuPoint({
   const veBase = readEcuTable(tables, 've', rpm, { mapKpa: ecuLoadKpa });
   const camVe = read2(cal.airflow.camVeCorr, rpm, cam.intakeAdvDeg);
   // The table is built on the 25 °C day; the ECU's charge-temperature model carries it to today's.
-  const veVal = veBase * (1 + camVe / 100) * ambientVeScale(env) * (dyn.chargeHeat ?? 1);
+  const lobeCorr = lobeCorrection(hw.cfg, cal.vvt, cam.lift, rpm, sMap);
+  const veVal = veBase * (1 + camVe / 100) * (1 + lobeCorr.vePct / 100) * ambientVeScale(env) * (dyn.chargeHeat ?? 1);
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
@@ -266,6 +268,7 @@ export function resolveEcuPoint({
     timing += deg;
     timingSteps.push({ label, value: timing, delta: deg });
   };
+  addT('Small cam lobe', lobeCorr.sparkDeg);
   addT('Intake temperature', read1(cal.ignition.iatCorr, sIatC));
   addT('Coolant temperature', read1(cal.ignition.ectCorr, sEctC));
   addT('Oil temperature', read1(cal.ignition.oilCorr, dyn.oilC ?? cond.oilC));
@@ -845,14 +848,20 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
     return { ...solveLiftPoint({ cal, hw, cond, rpm, loadKpa, throttleFrac, ceiling: gate.ceiling }), target, gate, steps };
   }
   // Cams: targets depend on the load the ECU reads, which depends on the cams. Two passes.
+  /** @type {{intakeAdvDeg: number, exhaustRetDeg: number, lift?: number}} */
   let cam = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: Math.min(loadKpa, BARO_KPA) + target * PSI_TO_KPA });
+  // Two sets of lobes (lobes.js): worked out on the full ones first. A pull at full throttle ends
+  // there; a light load may go round again on the small ones, and stays only if they can carry it.
+  const lobes = hasLobes(hw.cfg, cal.vvt);
+  let lobe = 1;
+  if (lobes) cam = onLobe(hw.cfg, cam, lobe);
   let man = null;
-  for (let pass = 0; pass < 2; pass += 1) {
+  for (let pass = 0; pass < (lobes ? 4 : 2); pass += 1) {
     const camNow = cam;
     man = solveInduction({
       rpm, loadKpa, turboOn: hw.turboOn, boostTargetPsi: gate.ceiling, targetIsFinal: true,
       turbine: hw.turbine, compressor: hw.compressor,
-      veAt: (m) => veOnTheDay(hw.veTruthByPhase, rpm, m, camNow.intakeAdvDeg, env),
+      veAt: (m) => veOnTheDay(hw.veTruthByPhase, rpm, m, camNow.intakeAdvDeg, env, camNow.lift),
       derived: hw.derived,
       intakeKAt: (b) => chargeTempK(b, hw.mods.intercooler, env),
       lambda: 1, exhaustK: INDUCTION_REF_EXHAUST_K, baroKpa: env.baroKpa,
@@ -862,13 +871,19 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
       intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
     });
-    const next = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: man.mapKpa });
+    let next = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: man.mapKpa });
+    if (lobes) {
+      const want = lobeTarget({ vvtCal: cal.vvt, rpm, mapKpa: man.mapKpa, now: lobe });
+      next = onLobe(hw.cfg, next, want);
+      if (want !== lobe && pass < 3) { lobe = want; cam = next; continue; }
+      next = onLobe(hw.cfg, next, lobe);
+    }
     if (Math.abs(next.intakeAdvDeg - cam.intakeAdvDeg) < 0.5 && Math.abs(next.exhaustRetDeg - cam.exhaustRetDeg) < 0.5) break;
     cam = next;
   }
   if (hw.turboOn) steps.push({ label: 'Achieved', value: man.boostPsi });
-  const veActual = veOnTheDay(hw.veTruthByPhase, rpm, man.mapKpa, cam.intakeAdvDeg, env);
-  return { man, target, gate, steps, cam, veActual };
+  const veActual = veOnTheDay(hw.veTruthByPhase, rpm, man.mapKpa, cam.intakeAdvDeg, env, cam.lift);
+  return { man, target, gate, steps, cam: lobes ? camStateOf(hw.cfg, cam, lobe) : cam, veActual };
 }
 
 /**
