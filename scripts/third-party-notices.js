@@ -30,5 +30,15 @@ the dependencies, regenerate it with \`node scripts/third-party-notices.js\`.
 | Package | Version | Licence | Copyright | Source |
 |---|---|---|---|---|
 ${rows.join('\n')}
+
+## Artwork
+
+The 3D shop was modelled and lit in Blender by \`scripts/blender/\`. These went into it, all
+released under CC0 1.0 (public domain); no credit is required, and it is given here with thanks.
+
+- [Poly Haven](https://polyhaven.com): the wall, floor, wood and steel textures, and the
+  photo-scanned props on the benches and shelves (listed in \`scripts/blender/shop.py\`).
+- [ambientCG](https://ambientcg.com): the metal, plastic and rubber surfaces of the engine and the
+  cars (listed in \`scripts/blender/pack_surfaces.py\`).
 `);
 console.log(`wrote THIRD-PARTY-NOTICES.md (${rows.length} packages)`);

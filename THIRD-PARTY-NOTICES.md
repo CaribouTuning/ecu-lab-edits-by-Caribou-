@@ -11,3 +11,13 @@ the dependencies, regenerate it with `node scripts/third-party-notices.js`.
 | react-dom | 18.3.1 | MIT | Copyright (c) Facebook, Inc. and its affiliates. | https://reactjs.org/ |
 | recharts | 2.15.4 | MIT | Copyright (c) 2015-present recharts | https://github.com/recharts/recharts |
 | three | 0.170.0 | MIT | Copyright © 2010-2024 three.js authors | https://threejs.org/ |
+
+## Artwork
+
+The 3D shop was modelled and lit in Blender by `scripts/blender/`. These went into it, all
+released under CC0 1.0 (public domain); no credit is required, and it is given here with thanks.
+
+- [Poly Haven](https://polyhaven.com): the wall, floor, wood and steel textures, and the
+  photo-scanned props on the benches and shelves (listed in `scripts/blender/shop.py`).
+- [ambientCG](https://ambientcg.com): the metal, plastic and rubber surfaces of the engine and the
+  cars (listed in `scripts/blender/pack_surfaces.py`).
