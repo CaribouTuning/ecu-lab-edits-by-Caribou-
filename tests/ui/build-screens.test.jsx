@@ -18,7 +18,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_ENGINE_CONFIG, INJECTOR_OPTS, MOD_INFO, deriveEngine } from '../../src/sim/index.js';
+import { DEFAULT_ENGINE_CONFIG, ENGINE_PRESETS, INJECTOR_OPTS, MOD_INFO, deriveEngine } from '../../src/sim/index.js';
 import * as S from '../../src/sim/index.js';
 import { EngineScreen } from '../../src/ui/screens/build/EngineScreen.jsx';
 import { BoltonsScreen } from '../../src/ui/screens/build/BoltonsScreen.jsx';
@@ -98,6 +98,25 @@ describe('EngineScreen', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /RESET ALL TO STOCK/ }));
     expect(onResetToStock).toHaveBeenCalledTimes(1);
+    // "All" is the calibration and the bolt-ons: injectors, a cam or a turbo stay, and it says so.
+    expect(screen.getByText(/Any other part you changed stays fitted/)).toBeTruthy();
+  });
+
+  it('brings the question a preset asks into view, wherever the button that raised it is', () => {
+    const seen = vi.fn();
+    const was = window.Element.prototype.scrollIntoView;
+    window.Element.prototype.scrollIntoView = seen;
+    try {
+      const Ask = () => {
+        const [, dispatch] = useBuild();
+        return <button type="button" onClick={() => dispatch({ type: ACTIONS.SET_PRESET_PROMPT, value: ENGINE_PRESETS[0] })}>ask</button>;
+      };
+      mount(<><Ask /><EngineScreen active onToggle={noop} engineDerived={engineDerived} activePreset={null} veAdvice={veAdvice} onResetToStock={noop} /></>);
+      expect(seen).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'ask' }));
+      expect(screen.getByText('This replaces your current tune.')).toBeTruthy();
+      expect(seen).toHaveBeenCalledTimes(1);
+    } finally { window.Element.prototype.scrollIntoView = was; }
   });
 
 });

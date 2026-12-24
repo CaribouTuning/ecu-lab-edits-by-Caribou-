@@ -150,10 +150,11 @@
 /* Carried over from the dissolved BoltonsScreen's stylesheet along with the RESET ALL
    TO STOCK button it lays out. `margin-top` is the one change: on BoltonsScreen this
    row was the first element and needed none, whereas here it follows a Note. */
+.resetLead { margin: 14px 0 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--ink2); }
 .resetRow {
   display: flex;
   justify-content: flex-end;
-  margin-top: 14px;
+  margin-top: 8px;
   margin-bottom: 9px;
 }
 
