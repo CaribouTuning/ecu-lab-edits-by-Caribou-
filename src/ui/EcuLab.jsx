@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import {
-  COMPRESSOR_OPTS, FUEL_CHOICES, SWEEP_START_RPM, compressorWithCount, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbineWithCount, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  COMPRESSOR_OPTS, DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, compressorWithCount, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbineWithCount, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -1368,11 +1368,14 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const veLogOpen = tab === 'tune' && tuneView === 'airflow';
   const pullFresh = !!result && !!pullScores && pullScores.signature === buildSignature;
   // CAREER: what the ticket still wants that a clean full-throttle pull shows, for the next step.
+  // The customer judges it on a mild day at sea level: a pull on a hot one, which proves its
+  // margin, says nothing about the power asked for.
+  const mildDay = env.ambientC === DEFAULT_ENV.ambientC && env.altitudeM === DEFAULT_ENV.altitudeM;
   const jobShort = useMemo(() => {
-    if (!jobOnBay || !pullFresh || running || loadKpa < 100 || revealCount < result.points.length || result.events.length > 0) return null;
+    if (!jobOnBay || !mildDay || !pullFresh || running || loadKpa < 100 || revealCount < result.points.length || result.events.length > 0) return null;
     const x = ticketShort(jobOnBay, result);
     return x && { label: x.check.label, measured: x.measured };
-  }, [jobOnBay, pullFresh, running, loadKpa, revealCount, result]);
+  }, [jobOnBay, mildDay, pullFresh, running, loadKpa, revealCount, result]);
   const veLogPull = useMemo(() => (veLogOpen && pullFresh ? veSamplesFromPull(result.points) : []), [veLogOpen, pullFresh, result]);
   const liveLog = live?.ecu?.log;
   const veLogLive = useMemo(() => (veLogOpen ? veSamplesFromLive(liveLog, ve, layout?.ve) : []), [veLogOpen, liveLog, ve, layout]);
@@ -1882,6 +1885,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     attention: attentionList,
     working: inCareer && !!career.working,
     short: jobShort,
+    throttle: loadKpa,
     unread: inCareer ? unreadCount(career) : 0,
     newShop: inCareer && (career.history?.length ?? 0) === 0,
     buildJob: buildOpen,

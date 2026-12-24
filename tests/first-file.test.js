@@ -73,6 +73,8 @@ describe('the first tune file', () => {
     const step = (short) => nextStep(/** @type {any} */ ({ mode: 'career', working: true, pulled: true, fresh: true, attention: [], short }));
     expect(step({ label: 'The power', measured: '248 whp; 266 needed' })).toMatchObject({ id: 'ticket-short', go: 'ticket' });
     expect(step(null).id).toBe('hand-back');
+    // Clean at part throttle is not done: the customer judges it at full throttle.
+    expect(nextStep(/** @type {any} */ ({ mode: 'career', working: true, pulled: true, fresh: true, attention: [], throttle: 40 }))).toMatchObject({ id: 'full-pull', go: 'dyno' });
   });
 
   it('does not pass on the factory tune for the bare engine', () => {
