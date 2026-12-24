@@ -727,7 +727,7 @@ export function buildShopScene(stage, init) {
       const fine = !window.matchMedia?.('(pointer: coarse)').matches;
       key.shadow.mapSize.setScalar(fine ? 2048 : 1024);
       key.shadow.bias = -0.0001;
-      key.shadow.normalBias = 0.025;
+      key.shadow.normalBias = 0.05;
       key.shadow.radius = 8;
       key.shadow.camera.near = 1.5;
       key.shadow.camera.far = 6.5;
