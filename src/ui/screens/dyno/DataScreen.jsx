@@ -52,7 +52,8 @@ function PairRows({ point: p }) {
         : `${p.map} kPa manifold: table and engine agree at ${p.ve}%`,
       ok: Math.abs(p.veTable - p.ve) / Math.max(1, p.ve) < 0.03 },
     { id: 'timing', k: 'Timing', asked: `${p.commandedTiming}°`, got: `${p.timing}°`,
-      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}° — too advanced for this cylinder pressure` : 'ran your commanded value',
+      note: p.knock ? `ECU pulled ${p.knockPull.toFixed(1)}° — too advanced for this cylinder pressure`
+        : p.learnDeg > 0 ? `the ECU asked for ${p.learnDeg.toFixed(1)}° less than your table: knock learn is ${Math.round(p.knockLearn)}% toward the low-octane table` : 'ran your commanded value',
       ok: !p.knock },
     { id: 'mixture', k: 'Mixture', asked: `${p.afrCommanded}:1`, got: `${p.afr}:1`,
       note: p.fuelLimited ? 'injectors out of time — mixture leaned out on its own'
@@ -250,12 +251,13 @@ export function DataScreen() {
           <div className={styles.ecu} data-testid="ecu-readout">
             <div className={styles.ecuHead}>Engine management at this point</div>
             <p className={styles.ecuNote}>
-              {!shown.protect?.length && !(shown.knockPull > 0) && !(shown.knockUnheard > 0.3) && !(shown.misfire > 5)
+              {!shown.protect?.length && !(shown.knockPull > 0) && !(shown.knockUnheard > 0.3) && !(shown.learnDeg > 0) && !(shown.misfire > 5)
                 ? 'Nothing stepped in here: the engine ran your tables as written.'
                 : 'Something stepped in here. The amber and red tiles say what; the lists below show exactly how each value was changed.'}
             </p>
             <div className={styles.gauges}>
               <StatTile label="Knock retard" value={shown.knockPull.toFixed(1)} unit="°" tone={shown.knockPull > 0 ? 'warn' : 'neutral'} />
+              {shown.knockLearn != null && <StatTile label="Knock learn" value={shown.knockLearn.toFixed(0)} unit="%" tone={shown.learnDeg > 0 ? 'warn' : 'neutral'} />}
               <StatTile label="Unheard knock" value={(shown.knockUnheard ?? 0).toFixed(1)} unit="°" tone={shown.knockUnheard > 0.3 ? 'danger' : 'neutral'} />
               {shown.boostTarget > 0 && <StatTile label="Boost target" value={U.boost(shown.boostTarget).toFixed(U.boostDecimals)} unit={U.boostUnit} />}
               {shown.boostTarget > 0 && <StatTile label="Wastegate" value={shown.wgDuty} unit="%" />}

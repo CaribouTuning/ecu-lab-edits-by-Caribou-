@@ -570,11 +570,11 @@ describe('APPLY_PRESET — exact write surface (catches drift in both directions
   // the old test only compared a hand-built map against the local fixture's own key
   // set — never against what the reducer actually writes. This test instead seeds
   // EVERY field of EVERY slice with a sentinel a real write can never produce, dispatches
-  // for real, and asserts the walked set of changed fields against the 42-field
-  // contract this action documents: a stray write grows the changed set past 42, a
-  // dropped write shrinks it below 42, and the failure message names the field either
+  // for real, and asserts the walked set of changed fields against the 43-field
+  // contract this action documents: a stray write grows the changed set past 43, a
+  // dropped write shrinks it below 43, and the failure message names the field either
   // way.
-  it('changes exactly the 42 documented fields, plus the two history fields', () => {
+  it('changes exactly the 43 documented fields, plus the two history fields', () => {
     const before = makeSentinelState();
     const after = reducer(before, { type: ACTIONS.APPLY_PRESET, preset: N54_PRESET });
     const changed = changedFieldKeys(before, after);
@@ -609,6 +609,8 @@ describe('APPLY_PRESET — exact write surface (catches drift in both directions
       'session.result', 'session.pullScores',
       // Another engine ends a sandbox challenge.
       'session.challenge', 'session.challengeGrade',
+      // Its computer has learned nothing from knock yet (sim/ecu/knockLearn.js).
+      'session.knockLearn',
       // APPLY_PRESET is undoable, so it records a snapshot in the same pass. These two
       // belong in the exact-write-surface contract like any other field it touches.
       'history.past', 'history.future',

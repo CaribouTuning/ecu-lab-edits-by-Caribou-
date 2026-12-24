@@ -735,6 +735,8 @@ function baseReducer(state, action) {
           // screen with no dyno curve under it.
           result: null,
           pullScores: null,
+          // Another engine's computer has learned nothing yet.
+          knockLearn: 0,
           // Another engine ends a challenge: its grade would be of a car that is not the challenge's.
           challenge: null,
           challengeGrade: null,
@@ -833,7 +835,7 @@ function baseReducer(state, action) {
         session: {
           ...state.session,
           result: null, pullScores: null, histogram: null, logFocusRpm: null, revealCount: 0,
-          health: { piston: 100, bearing: 100, valve: 100 },
+          health: { piston: 100, bearing: 100, valve: 100 }, knockLearn: 0,
           mission: null, running: false, live: makeLiveState(),
           // The challenge's own conditions: where its car lives, and nothing switched on.
           env: car.session.env, faults: car.session.faults, liveAux: car.session.liveAux,
@@ -888,6 +890,8 @@ function baseReducer(state, action) {
           // holds and runs[1] is the one before it.
           runs: pushRun(state.session.runs, action.run),
           health: applyWear(state.session.health, action.result.wear),
+          // What a GM computer learned on the pull, for the next one and for LIVE.
+          knockLearn: action.result.knockLearn ?? state.session.knockLearn,
           // Banked, not derived: see the typedef above for the re-grading bug that
           // recomputing these from current hardware caused. `wasBest` compares against
           // `state.session.bestScore` (the best before this pull), never the
@@ -985,7 +989,10 @@ function baseReducer(state, action) {
       // off the health here, in the same pass: the health bar, the next pull and the
       // next step all see it. A part that reaches zero has failed (src/sim/damage.js).
       const h = state.session.health;
-      const live = liveStep(prev, action.dt, action.input, { ...action.cfg, health: h });
+      const live = liveStep(prev, action.dt, action.input, {
+        ...action.cfg, health: h,
+        ...(action.cfg.ecu ? { ecu: { ...action.cfg.ecu, knockLearn: state.session.knockLearn } } : {}),
+      });
       const w = live.wear;
       return {
         ...state,
@@ -993,6 +1000,7 @@ function baseReducer(state, action) {
           ...state.session,
           live,
           ...(w ? { health: applyWear(h, w) } : {}),
+          ...(live.ecu?.knockLearn != null ? { knockLearn: live.ecu.knockLearn } : {}),
         },
       };
     }
@@ -1199,7 +1207,7 @@ function labelFor(action) {
  * pull never lands in SANDBOX's run log or its saved stats.
  */
 const SANDBOX_SESSION_FIELDS = [
-  'result', 'runs', 'pinnedRunId', 'pullScores', 'histogram', 'logFocusRpm', 'health',
+  'result', 'runs', 'pinnedRunId', 'pullScores', 'histogram', 'logFocusRpm', 'health', 'knockLearn',
   'pullCount', 'bestScore', 'totalScore', 'mission', 'revealCount',
   'env', 'faults', 'liveAux', 'challenge', 'challengeGrade',
 ];
@@ -1236,7 +1244,7 @@ function onTheBay(state, career) {
     session: {
       ...state.session,
       result: null, runs: [], pinnedRunId: null, pullScores: null, histogram: null, logFocusRpm: null,
-      health: { piston: 100, bearing: 100, valve: 100 }, pullCount: 0, bestScore: 0, totalScore: 0,
+      health: { piston: 100, bearing: 100, valve: 100 }, knockLearn: 0, pullCount: 0, bestScore: 0, totalScore: 0,
       mission: null, revealCount: 0, running: false, live: makeLiveState(),
       // A customer's car is never a sandbox challenge's.
       challenge: null, challengeGrade: null,

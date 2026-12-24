@@ -92,6 +92,7 @@ import { SensorsScreen } from './screens/tune/SensorsScreen.jsx';
 import { EcuControlScreen } from './screens/tune/EcuControlScreen.jsx';
 import { EcuSection } from './components/ecu/EcuSection.jsx';
 import { MapSlots } from './components/ecu/MapSlots.jsx';
+import { KnockLearnNote } from './components/ecu/KnockLearnNote.jsx';
 import { SparkScreen } from './screens/tune/SparkScreen.jsx';
 import { DataScreen } from './screens/dyno/DataScreen.jsx';
 import { HistoryScreen } from './screens/dyno/HistoryScreen.jsx';
@@ -781,7 +782,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'revealCount', value: 0 });
     // On the engine as it is: worn parts act on the pull, and one that runs out of life
     // fails it part way (result.failure).
-    const r = simulateSweep({ ...sweepArgs(loadKpa, ecuBundle), health });
+    // And on what a GM computer has learned so far, which only a real pull or LIVE runs on.
+    const r = simulateSweep({ ...sweepArgs(loadKpa, { ...ecuBundle, cond: { ...ecuBundle.cond, knockLearn: session.knockLearn } }), health });
     // Cells TUNE says are past the knock limit that THIS pull did not run: its log cannot
     // show them, so they cost the score here instead of leaving it at "Dialed In". Judged
     // against this pull, at whatever load it ran, not TUNE's own full-throttle one: a cell
@@ -1652,6 +1654,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
             {tunePage && tuneView === 'spark' && (
               <SparkScreen calAdvice={calAdvice}>
                 {ecuOpen('spark') ? <EcuSection embedded section="spark" title="Spark corrections & knock control" icon={Zap} liveVars={liveVars} /> : <LockedSettings section="spark" />}
+                {ecuOpen('spark') && <KnockLearnNote />}
               </SparkScreen>
             )}
 

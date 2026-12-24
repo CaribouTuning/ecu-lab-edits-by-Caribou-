@@ -20,7 +20,7 @@ import { Panel } from '../../primitives/Panel.jsx';
 import { StatTile } from '../../primitives/StatTile.jsx';
 import { Toggle } from '../../primitives/Toggle.jsx';
 import { ACTIONS } from '../../state/reducer.js';
-import { useBuild, useSession } from '../../state/StoreProvider.jsx';
+import { useBuild, useSession, useTune } from '../../state/StoreProvider.jsx';
 import { T } from '../../theme.js';
 
 import styles from './LiveEcuPanel.module.css';
@@ -36,10 +36,13 @@ const WINDOW_S = 20;
 export function LiveEcuPanel() {
   const [session, dispatch] = useSession();
   const [build] = useBuild();
+  const [tune] = useTune();
   const U = useUnits();
   const kit = build.nitrous;
   const blowerFitted = !build.turboOn && !!build.blowerId;
-  const portKitFitted = !!ecuHardwareOf(build).portKit;
+  const ecuHw = ecuHardwareOf(build);
+  const portKitFitted = !!ecuHw.portKit;
+  const learns = !!ecuHw.gmKnockLearn && !!tune.ecu?.ignition?.knockLearnEnabled;
   const live = /** @type {Record<string, any>} */ (session.live);
   const e = live.ecu;
   const [channels, setChannels] = React.useState(DEFAULT_CHANNELS);
@@ -61,7 +64,7 @@ export function LiveEcuPanel() {
   const exportCsv = () => {
     const src = e?.log ?? [];
     if (!src.length) return;
-    const cols = LOG_CHANNELS.map((c) => c.id);
+    const cols = LOG_CHANNELS.map((c) => c.id).filter((id) => learns || id !== 'knockLearn');
     const text = [cols.map((id) => {
       const c = LOG_CHANNELS.find((x) => x.id === id);
       return `${c.label} (${c.unit})`;
@@ -79,6 +82,7 @@ export function LiveEcuPanel() {
       {row && live.running ? (
         <div className={styles.tiles}>
           <StatTile label="Knock retard" value={row.knockRetard.toFixed(1)} unit="°" tone={row.knockRetard > 0 ? 'warn' : 'neutral'} />
+          {learns && <StatTile label="Knock learn" value={(row.knockLearn ?? 0).toFixed(0)} unit="%" tone={row.learnDeg > 0 ? 'warn' : 'neutral'} />}
           <StatTile label="Accel enrich" value={row.ae.toFixed(0)} unit="%" />
           <StatTile label="Cyl gets" value={row.filmFactor} unit="% of fuel" />
           <StatTile label="Battery" value={row.volts.toFixed(1)} unit="V" />
@@ -124,7 +128,7 @@ export function LiveEcuPanel() {
         <button type="button" className={styles.chip} onClick={exportCsv} disabled={!e?.log?.length}>Export CSV</button>
       </div>
       <div className={styles.channels} role="group" aria-label="Logged channels shown">
-        {LOG_CHANNELS.filter((c) => c.id !== 't' && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
+        {LOG_CHANNELS.filter((c) => c.id !== 't' && (learns || c.id !== 'knockLearn') && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
           <button key={c.id} type="button" className={styles.channel} aria-pressed={channels.includes(c.id)} onClick={() => toggleChannel(c.id)}>{c.label}</button>
         ))}
       </div>
