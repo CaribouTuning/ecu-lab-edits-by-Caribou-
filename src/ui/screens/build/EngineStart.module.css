@@ -56,7 +56,7 @@
 }
 .back {
   height: 28px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--glass-chip);
-  box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); color: var(--ink); font: inherit; cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 /* The catalogue, a ruled list by maker. The picked engine opens in place: its figures as a
    datasheet, and the button that puts it on the bench, directly under it. */

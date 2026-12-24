@@ -256,7 +256,7 @@ export const tokens = Object.freeze({
   // `fsMd` is screen-body copy; `fsLg` is the large mono figure in a stat tile.
   // One-off screen headlines (21/25/27/34px) are not part of this ramp — see
   // the comments at their declarations for why.
-  fsMicro: '9px',
+  fsMicro: '10px',
   fsXs: '10.5px',
   fsSm: '12px',
   fsBase: '13.5px',
