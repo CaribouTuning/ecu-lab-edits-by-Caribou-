@@ -2,7 +2,9 @@
 // they are drawn from: the makers' published length, width and height.
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CAR_MESHES, carGeometry } from '../src/ui/world/models/carMesh.js';
+import { CAR_MESHES, carGeometry, carMeshReady } from '../src/ui/world/models/carMesh.js';
+
+await carMeshReady;
 
 // Published: Z33 coupe 4315 x 1815 x 1320 mm, A90 coupe 4379 x 1854 x 1292 mm.
 const PUBLISHED = { zcoupe: [4.315, 1.815, 1.32], gtcoupe: [4.379, 1.854, 1.292] };

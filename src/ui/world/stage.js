@@ -359,6 +359,17 @@ export function createStage(canvas, opts = {}) {
     /** What to do when the mirror is no longer drawn. @type {null|(() => void)} */
     unmirror: null,
     render() { drawOutlined(); },
+    /**
+     * Have the graphics driver build every shader in the scene off the page's thread, where it
+     * can. Built by the first frame instead, they froze the page for seconds.
+     * @returns {Promise<void>}
+     */
+    async warm() {
+      renderer.setRenderTarget(target);
+      const done = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await done;
+    },
     /** Which way the picture is made; see `simplify`. */
     get path() { return path; },
 
