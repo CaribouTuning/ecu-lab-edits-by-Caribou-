@@ -28,7 +28,7 @@ import { ACTIONS, reducer } from '../state/reducer.js';
 export const LESSON_ENGINE = 'vq35de-revup';
 
 /** The store a player has after picking the lesson engine on BUILD, untouched. */
-const lessonStart = () => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(LESSON_ENGINE)) });
+const lessonStart = () => reducer(makeInitialState({ blank: true }), { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(LESSON_ENGINE)) });
 
 /** @typedef {import('../state/initialState.js').StoreState} StoreState */
 

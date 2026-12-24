@@ -911,11 +911,12 @@ function baseReducer(state, action) {
       // SANDBOX's saved engine and tables, read at launch. Laid over this build's defaults
       // so a save from before a field existed still opens; never over an engine the player
       // has already put on the bench this session (the read is async).
-      const fresh = makeInitialState();
+      // The placeholder's: its engine is always the save's own (makeInitialState).
+      const fresh = makeInitialState({ blank: true });
       // A saved calibration is brought up to this build's settings (upgradeEcuCalibration).
       const tune = { ...fresh.tune, ...action.tune, selection: null };
       if (tune.ecu) tune.ecu = upgradeEcuCalibration(tune.ecu);
-      const saved = { build: { ...fresh.build, ...action.build }, tune };
+      const saved = { build: { ...fresh.build, engineReady: true, ...action.build }, tune };
       if (state.session.mode === 'career') {
         const stashed = state.stash?.sandbox;
         if (stashed && stashed.build.engineReady !== false) return state;
@@ -1225,10 +1226,11 @@ function carBackOnItsLift(state, career) {
  */
 function onTheBay(state, career) {
   const lift = career?.lifts.find((l) => l.jobId === career.working);
-  const fresh = makeInitialState();
+  // An empty bay holds the placeholder: nobody's engine, and no screen shows it.
+  const fresh = makeInitialState({ blank: true });
   return {
     ...state,
-    build: lift ? lift.car.build : fresh.build,
+    build: lift ? lift.car.build : { ...fresh.build, engineReady: true },
     tune: lift ? lift.car.tune : fresh.tune,
     session: {
       ...state.session,

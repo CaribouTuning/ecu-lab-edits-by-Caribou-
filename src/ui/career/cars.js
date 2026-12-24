@@ -33,7 +33,8 @@ import { ACTIONS, reducer } from '../state/reducer.js';
  * @returns {StoreState}
  */
 export function customerCar(spec, mode = 'career') {
-  let s = makeInitialState();
+  // A named engine replaces the starting one whole, so that one need only be the placeholder.
+  let s = makeInitialState({ blank: !!(spec.custom || spec.preset) });
   if (spec.custom) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: /** @type {any} */ (spec.custom) });
   else if (spec.preset) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(spec.preset)) });
   const build = { ...s.build, ...(spec.build ? spec.build(s.build) : {}), presetId: null };

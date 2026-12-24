@@ -9,7 +9,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import React from 'react';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { breathingGeometry } from '../../src/sim/airflow.js';
+import { DEFAULT_ENGINE_CONFIG } from '../../src/sim/index.js';
 import EcuLab from '../../src/ui/EcuLab.jsx';
+import { PLACEHOLDER_ENGINE_CONFIG, makeInitialState } from '../../src/ui/state/initialState.js';
 import { enterSandbox, goTo, factoryEngine, customEngine } from './nav.js';
 
 class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
@@ -25,6 +28,16 @@ const launchBlank = () => {
   enterSandbox();
   return view;
 };
+
+describe('the placeholder behind "no engine yet"', () => {
+  it('breathes exactly as the default engine does, its runner length given rather than searched for', () => {
+    expect(PLACEHOLDER_ENGINE_CONFIG.runnerMm / 1000).toBeCloseTo(breathingGeometry(DEFAULT_ENGINE_CONFIG).runnerLengthM, 9);
+    const blank = makeInitialState({ blank: true });
+    const ready = makeInitialState();
+    expect(blank.tune).toEqual(ready.tune);
+    expect(blank.build).toEqual({ ...ready.build, engineReady: false, engineConfig: PLACEHOLDER_ENGINE_CONFIG });
+  });
+});
 
 describe('SANDBOX with no engine yet', () => {
   it('says so in the header and offers prebuilt engines and a custom engine on every engine screen', () => {
