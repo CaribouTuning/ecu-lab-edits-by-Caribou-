@@ -12,6 +12,10 @@ the dependencies, regenerate it with `node scripts/third-party-notices.js`.
 | recharts | 2.15.4 | MIT | Copyright (c) 2015-present recharts | https://github.com/recharts/recharts |
 | three | 0.170.0 | MIT | Copyright © 2010-2024 three.js authors | https://threejs.org/ |
 
+three.js brings one more into the app: the decoder that unpacks the 3D shop's file,
+meshopt_decoder from [meshoptimizer](https://github.com/zeux/meshoptimizer), MIT licensed,
+Copyright (C) 2016-2022, by Arseny Kapoulkine.
+
 ## Artwork
 
 The 3D shop was modelled and lit in Blender by `scripts/blender/`. These went into it, all

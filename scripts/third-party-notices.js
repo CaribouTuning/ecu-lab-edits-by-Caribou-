@@ -31,6 +31,10 @@ the dependencies, regenerate it with \`node scripts/third-party-notices.js\`.
 |---|---|---|---|---|
 ${rows.join('\n')}
 
+three.js brings one more into the app: the decoder that unpacks the 3D shop's file,
+meshopt_decoder from [meshoptimizer](https://github.com/zeux/meshoptimizer), MIT licensed,
+Copyright (C) 2016-2022, by Arseny Kapoulkine.
+
 ## Artwork
 
 The 3D shop was modelled and lit in Blender by \`scripts/blender/\`. These went into it, all

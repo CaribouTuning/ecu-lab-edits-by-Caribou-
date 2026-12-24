@@ -470,6 +470,17 @@ function paintedLike(m, look) {
 }
 
 /**
+ * Take a model out of the scene for good and give its shapes back: left to the garbage
+ * collector they stay in video memory. A shape another model shares is uploaded again there.
+ * @param {THREE.Object3D|null|undefined} o
+ */
+export function discard(o) {
+  if (!o) return;
+  o.removeFromParent();
+  o.traverse((c) => { /** @type {THREE.Mesh} */ (c).geometry?.dispose(); });
+}
+
+/**
  * Merge a group of scenery that never moves into a handful of meshes: one per finish (and
  * shadow setting) whatever its colours, and one line set for every edge.
  * @param {THREE.Object3D} root
