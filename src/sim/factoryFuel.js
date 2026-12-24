@@ -65,6 +65,13 @@ const EJ257_STI = {
 
 /** @type {Record<string, FuelStrategy>} */
 export const FACTORY_FUEL = {
+  vq35de: {
+    ...NA_PORT,
+    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.85], [6000, 0.84], [7000, 0.82]],
+    confidence: 'family',
+    sources: [UPREV, MY350Z_AFR],
+    note: 'The Rev-Up\'s, the same engine family on the same ECU: no log of a stock 2003-2005 car was read separately.',
+  },
   'vq35de-revup': {
     ...NA_PORT,
     wot: [[1000, 0.88], [3000, 0.87], [5000, 0.85], [6000, 0.84], [7000, 0.82]],

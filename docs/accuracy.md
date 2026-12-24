@@ -15,7 +15,7 @@ source, and the weaker sources are marked as such.
 
 | Test | What it holds the model to |
 |---|---|
-| `tests/presets.test.js` | Each of the sixteen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
+| `tests/presets.test.js` | Each of the seventeen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
 | `tests/benchmark.test.js` | Everything else a dyno sheet or a textbook would show about those pulls — mixture, timing, fuel per horsepower, air per horsepower, exhaust temperature, cylinder pressure, load per litre, friction — sits inside the range real gasoline engines run in, and boost pays roughly what it does on a real engine. |
 | `tests/physics-invariants.test.js` | Laws checked on 1,500 random operating points and 120 random builds: energy (no cycle beats the ideal Otto cycle), units (hp = torque × RPM ÷ 5252, airflow, mixture and mean pressures agree), and every lever pulls the right way (octane, boost, intercooling, compression, MBT, retard, mixture, knock, and boost never falling as more is asked for). |
 | `tests/consistency-fuzz.test.js` | On 40 random builds, the TUNE advisor, the dyno pull log and LIVE tell the same story, and following the advice clears the knock it reports. |
@@ -36,8 +36,9 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 
 | Engine | Rated | Simulated | Peak power RPM (rated / sim) | λ | Timing | BSFC lb/hp·h | hp per lb/min air | EGT °C | Peak cyl. bar | BMEP bar at peak torque |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 304 hp / 276 lb-ft | 6400 / 6800 | 0.837 | 30.1° | 0.466 | 10.4 | 743 | 71 | 13.5 |
-| Nissan VQ35HR | 306 hp / 268 lb-ft | 299 hp / 274 lb-ft | 6800 / 6800 | 0.863 | 31.0° | 0.461 | 10.3 | 760 | 72 | 13.3 |
+| Nissan VQ35DE | 287 hp / 274 lb-ft | 284 hp / 286 lb-ft | 6200 / 5900 | 0.850 | 29.0° | 0.441 | 10.9 | 728 | 70 | 13.9 |
+| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 294 hp / 278 lb-ft | 6400 / 6600 | 0.839 | 29.9° | 0.465 | 10.5 | 747 | 70 | 13.5 |
+| Nissan VQ35HR | 306 hp / 268 lb-ft | 295 hp / 275 lb-ft | 6800 / 6800 | 0.861 | 31.0° | 0.461 | 10.3 | 761 | 71 | 13.4 |
 | BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.801 | 25.5° | 0.465 | 11.0 | 724 | 90 | 16.8 |
 | BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 6300 | 0.977 | 24.8° | 0.395 | 10.6 | 771 | 87 | 18.7 |
 | BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.961 | 15.8° | 0.383 | 11.1 | 786 | 93 | 21.0 |
@@ -180,16 +181,16 @@ the model.
 
 Known limits of the air model, measured:
 
-- **Cam swaps gain the right way, and on the VQ about half as much as a real one.** On published cam
-  swaps the LS1 checks out: GM's 196/201 to a 224/228 grind with the rev limit at 6500 gains 10.5%
-  here, where cam-only swaps on stock LS1s measure about 9-10%. MotoIQ's JWT C2 test (261 degrees
-  advertised, 0.456 inch lift) was on the earlier VQ35DE, whose stock cam is about 208 degrees at
-  0.050 inch: it gained 13.3 whp up top and lost up to 6 whp below 4400 RPM. The same swap here loses
-  the same low down and gains about 6-8 whp near 7000 (`tests/published-dyno.test.js`). The Rev-Up
-  already has a 218 degree cam, so duration alone, with its lift, runners and phasers held, buys it
-  nothing: its stock intake fills the cylinder to about 100% at 6500 RPM, which its 300 hp rating
-  needs, and its power peak sits some 400 RPM above Nissan's. That is the airflow curve's shape
-  (#15). The career's NA builds are set from what the model gives.
+- **Cam swaps, against dyno tests of the same swap.** GM's 196/201 to a 224/228 grind on an LS1
+  with the rev limit at 6500 gains 10.5% here, where cam-only swaps on stock LS1s measure about
+  9-10%. Jim Wolf's C2 cams on a 2003-05 VQ35DE with headers, high-flow cats and an exhaust, each
+  tuned for its cam, gain 5.7% here turned to 7000 RPM and 3.9% at the stock 6600 limit; MotoIQ's
+  dyno measured 5.9% (13.3 whp). Both lose a few whp below 4400 RPM
+  (`tests/published-dyno.test.js`). Bolted in on the stock file they gain 2.6%: the mixture goes
+  lean up top and the intake phaser is parked where the stock cam wants it. The VQ presets run
+  their cams from Jim Wolf's measured card, not from Nissan's advertised degrees. This is one test
+  of one car, and it leans on the runner length, which is not published and is fitted to Nissan's
+  power: 40 mm shorter, the gain is 2.6%; 40 mm longer, 5.2%.
 - **Headers** gain about 1% on the stock VQ35DE where dynos measure 3–6%, and their primary
   length moves its torque peak little: its cam has almost no overlap for the suction wave to
   work through. On a cammed LS1 (25° of overlap) long tubes gain 1.5–2 VE points and longer
