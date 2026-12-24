@@ -205,9 +205,9 @@ export function carReflections(renderer) {
   const s = new THREE.Scene();
   const flat = (/** @type {number} */ v, warm = 0) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v * (1 + warm), v, v * (1 - warm)), side: THREE.DoubleSide });
   const add = (/** @type {THREE.BufferGeometry} */ g, /** @type {THREE.Material} */ m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); s.add(o); return o; };
-  add(new THREE.BoxGeometry(16, 6, 15), flat(0.10), 0, 2);
+  add(new THREE.BoxGeometry(16, 6, 15), flat(0.055), 0, 2);
   // The slab throws a little back up: the sills and the tail are never quite black.
-  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.20, 0.06), 0, -0.9);
+  add(new THREE.PlaneGeometry(16, 15).rotateX(-Math.PI / 2), flat(0.13, 0.04), 0, -0.9);
   // One broad soft light over the car, fading out on every side. Rows of tubes read as strip
   // lights on a flat panel, but on a nose or a rear screen that curves both ways each one
   // closes into a hook, and a hook looks drawn on.
