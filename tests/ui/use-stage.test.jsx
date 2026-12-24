@@ -26,6 +26,7 @@ vi.mock('../../src/ui/world/stage.js', () => ({
 const load = { never: false };
 vi.mock('../../src/ui/desk/bakedShop.js', () => ({ loadBakedShop: (onProgress) => { onProgress(0.42); return load.never ? new Promise(() => {}) : Promise.resolve(null); } }));
 vi.mock('../../src/ui/desk/shopScene.js', () => ({
+  shopReady: Promise.resolve(),
   buildShopScene: () => {
     const shop = {
       surfaces: {}, anchors: {}, camera: { updateMatrixWorld() {} },
