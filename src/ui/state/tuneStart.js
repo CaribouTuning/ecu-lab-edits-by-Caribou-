@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-import { BARO_KPA, BLOWER_OPTS, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, mafErrorFactor, readTable, tankFuel } from '../../sim/index.js';
+import { BARO_KPA, BLOWER_OPTS, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, readTable, tankFuel } from '../../sim/index.js';
 
 import { changedParts, isOwnEngine, offersBaseMap, originPreset } from './baseMap.js';
 import { boostSteps } from './safeBaseMap.js';
@@ -161,7 +161,7 @@ export function buildChanges(build) {
 export function guidedSteps({ build, tune, target, samples, advice = null }) {
   const at = (table, layout, name, q) => {
     const axes = layoutById(layout)[name];
-    return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: q.map, airmassG: q.airCharge }));
+    return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge }));
   };
   const mine = (name, q) => at(tune[name === 'timing' ? 'timing' : name], tune.layout, name, q);
   const theirs = (name, q) => at(target[name], target.layout, name, q);
@@ -170,10 +170,10 @@ export function guidedSteps({ build, tune, target, samples, advice = null }) {
   const anchors = pts.length ? [pick(0.2), pick(0.55), pick(0.9)] : [];
   const fittedCc = INJECTOR_OPTS[build.injIdx]?.cc;
   const boosted = !!build.turboOn || !!build.blowerId;
-  const full = pts.filter((q) => q.map >= 85);
-  const boostPts = pts.filter((q) => q.map > 110);
+  const full = pts.filter((q) => loadOfPoint(q) >= 85);
+  const boostPts = pts.filter((q) => loadOfPoint(q) > 110);
   const afrAt = (list) => (list.length ? theirs('afr', list[Math.floor(list.length / 2)]) : null);
-  const naAfr = afrAt(full.filter((q) => q.map <= 105));
+  const naAfr = afrAt(full.filter((q) => loadOfPoint(q) <= 105));
   const boostAfr = afrAt(boostPts);
   const steps = boostSteps(build);
   // Spark cells past the knock limit, as TUNE's advisor judges them on the tables as they
@@ -187,7 +187,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null }) {
   } else {
     const tAx = layoutById(target.layout ?? tune.layout).timing;
     if (JSON.stringify(sparkAx) === JSON.stringify(tAx) && sparkAx.loadUnit === 'kPa') {
-      const reach = Math.max(BARO_KPA, ...pts.map((q) => q.map));
+      const reach = Math.max(BARO_KPA, ...pts.map((q) => loadOfPoint(q)));
       sparkAx.load.forEach((load, ri) => {
         if (load >= OPEN_LOOP_KPA || load > reach + 1) return;
         sparkAx.rpm.forEach((rpm, ci) => {
@@ -277,7 +277,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null }) {
         const boostText = boostCols.length && boostCols.some(([, v]) => Math.abs(v - boostCols[0][1]) >= GUIDE_TOLERANCE.afr)
           ? `the ${boostRows.map(([l]) => Math.round(l)).join(' and ')} kPa rows (full boost) ${boostCols.map(([rpm, v]) => `${v.toFixed(1)} at ${rpm.toLocaleString('en-US')}`).join(', ')} RPM, or richer`
           : null;
-        const wants = [naAfr && naAfr < stoich * 0.95 ? span(full.filter((q) => q.map <= 105), naAfr, 'full throttle') : null, boosted && boostAfr ? (boostText ?? span(boostPts, boostAfr, 'full boost')) : null].filter(Boolean).join(' and ');
+        const wants = [naAfr && naAfr < stoich * 0.95 ? span(full.filter((q) => loadOfPoint(q) <= 105), naAfr, 'full throttle') : null, boosted && boostAfr ? (boostText ?? span(boostPts, boostAfr, 'full boost')) : null].filter(Boolean).join(' and ');
         const why = boosted ? `Boost packs more air into each cylinder, so it gets hotter: the extra fuel cools it and holds knock off, so${noCooler ? ' with no intercooler (hotter air still)' : ''} the boost rows run richer than full throttle without boost.` : 'Under load the extra fuel cools the cylinder and protects the engine.';
         const done = full.length > 0 && full.every((q) => mine('afr', q) <= theirs('afr', q) + GUIDE_TOLERANCE.afr) && !leanCells.length;
         if (done) return `${what} ${wants ? `This build wants ${wants}` : 'This build wants the full-throttle cells richer than cruise'}, and your table is already there: nothing to change. ${why}`;

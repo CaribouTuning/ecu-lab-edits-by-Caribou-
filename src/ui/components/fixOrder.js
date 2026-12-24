@@ -18,7 +18,7 @@
 
 /** @type {{id: string, label: string, types: string[]}[]} */
 export const FIX_STEPS = [
-  { id: 'setup', label: 'Setup', types: ['pastTable', 'injscale', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
+  { id: 'setup', label: 'Setup', types: ['pastTable', 'injscale', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'vvelfault', 'vvel', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
   { id: 'fuel', label: 'Fuel', types: ['missedmix', 'trims', 'rich', 'lean', 'valve', 'fuel', 'rail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
   { id: 'spark', label: 'Spark', types: ['knock', 'unheardknock', 'falseknock', 'knockprot', 'iatprot', 'egtprot', 'timing'] },
   { id: 'boost', label: 'Boost', types: ['underboost', 'backpressure', 'overboost', 'boostctl', 'compressor', 'blower'] },
@@ -76,7 +76,7 @@ export function inFixOrder(events) {
 }
 
 /** The entries for a constant that does not describe the part fitted: each moves every pulse. */
-const SETUP = ['injscale', 'portscale', 'maf', 'mapsensor', 'tempsensor', 'fuelpress', 'deadtime'];
+const SETUP = ['injscale', 'portscale', 'maf', 'mapsensor', 'vvelfault', 'vvel', 'tempsensor', 'fuelpress', 'deadtime'];
 
 /**
  * What can cause what, among the pull log's own entries: for each kind of entry, the kinds
@@ -91,6 +91,8 @@ const CAUSED_BY = {
   leanprot: ['lean', 'pastTable', ...SETUP, 'rail', 'fuel', 'dutyprot'],
   valve: ['lean', 'pastTable', ...SETUP],
   misfire: ['missedmix', 'lean', 'rich'],
+  missedmix: ['vvel'],
+  trims: ['vvel'],
   knock: ['missedmix', 'pastTable', 'lean', ...SETUP, 'fueltype'],
   unheardknock: ['pastTable', 'lean', 'knock'],
   knockprot: ['knock', 'unheardknock', 'pastTable', 'lean'],

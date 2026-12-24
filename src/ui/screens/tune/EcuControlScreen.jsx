@@ -45,7 +45,8 @@ export function EcuControlScreen({ section, title, icon, liveVars }) {
     ] : null,
     vvt: running && vvt.intake ? [
       ['Intake cam', row.camIn.toFixed(1), '°'], ['Target', row.camInTarget.toFixed(1), '°'],
-      ['Exhaust cam', row.camEx.toFixed(1), '°'],
+      row.vvel != null ? ['VVEL', `${row.vvel.toFixed(1)} / ${row.vvelTarget.toFixed(1)}`, '°cam'] : ['Exhaust cam', row.camEx.toFixed(1), '°'],
+      ...(row.vvel != null ? [['Valve lift', row.vvelLift.toFixed(1), 'mm'], ['Load', (row.airLoad ?? 0).toFixed(0), 'kPa'], ['Blade', (row.blade ?? 0).toFixed(0), '%']] : []),
     ] : null,
     idle: running ? [
       ['Engine', String(row.rpm), 'rpm'], ['Target', String(row.idleTarget), 'rpm'],
@@ -84,6 +85,9 @@ export function EcuControlScreen({ section, title, icon, liveVars }) {
       )}
       {section === 'vvt' && !vvt.intake && (
         <div className={styles.note}><Note>This engine has fixed cams. Fit cam phasers on BUILD → HEADS AND CAM and the targets below start moving the valve events.</Note></div>
+      )}
+      {section === 'vvt' && build.engineConfig?.lift?.type === 'continuous' && (
+        <div className={styles.note}><Note>VVEL: this engine meters its air with the intake valves. The pedal asks for air, the VVEL table sets how far the valves open for it, and the throttle blade makes up the rest. Every table on this engine is read by load, the air it is taking against the most it takes at that speed, because the manifold can sit near outside pressure at light load. Change VVEL and the VE table is out: pull and use Correct VE from logs.</Note></div>
       )}
       <EcuSection section={section} title={title} icon={icon} liveVars={liveVars} />
     </div>

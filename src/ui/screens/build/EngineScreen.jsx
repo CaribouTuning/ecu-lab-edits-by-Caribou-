@@ -567,6 +567,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <SpecField label="Cam phasers">
             <Seg label="Cam phasers" variant="rule" equal options={VVT_OPTS.map((o) => ({ id: o.id, label: o.label }))} value={engineConfig.vvt ?? 'none'} onChange={(v) => setCfg({ vvt: v })} />
           </SpecField>
+          {engineConfig.lift && <Note>This engine has VVEL: the intake lobe&apos;s duration and lift come from TUNE → VVT, not from the intake cam figures here. The exhaust cam is a plain one.</Note>}
           <ExpandableInfo title="What a cam phaser does — and what it does not">
           A phaser turns the camshaft against the crank with oil pressure, moving every event on that cam by the same angle. It does not change the lobe: duration and lift are the grind's. What it changes is <i>when</i> — and that is enough to move the torque curve, because the intake valve closing is what decides how much charge is trapped.
           <br /><br />Advance the intake and it closes earlier: at low speed the charge has no momentum to keep filling after bottom dead centre, so closing early traps more of it; at high speed it cuts the ramming short. Every move also changes overlap, and overlap decides how much burned gas stays in the cylinder. The targets live on <b className={styles.em}>TUNE › VVT</b>; parked at zero, a phased engine is exactly the fixed-cam one.

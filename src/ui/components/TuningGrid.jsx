@@ -54,18 +54,22 @@ export const LOAD_UNIT_LABEL = Object.freeze({ kPa: 'MAP kPa', 'g/cyl': 'AIR g/c
 export const loadText = (unit, v) => (unit === 'g/cyl' ? v.toFixed(2) : String(v));
 
 /**
+ * 'load' on an engine whose valve lift meters the air: its rows are calculated load, in the same
+ * numbers (100 kPa is full load; sim/ecu/airPath.js).
+ *
  * True when the ECU reads its tables by THROTTLE (the alpha-N air-mass strategy). The
  * rows are the same breakpoints (a load row of 101.3 kPa is a wide-open throttle, as a
  * pull's load is), written as the throttle opening the ECU looks them up at.
  */
-export const ThrottleLoadContext = React.createContext(false);
+export const ThrottleLoadContext = React.createContext(/** @type {boolean|'load'} */ (false));
 
 /**
  * How a table's load axis reads on screen: its label, and each breakpoint's text.
  * @param {string} unit the axis's load unit
- * @param {boolean} throttle the ECU reads this axis by throttle (alpha-N)
+ * @param {boolean|'load'} throttle the ECU reads this axis by throttle (alpha-N), or by calculated load
  */
 export function loadAxisText(unit, throttle) {
+  if (throttle === 'load' && unit === 'kPa') return { label: 'LOAD kPa', unit: 'kPa', word: ' load', text: (v) => loadText(unit, v) };
   if (!(throttle && unit === 'kPa')) {
     return { label: LOAD_UNIT_LABEL[unit] ?? unit, unit: unit === 'kPa' ? 'kPa' : unit, word: unit === 'kPa' ? ' MAP' : ' air', text: (v) => loadText(unit, v) };
   }

@@ -266,6 +266,10 @@ export function DataScreen() {
               {shown.nitrousLbMin > 0 && <StatTile label="Nitrous" value={U.massFlow(shown.nitrousLbMin).toFixed(2)} unit={U.massFlowUnit} />}
               {shown.nitrousLbMin > 0 && <StatTile label="Bottle" value={U.metric ? U.boost(shown.bottlePsi).toFixed(0) : shown.bottlePsi} unit={U.boostUnit} tone={shown.bottlePsi < 850 ? 'warn' : 'neutral'} />}
               {(shown.camIn > 0 || shown.camEx > 0) && <StatTile label="Cams in / ex" value={`${shown.camIn} / ${shown.camEx}`} unit="°" />}
+              {shown.vvel != null && <StatTile label="VVEL got / asked" value={`${shown.vvel} / ${shown.vvelTarget}`} unit="°cam" tone={Math.abs(shown.vvel - shown.vvelTarget) > 1 ? 'danger' : 'neutral'} />}
+              {shown.vvel != null && <StatTile label="Valve lift" value={shown.vvelLift} unit="mm" />}
+              {shown.vvel != null && <StatTile label="Load" value={Math.round(shown.airLoad)} unit="kPa" />}
+              {shown.vvel != null && <StatTile label="Throttle blade" value={Math.round(shown.blade)} unit="%" />}
               <StatTile label="Protections" value={shown.protect?.length ? shown.protect.join(', ') : 'none'} tone={shown.protect?.length ? 'warn' : 'ok'} />
             </div>
             <CorrectionStack breakdown={shown.breakdown} result={{ timing: shown.timing, lambda: shown.lambda }} />

@@ -1410,6 +1410,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const liveVars = live?.running && liveRow ? {
     rpm: live.rpm, map: liveEcu.sMap, ect: liveEcu.sEct, iat: liveEcu.sIat, volts: liveEcu.volts,
     tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, camIn: liveEcu.camIn,
+    ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}),
     boostTarget: liveEcu.boostTargetRamped, baro: ecuBundle.cond.env.baroKpa,
   } : null;
 
@@ -1650,7 +1651,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
               );
             })()}
 
-            <ThrottleLoadContext.Provider value={airModel === 'alphan'}>
+            <ThrottleLoadContext.Provider value={airModel === 'alphan' || (ecuHw.vvel && tune.ecu?.vvt?.lift ? 'load' : false)}>
             {tunePage && tuneView === 'airflow' && (
               <AirflowScreen veLog={veLog}>
                 {ecuOpen('airflow') ? <EcuSection embedded section="airflow" title="Air model" icon={Wind} liveVars={liveVars} /> : <LockedSettings section="airflow" />}
