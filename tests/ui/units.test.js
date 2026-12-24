@@ -22,6 +22,13 @@ describe('units', () => {
     expect(M.fmtTorque(300)).toBe('407 N·m');
   });
 
+  it('writes a ticket’s wheel power in the units on screen', () => {
+    expect(M.powerText('The power these parts make: 266 whp or more')).toBe('The power these parts make: 198 kW or more');
+    expect(M.powerText('252 whp; 266 needed')).toBe('188 kW; 198 needed');
+    expect(M.powerText('Get it back to the 255 wheel horsepower it makes')).toBe('Get it back to the 190 kW at the wheels it makes');
+    expect(I.powerText('252 whp; 266 needed')).toBe('252 whp; 266 needed');
+  });
+
   it('leaves the US shop units alone', () => {
     expect(I.fmtWheel(412.4)).toBe('412 whp');
     expect(I.fmtTorque(300)).toBe('300 lb-ft');

@@ -8,6 +8,7 @@ import { Check, CheckCircle2, Circle, Lock, X } from 'lucide-react';
 import React from 'react';
 
 import { Button } from '../primitives/Button.jsx';
+import { useUnits } from '../units.js';
 
 import { EQUIPMENT, MILESTONES, TRAINING, nextRepTier, repTier } from './catalog.js';
 import { HOW_TO_SEE } from './evaluate.js';
@@ -73,6 +74,7 @@ function StoryGoal({ career }) {
  * }} props
  */
 export function ShopPanel({ tab, career, update, onWork, setTab, takeJob, taking = null, setLesson, confirmReset, setConfirmReset, unseen, variant = 'page' }) {
+  const U = useUnits();
   const last = career.last;
   const tier = repTier(career.rep);
   const nextTier = nextRepTier(career.rep);
@@ -96,7 +98,7 @@ export function ShopPanel({ tab, career, update, onWork, setTab, takeJob, taking
                 <li key={r.label} data-pass={r.pass ? 'true' : 'false'}>
                   <span className={styles.mark} aria-hidden="true">{r.pass ? <Check size={14} /> : <X size={14} />}</span>
                   <span>
-                    <b>{r.label}</b><span className={styles.measured}>{r.measured}</span>
+                    <b>{U.powerText(r.label)}</b><span className={styles.measured}>{U.powerText(r.measured)}</span>
                     {!r.pass && r.type && HOW_TO_SEE[r.type] && <span className={styles.how}>How to see it: {HOW_TO_SEE[r.type]}</span>}
                   </span>
                 </li>

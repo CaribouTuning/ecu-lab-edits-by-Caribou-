@@ -18,6 +18,7 @@ import { CHALLENGES } from '../challenges/challenges.js';
 import { Button } from '../primitives/Button.jsx';
 import { ACTIONS } from '../state/reducer.js';
 import { useBuild, useChallenges, useSession } from '../state/StoreProvider.jsx';
+import { useUnits } from '../units.js';
 
 import apps from './Apps.module.css';
 import styles from './ChallengesApp.module.css';
@@ -31,6 +32,7 @@ export function ChallengesApp() {
   const [build] = useBuild();
   const [asking, setAsking] = useState(/** @type {string|null} */ (null));
   const passed = challenges.passed;
+  const U = useUnits();
 
   // GRADE is at the top of the window and its result is on the challenge's card, which can be
   // the last of five: bring it into view, or the button looks as if it did nothing.
@@ -70,8 +72,8 @@ export function ChallengesApp() {
                   )}
               </div>
               <div className={styles.car}>{c.carName}</div>
-              <p className={styles.goal}>{c.goal}</p>
-              <ul className={styles.rules}>{c.checks.map((x) => <li key={x.label}>{x.label}</li>)}</ul>
+              <p className={styles.goal}>{U.powerText(c.goal)}</p>
+              <ul className={styles.rules}>{c.checks.map((x) => <li key={x.label}>{U.powerText(x.label)}</li>)}</ul>
               {asking === c.id && (
                 <div className={styles.confirm} role="group" aria-label={`Start ${c.title}?`}>
                   <span>This replaces the engine on your bench.</span>
@@ -84,8 +86,8 @@ export function ChallengesApp() {
                   {grade.results.map((x) => (
                     <li key={x.check.label} className={styles.result} data-pass={x.pass || undefined}>
                       <span className={styles.verdict}>{x.pass ? 'PASS' : 'NOT YET'}</span>
-                      <span className={styles.label}>{x.check.label}</span>
-                      <span className={styles.measured}>{x.measured}</span>
+                      <span className={styles.label}>{U.powerText(x.check.label)}</span>
+                      <span className={styles.measured}>{U.powerText(x.measured)}</span>
                       {!x.pass && HOW_TO_SEE[x.check.type] && <span className={styles.how}>How to see it: {HOW_TO_SEE[x.check.type]}</span>}
                     </li>
                   ))}

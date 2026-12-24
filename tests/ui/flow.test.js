@@ -25,6 +25,7 @@ describe('SANDBOX, step by step', () => {
     expect(career({ pulled: true, fresh: false, changed: false }).text).not.toMatch(/changed/);
     expect(sandbox({ heard: true, pulled: true, fresh: true, peakHp: 251.4 })).toMatchObject({ id: 'more', go: 'build' });
     expect(sandbox({ heard: true, pulled: true, fresh: true, peakHp: 251.4 }).text).toMatch(/251 whp/);
+    expect(sandbox({ heard: true, pulled: true, fresh: true, peakHp: 251.4, units: 'metric' }).text).toMatch(/187 kW/);
   });
 
   it('keeps naming the guide\'s step through its pulls, never seeming to drop it', () => {
