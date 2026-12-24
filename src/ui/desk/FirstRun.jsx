@@ -60,7 +60,7 @@ export function FirstRun({ career, phone = false, onSpot }) {
   const done = () => { try { localStorage.setItem(key, '1'); } catch { /* private mode: shown again next time */ } setShown(null); };
   const last = i === steps.length - 1;
   return (
-    <div className={styles.card} role="dialog" aria-label={`How ${mode === 'career' ? 'CAREER' : 'SANDBOX'} works`}>
+    <div className={styles.card} data-first-run="" role="dialog" aria-label={`How ${mode === 'career' ? 'CAREER' : 'SANDBOX'} works`}>
       <div className={styles.count}>{i + 1} of {steps.length}</div>
       <h2 className={styles.title}>{phone ? onPhone(step.title) : step.title}</h2>
       <p className={styles.text}>{phone ? onPhone(step.text) : step.text}</p>

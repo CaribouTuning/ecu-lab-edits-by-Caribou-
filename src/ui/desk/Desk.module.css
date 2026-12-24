@@ -240,6 +240,8 @@
   text-align: left; padding: 5px 10px; border-radius: 7px;
   border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; font-size: var(--fs-sm);
 }
+/* A finger's height on a touch screen. */
+@media (pointer: coarse) { .flyout > button { min-height: 40px; } }
 .flyout > button:hover { background: var(--mac-row-sel); }
 .status { padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .notice {
@@ -559,3 +561,9 @@
 .hudStatus [data-tour='strip-health'] > span:nth-child(2):not(:last-child) { display: none; }
 /* The run light's slot holds its place in the strip; the HUD has the lamp on the stand's screen. */
 .hudStatus > * > * > div > span:empty { display: none; }
+/* The first-run card stands over the foot of the shop: the places move up from under it. */
+.desk:has([data-first-run]) .spotRow { justify-content: flex-start; }
+/* On its side the first-run card stands at the right (FirstRun.module.css): the places keep clear of it. */
+@media (max-height: 500px) {
+  .desk:has([data-first-run]) .spotRow { left: max(12px, env(safe-area-inset-left)); right: 294px; width: auto; transform: none; margin: 0; }
+}

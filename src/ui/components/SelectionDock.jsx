@@ -29,6 +29,8 @@ import { T, shadowAlpha } from '../theme.js';
 import { cellCount, countLabel, opLabel, rectOf, selectionKey, signed, stepsFor } from './selection.js';
 import { loadAxisText, ThrottleLoadContext } from './TuningGrid.jsx';
 
+import styles from './SelectionDock.module.css';
+
 /** @typedef {import('./selection.js').Selection} Selection */
 
 /** SCALE's steps, percent. */
@@ -238,8 +240,8 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
   } else if (changed) sel += `, ${changed} changed`;
 
   return (
-    <div data-testid="selection-dock" style={{ position: 'sticky', bottom: 0, background: 'var(--panel)', borderTop: `1px solid var(--line)`, padding: '11px 14px 13px', boxShadow: `0 -8px 20px ${shadowAlpha(0.45)}` }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 }}>
+    <div data-testid="selection-dock" className={styles.dock} style={{ boxShadow: `0 -8px 20px ${shadowAlpha(0.45)}` }}>
+      <div className={styles.head}>
         <div>
           <div style={{ fontSize: 12, color: 'var(--ink2)', fontVariantNumeric: 'tabular-nums' }}>{sel}</div>
           <div data-testid="dock-readout" style={{ fontSize: 24, fontWeight: 600, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em', lineHeight: 1.2 }}>
@@ -251,6 +253,7 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
       {selection.type === 'cell' && kind && (() => {
         const ref = cellReference(kind, selection.row, current, axes);
         return (
+          <div className={styles.explain} data-note={ref.note ? '' : undefined}>
           <Panel tight style={{ marginBottom: 9, fontSize: 12, lineHeight: 1.55, color: 'var(--ink2)' }}>
             {/* Folded where open it covered the table, and the cell being edited with it; open
                 wherever there is room. */}
@@ -262,6 +265,7 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
             </details>
             {ref.note && <div style={{ marginTop: 4, color: T.warn }}>{ref.note}</div>}
           </Panel>
+          </div>
         );
       })()}
       <input
@@ -269,10 +273,10 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
         onChange={(e) => setDraft(Number(e.target.value))}
         onPointerUp={commitDraft}
         onKeyUp={onSliderKeyUp}
-        style={{ width: '100%', accentColor: 'var(--acc)' }}
+        className={styles.slider}
       />
       {/* The op and its steps on one line where they fit, two on a phone. */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '9px 12px', marginTop: 9 }}>
+      <div className={styles.ops} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '9px 12px', marginTop: 9 }}>
         <Seg
           label="Edit mode" value={mode}
           onChange={(id) => setMode(/** @type {'add'|'scale'|'set'} */ (id))}
@@ -307,7 +311,7 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
       )}
       </div>
       {(count > 1 || changed > 0) && (
-        <div style={{ display: 'flex', gap: 7, marginTop: 9 }}>
+        <div className={styles.more}>
           {count > 1 && <Button variant="ghost" size="sm" onClick={() => write(interpolateRect(data, rect, bounds), 'interpolate')}>Interpolate</Button>}
           {count > 1 && <Button variant="ghost" size="sm" onClick={() => write(smoothRect(data, rect, bounds), 'smooth')}>Smooth</Button>}
           {changed > 0 && <Button variant="ghost" size="sm" onClick={revert}>Revert</Button>}
