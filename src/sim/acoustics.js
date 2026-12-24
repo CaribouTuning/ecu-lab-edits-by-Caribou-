@@ -345,6 +345,7 @@ export const ACOUSTIC = {
  */
 const BANK_ORDER = {
   I4: [0, 0, 0, 0],
+  I5: [0, 0, 0, 0, 0],
   I6: [0, 0, 0, 0, 0, 0],
   V6: [0, 1, 0, 1, 0, 1],
   V8: [0, 1, 0, 1, 1, 0, 1, 0],
@@ -374,7 +375,7 @@ const BANK_ORDER = {
  * smear an already-even train; it gets none. Inline engines have one bank and no offset
  * to have.
  */
-const BANK_OFFSET_FRAC = { I4: 0, I6: 0, V6: 0, V8: 0.28, H4: 0, H6: 0 };
+const BANK_OFFSET_FRAC = { I4: 0, I5: 0, I6: 0, V6: 0, V8: 0.28, H4: 0, H6: 0 };
 
 /**
  * @typedef {object} FiringEvent
@@ -954,7 +955,7 @@ export function exhaustGeometry({
 }
 
 /** Position along the head of each successive firing on one bank, by cylinders per bank. */
-const POSITION_ALONG_BANK = { 2: [0, 1], 3: [0, 2, 1], 4: [0, 2, 3, 1], 6: [0, 4, 2, 5, 1, 3] };
+const POSITION_ALONG_BANK = { 2: [0, 1], 3: [0, 2, 1], 4: [0, 2, 3, 1], 5: [0, 1, 3, 4, 2], 6: [0, 4, 2, 5, 1, 3] };
 
 /**
  * How far each cylinder's exhaust travels to its collector, m, in firing-event order.
@@ -977,7 +978,7 @@ export function primaryLengthsM(geometry) {
   return geometry.events.map((e) => {
     const bank = e.bank === 1 ? 1 : 0;
     // Where along the head each firing lands, from the conventional firing orders: a four
-    // fires 1-3-4-2, a six 1-5-3-6-2-4, a V6 bank 1-3-5 (positions 0, 2, 1 once the
+    // fires 1-3-4-2, a five 1-2-4-5-3 (Audi), a six 1-5-3-6-2-4, a V6 bank 1-3-5 (positions 0, 2, 1 once the
     // crankshaft's throws are unfolded), a V8 bank like a four.
     const order = POSITION_ALONG_BANK[perBank] ?? [...Array(perBank).keys()];
     const slot = order[seen[bank]++ % perBank];

@@ -79,6 +79,9 @@ const REAL = {
   // Brake over indicated work at rated speed: about 0.9 mid-range, falling to about 0.75 at
   // maximum rated speed (HEYWOOD, §2.7).
   mechEff: [0.72, 0.9],
+  // Boost loads the same bearings and rings with twice the work, so rubbing is a smaller share of
+  // it: 90% unboosted becomes about 95% at double the load, less the turbine's back-pressure.
+  mechEffBoosted: [0.72, 0.92],
 };
 
 /** @param {number} v @param {[number, number]} range */
@@ -140,7 +143,7 @@ describe('the factory engines run like real engines, not just to their ratings',
       pmax: within(Math.max(peak.peakPressure, peakTq.peakPressure), boosted ? REAL.pmaxBoosted : REAL.pmaxNa),
       bmep: within(peakTq.bmep, boosted ? REAL.bmepBoosted : REAL.bmepNa),
       rubbing: within(peak.fmep - peak.pmep, REAL.rubbing),
-      mechEff: within(peak.bmep / peak.imep, REAL.mechEff),
+      mechEff: within(peak.bmep / peak.imep, boosted ? REAL.mechEffBoosted : REAL.mechEff),
     };
     const out = Object.fromEntries(Object.entries(checks).filter(([, c]) => !c.ok));
     expect(out).toEqual({});

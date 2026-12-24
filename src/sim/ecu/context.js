@@ -173,7 +173,7 @@ export function veTruthByPhaseFor(cfg, mods, hwForVe) {
  * @param {object} cfg engine config
  * @param {object} mods
  * @param {object} hwForVe the `computeHardwareVE` hardware argument
- * @param {{intakeTarget: import('./ecuTables.js').Map2D}|null|undefined} vvtCal the ECU's VVT calibration
+ * @param {{intakeTarget: import('./ecuTables.js').Map2D, exhaustTarget?: import('./ecuTables.js').Map2D}|null|undefined} vvtCal the ECU's VVT calibration
  * @returns {(rpm: number, kpa: number) => number} VE, percent
  */
 export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
@@ -209,14 +209,21 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
  * intake phaser (whatever its VVT map says, nothing moves).
  *
  * @param {object} cfg engine config
- * @param {{intakeTarget: import('./ecuTables.js').Map2D}|null|undefined} vvtCal
- * @returns {((rpm: number, kpa: number) => number)|null}
+ * @param {{intakeTarget: import('./ecuTables.js').Map2D, exhaustTarget?: import('./ecuTables.js').Map2D}|null|undefined} vvtCal
+ * @returns {(((rpm: number, kpa: number) => number) & {exhaust?: (rpm: number, kpa: number) => number})|null}
  */
 export function intakeCamAt(cfg, vvtCal) {
   const vvt = VVT_OPTS.find((o) => o.id === (cfg?.vvt ?? 'none')) ?? VVT_OPTS[0];
   if (!vvt.intake || !vvtCal?.intakeTarget) return null;
-  const range = phaserRangeOf(cfg).intake;
-  return (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, range);
+  const { intake, exhaust } = phaserRangeOf(cfg);
+  /** @type {((rpm: number, kpa: number) => number) & {exhaust?: (rpm: number, kpa: number) => number}} */
+  const at = (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, intake);
+  // The exhaust cam's retard, where the calibration moves it: the closed cycle reads it
+  // (cycle.js `cam`), so the spark an engine is calibrated and advised on has to as well.
+  if (vvt.exhaust && vvtCal.exhaustTarget?.z.flat().some((v) => v > 0)) {
+    at.exhaust = (rpm, kpa) => clamp(read2(vvtCal.exhaustTarget, rpm, kpa), 0, exhaust);
+  }
+  return at;
 }
 
 /** Lift steps the best filling is searched in, in the setting's own unit. */
@@ -257,6 +264,16 @@ export function bestFillingValves({ cfg, breathing }, rpm, mapKpa = BARO_KPA) {
   tryAll(Math.max(min, lift - 4), Math.min(max, lift + 4), FULL_LOAD_LIFT_STEP, Math.max(0, intakeAdvDeg - 7.5), intakeAdvDeg + 7.5, FACTORY_PHASE_STEP_DEG);
   return best;
 }
+
+/**
+ * Where both cams sit at a cell, as the closed cycle takes them (cycleInputsFor's `cam`).
+ * @param {NonNullable<ReturnType<typeof intakeCamAt>>} camAt
+ * @param {number} rpm
+ * @param {number} kpa
+ */
+export const camOf = (camAt, rpm, kpa) => ({
+  intakeAdvDeg: camAt(rpm, kpa), ...(camAt.exhaust ? { exhaustRetDeg: camAt.exhaust(rpm, kpa) } : {}),
+});
 
 /** Steps a factory phaser schedule is searched in, crank degrees. */
 const FACTORY_PHASE_STEP_DEG = 2.5;

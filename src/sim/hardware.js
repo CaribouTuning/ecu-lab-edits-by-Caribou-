@@ -8,15 +8,17 @@ import { clamp } from './math.js';
 /**
  * Cylinder count per configuration.
  *
+ * I5 is the inline five (Audi's 2.5 TFSI): one bank, a firing every 144 degrees.
+ *
  * H4 and H6 are horizontally opposed ("boxer") engines: two banks lying flat, each
  * cylinder facing its twin across the crank (Subaru's EJ and FA fours, Porsche's flat
  * sixes). For everything the physics computes per bank (cam bearings, heads, exhaust
  * collectors, runner distribution) a boxer is a two-bank engine like a V; see `bankCount`.
  */
-export const CYL_COUNT = { I4: 4, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
+export const CYL_COUNT = { I4: 4, I5: 5, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
 
 /** Selectable engine configurations. */
-export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8', 'H4', 'H6'];
+export const CONFIG_OPTS = ['I4', 'I5', 'I6', 'V6', 'V8', 'H4', 'H6'];
 
 /**
  * How many cylinder banks (heads) a layout has: one for an inline, two for a V or a boxer.
@@ -46,7 +48,7 @@ export function bankCount(configuration) {
 // bearing sheet, DSPORT/Tomei), and Porsche's water-cooled flat sixes seven, the count
 // the same rule gives a six (an inference from the layout, not a sourced figure for the
 // 9A1/9A2: Porsche's own parts listings count shells, not journals).
-export const MAIN_BEARINGS = { I4: 5, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
+export const MAIN_BEARINGS = { I4: 5, I5: 6, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
 
 /** Main bearing count treated as the calibration baseline (the stock V6). */
 export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
@@ -57,7 +59,9 @@ export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
  * An I6 is balanced in both primary and secondary order and needs none — its genuine
  * mechanical advantage. A cross-plane V8 and a 60-degree V6 likewise, and a boxer: each
  * piston's twin moves opposite it, so its primary and secondary forces cancel and only a
- * small rocking couple is left, which no production flat four or six balances out. An I4 above ~1.8 L
+ * small rocking couple is left, which no production flat four or six balances out. An
+ * inline five's primary and secondary forces cancel too, leaving a rocking couple that Audi
+ * carries without a balance shaft. An I4 above ~1.8 L
  * has enough secondary imbalance that manufacturers fit counter-rotating shafts; the
  * EA888.3 has two. They cost real friction — see FMEP_BALANCE_SHAFT_FRAC.
  *
@@ -392,6 +396,15 @@ export const COMPRESSOR_OPTS = [
     // artofdiesel.substack.com reads 42).
     ['IHI VF48 (EJ257 STI)', 'vf48', (46 / 35.6) ** 2, 24, 1],
     ['Garrett MGT2259S (FA20DIT WRX)', 'mgt2259s', (42.8 / 35.6) ** 2, 24, 1],
+    // The German engines'. AMG's M177: 41.7 mm inducer on a 56 mm wheel (vrpspeed.com's factory
+    // reference). The 991.2 Carrera: Porsche's 49 mm wheel (COBB's 991.2 guide) is taken as the
+    // outside diameter, so its inducer is an ESTIMATE at the M177's trim. No size was found for the
+    // RS 3's or the S6's: both ESTIMATED at the airflow for their rated power per unit of inducer
+    // of the nearest factory match here, the Golf R's 45.2 mm for 292 hp and the M177's for 252.
+    ['BorgWarner (AMG M177, each)', 'm177', (41.7 / 35.6) ** 2, 28, 1],
+    ['BorgWarner (991.2 Carrera, each)', '9a2', (36.5 / 35.6) ** 2, 24, 1],
+    ['BorgWarner (Audi 2.5 TFSI)', 'ea855', (52.5 / 35.6) ** 2, 28, 0.87],
+    ['Twin-scroll (Audi 4.0 TFSI S6, each)', 'ea824', (38.1 / 35.6) ** 2, 24, 1],
   ]).map(([label, id, area, ceiling, surgeScale]) => {
     const surgeKgS = 0.034 * area * MITSUBISHI_INLET_DENSITY * surgeScale;
     const chokeKgS = 0.13 * area * MITSUBISHI_INLET_DENSITY;

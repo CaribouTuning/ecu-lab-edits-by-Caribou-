@@ -19,6 +19,7 @@ import { clamp, curveAt, groupRuns, interp1 } from './math.js';
 import { evaluatePoint, portKitBlend, stagedPortShare } from './point.js';
 import { wearEffects } from './damage.js';
 import { loadOfPoint, manifoldAt } from './ecu/airPath.js';
+import { camOf } from './ecu/context.js';
 import { setupCause } from './ecu/fuelCauses.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
@@ -518,7 +519,7 @@ export function calibrationAdvice({
     return inductionMemo.get(key);
   };
   /** A load row as the engine runs it (ecu/airPath.js): the row itself on a plain throttle. */
-  const runAt = (rpm, loadKpa) => (truthAt?.stateAt ? manifoldAt(truthAt, rpm, loadKpa) : { mapKpa: loadKpa, cam: camAt ? { intakeAdvDeg: camAt(rpm, loadKpa) } : null });
+  const runAt = (rpm, loadKpa) => (truthAt?.stateAt ? manifoldAt(truthAt, rpm, loadKpa) : { mapKpa: loadKpa, cam: camAt ? camOf(camAt, rpm, loadKpa) : null });
 
   /**
    * What a port kit takes from direct injection here (rule 5), or null when it carries

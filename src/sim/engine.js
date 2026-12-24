@@ -230,7 +230,7 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} EngineConfig
- * @property {'I4'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
+ * @property {'I4'|'I5'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
  * @property {number} bore mm
  * @property {number} stroke mm
  * @property {number} compression static compression ratio
@@ -264,6 +264,7 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [intakePhaserDeg] the intake phaser's range, crank degrees of advance
  *   from parked, where the engine's maker publishes it; absent means VVT_AUTHORITY's (vvt.js)
  * @property {number} [exhaustPhaserDeg] the exhaust phaser's range, crank degrees of retard
+ * @property {number} [factoryExhaustRetardDeg] where the factory calibration holds the exhaust cam, crank degrees of retard; absent means parked
  * @property {string} [vvt] cam phasers fitted: 'none', 'intake' or 'dual'. Hardware, like
  *   the cam itself; absent means fixed cams
  * @property {'port'|'direct'} [injection] where the injectors spray: into each intake port
