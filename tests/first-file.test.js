@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { calibrationAdvice, intakeCamAt, layoutById, simulateSweep } from '../src/sim/index.js';
-import { customerCar } from '../src/ui/career/cars.js';
+import { customerCar, idleTest } from '../src/ui/career/cars.js';
 import { evaluateJob, ticketShort } from '../src/ui/career/evaluate.js';
 import { jobById } from '../src/ui/career/jobs.js';
 import { nextStep } from '../src/ui/flow.js';
@@ -79,5 +79,13 @@ describe('the first tune file', () => {
 
   it('does not pass on the factory tune for the bare engine', () => {
     expect(evaluateJob(job, { ...raw, tune: customerCar({ preset: 'vq35de-revup' }).tune }).verdict).not.toBe('pass');
+  });
+});
+
+describe('Coastline’s fresh build', () => {
+  it('stalls at idle as it comes in, and the customer says so', () => {
+    const job = jobById('full-session');
+    expect(idleTest(customerCar(job.car)).running).toBe(false);
+    expect(job.says).toMatch(/floods and won’t hold an idle/);
   });
 });

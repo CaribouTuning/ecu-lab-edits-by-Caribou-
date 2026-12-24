@@ -242,7 +242,7 @@ export const JOBS = [
   {
     id: 'full-session', tier: 3,
     customer: { name: 'Coastline Engines', car: '3.5 V6 fresh build', color: 'teal', body: 'coupe' },
-    says: 'We finished this build: bigger cam and springs, bigger injectors, intake, 93 octane. It’s still on the factory file. Our name is on this engine too.',
+    says: 'We finished this build: bigger cam and springs, bigger injectors, intake, 93 octane. It’s still on the factory file, so it floods and won’t hold an idle. Our name is on this engine too.',
     wants: 'A complete calibration. Clean everywhere. No excuses on the log.',
     work: ['Engine built and fitted by Coastline', 'Complete calibration'],
     car: { preset: null, build: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: 252, springRate: 76 }, injIdx: 3, ecuInjectorCc: 315, mods: { ...b.mods, intake: true }, octaneIdx: 1 }) },
