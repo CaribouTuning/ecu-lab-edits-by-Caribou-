@@ -343,7 +343,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>What to do:</b> change one controller setting at a time and watch it on the engine stand&apos;s log. Put boost next to its target, or RPM next to the idle target, and look for overshoot.
       </Article>
 
-      <Article g="ecu" title="VVEL: when the valves do the throttle's work">
+      <Article g="ecu" title="46. VVEL: when the valves do the throttle's work">
         <b className={styles.em}>In short:</b> Nissan&apos;s VQ37VHR (370Z, G37) can change how far its intake valves open while it runs. At light load it uses small lift, so the throttle can sit further open and the engine wastes less work sucking against it.
         <br /><br /><b className={styles.em}>What it is.</b> An ordinary engine makes less power by closing a throttle plate, and the pistons then pull against the vacuum behind it. That is pumping loss. VVEL has an electric motor that turns a control shaft and changes the valve&apos;s stroke, from under 1 mm to about 12 mm. A short stroke also shuts the valve earlier, so the cylinder takes a small breath from a fuller manifold. The throttle plate is still there and does the rest of the work: Nissan&apos;s own table keeps a fair amount of lift at light load.
         <br /><br /><b className={styles.em}>How the ECU runs it.</b> Your pedal asks for air. The VVEL table answers with a valve setting for that speed and load, the intake cam table with an angle, and the throttle plate opens as far as it still has to. Manifold pressure no longer tells the ECU how much air went in, so every table on this engine is read by <b className={styles.em}>load</b>: the air taken against the most it can take at that speed.
@@ -353,7 +353,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>What the app leaves out.</b> It counts the saved pumping work, about 3% less fuel at a cruise. Nissan reports 10% for the whole system, which also turns more easily at small lift.
       </Article>
 
-      <Article g="ecu" title="Cylinder deactivation: a V8 on four">
+      <Article g="ecu" title="47. Cylinder deactivation: a V8 on four">
         <b className={styles.em}>In short:</b> the Audi 4.0 TFSI can stop using four of its eight cylinders at light load. The other four do the whole job and the engine burns less fuel. You keep the same torque.
         <br /><br /><b className={styles.em}>Why it saves.</b> A big engine at a cruise is mostly throttled: the pistons pull against the vacuum behind the plate, and that work is lost. Shut four cylinders and the four that are left have to work about twice as hard, so the manifold runs nearer outside pressure and there is less vacuum to pull against. They also lose less heat for each bit of work. Friction does not go away: all eight pistons still move.
         <br /><br /><b className={styles.em}>What happens in a shut cylinder.</b> The cams slide to a lobe with no lift, so both valves stay closed, and the injector and spark plug stop. The gas trapped inside is squeezed and lets go again, like a spring. It gives back most of what it takes.

@@ -31,7 +31,8 @@ describe('Variable intake lift: the lobe', () => {
     expect(lift.max).toBe(72);
   });
   it('takes separate lobes as well', () => {
-    const steps = { ...V6, lift: { type: 'steps', steps: [{ durationDeg: 170, liftMm: 5, iclDeg: 100 }, { durationDeg: 214, liftMm: 10.5 }] } };
+    // The full step is the cam card's own cam.
+    const steps = { ...V6, camDuration: 214, intakeLiftMm: 10.5, lift: { type: 'steps', steps: [{ durationDeg: 170, liftMm: 5, iclDeg: 100 }, { durationDeg: 214, liftMm: 10.5 }] } };
     expect(liftSamplesOf(steps.lift)).toEqual([0, 1]);
     const r = /** @type {any} */ (veTruthByPhaseFor(steps, mods, hw)[0]).liftReader;
     expect(r.veAt(5000, 100, 0, 0)).toBeLessThan(r.veAt(5000, 100, 0, 1) - 10);
