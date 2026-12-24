@@ -10,7 +10,7 @@ import { useStage } from './useStage.js';
 import styles from './Desk.module.css';
 
 /** What the shop is drawn with, fetched when it first draws (useStage.js). */
-const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.all([import('../world/gfx.js'), import('./shopScene.js'), import('./bakedShop.js').then((m) => m.loadBakedShop(onProgress)).catch(() => null)])
+const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.all([import('../world/gfx.js'), import('./shopScene.js').then(async (m) => { await m.shopReady; return m; }), import('./bakedShop.js').then((m) => m.loadBakedShop(onProgress)).catch(() => null)])
   .then(([gfx, scene, baked]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene, baked }));
 
 /** Waiting longer than this (ms) for the 3D, the shop's places show as a list meanwhile. */

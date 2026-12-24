@@ -15,6 +15,8 @@ import { stageReport } from './stageReport.js';
 
 /** A picture with less than this (of 255) between its darkest and brightest did not draw: the shop has lit lamps and dark corners in every view. */
 const BLANK = 24;
+/** The longest wait (ms) for the shaders to be built before drawing regardless. */
+const WARM_MS = 6000;
 /** Times a lost picture is drawn afresh in one visit before the flat shop shows instead. */
 const MAX_REVIVES = 3;
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
@@ -172,7 +174,13 @@ export function useStage(setup, opts = {}) {
       const frame = (now) => {
         try { step(now); } catch (e) { console.error(e); report.error('frame', e); setFailed(true); }
       };
-      raf = requestAnimationFrame(frame);
+      // The shaders first; a driver that is slow to say it has them does not hold the shop up.
+      const begin = () => { if (!gone && stageRef.current === stage) raf = requestAnimationFrame(frame); };
+      if (!opts.real || !stage.warm) { begin(); return; }
+      let begun = false;
+      const once = () => { if (!begun) { begun = true; report.say('shaders', 'built'); begin(); } };
+      stage.warm().then(once, once);
+      setTimeout(once, WARM_MS);
     }).catch((e) => { report.error('load', e); if (!gone) setFailed(true); });
     return () => { gone = true; teardown.current(); };
     // The stage is made once per canvas; what changes is fed through refs.
