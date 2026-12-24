@@ -33,7 +33,12 @@ const parked = (id) => {
   const p = id && S.presetById(id);
   const vvt = p && S.applyPreset(p).ecu.vvt;
   if (!vvt || (p.engine.vvt ?? 'none') === 'none') return {};
-  return { 'vvt.intakeTarget': { ...vvt.intakeTarget, z: vvt.intakeTarget.z.map((row) => row.map(() => 0)) } };
+  const flat = (map, v) => ({ ...map, z: map.z.map((row) => row.map(() => v)) });
+  // Variable lift is held at the lobe the cam figures describe, for the same reason.
+  return {
+    'vvt.intakeTarget': flat(vvt.intakeTarget, 0),
+    ...(vvt.lift ? { 'vvt.lift.target': flat(vvt.lift.target, p.engine.lift.nominal) } : {}),
+  };
 };
 
 describe('the default calibration is the original model', () => {
@@ -53,6 +58,12 @@ describe('the default calibration is the original model', () => {
     const eng = makeEngine({ preset: id, cal: { ...uncapped(id), ...parked(id) } });
     const a = eng.pull(100, { legacy: true });
     const b = eng.pull(100);
+    // Variable lift: the ECU reads its tables by the air taken, the model without one by manifold
+    // pressure, so their fuel and spark differ off the factory lobe. The breathing must not.
+    if (S.presetById(id).engine.lift) {
+      b.points.forEach((p, i) => expect(Math.abs(p.ve - a.points[i].ve), `${p.rpm} rpm`).toBeLessThan(0.5));
+      return;
+    }
     // Within one unit everywhere, peaks included: the boost-by-throttle curve is a table,
     // read with linear interpolation between 10% steps, where the original model used the
     // exact square. A 100 kPa pull sits at 98.7% throttle, where the two differ by 0.11%
