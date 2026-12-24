@@ -258,6 +258,15 @@ export function stockEcuParts() {
 }
 
 /**
+ * The hardware behind "no engine yet": the default engine with its intake runner's length
+ * given. The model works a tuned length out for an engine that does not give one, by running
+ * the gas exchange over every length it could be: 1.3 s on a desktop and 3.5 s on a phone,
+ * which held the start screen still for an engine nobody ever sees. The figure is the one that
+ * search finds (tests/ui/blank-start.test.jsx).
+ */
+export const PLACEHOLDER_ENGINE_CONFIG = Object.freeze({ ...DEFAULT_ENGINE_CONFIG, runnerMm: 300 });
+
+/**
  * Builds a fresh starting state for a new session.
  *
  * `blank` is SANDBOX's own first launch: no engine yet. The hardware and tables are the
@@ -269,12 +278,13 @@ export function stockEcuParts() {
  * @returns {StoreState}
  */
 export function makeInitialState({ blank = false } = {}) {
-  const ve = computeHardwareVE(DEFAULT_ENGINE_CONFIG, DEFAULT_MODS);
+  const engineConfig = blank ? PLACEHOLDER_ENGINE_CONFIG : DEFAULT_ENGINE_CONFIG;
+  const ve = computeHardwareVE(engineConfig, DEFAULT_MODS);
   const timing = clone2D(DEFAULT_TIMING);
   const afr = clone2D(DEFAULT_AFR);
   return {
     build: {
-      engineConfig: DEFAULT_ENGINE_CONFIG,
+      engineConfig,
       mods: DEFAULT_MODS,
       turboOn: false,
       boostCurve: [...DEFAULT_BOOST],
