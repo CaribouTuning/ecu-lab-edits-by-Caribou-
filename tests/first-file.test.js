@@ -8,8 +8,9 @@ import { describe, expect, it } from 'vitest';
 
 import { calibrationAdvice, intakeCamAt, layoutById, simulateSweep } from '../src/sim/index.js';
 import { customerCar } from '../src/ui/career/cars.js';
-import { evaluateJob } from '../src/ui/career/evaluate.js';
+import { evaluateJob, ticketShort } from '../src/ui/career/evaluate.js';
 import { jobById } from '../src/ui/career/jobs.js';
+import { nextStep } from '../src/ui/flow.js';
 import { pullInputs } from '../src/ui/state/pullInputs.js';
 
 import { STORY_FIXES } from './careerFixes.js';
@@ -58,6 +59,20 @@ describe('the first tune file', () => {
 
   it('leaves room for a careful tuner: 4° short of the finished spark still passes', () => {
     expect(failed(sparkBy(-4))).toEqual([]);
+  });
+
+  it('compares and reverts to the file it came with, never to the finished one', () => {
+    for (const t of ['ve', 'timing', 'afr']) expect(raw.tune.baseline[t]).toEqual(raw.tune[t]);
+  });
+
+  it('says what a clean pull still misses, and nothing once it is met', () => {
+    const pull = (st) => simulateSweep(pullInputs(st).args);
+    const early = { ...done, tune: { ...done.tune, timing: raw.tune.timing } };
+    expect(ticketShort(job, pull(early))?.check.type).toBe('minHp');
+    expect(ticketShort(job, pull(done))).toBeNull();
+    const step = (short) => nextStep(/** @type {any} */ ({ mode: 'career', working: true, pulled: true, fresh: true, attention: [], short }));
+    expect(step({ label: 'The power', measured: '248 whp; 266 needed' })).toMatchObject({ id: 'ticket-short', go: 'ticket' });
+    expect(step(null).id).toBe('hand-back');
   });
 
   it('does not pass on the factory tune for the bare engine', () => {

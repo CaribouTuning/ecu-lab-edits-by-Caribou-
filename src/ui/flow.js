@@ -29,6 +29,8 @@ import { unitsFor } from './units.js';
  * @property {number} [unread] CAREER: Pops's unread messages
  * @property {boolean} [newShop] CAREER: no job finished yet, so Pops's first messages are how
  *   the game is explained, and they come before the first job
+ * @property {{label: string, measured: string}|null} [short] CAREER: what the ticket asks for that the
+ *   fresh pull shows is not met (career/evaluate.js ticketShort)
  * @property {boolean} [buildJob] CAREER: an engine-building job
  * @property {string|null} [failed] what failed, when the engine has: nothing else can be done
  *   with it until it is rebuilt
@@ -74,6 +76,9 @@ export function nextStep(f) {
       return { id: 'pull', text: !f.pulled ? 'Strap it on the dyno and run a pull: the log says what is wrong.' : f.changed === false ? 'Run the pull again to bring its curves and log back up.' : 'You changed the car since the last pull. Pull it again to see what it did.', label: 'Dyno', go: 'dyno' };
     }
     if (f.attention.length) return fixStep(f.attention[0]);
+    if (f.short) {
+      return { id: 'ticket-short', text: unitsFor(f.units ?? 'imperial').powerText(`A clean pull, but the ticket is not met yet. ${f.short.label}: ${f.short.measured}.`), label: 'Ticket', go: 'ticket' };
+    }
     return { id: 'hand-back', text: 'A clean pull. Check it against the ticket, then hand the car back.', label: 'Ticket', go: 'ticket' };
   }
 

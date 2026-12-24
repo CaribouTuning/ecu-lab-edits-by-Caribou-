@@ -173,6 +173,27 @@ function check(c, ctx) {
   }
 }
 
+/** The checks a full-throttle pull answers by itself, in the order a tuner settles them. */
+const PULL_CHECKS = ['mixture', 'fullLambda', 'maxEgt', 'maxDuty', 'minHp'];
+
+/**
+ * The first thing on the ticket a full-throttle pull shows is not met yet. A pull log can be
+ * clean on a car that is still short of its power, and the game must not then say to hand it back.
+ * @param {Job} job
+ * @param {any} r the pull
+ * @returns {CheckResult|null}
+ */
+export function ticketShort(job, r) {
+  for (const type of PULL_CHECKS) {
+    for (const c of job.checks) {
+      if (c.type !== type) continue;
+      const res = check(c, /** @type {any} */ ({ r }));
+      if (!res.pass) return res;
+    }
+  }
+  return null;
+}
+
 /**
  * @typedef {object} Grade
  * @property {'pass'|'partial'|'fail'|'unsafe'} verdict

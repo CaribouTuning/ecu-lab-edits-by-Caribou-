@@ -41,7 +41,7 @@ import { PhysicsApp } from './desk/PhysicsApp.jsx';
 import { engineSpecOf } from './world/models/engineSpec.js';
 import { CareerBar } from './career/CareerBar.jsx';
 import { nextStep, spotOf } from './flow.js';
-import { evaluateJob, gradeChecks } from './career/evaluate.js';
+import { evaluateJob, gradeChecks, ticketShort } from './career/evaluate.js';
 import { ChallengeBar } from './challenges/ChallengeBar.jsx';
 import { customerCar } from './career/cars.js';
 import { challengeById } from './challenges/challenges.js';
@@ -1367,6 +1367,12 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // the tune on screen, and the LIVE datalog. Only worked out while AIRFLOW is open.
   const veLogOpen = tab === 'tune' && tuneView === 'airflow';
   const pullFresh = !!result && !!pullScores && pullScores.signature === buildSignature;
+  // CAREER: what the ticket still wants that a clean full-throttle pull shows, for the next step.
+  const jobShort = useMemo(() => {
+    if (!jobOnBay || !pullFresh || running || loadKpa < 100 || revealCount < result.points.length || result.events.length > 0) return null;
+    const x = ticketShort(jobOnBay, result);
+    return x && { label: x.check.label, measured: x.measured };
+  }, [jobOnBay, pullFresh, running, loadKpa, revealCount, result]);
   const veLogPull = useMemo(() => (veLogOpen && pullFresh ? veSamplesFromPull(result.points) : []), [veLogOpen, pullFresh, result]);
   const liveLog = live?.ecu?.log;
   const veLogLive = useMemo(() => (veLogOpen ? veSamplesFromLive(liveLog, ve, layout?.ve) : []), [veLogOpen, liveLog, ve, layout]);
@@ -1875,6 +1881,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     units: U.system,
     attention: attentionList,
     working: inCareer && !!career.working,
+    short: jobShort,
     unread: inCareer ? unreadCount(career) : 0,
     newShop: inCareer && (career.history?.length ?? 0) === 0,
     buildJob: buildOpen,
