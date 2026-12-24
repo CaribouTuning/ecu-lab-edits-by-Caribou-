@@ -118,6 +118,9 @@ function setUp(mesh, group, scale) {
     src.side = THREE.FrontSide;
     // Blender's diffuse light is radiance for a white surface: three.js wants irradiance.
     src.lightMapIntensity = Math.PI * scale;
+    const tone = TONE.find(([k]) => src.name.startsWith(k));
+    if (tone) src.color.multiply(new THREE.Color().setRGB(tone[1], tone[2], tone[3]));
+    if (src.name.startsWith('tread_plate')) src.normalScale.multiplyScalar(0.5);
     const finish = /** @type {keyof typeof REFLECT} */ (finishOf(src.name));
     // Overhead, the reflection is of the lit floor, which paled the dark roof steel.
     src.envMapIntensity = (REFLECT[finish] ?? 0.5) * (group === 'over' ? 0.15 : 1);
@@ -213,6 +216,14 @@ function windows(m) {
   }
   return g;
 }
+
+/**
+ * Bench colours seen across a lit shop: strong paints taken down so the cars stay the brightest
+ * colour in it, and the dyno's plate, a photograph of a brown one, to a neutral dark steel.
+ * Each a name's start and what its red, green and blue are multiplied by.
+ * @type {Array<[string, number, number, number]>}
+ */
+const TONE = [['paint_red', 0.66, 0.95, 1.1], ['paint_blue', 0.95, 0.8, 0.7], ['tread_plate', 0.62, 0.68, 0.84]];
 
 /** The finish shop.py gave a material, by its name. @param {string} name */
 function finishOf(name) {

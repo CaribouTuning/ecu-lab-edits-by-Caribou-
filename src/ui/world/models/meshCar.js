@@ -12,7 +12,7 @@ import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
 /** A palette's paint, as deep as the real thing: a swatch is drawn for a flat screen, not a lit room. */
 const PAINT_DEPTH = 0.88;
 /** A strong colour is deeper still, and purer: lit like the white, a red goes to brick. */
-const VIVID_DEPTH = 0.38;
+const VIVID_DEPTH = 0.42;
 /** @param {string} paint */
 function paintColour(paint) {
   const c = new THREE.Color(paint);
@@ -40,24 +40,25 @@ function carMaterials(paint, rim) {
     color, roughness: 0.05, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 0.9, ...o,
   });
   return {
-    // Solid colour under a clear coat: the colour stays put, and what moves over it is the thin
-    // bright line of a lamp. A rough shine in the base itself washed a red car's shoulder pink.
-    paint: new THREE.MeshPhysicalMaterial({ color: paintColour(paint), metalness: 0.12, roughness: 0.62, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1 }),
+    // A metallic base under a clear coat. The base's own shine takes the paint's colour, so the
+    // panels turned to the light glow and those turned away go deep; a plain base shone white
+    // all over, which made the red chalky and the white one flat tone.
+    paint: new THREE.MeshPhysicalMaterial({ color: paintColour(paint), metalness: 0.62, roughness: 0.42, specularIntensity: 0.25, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1 }),
     // Tinted glass: near black, so what shows in it is the lamps.
     glass: clear(W.black, 0.88, { roughness: 0.04, envMapIntensity: 0.55, specularIntensity: 0.6 }),
     amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
     lens: clear(W.headlight, 0.12),
     // Smoked: dark against any paint until the lamp behind it shows through.
     tail: clear(W.tailSmoke, 0.6),
-    trim: grained(std(W.plastic, 0.66, 0, { envMapIntensity: 1 }), 'plastic'),
-    gloss: std(new THREE.Color(W.plastic).multiplyScalar(0.55), 0.42, 0, { envMapIntensity: 1 }),
+    trim: grained(std(new THREE.Color(W.plastic).multiplyScalar(1.35), 0.62, 0, { envMapIntensity: 1 }), 'plastic'),
+    gloss: std(new THREE.Color(W.plastic).multiplyScalar(0.4), 0.28, 0, { envMapIntensity: 0.45 }),
     gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
     grille: std(W.black, 0.75, 0, { envMapIntensity: 0.3 }),
     // The grille's bars, a step up from the dark behind them, or the whole mouth is one hole.
     slat: std(new THREE.Color(W.plastic).multiplyScalar(2.4), 0.45, 0.2, { envMapIntensity: 1.2 }),
-    under: std(W.black, 0.95, 0, { envMapIntensity: 0.15 }),
-    reflector: std(W.metal, 0.32, 0.85, { envMapIntensity: 0.8 }),
-    chrome: std(W.metal, 0.34, 0.9, { envMapIntensity: 0.8 }),
+    under: std(new THREE.Color(W.plastic).multiplyScalar(1.2), 0.9, 0, { envMapIntensity: 0.6 }),
+    reflector: std(W.metalLight, 0.24, 0.9, { envMapIntensity: 1.2 }),
+    chrome: std(W.metalLight, 0.2, 1, { envMapIntensity: 1.3 }),
     mirror: std(W.metalDark, 0.12, 1, { envMapIntensity: 0.8 }),
     led: std(W.headlight, 0.5, 0, { emissive: W.headlight, emissiveIntensity: 0.35 }),
     tailled: std(W.taillight, 0.5, 0, { emissive: W.taillight, emissiveIntensity: 0.9 }),
@@ -87,7 +88,7 @@ function shaded(m) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShut;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 {
-  float open = pow(1.0 - vShut, 1.35);
+  float open = pow(1.0 - vShut, 1.1);
   reflectedLight.indirectDiffuse *= open;
   reflectedLight.indirectSpecular *= open;
   reflectedLight.directDiffuse *= mix(1.0, open, 0.45);
