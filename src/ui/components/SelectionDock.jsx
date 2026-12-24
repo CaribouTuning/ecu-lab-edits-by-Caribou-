@@ -40,23 +40,21 @@ const SCALE_STEPS = [-5, -1, 1, 5];
 /**
  * @param {'ve'|'timing'|'afr'} kind
  * @param {number} row
- * @param {number} col
  * @param {number} value
  * @param {import('../../sim/layouts.js').TableAxes} axes
  * @returns {{what: string, typical: string, affects: string, note: string|null}}
  */
-function cellReference(kind, row, col, value, axes) {
+function cellReference(kind, row, value, axes) {
   // On an axis of air per cylinder the row is placed by its share of the top row: a
   // rough stand-in for manifold pressure, used only to pick which typical range to quote.
-  const rpm = axes.rpm[col];
   const map = axes.loadUnit === 'kPa' ? axes.load[row] : (100 * axes.load[row]) / (0.8 * axes.load[0]);
   const boosted = map > 105, wot = map >= 95, cruise = map <= 70;
-  const highRpm = rpm >= 5500, lowRpm = rpm <= 2500;
   if (kind === 've') {
-    const typical = boosted ? '95-110%' : wot ? (highRpm ? '80-95%' : lowRpm ? '60-75%' : '90-100%') : (cruise ? '55-80%' : '75-90%');
+    // No textbook band here either: filling is this engine's own (its cam, its ports, its
+    // runners), and "60-75%" sat beside a factory table that rightly reads 96% in that cell.
     return {
       what: 'Cylinder filling efficiency at this manifold pressure — how completely the cylinder fills relative to the pressure available.',
-      typical: `Typical here: ${typical}.`,
+      typical: 'Filling belongs to the hardware, so the right figure is the one a pull measures: correct it from the log.',
       affects: 'Feeds the air-mass calculation (air per cylinder = VE × cylinder volume × MAP ÷ RT). Raising it raises fuel demand and pulse width at this point.',
       note: boosted ? 'Above ~105 kPa you are in boost — these rows only get used once a turbo is fitted.' : null,
     };
@@ -81,8 +79,8 @@ function cellReference(kind, row, col, value, axes) {
   };
 }
 
-/** A phone-sized screen, where the dock has no room to spare. */
-const narrowScreen = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 560px)').matches;
+/** A phone, or a window under 1000 px tall (most laptops): open, the explainer left one row of the table in sight. */
+const shortOfRoom = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 560px), (max-height: 999px)').matches;
 
 /**
  * Every key a range input responds to by changing its own value — the complete set
@@ -222,6 +220,8 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
     if (!COMMIT_KEYS.has(e.key)) return;
     commitDraft();
   };
+  // To the tenth where the table prints one: "105" over a cell reading 104.5 looked like another cell.
+  const fmt = (v) => (decimals ? v.toFixed(decimals) : Math.abs(v - Math.round(v)) >= 0.05 ? v.toFixed(1) : String(Math.round(v)));
   const { small: smallStep, big: bigStep } = stepsFor(decimals);
   // LOAD runs high to low down the grid, so a range's bottom row is its LOW pressure.
   const span = (lo, hi) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
@@ -234,7 +234,7 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
   } else sel = `${RPM[selection.col]} RPM, ${LOAD[selection.row]} ${lu}${mapWord}`;
   if (changed && count === 1) {
     const was = baseline[rect.r1][rect.c1];
-    sel += `, was ${decimals ? was.toFixed(decimals) : Math.round(was)}`;
+    sel += `, was ${fmt(was)}`;
   } else if (changed) sel += `, ${changed} changed`;
 
   return (
@@ -243,18 +243,18 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
         <div>
           <div style={{ fontSize: 12, color: 'var(--ink2)', fontVariantNumeric: 'tabular-nums' }}>{sel}</div>
           <div data-testid="dock-readout" style={{ fontSize: 24, fontWeight: 600, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em', lineHeight: 1.2 }}>
-            {decimals ? shown.toFixed(decimals) : Math.round(shown)}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink2)', marginLeft: 4 }}>{unit}</span>
+            {fmt(shown)}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink2)', marginLeft: 4 }}>{unit}</span>
           </div>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose}>Done</Button>
       </div>
       {selection.type === 'cell' && kind && (() => {
-        const ref = cellReference(kind, selection.row, selection.col, current, axes);
+        const ref = cellReference(kind, selection.row, current, axes);
         return (
           <Panel tight style={{ marginBottom: 9, fontSize: 12, lineHeight: 1.55, color: 'var(--ink2)' }}>
-            {/* Folded on a phone, where open it covered the whole table and the cell being
-                edited with it; open wherever there is room. */}
-            <details open={!narrowScreen()}>
+            {/* Folded where open it covered the table, and the cell being edited with it; open
+                wherever there is room. */}
+            <details open={!shortOfRoom()}>
               <summary style={{ fontSize: 12, color: 'var(--ink)', fontWeight: 600, cursor: 'pointer' }}>What this cell does</summary>
               <div style={{ marginTop: 4 }}>{ref.what}</div>
               <div style={{ marginTop: 4, color: 'var(--ink)' }}>{ref.typical}</div>
@@ -271,15 +271,15 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
         onKeyUp={onSliderKeyUp}
         style={{ width: '100%', accentColor: 'var(--acc)' }}
       />
-      <div style={{ marginTop: 9 }}>
+      {/* The op and its steps on one line where they fit, two on a phone. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '9px 12px', marginTop: 9 }}>
         <Seg
           label="Edit mode" value={mode}
           onChange={(id) => setMode(/** @type {'add'|'scale'|'set'} */ (id))}
           options={[{ id: 'add', label: 'Add' }, { id: 'scale', label: 'Scale' }, { id: 'set', label: 'Set' }]}
         />
-      </div>
       {mode === 'set' ? (
-        <div style={{ display: 'flex', gap: 7, marginTop: 9 }}>
+        <div style={{ display: 'flex', flex: '1 1 260px', gap: 7 }}>
           <input
             type="number" aria-label="Set value" value={setText} step={smallStep}
             onChange={(e) => setSetText(e.target.value)}
@@ -292,7 +292,7 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
           <Button variant="ghost" size="sm" onClick={applySet}>Apply</Button>
         </div>
       ) : (
-        <div style={{ display: 'flex', gap: 7, marginTop: 9 }}>
+        <div style={{ display: 'flex', flex: '1 1 260px', gap: 7 }}>
           {/* One colour for all four: the +/- is already in the label. Painting the
               positive steps with the status green said "raising this cell is good", which
               is not something a stepper can know — and spending the status scale on a sign
@@ -305,6 +305,7 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
           ))}
         </div>
       )}
+      </div>
       {(count > 1 || changed > 0) && (
         <div style={{ display: 'flex', gap: 7, marginTop: 9 }}>
           {count > 1 && <Button variant="ghost" size="sm" onClick={() => write(interpolateRect(data, rect, bounds), 'interpolate')}>Interpolate</Button>}
