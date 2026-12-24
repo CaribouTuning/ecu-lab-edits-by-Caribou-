@@ -137,7 +137,8 @@ describe('REVERT and the changed count', () => {
     const v0 = store.tune.ve[1][1];
     writeVe((v, ri, ci) => (ri === 1 && ci === 1 ? v - 5 : v));
     select({ type: 'cell', row: 1, col: 1 });
-    expect(within(dock()).getByText(`1500 RPM, 150 kPa MAP, was ${Math.round(v0)}`)).toBeTruthy();
+    // To the tenth, as the cell prints it; whole figures stay whole.
+    expect(within(dock()).getByText(`1500 RPM, 150 kPa MAP, was ${String(Number(v0.toFixed(1)))}`)).toBeTruthy();
     expect(revertButton()).toBeTruthy();
   });
 
