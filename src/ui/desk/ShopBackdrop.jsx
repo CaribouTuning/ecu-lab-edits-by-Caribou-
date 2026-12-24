@@ -62,6 +62,10 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
     const v = new THREE.Vector3();
     const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
+    // A shop drawn afresh (the phone took the last picture away) has yet to be told these.
+    live.current.specDirty = false;
+    live.current.damageDirty = true;
+    live.current.nextDirty = true;
     let idle = 0;
 
     // ---- the faces the page's controls are laid on ---- Each is an ordinary page element
