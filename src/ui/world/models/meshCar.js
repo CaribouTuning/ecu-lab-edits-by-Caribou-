@@ -68,7 +68,7 @@ function carMaterials(paint, rim) {
     gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
     grille: std(W.plastic, 0.75, 0, { envMapIntensity: 0.7 }),
     // The grille's bars, a step up from the dark behind them, or the whole mouth is one hole.
-    slat: std(new THREE.Color(W.plastic).multiplyScalar(4), 0.45, 0.2, { envMapIntensity: 1.6 }),
+    slat: std(new THREE.Color(W.plastic).multiplyScalar(6), 0.42, 0.2, { envMapIntensity: 1.8 }),
     under: std(new THREE.Color(W.plastic).multiplyScalar(2.2), 0.9, 0, { envMapIntensity: 1 }),
     reflector: std(W.metalLight, 0.24, 0.9, { envMapIntensity: 1.2 }),
     chrome: std(W.metalLight, 0.2, 1, { envMapIntensity: 1.3 }),
