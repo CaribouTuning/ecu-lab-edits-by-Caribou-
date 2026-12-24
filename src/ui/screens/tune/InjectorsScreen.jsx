@@ -28,7 +28,7 @@ import { Note } from '../../primitives/Note.jsx';
 import { Panel } from '../../primitives/Panel.jsx';
 import { Seg } from '../../primitives/Seg.jsx';
 import { ACTIONS } from '../../state/reducer.js';
-import { useBuild } from '../../state/StoreProvider.jsx';
+import { useBuild, useSession } from '../../state/StoreProvider.jsx';
 import { T, utilisationColor } from '../../theme.js';
 
 import styles from './InjectorsScreen.module.css';
@@ -47,6 +47,7 @@ import styles from './InjectorsScreen.module.css';
  */
 export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, children }) {
   const [build, dispatch] = useBuild();
+  const [session] = useSession();
   const { turboOn, octaneIdx, ecuInjectorCc } = build;
   const fuel = FUEL_CHOICES[octaneIdx];
   const dutyDangerous = utilisationColor(dutyPreview) === T.danger;
@@ -54,7 +55,7 @@ export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, child
   return (
     <div className={styles.wrap}>
       <Eyebrow icon={Fuel}>Injectors</Eyebrow>
-      {!turboOn && <Note>Naturally aspirated — no turbo installed. Add one on <b>BUILD</b> if you want boost to tune around.</Note>}
+      {!turboOn && <Note>Naturally aspirated — no turbo installed.{/* A customer's car keeps its parts. */ session.mode !== 'career' && <> Add one on <b>BUILD</b> if you want boost to tune around.</>}</Note>}
       {turboOn && <Note>Turbo hardware, fuel octane and physical injectors live on <b>BUILD</b> — this tab is ECU-side fuel calibration: injector scaling and duty cycle.</Note>}
 
       <div className={styles.label}>
