@@ -52,7 +52,7 @@ describe('fault codes', () => {
 
   it('every code a test can set is one the panel can explain', () => {
     for (const [id, f] of Object.entries(S.FAULT_CODES)) {
-      expect(id).toMatch(/^P0\d{3}$/);
+      expect(id).toMatch(/^P[01]\d{3}$/);   // P1xxx is a maker's own: Nissan's VVEL codes
       for (const k of ['name', 'means', 'check']) expect(f[k].length).toBeGreaterThan(10);
     }
   });

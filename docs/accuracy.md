@@ -15,7 +15,7 @@ source, and the weaker sources are marked as such.
 
 | Test | What it holds the model to |
 |---|---|
-| `tests/presets.test.js` | Each of the seventeen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
+| `tests/presets.test.js` | Each of the eighteen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
 | `tests/benchmark.test.js` | Everything else a dyno sheet or a textbook would show about those pulls — mixture, timing, fuel per horsepower, air per horsepower, exhaust temperature, cylinder pressure, load per litre, friction — sits inside the range real gasoline engines run in, and boost pays roughly what it does on a real engine. |
 | `tests/physics-invariants.test.js` | Laws checked on 1,500 random operating points and 120 random builds: energy (no cycle beats the ideal Otto cycle), units (hp = torque × RPM ÷ 5252, airflow, mixture and mean pressures agree), and every lever pulls the right way (octane, boost, intercooling, compression, MBT, retard, mixture, knock, and boost never falling as more is asked for). |
 | `tests/consistency-fuzz.test.js` | On 40 random builds, the TUNE advisor, the dyno pull log and LIVE tell the same story, and following the advice clears the knock it reports. |
@@ -41,6 +41,7 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | Nissan VQ35DE | 287 hp / 274 lb-ft | 284 hp / 286 lb-ft | 6200 / 5900 | 0.850 | 29.0° | 0.441 | 10.9 | 728 | 70 | 13.9 |
 | Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 294 hp / 278 lb-ft | 6400 / 6600 | 0.839 | 29.9° | 0.465 | 10.5 | 747 | 70 | 13.5 |
 | Nissan VQ35HR | 306 hp / 268 lb-ft | 295 hp / 275 lb-ft | 6800 / 6800 | 0.861 | 31.0° | 0.461 | 10.3 | 761 | 71 | 13.4 |
+| Nissan VQ37VHR | 332 hp / 270 lb-ft | 333 hp / 291 lb-ft | 7000 / 7200 | 0.834 | 30.6° | 0.470 | 10.4 | 739 | 72 | 13.4 |
 | BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.801 | 25.5° | 0.465 | 11.0 | 724 | 90 | 16.8 |
 | BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 6300 | 0.977 | 24.8° | 0.395 | 10.6 | 771 | 87 | 18.7 |
 | BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.961 | 15.8° | 0.383 | 11.1 | 786 | 93 | 21.0 |
@@ -59,7 +60,8 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
 VQ35HR inferred from Nissan's quoted 248° and the early VQ's 238° = 208° at 0.050 in; the
-EJ257 from Crower's 0.050 in figures; the FA20D and FA20DIT from durations quoted at the
+EJ257 from Crower's 0.050 in figures; the VQ37VHR from Nissan's service manual and EcuTek's
+VVEL tables, docs/realism.md; the FA20D and FA20DIT from durations quoted at the
 valve's opening, converted through the model's own lift curve at 0.1 mm, as the N54's). Only
 the B58s and EA888s, with no factory figure found, carry fitted cams, and their comments say
 so. The Subarus run their real dual AVCS phasers on the factory schedule, the FA20D on its
@@ -68,9 +70,9 @@ not published). Every pull above is the app's own: the hardware's breathing from
 the truth and the ECU in the loop (`src/sim/rig.js`). Every power peak lands within 500 RPM of
 its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets.test.js`):
 
-- **Rated power is within 5% on 15 of the 16** (the VQ35HR 2% under, the LS1 5% over). The LR4 4.8
+- **Rated power is within 5% on 17 of the 18** (the VQ35HR 2% under, the LS1 5% over). The LR4 4.8
   makes 309 hp against 285, 9% over.
-- **Rated torque is within 10% on 14 of the 16.** The LR4 reads 15% over its 295 lb-ft on GM's own
+- **Rated torque is within 10% on 16 of the 18.** The LR4 reads 15% over its 295 lb-ft on GM's own
   full-load spark; the 5.3 with the same heads, cam and intake manifold reads 9%. Measured engines
   say it is mostly the ratings that are low: set up like a published engine-dyno test (long tubes,
   no accessories), both trucks are within 6% of it (`tests/published-dyno.test.js`,

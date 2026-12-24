@@ -118,6 +118,39 @@ breathing turns on it, so this is not yet evidence against the physics.
   through at full throttle while the turbo spools. It now enriches there as the naturally aspirated plan
   does (a turbo LS keeps GM's own power enrichment, λ 0.81–0.86) and richer with boost.
 
+## VVEL: the VQ37VHR's variable valve lift
+
+The VQ37VHR (370Z, G37) meters part of its air with the intake valves. `src/sim/lift.js` turns a
+setting into a lobe, the gas exchange breathes through that lobe, and `src/sim/ecu/airPath.js` does
+the ECU's part: the pedal asks for air, the VVEL and cam tables answer with lift and phase, and the
+throttle blade makes up the rest. No table adds power: a setting only moves valve events.
+
+| Part | Where it comes from |
+|---|---|
+| Setting to duration, 26.6–77 °cam | EcuTek, [370Z ProECU guide](https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/7143430/370Z+ProECU+Tuning+Guide) |
+| Setting to lift | EcuTek: 0.75 mm at 25, 11.5 at 70; Nissan's [JSME paper](https://www.jsme.or.jp/jsme/uploads/2016/12/awardn08-03.pdf): 0.7–12.5 mm. Straight lines between are an **estimate** |
+| Stock VVEL and intake cam tables | EcuTek's printed Nissan tables. The separate full-throttle pair is not printed, so full throttle reads their 100% column |
+| Valve events, valve sizes | Nissan's [G37 service manual, EM](http://pdf.textfiles.com/manuals/AUTOMOBILE/NISSAN/g37/em.pdf) |
+| Fail-safe: fixed small lift, fuel cut above 3,500 RPM | [the same manual, EC](http://pdf.textfiles.com/manuals/AUTOMOBILE/NISSAN/g37/ec.pdf). The angle held when the sensor fails is an **estimate** |
+| Motor speed, 150 °cam a second | **estimate**: nothing published was found |
+| Runner 290 mm, valve springs, 3 in exhaust | **fitted** |
+
+**Load axis.** Every table on this engine is read by calculated load: the air each cylinder takes
+against the most it takes at that speed (100 kPa is full load). Manifold pressure cannot do it,
+because the same pressure means different air at different lift. EcuTek describes Nissan's the same way.
+
+**Against measurements.** Power is within 1% of Nissan's 332 hp and torque 8% over its 270 lb-ft.
+Torque peaks at 3700 RPM where Nissan says 5200, on a curve flat within 3% from 3700 to 5200.
+A stock car on a SuperFlow dyno made
+[262 whp at 7000 and 210 lb-ft at 4600](http://www.370z.com/MagazineArticles/tabid/57/articleType/ArticleView/articleId/60/x.aspx).
+The game shows 282 and 246: its torque falls 14% from 4600 to 7000 where the car's fell about 6%,
+so it is too strong in the middle (issue #15 again).
+
+**Fuel.** At the same torque (2000–3000 RPM, 80 lb-ft) the stock tables burn about 3% less than a fixed 60 °cam
+lobe on the throttle, with 64 kPa in the manifold instead of 46. Nissan's paper gives VVEL with its
+cam phaser 10%. The model has the pumping work only: easier-to-turn valve gear at low lift and
+better mixing past a barely open valve are not in it.
+
 ## What is open
 
 - **GM truck torque**: with GM's own spark, the bench head flow and the one intake manifold the three
