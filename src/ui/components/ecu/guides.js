@@ -100,6 +100,7 @@ export const FIELD_TIPS = {
   'fuel.cylTrim': 'Adds or removes fuel on one cylinder. Only does anything with cylinder modelling on (AIRFLOW page).',
   // INJECTORS
   'injector.deadTime': 'How long the injectors take to open at each battery voltage. Must match the injectors fitted.',
+  'injector.refPressureKpa': 'The fuel pressure every pulse is sized for. Must match the base pressure on BUILD → FUEL SYSTEM.',
   'injector.minEffPwMs': 'The shortest squirt the ECU will ask for. Very short pulses deliver less than expected.',
   'injector.pressureComp': 'Corrects injector flow for fuel pressure. Set "Fixed rail" if BUILD has a returnless fuel system.',
   'injector.portShare': "How much of each cycle's fuel the port injectors carry, by RPM and manifold pressure. The direct injectors carry the rest. Keep it at zero at idle and light load.",
