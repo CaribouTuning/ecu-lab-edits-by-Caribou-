@@ -353,7 +353,8 @@ function woodTop() {
       for (let x = 0; x <= 1024; x += 32) g.lineTo(x, y + Math.sin(x * f + b * 2 + y * 0.03) * 5);
       g.stroke();
     }
-    g.fillStyle = 'rgba(0,0,0,0.55)';
+    // The gap between two planks.
+    g.fillStyle = `#${base.clone().multiplyScalar(0.2).getHexString()}`;
     g.fillRect(0, y0 + 83, 1024, 1.2);
   }
   const map = new THREE.CanvasTexture(cv);
