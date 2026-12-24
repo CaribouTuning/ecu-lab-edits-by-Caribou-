@@ -663,7 +663,7 @@ const FLOW_BENCH_VELOCITY_MS = Math.sqrt((2 * 28 * 249.089) / 1.204);
  * An engine's breathing at any speed and manifold pressure: calling it gives VE, percent;
  * `valveLossKpa` the gas exchange's work beyond exhaust less intake manifold pressure, as a
  * mean effective pressure, kPa.
- * @typedef {((rpm: number, mapKpa: number) => number) & {valveLossKpa?: (rpm: number, mapKpa: number) => number}} VeReader
+ * @typedef {((rpm: number, mapKpa: number) => number) & {valveLossKpa?: (rpm: number, mapKpa: number) => number, stateAt?: (rpm: number, loadKpa: number) => any}} VeReader
  */
 /** Added to a grid node's key for its valve loss: far above any speed and pressure. */
 const LOSS_NODE = 2 ** 22;

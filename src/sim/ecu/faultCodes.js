@@ -6,7 +6,8 @@
  * reading that is wrong but believable sets no code of its own at all, which is why a clean scan
  * does not prove a sensor right.
  *
- * Code numbers and names are the generic ones every maker shares (SAE J2012), as published in
+ * The two VVEL codes are Nissan's own (G37 service manual, EC section). The other numbers and
+ * names are the generic ones every maker shares (SAE J2012), as published in
  * the State of Delaware DMV's "DTC List" and AA1Car's trouble code tables. Which faults light
  * the lamp at once and which need a second drive is each maker's choice; the split used here is
  * a common one: an electrical fault the ECU can be sure of, or one that is hurting the engine,
@@ -51,6 +52,8 @@ export const FAULT_CODES = {
   P0522: { name: 'Oil pressure sensor circuit low', means: 'The oil pressure signal sits at ground. Oil pressure protection cannot work without it.', check: 'The oil pressure sensor wiring. Check the real pressure with a gauge before running it hard.' },
   P0523: { name: 'Oil pressure sensor circuit high', means: 'The oil pressure signal sits at 5 V. Oil pressure protection cannot work without it.', check: 'The oil pressure sensor connector.' },
   P0524: { name: 'Engine oil pressure too low', atOnce: true, means: 'Oil pressure fell under the minimum for this engine speed.', check: 'Stop the engine. The oil level and the pump, before anything else.' },
+  P1089: { name: 'VVEL control shaft position sensor, bank 1', atOnce: true, means: 'The lift module lost the position of the control shaft, so it holds the shaft at one angle and the ECU cuts fuel at 3,500 RPM.', check: 'The VVEL control shaft position sensor and its connector. A Nissan code: other makers use the number for something else.' },
+  P1091: { name: 'VVEL actuator motor power supply', atOnce: true, means: 'The lift motor has no power. The control shaft falls back to its smallest angle, so the valves barely open, and the ECU cuts fuel at 3,500 RPM.', check: 'The VVEL actuator motor relay, its fuse and its wiring. A Nissan code: other makers use the number for something else.' },
 };
 
 /** The low and high circuit code of each sensor. */

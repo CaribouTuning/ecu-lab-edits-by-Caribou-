@@ -21,6 +21,7 @@ import { interp1 } from './math.js';
  */
 
 const UPREV = 'UpRev LLC, Nissan Tuning Guide, Rev 8, Feb 2022, p. 9 (Fuel Targets: load (BFS) by rpm; any cell other than 14.7 runs open loop)';
+const ECUTEK_370Z = 'EcuTek, 370Z ProECU Tuning Guide (stock injectors 370 cc, 84% duty at 7600 rpm, 12.2:1)';
 const HPT_PE = 'HP Tuners, VCM Editor help: GM > Engine > Fuel Control > Power Enrich (PE enabled by TPS/MAP/rpm; commanded AFR = stoich / PE equivalence ratio, by rpm)';
 /** @param {string} v @param {number} n */
 const GM_STOCK = (v, n) => `Stock GM P01/P59 calibrations (${n} ${v} ${n === 1 ? 'image' : 'images'}) from BoredTruckOwner/LS_Based_Engine_Repository (rev aab180f), read through TunerPro definitions matched by each image's own OS number: median Power Enrichment lambda by rpm (ECU Lab Pro, data/calibrations/gm-benchmark.json; docs/CALIBRATION-DATA.md)`;
@@ -85,6 +86,13 @@ export const FACTORY_FUEL = {
     confidence: 'reported',
     sources: [UPREV, MY350Z_AFR],
     note: 'The DE Rev-Up strategy taken to the HR\'s 7500 limit, held at 0.85 (12.5:1) at the top rather than the DE\'s 0.82, the lean end of what owners log, so the factory injectors keep their margin with the bolt-ons owners fit.',
+  },
+  vq37vhr: {
+    ...NA_PORT,
+    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.86], [7500, 0.83]],
+    confidence: 'reported',
+    sources: [ECUTEK_370Z, UPREV],
+    note: 'The HR\'s strategy, taken to the 12.2:1 EcuTek logs at 7600 on a 370Z on its stock injectors. EcuTek\'s guide does not print the factory fuel table itself.',
   },
   n54: {
     turbo: true,

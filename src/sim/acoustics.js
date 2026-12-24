@@ -1218,7 +1218,8 @@ export function acousticDrive({
     ? ACOUSTIC.MOTORED_EVO_KPA
     : Math.max(ACOUSTIC.MOTORED_EVO_KPA, evoTrueKpa * clamp(throttle, 0, 1));
 
-  const variation = cyclicVariation({ rpm, overlapDeg: derived.overlapDeg || 0 });
+  // Variable lift idles on a short lobe with no overlap to lope on (lift.js).
+  const variation = cyclicVariation({ rpm, overlapDeg: derived.variableLift ? 0 : derived.overlapDeg || 0 });
   const powerW = point ? exhaustPowerW({ mafGps: point.maf, egtC: point.egt }) : 0;
 
   const turbo = turboOn && compressor && point && point.boostPsi > 0

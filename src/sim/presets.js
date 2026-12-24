@@ -31,7 +31,11 @@ import { peakMapKpaOf, reachableKpa } from './manifold.js';
 import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
-import { DEFAULT_ECU_HW, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel } from './ecu/context.js';
+import { ECU_COEFF } from './ecu/ecuCoefficients.js';
+import { vvelFactoryMaps } from './ecu/vvelMaps.js';
+import { DEFAULT_ECU_HW, airBodyOf, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel, veTruthByPhaseFor, wideOpenFillKpa } from './ecu/context.js';
+import { manifoldAt } from './ecu/airPath.js';
+import { read2 } from './ecu/ecuTables.js';
 import { VVT_OPTS } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
@@ -210,6 +214,53 @@ export const ENGINE_PRESETS = [
     // engine's (about 290 cc): a factory injector runs about 75-85% duty at peak power.
     // It was the 550 here, which left a stock engine at 44%.
     parts: { injectorIdx: 0, exhaustDiaIdx: 1, octaneIdx: 1 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'vq37vhr',
+    name: 'Nissan VQ37VHR',
+    manufacturer: 'Nissan',
+    years: '2008-2020',
+    blurb: 'The V6 whose intake valves meter the air. VVEL varies how far and how long they open, so at part load the throttle plate does less of the work and the intake sits nearer outside pressure.',
+    factory: {
+      crankHp: 332, crankHpRpm: 7000,   // 332 hp @ 7000, 270 lb-ft @ 5200: Nissan's 370Z press kit
+      crankTq: 270, crankTqRpm: 5200,   // (usa.nissannews.com); SAE net per Ward's on the G37's 330
+      displacementL: 3.70,
+    },
+    engine: {
+      configuration: 'V6',
+      bore: 95.5, stroke: 86.0, compression: 11.0, // Nissan's G37 service manual, EM section
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Intake cam: the VVEL link at the factory's largest setting, 72 cam degrees from opening to
+      // full lift. That is the manual's own 288-degree event (intake shuts 82 after BDC, opens 63
+      // before TDC advanced), about 250 at 0.050 inch, centred 118 after TDC with the phaser parked
+      // (EcuTek's 370Z tuning guide). Exhaust: the manual's 256 degrees, centred 116 before TDC;
+      // its lift is not published, so it takes the HR's 10.54 mm, which makes it 220 at 0.050.
+      camDuration: 250, exhaustCamDuration: 220, intakeLiftMm: 11.79, exhaustLiftMm: 10.54,
+      springRate: 70, // fitted: carries 7500 with the HR's margin
+      iclDeg: 118, lsaDeg: 117,
+      intakeValveMm: 36.75, exhaustValveMm: 30.35, // 36.6-36.9 / 30.2-30.5 mm, the same manual
+      // No flow bench figure for this head was found: the HR's ports, whose valves it shares.
+      intakePortCfm: 304, exhaustPortCfm: 208,
+      runnerMm: 290, // fitted to the rating; no published length was found
+      vvt: 'intake', intakePhaserDeg: 65, // the VTC's range in the manual and in EcuTek's tables
+      // VVEL (lift.js). The setting is cam degrees from opening to full lift. Range and the control
+      // shaft's law: EcuTek's "VVEL Control Shaft Angle to Duration", 26.6 to 77. Lift: EcuTek gives
+      // 0.75 mm at 25 and 11.5 at 70, Nissan's JSME award paper 12.5 at the most the parts reach;
+      // straight lines between those points are an estimate. The intake may open no earlier than
+      // the manual's 63 degrees before TDC, which is where the ECU's valve-to-piston limit is put.
+      lift: {
+        type: 'continuous', min: 26.6, max: 77, nominal: 72, step: 5.04, maxOpenBtdc: 63, maps: 'vvel',
+        law: [[25, 0.75], [70, 11.5], [77, 12.5]],
+      },
+      redline: 7500,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    // The real injectors are 370 cc at 84% duty (EcuTek). The parts list has no 370, and the 315
+    // would run past 90%, so it takes the 440 and shows a lower duty than the car's. The dual
+    // exhaust is fitted as one 3.0 inch pipe, the size that meets the rating.
+    parts: { injectorIdx: 1, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: false },
   },
   {
@@ -994,7 +1045,10 @@ export function presetLayout(preset, depth = {}) {
   // these it tunes clean). Its tables are sized, as a cam-controlled factory ECU's are.
   const phased = VVT_OPTS.find((o) => o.id === (preset.engine.vvt ?? 'none'))?.intake ?? false;
   if (!depth.rpmCount && !depth.loadCount && !phased && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
-  return engineLayout({ redline, peakMapKpa, ...depth });
+  // A load axis in calculated load goes lower than manifold pressure does: this engine idles near
+  // 15% (Nissan's own tables start at 10), so two more rows carry it there.
+  const rows = /** @type {any} */ (preset.engine).lift && !depth.loadCount ? { loadCount: 18 } : {};
+  return engineLayout({ redline, peakMapKpa, ...rows, ...depth });
 }
 
 /**
@@ -1052,14 +1106,20 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // the intake cam where it fills the cylinder best, on the ECU's own VVT breakpoints, and
   // every table below is written for the cylinder filling at that phase.
   const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing });
-  const schedule = factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
+  const lifted = /** @type {any} */ (preset.engine).lift?.maps === 'vvel';
+  if (lifted) ecu.vvt = vvelCalibration(preset, hw, ecu.vvt);
+  const schedule = lifted ? null : factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
   if (schedule) ecu.vvt.intakeTarget = { ...ecu.vvt.intakeTarget, z: schedule };
   // A factory turbo engine rated as a torque plateau holds its rating with the engine computer's
   // torque limit, trimming boost as BMW's and VW's do: the rated torque, and above the plateau the
   // rated power at each speed. The hardware could make more (docs/realism.md); raising the limit is
   // part of tuning it, as it is on the real cars.
   ecu.torque = factoryTorqueLimit(preset, ecu.torque);
-  const veHw = scheduledVeAt(preset.engine, preset.mods, hw, schedule ? ecu.vvt : null);
+  const veHw = scheduledVeAt(preset.engine, preset.mods, hw, schedule || lifted ? ecu.vvt : null);
+  // On an engine whose valve lift meters the air, a row is a load, not a pressure (ecu/airPath.js):
+  // `mapOf` is the manifold pressure it runs that load at. Everywhere else the row is the pressure.
+  const stateAt = /** @type {any} */ (veHw).stateAt ?? null;
+  const mapOf = (rpm, load) => manifoldAt(veHw, rpm, load).mapKpa;
   const camAt = schedule ? intakeCamAt(preset.engine, ecu.vvt) : null;
 
   // Boost actually present at a cell, read off the MAP the cell is indexed by rather than
@@ -1084,15 +1144,15 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const key = `${rpm}:${kpa.toFixed(3)}`;
     if (!memo.has(key)) {
       memo.set(key, inductionAtMap({
-        rpm, mapKpa: kpa, boostTargetPsi: curveAt(preset.induction.boost, rpm), turbine,
-        compressor: presetCompressor(preset), veAt: (m) => veHw(rpm, m), derived,
+        rpm, mapKpa: mapOf(rpm, kpa), boostTargetPsi: curveAt(preset.induction.boost, rpm), turbine,
+        compressor: presetCompressor(preset), veAt: manifoldAt(veHw, rpm, kpa).veAt, derived,
         intakeKAt: (b) => chargeTempK(b, preset.mods.intercooler),
         intakeKAtEff: (b, eta) => chargeTempK(b, preset.mods.intercooler, undefined, eta),
       }));
     }
     return memo.get(key);
   };
-  const boostPsiAt = (rpm, kpa) => inductionAt(rpm, kpa)?.boostPsi ?? boostAt(kpa);
+  const boostPsiAt = (rpm, kpa) => inductionAt(rpm, kpa)?.boostPsi ?? boostAt(mapOf(rpm, kpa));
   const sweptM3 = (derived.displacementL / derived.cyl) / 1000;
   // The charge heated as the dyno heats it: at the compressor map's efficiency where this
   // cell's flow sits (chargeHeatEff), or the fixed one without a turbo.
@@ -1102,7 +1162,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     if (!edgeMemo.has(rpm)) {
       edgeMemo.set(rpm, inductionAtFullThrottle({
         rpm, boostTargetPsi: curveAt(preset.induction.boost, rpm), turbine,
-        compressor: presetCompressor(preset), veAt: (m) => veHw(rpm, m), derived,
+        compressor: presetCompressor(preset), veAt: manifoldAt(veHw, rpm, BARO_KPA).veAt, derived,
         intakeKAt: (b) => chargeTempK(b, preset.mods.intercooler),
         intakeKAtEff: (b, eta) => chargeTempK(b, preset.mods.intercooler, undefined, eta),
       }));
@@ -1142,7 +1202,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // The cylinder's real filling: the hardware's, less the direct-injection gain the kit's
   // share does not earn. This is what the VE table is written to and the spark solved on.
   const veAt = kitAt ? (rpm, kpa) => veHw(rpm, kpa) * (kitAt(rpm, kpa)?.veScale ?? 1) : veHw;
-  const airAt = (rpm, kpa) => trappedAirGrams({ veActual: veAt(rpm, kpa), mapKpa: kpa, chargeK: chargeKAt(rpm, kpa), sweptM3 });
+  const airAt = (rpm, kpa) => trappedAirGrams({ veActual: veAt(rpm, kpa), mapKpa: mapOf(rpm, kpa), chargeK: chargeKAt(rpm, kpa), sweptM3 });
   /** Manifold pressure for a load-axis value: itself, or the pressure trapping that air. */
   const kpaOf = (axes, rpm, v) => {
     if (axes.loadUnit === 'kPa') return v;
@@ -1179,13 +1239,14 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       : (afrCommanded / 14.7) / effectiveMafFactor(mafErrorFactor(preset.mods, preset.induction.turboOn) * mafScalar, kpa)
         * (veActual / veTable);
     const chargeK = chargeKAt(rpm, kpa);
-    const airChargeG = trappedAirGrams({ veActual, mapKpa: kpa, chargeK, sweptM3 });
+    const mapKpa = mapOf(rpm, kpa);
+    const airChargeG = trappedAirGrams({ veActual, mapKpa, chargeK, sweptM3 });
     const exhaustFlowKgS = (airChargeG / 1000) * (1 + 1 / (fuel.stoich * lambda)) * derived.cyl * (rpm / 2) / 60;
     // On the engine's own pipe and bolt-ons: the backpressure the pull and the advisor
     // price, so the three agree on the knock limit a cell is written to.
     const empKpa = induction ? induction.empKpa : exhaustManifoldKpa({
       turboOn: preset.induction.turboOn, exhaustFlowKgS, turbine,
-      exhaustK: exhaustTempK({ chargeIndex: chargeIndexOf(veActual, kpa), lambda }),
+      exhaustK: exhaustTempK({ chargeIndex: chargeIndexOf(veActual, mapKpa), lambda }),
       pipeDiaIn: EXHAUST_DIA_OPTS[preset.parts.exhaustDiaIdx]?.dia ?? 3.0, mods: preset.mods,
     });
     // The generator asks the physics the same question the running ECU asks — how much
@@ -1197,10 +1258,10 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     // Fuel through a kit evaporates off the valve, so cools this charge less.
     const kit = kitAt ? kitAt(rpm, kpa) : null;
     const cyc = cycleInputsFor({
-      rpm, mapKpa: kpa, empKpa, intakeK: chargeK, airChargeG,
+      rpm, mapKpa, empKpa, intakeK: chargeK, airChargeG,
       burnedFuelG: Math.min(deliveredFuelG, airChargeG / fuel.stoich), fuelMassG: deliveredFuelG, lambda, fuel,
       derived: kit ? { ...derived, evapInCylinder: kit.evapInCylinder } : derived,
-      ...(camAt ? { cam: { intakeAdvDeg: camAt(rpm, kpa) } } : {}),
+      ...(stateAt ? { cam: stateAt(rpm, kpa).cam } : camAt ? { cam: { intakeAdvDeg: camAt(rpm, kpa) } } : {}),
     });
     return { safe: knockLimitedSpark(cyc) - FACTORY_KNOCK_MARGIN_DEG, mbt: mbtFromBurn(cyc.burnDeg) };
   };
@@ -1315,6 +1376,25 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     return factoryCalibration({ ...preset, induction: { ...preset.induction, boost } }, layout, opts);
   }
   return { ve, timing, afr, mafScalar, layout: L, ecu, boost };
+}
+
+/**
+ * The cam and lift calibration of an engine with Nissan's VVEL: Nissan's own tables, and the
+ * filling they make at full throttle, which is what 100% load means to its ECU.
+ * @param {Preset} preset @param {any} hw @param {any} vvt the default VVT section
+ */
+function vvelCalibration(preset, hw, vvt) {
+  const cfg = /** @type {any} */ (preset.engine);
+  const { x, y } = vvt.intakeTarget;
+  const { target, intakeTarget } = vvelFactoryMaps(x, y);
+  // No boost here: full load is the engine's own, and pressure takes it past 100%.
+  const engine = { cfg, breathing: veTruthByPhaseFor(cfg, preset.mods, { ...hw, turboOn: false, turbine: null }), body: airBodyOf(cfg, preset.mods) };
+  const redline = cfg.redline ?? 7000;
+  const refAir = x.map((r) => {
+    const rpm = Math.min(r, redline);
+    return Number(wideOpenFillKpa(engine, rpm, { lift: read2(target, rpm, BARO_KPA), intakeAdvDeg: read2(intakeTarget, rpm, BARO_KPA) }).toFixed(2));
+  });
+  return { ...vvt, intakeTarget, lift: { target, refAir: { x: [...x], z: refAir }, min: cfg.lift.min, max: cfg.lift.nominal, rateDegS: ECU_COEFF.VVEL_RATE_DEG_S } };
 }
 
 /**
