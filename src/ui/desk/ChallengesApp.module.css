@@ -48,7 +48,7 @@
   color: var(--ink);
 }
 
-.grade { display: flex; flex-direction: column; gap: var(--sp-xs); margin: var(--sp-md) 0 0; padding: 0; list-style: none; }
+.grade { scroll-margin: 64px 0 16px; display: flex; flex-direction: column; gap: var(--sp-xs); margin: var(--sp-md) 0 0; padding: 0; list-style: none; }
 .result { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--sp-sm); font-size: var(--fs-xs); line-height: 1.45; }
 .verdict { font-weight: 800; letter-spacing: 0.08em; color: var(--warn-ink); }
 .result[data-pass] .verdict { color: var(--acc-ink); }

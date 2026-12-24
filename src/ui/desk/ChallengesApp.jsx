@@ -10,7 +10,7 @@
  */
 
 import { Check } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { customerCar } from '../career/cars.js';
 import { HOW_TO_SEE } from '../career/evaluate.js';
@@ -31,6 +31,13 @@ export function ChallengesApp() {
   const [build] = useBuild();
   const [asking, setAsking] = useState(/** @type {string|null} */ (null));
   const passed = challenges.passed;
+
+  // GRADE is at the top of the window and its result is on the challenge's card, which can be
+  // the last of five: bring it into view, or the button looks as if it did nothing.
+  const gradeRef = useRef(/** @type {HTMLUListElement|null} */ (null));
+  useEffect(() => {
+    if (session.challengeGrade) gradeRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [session.challengeGrade]);
 
   /** @param {import('../challenges/challenges.js').Challenge} c */
   const start = (c) => {
@@ -73,7 +80,7 @@ export function ChallengesApp() {
                 </div>
               )}
               {grade && (
-                <ul className={styles.grade} aria-label={`Last grade of ${c.title}`}>
+                <ul ref={gradeRef} className={styles.grade} aria-label={`Last grade of ${c.title}`}>
                   {grade.results.map((x) => (
                     <li key={x.check.label} className={styles.result} data-pass={x.pass || undefined}>
                       <span className={styles.verdict}>{x.pass ? 'PASS' : 'NOT YET'}</span>
