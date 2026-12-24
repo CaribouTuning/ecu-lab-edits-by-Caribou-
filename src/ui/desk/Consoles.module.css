@@ -203,9 +203,11 @@
   .plate > .bigButton .bigLabel { font-size: var(--fs-md); }
 }
 
-/* A pendant box beside the monitor, taller than wide: its controls stand in a column. */
-@container (max-aspect-ratio: 1 / 1) {
-  .plate { flex-direction: column; justify-content: space-evenly; padding: 8px; gap: 10px; }
+/* A pendant box beside the monitor, about as tall as it is wide or taller: its controls stand
+   in a column. (At 1:1 a phone on its side with the browser's bars up was just too wide for
+   this, and the row pushed Run a pull off the screen.) */
+@container (max-aspect-ratio: 5 / 4) {
+  .plate { flex-direction: column; justify-content: safe space-evenly; height: auto; min-height: 100%; padding: 8px; gap: 10px; }
   .plate > .group { align-items: center; max-width: 100%; }
   .plate .keys { flex-wrap: wrap; justify-content: center; }
   .plate > .readout b { font-size: 20px; }

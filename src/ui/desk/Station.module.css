@@ -86,13 +86,15 @@
 
 @media (prefers-reduced-motion: reduce) { .face * { transition: none !important; } }
 
-@container (max-width: 420px) { .appName { font-size: 0; gap: 0; } .menuItem { padding: 0 7px; } }
+@container (max-width: 420px) { .appName:has(+ .menu) { font-size: 0; gap: 0; } .menuItem { padding: 0 7px; } }
 /* On a phone the tabs take the toolbar's whole line and the live reading drops under them:
    side by side, "History" ran into "Peak 297 whp, 280 lb-ft" and "Pull log" wrapped. */
 @container (max-width: 560px) {
-  .appName { display: none; }
-  .titleStatus { flex-basis: 100%; margin-left: 0; padding: 0 0 6px; }
+  .menu ~ .titleStatus { flex-basis: 100%; margin-left: 0; padding: 0 0 6px; }
+  .appName:has(+ .menu) { display: none; }
 }
+/* A finger needs more than a pointer does. */
+@media (pointer: coarse) { .menuItem { min-height: 34px; } }
 
 /*
  * A phone on its side: 390 px of height cannot hold a screen and a console docked under it
