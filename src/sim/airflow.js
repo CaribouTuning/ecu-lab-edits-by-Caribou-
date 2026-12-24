@@ -9,6 +9,7 @@ import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
 import { turbineBackPressureKpa } from './turbo.js';
 import { rubbingFmepPa } from './friction.js';
 import { catalystLossShare, catalystSubstrate, exhaustPipeFlow, exhaustSystemDropKpa, gasExchange, valveEvents } from './breathing.js';
+import { liftSamplesOf, liftStateAt } from './lift.js';
 import { LOAD, RPM } from './tables.js';
 
 /**
@@ -136,10 +137,23 @@ function primariesPerCollector(cfg) {
 /**
  * The cylinder's breathing geometry from the engine's own figures (breathing.js).
  * @param {import('./engine.js').EngineConfig} cfg
- * @param {{intakeCamAdvanceDeg?: number, exhaustCamRetardDeg?: number, headers?: boolean}} [phase]
+ * @param {{intakeCamAdvanceDeg?: number, exhaustCamRetardDeg?: number, headers?: boolean, lift?: number|null, intakeCheckLiftM?: number}} [phase]
+ *   `lift`: the variable-lift setting (lift.js), on an engine that has one
  * @returns {import('./breathing.js').BreathingGeometry}
  */
 export function breathingGeometry(cfg, phase = {}) {
+  if (cfg.lift && phase.lift != null) {
+    // The lobe at this setting in place of the cam card's, then the engine as any other.
+    const s = liftStateAt(cfg, phase.lift);
+    return breathingGeometry({
+      // The runners are one piece of hardware at every setting, tuned with the card's own lobe.
+      ...cfg, runnerMm: cfg.runnerMm ?? breathingGeometry({ ...cfg, lift: undefined }).runnerLengthM * 1000,
+      lift: undefined, camDuration: s.durationDeg, exhaustCamDuration: cfg.exhaustCamDuration ?? cfg.camDuration,
+      intakeLiftMm: s.liftMm, iclDeg: s.iclDeg ?? cfg.iclDeg,
+      // The exhaust lobe stays where the card puts it, whatever the intake's centre does.
+      ...(s.iclDeg != null && cfg.lsaDeg != null && cfg.iclDeg != null ? { lsaDeg: cfg.lsaDeg + (s.iclDeg - cfg.iclDeg) / 2 } : {}),
+    }, { ...phase, lift: null, intakeCheckLiftM: s.checkLiftM });
+  }
   const { intakeValves, intakeValveMm } = intakeValveAreaRatio(cfg);
   const valvesPerCyl = cfg.valvesPerCyl ?? 4;
   const exhaustValves = Math.max(1, valvesPerCyl - intakeValves);
@@ -182,6 +196,7 @@ export function breathingGeometry(cfg, phase = {}) {
       intakeAdvanceDeg: phase.intakeCamAdvanceDeg ?? 0,
       rockerRatio: cfg.rockerRatio ?? (cfg.valvetrain === 'ohv' ? COEFF.ROCKER_RATIO_OHV : 1),
       maxLiftM: intakeLiftM, exhaustMaxLiftM: exhaustLiftM,
+      ...(phase.intakeCheckLiftM ? { intakeCheckLiftM: phase.intakeCheckLiftM } : {}),
       // A cam card's installed intake centreline (moved by an intake phaser's advance) and
       // lobe separation, which fix the exhaust centreline at 2 * LSA - ICL before TDC.
       iclDeg: cfg.iclDeg != null ? cfg.iclDeg - (phase.intakeCamAdvanceDeg ?? 0) : null,
@@ -322,6 +337,114 @@ function veFinish(cfg, fuel) {
 }
 
 /**
+ * The gas exchange at one speed and manifold pressure on this geometry, against the exhaust
+ * backpressure its own flow raises: its VE and what its valves cost.
+ * @param {import('./breathing.js').BreathingGeometry} g
+ * @param {{rpm: number, mapKpa: number, cyl: number, mods: any, turboOn: boolean, turbine: any, pipeDiaIn: number,
+ *   stoich: number, finish: (ve: number, rpm: number) => number}} at
+ * @returns {{ve: number, lossKpa: number}}
+ */
+function solveBreathingNode(g, { rpm, mapKpa, cyl, mods, turboOn, turbine, pipeDiaIn, stoich, finish }) {
+  const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
+  const intakeK = chargeTempK(boostPsi, !!mods.intercooler);
+  // Exhaust manifold pressure is set by the flow it passes, which is set by the breathing:
+  // repeated substitution from atmospheric; three passes settle it well inside 0.1% VE.
+  const tex = INDUCTION_REF_EXHAUST_K;
+  let emp = BARO_KPA;
+  let r = null;
+  for (let i = 0; i < 3; i++) {
+    r = gasExchange(g, { rpm, plenumKpa: mapKpa, intakeK, exhaustKpa: emp, exhaustK: tex, runnerWaves: r?.runnerWaves });
+    const airKgS = r.freshKg * cyl * (rpm / 120);
+    const exhKgS = airKgS * (1 + 1 / (stoich * COEFF.VE_BACKPRESSURE_LAMBDA_REF));
+    // The pipe runs cooler than the manifold: the gas has given up heat on the way.
+    const system = exhaustSystemDropKpa({ flowKgS: exhKgS, exhaustK: tex - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn, mods });
+    emp = turboOn && turbine
+      ? turbineBackPressureKpa(exhKgS, tex, turbine.effectiveAreaM2) + system
+      : BARO_KPA + system;
+  }
+  // The open period's work beyond the manifold pressures' difference, which the torque side
+  // charges on its own (friction.js `pumpingFmepPa`): what the valves and ports cost.
+  return { ve: finish(r.ve, rpm), lossKpa: -r.openWorkKpa - (emp - mapKpa) };
+}
+
+/** Grid the variable-lift breathing is solved on: coarser than the fixed cam's, because it has
+ * two more directions (cam phase and lift) and is asked for along the ECU's schedule only. */
+const LIFT_GRID_RPM = 250;
+const LIFT_GRID_KPA = 10;
+const LIFT_GRID_PHASE = 10;
+/** Key stride of each direction, and the valve loss's own half of the keys. */
+const LIFT_KEY = { ri: 64 * 64, pi: 64 * 64 * 64, xi: 64 * 64 * 64 * 16, loss: 2 ** 40 };
+
+/**
+ * The breathing of an engine with variable intake lift (lift.js): VE and valve loss at a speed,
+ * manifold pressure, intake cam advance and lift setting. Each grid point is one gas exchange,
+ * solved when first asked for and kept with the engine's other grids.
+ * @param {import('./engine.js').EngineConfig} cfg
+ * @param {{headers?: boolean, intercooler?: boolean, exhaust?: boolean, catalyst?: any}} mods
+ * @param {object} [hw] as for `hardwareVeAt`
+ * @returns {LiftVeReader}
+ */
+export function liftVeAt(cfg, mods, hw = {}) {
+  const { turboOn = false, turbine = null, exhaustDia = null, fuel = null } = hw;
+  const { bottomEndRatedRpm: _rated, bottomEnd: _parts, ...breathed } = cfg;
+  const key = JSON.stringify(['lift', breathed, !!mods.headers, !!mods.intercooler, !!mods.exhaust, mods.catalyst ?? null, turboOn, turbine?.effectiveAreaM2 ?? null, exhaustDia, fuel?.stoich ?? null]);
+  const kept = VE_READERS.get(key);
+  if (kept) { VE_READERS.delete(key); VE_READERS.set(key, kept); return kept; }
+  const cache = VE_SEEDS.get(key) ?? new Map();
+  VE_SEEDS.delete(key); VE_UNVERIFIED.delete(key); VE_NODES.set(key, cache);
+  const xs = liftSamplesOf(cfg.lift);
+  const stepped = cfg.lift.type === 'steps';
+  const finish = veFinish(cfg, fuel);
+  const at = {
+    cyl: CYL_COUNT[cfg.configuration], mods, turboOn, turbine, pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN,
+    stoich: fuel?.stoich ?? GASOLINE_STOICH, finish,
+  };
+  const geometries = new Map();
+  const node = (ri, mi, pi, xi, part) => {
+    const n = ri * LIFT_KEY.ri + mi + pi * LIFT_KEY.pi + xi * LIFT_KEY.xi;
+    const hit = cache.get(n + part);
+    if (hit != null) return hit;
+    const gk = pi * 1000 + xi;
+    if (!geometries.has(gk)) geometries.set(gk, breathingGeometry(cfg, { intakeCamAdvanceDeg: pi * LIFT_GRID_PHASE, headers: !!mods.headers, lift: xs[xi] }));
+    const r = solveBreathingNode(geometries.get(gk), { ...at, rpm: ri * LIFT_GRID_RPM, mapKpa: mi * LIFT_GRID_KPA });
+    cache.set(n, r.ve); cache.set(n + LIFT_KEY.loss, r.lossKpa);
+    return part ? r.lossKpa : r.ve;
+  };
+  const split = (v) => { const i = Math.floor(v + 1e-9); return [i, Math.max(0, v - i)]; };
+  const read = (rpm, kpa, adv, x, part) => {
+    const [ri, fr] = split(clamp(rpm, LIFT_GRID_RPM, 15000) / LIFT_GRID_RPM);
+    const [mi, fm] = split(clamp(kpa, LIFT_GRID_KPA, 600) / LIFT_GRID_KPA);
+    const [pi, fp] = split(Math.max(0, adv) / LIFT_GRID_PHASE);
+    let xi = 0; let fx = 0;
+    if (stepped) xi = clamp(Math.round(x), 0, xs.length - 1);
+    else {
+      const c = clamp(x, xs[0], xs[xs.length - 1]);
+      while (xi < xs.length - 2 && c > xs[xi + 1]) xi += 1;
+      fx = (c - xs[xi]) / (xs[xi + 1] - xs[xi]);
+    }
+    let sum = 0;
+    for (let k = 0; k < 16; k += 1) {
+      const w = (k & 1 ? fr : 1 - fr) * (k & 2 ? fm : 1 - fm) * (k & 4 ? fp : 1 - fp) * (k & 8 ? fx : 1 - fx);
+      if (w > 1e-9) sum += w * node(ri + (k & 1), mi + ((k >> 1) & 1), pi + ((k >> 2) & 1), xi + ((k >> 3) & 1), part);
+    }
+    return sum;
+  };
+  /** @type {LiftVeReader} */
+  const reader = {
+    veAt: (rpm, kpa, adv, x) => clamp(read(rpm, kpa, adv, x, 0), 0.5, 140),
+    lossAt: (rpm, kpa, adv, x) => read(rpm, kpa, adv, x, LIFT_KEY.loss),
+  };
+  VE_READERS.set(key, reader);
+  if (VE_READERS.size > VE_READERS_KEPT) { const gone = VE_READERS.keys().next().value; VE_READERS.delete(gone); VE_NODES.delete(gone); }
+  return reader;
+}
+
+/**
+ * @typedef {{veAt: (rpm: number, kpa: number, advDeg: number, x: number) => number,
+ *   lossAt: (rpm: number, kpa: number, advDeg: number, x: number) => number}} LiftVeReader
+ */
+
+/**
  * `hardwareVeAt`'s reader, built fresh.
  * @param {import('./engine.js').EngineConfig} cfg
  * @param {{headers?: boolean, intercooler?: boolean}} mods
@@ -353,30 +476,10 @@ function buildVeReader(cfg, mods, hw, key = null) {
     return part ? val.lossKpa : val.ve;
   };
   /** The gas exchange at one grid node. */
-  const solveNode = (ri, mi) => {
-    const rpm = Math.max(VE_GRID_RPM, ri * VE_GRID_RPM);
-    const mapKpa = Math.max(VE_GRID_KPA, mi * VE_GRID_KPA);
-    const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
-    const intakeK = chargeTempK(boostPsi, !!mods.intercooler);
-    // Exhaust manifold pressure is set by the flow it passes, which is set by the breathing:
-    // repeated substitution from atmospheric; three passes settle it well inside 0.1% VE.
-    const tex = INDUCTION_REF_EXHAUST_K;
-    let emp = BARO_KPA;
-    let r = null;
-    for (let i = 0; i < 3; i++) {
-      r = gasExchange(g, { rpm, plenumKpa: mapKpa, intakeK, exhaustKpa: emp, exhaustK: tex, runnerWaves: r?.runnerWaves });
-      const airKgS = r.freshKg * cyl * (rpm / 120);
-      const exhKgS = airKgS * (1 + 1 / (stoich * COEFF.VE_BACKPRESSURE_LAMBDA_REF));
-      // The pipe runs cooler than the manifold: the gas has given up heat on the way.
-      const system = exhaustSystemDropKpa({ flowKgS: exhKgS, exhaustK: tex - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn, mods });
-      emp = turboOn && turbine
-        ? turbineBackPressureKpa(exhKgS, tex, turbine.effectiveAreaM2) + system
-        : BARO_KPA + system;
-    }
-    // The open period's work beyond the manifold pressures' difference, which the torque side
-    // charges on its own (friction.js `pumpingFmepPa`): what the valves and ports cost.
-    return { ve: finish(r.ve, rpm), lossKpa: -r.openWorkKpa - (emp - mapKpa) };
-  };
+  const solveNode = (ri, mi) => solveBreathingNode(g, {
+    rpm: Math.max(VE_GRID_RPM, ri * VE_GRID_RPM), mapKpa: Math.max(VE_GRID_KPA, mi * VE_GRID_KPA),
+    cyl, mods, turboOn, turbine, pipeDiaIn, stoich, finish,
+  });
   // Nodes saved from an earlier session: solved again at `VE_VERIFY_NODES` of them, and used only
   // if they come out exactly the same.
   const saved = key != null ? VE_UNVERIFIED.get(key) : null;

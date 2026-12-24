@@ -6,8 +6,12 @@
  * all build the same picture the same way.
  */
 
-import { hardwareVeAt } from '../airflow.js';
-import { AMBIENT_C, AMBIENT_K, KELVIN_OFFSET } from '../constants.js';
+import { hardwareVeAt, liftVeAt } from '../airflow.js';
+import { deriveEngine } from '../engine.js';
+import { liftRangeOf } from '../lift.js';
+import { throttleBoreM, throttledMapKpa } from '../throttle.js';
+import { airStateAtLoad, allowedAdvance, hasLiftControl } from './airPath.js';
+import { AMBIENT_C, AMBIENT_K, BARO_KPA, KELVIN_OFFSET, R_AIR } from '../constants.js';
 import { FUEL_CHOICES, INJECTOR_OPTS } from '../hardware.js';
 import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
@@ -120,6 +124,17 @@ export function dynoConditions(env, faults = {}, nitrous = null) {
   };
 }
 
+/** The setting the engine's own cam figures describe: the factory's largest.
+ * @param {any} cfg */
+const nominalLiftOf = (cfg) => cfg.lift.nominal ?? liftRangeOf(cfg.lift).max;
+
+/** The throttle body and the engine behind it, as airPath.js takes them.
+ * @param {any} cfg @param {any} mods @param {any} [hw] */
+export function airBodyOf(cfg, mods, hw = {}) {
+  const derived = deriveEngine(cfg);
+  return { boreM: throttleBoreM(derived), displacementL: derived.displacementL, coldAirIntake: !!mods?.intake, boosted: !!(hw?.turboOn || hw?.supercharged) };
+}
+
 /**
  * The hardware breathing curve at each intake-cam phase the VVT model samples. A fixed-
  * cam engine needs only the parked one.
@@ -132,6 +147,16 @@ export function dynoConditions(env, faults = {}, nitrous = null) {
  */
 export function veTruthByPhaseFor(cfg, mods, hwForVe) {
   const vvt = VVT_OPTS.find((o) => o.id === (cfg?.vvt ?? 'none')) ?? VVT_OPTS[0];
+  if (cfg?.lift) {
+    // Phase and lift together, in one reader; called as a plain curve it is the full lobe, parked.
+    const reader = liftVeAt(cfg, mods, hwForVe);
+    const nominalLift = nominalLiftOf(cfg);
+    const at = (rpm, kpa) => reader.veAt(rpm, kpa, 0, nominalLift);
+    at.liftReader = reader;
+    at.nominalLift = nominalLift;
+    at.valveLossKpa = (rpm, kpa) => reader.lossAt(rpm, kpa, 0, nominalLift);
+    return [at];
+  }
   if (!vvt.intake) return [hardwareVeAt(cfg, mods, hwForVe)];
   return phaseSamplesOf(cfg).map((deg) => hardwareVeAt(cfg, mods, { ...hwForVe, intakeCamAdvanceDeg: deg }));
 }
@@ -151,6 +176,23 @@ export function veTruthByPhaseFor(cfg, mods, hwForVe) {
  */
 export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
   const phases = veTruthByPhaseFor(cfg, mods, hwForVe);
+  if (hasLiftControl(cfg, vvtCal)) {
+    // Read by calculated load, not manifold pressure (airPath.js): `stateAt` gives the manifold
+    // pressure, cam and lift the engine runs that load at.
+    const engine = { cfg, breathing: phases, vvtCal, body: airBodyOf(cfg, mods, hwForVe) };
+    const memo = new Map();
+    const stateAt = (rpm, load) => {
+      const key = `${rpm}|${load}`;
+      let s = memo.get(key);
+      if (!s) { s = airStateAtLoad(engine, rpm, load); if (memo.size > 20000) memo.clear(); memo.set(key, s); }
+      return s;
+    };
+    /** @type {any} */
+    const at = (rpm, load) => stateAt(rpm, load).ve;
+    at.stateAt = stateAt;
+    at.valveLossKpa = (rpm, load) => stateAt(rpm, load).valveLossKpa;
+    return at;
+  }
   const camAt = intakeCamAt(cfg, vvtCal);
   if (phases.length === 1 || !camAt) return phases[0];
   /** @type {import('../airflow.js').VeReader} */
@@ -173,6 +215,46 @@ export function intakeCamAt(cfg, vvtCal) {
   if (!vvt.intake || !vvtCal?.intakeTarget) return null;
   const range = phaserRangeOf(cfg).intake;
   return (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, range);
+}
+
+/** Lift steps a full-load schedule is searched in, in the setting's own unit. */
+const FULL_LOAD_LIFT_STEP = 1;
+
+/**
+ * The full-load lift and phase that fill the cylinder best at each speed, and the filling they
+ * make: an engine with continuously variable lift has its full-throttle tables written so. The
+ * filling is what its ECU calls 100% load at that speed.
+ * @param {any} cfg @param {any} mods @param {any} hwForVe @param {number[]} rpmAx
+ * @param {{min: number, max: number}} limits the ECU's lift limits
+ * @returns {{lift: number[], advDeg: number[], refAir: number[]}}
+ */
+export function fullLoadLiftSchedule(cfg, mods, hwForVe, rpmAx, limits) {
+  const breathing = veTruthByPhaseFor(cfg, mods, { ...hwForVe, turboOn: false, turbine: null });
+  const body = airBodyOf(cfg, mods);
+  const out = { lift: [], advDeg: [], refAir: [] };
+  const redline = cfg.redline ?? 7000;
+  for (const r of rpmAx) {
+    const rpm = Math.min(r, redline);
+    const wideAt = (adv, x) => {
+      const flowAt = (m) => (veAtPhase(breathing, rpm, m, adv, x) / 100) * (body.displacementL / 1000) * ((m * 1000) / (R_AIR * AMBIENT_K)) * (rpm / 120);
+      const m = throttledMapKpa({ throttleFrac: 1, boreM: body.boreM, coldAirIntake: body.coldAirIntake, engineFlowAt: flowAt });
+      return (veAtPhase(breathing, rpm, m, adv, x) * m) / 100;
+    };
+    const tryAll = (xs, advs, start) => {
+      let best = start;
+      for (const x of xs) for (const a of advs) {
+        const adv = allowedAdvance(cfg, x, a);
+        const v = veAtPhase(breathing, rpm, BARO_KPA, adv, x);
+        if (v > best.v + 1e-9) best = { v, x, adv };
+      }
+      return best;
+    };
+    const span = (from, to, by) => { const o = []; for (let v = from; v <= to + 1e-9; v += by) o.push(v); return o; };
+    let best = tryAll(span(limits.min, limits.max, 5), span(0, phaserRangeOf(cfg).intake, 10), { v: -Infinity, x: limits.max, adv: 0 });
+    best = tryAll(span(Math.max(limits.min, best.x - 4), Math.min(limits.max, best.x + 4), FULL_LOAD_LIFT_STEP), span(Math.max(0, best.adv - 7.5), best.adv + 7.5, FACTORY_PHASE_STEP_DEG), best);
+    out.lift.push(Number(best.x.toFixed(1))); out.advDeg.push(best.adv); out.refAir.push(Number(wideAt(best.adv, best.x).toFixed(2)));
+  }
+  return out;
 }
 
 /** Steps a factory phaser schedule is searched in, crank degrees. */

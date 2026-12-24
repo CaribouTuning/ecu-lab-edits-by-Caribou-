@@ -91,9 +91,13 @@ export function camTargets({ cal, vvt, rpm, mapKpa, cfg }) {
  * @param {number} rpm
  * @param {number} mapKpa
  * @param {number} intakeAdvDeg
+ * @param {number|null} [lift] the lift setting, on an engine with variable lift (lift.js)
  * @returns {number} VE, percent
  */
-export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
+export function veAtPhase(tables, rpm, mapKpa, intakeAdvDeg, lift = null) {
+  // Variable intake lift: one reader over phase and lift together (airflow.js `liftVeAt`).
+  const L = /** @type {any} */ (tables?.[0]);
+  if (L?.liftReader) return L.liftReader.veAt(rpm, mapKpa, intakeAdvDeg || 0, lift ?? L.nominalLift);
   // Each phase's breathing is a function of speed and pressure (`hardwareVeAt`), or a table
   // on the old 8 × 6 grid from a caller written before it could be.
   const at = (t) => (typeof t === 'function' ? t(rpm, mapKpa) : interp2(t, rpm, mapKpa));
@@ -148,9 +152,10 @@ export function ambientNormalized(mapKpa, baroKpa) {
  * @param {number} mapKpa
  * @param {number} intakeAdvDeg
  * @param {{ambientK?: number, baroKpa?: number}} [env]
+ * @param {number|null} [lift]
  */
-export const veOnTheDay = (tables, rpm, mapKpa, intakeAdvDeg, env) => ambientVeScale(env)
-  * veAtPhase(tables, rpm, ambientNormalized(mapKpa, env?.baroKpa ?? BARO_KPA).mapKpa, intakeAdvDeg);
+export const veOnTheDay = (tables, rpm, mapKpa, intakeAdvDeg, env, lift = null) => ambientVeScale(env)
+  * veAtPhase(tables, rpm, ambientNormalized(mapKpa, env?.baroKpa ?? BARO_KPA).mapKpa, intakeAdvDeg, lift);
 
 /**
  * The gas exchange's valve loss at an intake cam phase, kPa (airflow.js `VeReader`): 0 where
@@ -159,9 +164,12 @@ export const veOnTheDay = (tables, rpm, mapKpa, intakeAdvDeg, env) => ambientVeS
  * @param {number} rpm
  * @param {number} mapKpa
  * @param {number} intakeAdvDeg
+ * @param {number|null} [lift]
  */
-export function valveLossAtPhase(tables, rpm, mapKpa, intakeAdvDeg) {
+export function valveLossAtPhase(tables, rpm, mapKpa, intakeAdvDeg, lift = null) {
   if (!tables) return 0;
+  const L = /** @type {any} */ (tables[0]);
+  if (L?.liftReader) return L.liftReader.lossAt(rpm, mapKpa, intakeAdvDeg || 0, lift ?? L.nominalLift);
   const at = (/** @type {any} */ t) => t.valveLossKpa?.(rpm, mapKpa) ?? 0;
   return tables.length === 1 || !intakeAdvDeg ? at(tables[0]) : betweenPhases(tables, intakeAdvDeg, at);
 }

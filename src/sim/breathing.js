@@ -54,16 +54,16 @@ export const DURATION_CHECK_LIFT_M = 0.050 * 0.0254;
  * exhaust opens before the bottom of the power stroke and closes after TDC, the intake opens
  * before TDC and closes after the bottom of the intake stroke.
  * @param {{ivcAbdc: number, durationDeg: number, exhaustDurationDeg?: number, exhaustRetardDeg?: number,
- * maxLiftM?: number, exhaustMaxLiftM?: number, iclDeg?: number|null, lsaDeg?: number|null, intakeAdvanceDeg?: number, rockerRatio?: number}} cam each lobe's duration at 0.050 inch and
+ * maxLiftM?: number, exhaustMaxLiftM?: number, iclDeg?: number|null, lsaDeg?: number|null, intakeAdvanceDeg?: number, rockerRatio?: number, intakeCheckLiftM?: number|null}} cam each lobe's duration at 0.050 inch and
  * @returns {{ivo: number, ivc: number, evo: number, evc: number, evoCheck: number, ivcCheck: number, rampShare: number, rampLiftShare: number,
  * exhaustRampShare: number, exhaustRampLiftShare: number}} seat-to-seat events, the exhaust
  */
-export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = durationDeg, exhaustRetardDeg = 0, maxLiftM = 0, exhaustMaxLiftM = maxLiftM, iclDeg = null, lsaDeg = null, intakeAdvanceDeg = 0, rockerRatio = 1 }) {
+export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = durationDeg, exhaustRetardDeg = 0, maxLiftM = 0, exhaustMaxLiftM = maxLiftM, iclDeg = null, lsaDeg = null, intakeAdvanceDeg = 0, rockerRatio = 1, intakeCheckLiftM = null }) {
   // The checking height is at the lifter; a pushrod's rocker opens the valve further there.
-  const checkLift = DURATION_CHECK_LIFT_M * rockerRatio;
+  const lobeCheckLift = DURATION_CHECK_LIFT_M * rockerRatio;
   /** One lobe from its duration at 0.050 inch: its seat-to-seat length and its ramps. */
-  const lobe = (dur, maxLift) => {
-    const rampLift = Math.min(COEFF.BREATH_RAMP_LIFT_M, 0.5 * DURATION_CHECK_LIFT_M);
+  const lobe = (dur, maxLift, checkLift = lobeCheckLift) => {
+    const rampLift = Math.min(COEFF.BREATH_RAMP_LIFT_M, 0.5 * Math.min(DURATION_CHECK_LIFT_M, checkLift));
     const hasLift = maxLift > checkLift;
     const rampDeg = hasLift ? rampLift / COEFF.BREATH_RAMP_VELOCITY_M_PER_DEG : 0;
     // Share of the flank at each end spent below the checking height, on the flank's curve.
@@ -72,7 +72,8 @@ export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = duratio
     const seat = dur / (1 - 2 * below) + 2 * rampDeg;
     return { seat, rampShare: rampDeg / seat, rampLiftShare: hasLift ? rampLift / maxLift : 0 };
   };
-  const inLobe = lobe(durationDeg, maxLiftM);
+  // A variable-lift lobe can be lower than the checking height: it brings its own (lift.js).
+  const inLobe = lobe(durationDeg, maxLiftM, intakeCheckLiftM ?? lobeCheckLift);
   const exLobe = lobe(exhaustDurationDeg, exhaustMaxLiftM);
   // The intake lobe's centre, from where it closes at the checking height; the exhaust's
   // mirrors it about TDC, moved by an exhaust phaser's retard.
