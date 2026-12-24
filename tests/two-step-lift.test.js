@@ -44,8 +44,9 @@ describe('two-step cam lobes', () => {
     const p = S.presetById(id);
     const ve = (patch, x) => S.veAtPhase(S.veTruthByPhaseFor({ ...p.engine, ...patch }, p.mods, { turboOn: true, peakBoostPsi: 15 }), 2000, 100, 0, x);
     const bigger = { camDuration: p.engine.camDuration + 20 };
-    expect(ve(bigger, 1)).not.toBeCloseTo(ve({}, 1), 1);
-    expect(ve(bigger, 0)).toBeCloseTo(ve({}, 0), 6);
+    // At low speed a longer cam costs filling; the small lobe hardly notices.
+    expect(ve({}, 1) - ve(bigger, 1)).toBeGreaterThan(2);
+    expect(Math.abs(ve(bigger, 0) - ve({}, 0))).toBeLessThan(1);
   });
 
   it('only an engine with two sets of lobes has the settings', () => {

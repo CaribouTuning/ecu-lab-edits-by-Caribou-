@@ -121,8 +121,9 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   changeover. The model finds almost no saving from it: it does not count the lighter valve spring
   work or the faster burn a small lift gives, which is what Porsche fits it for.
 - **Cylinder deactivation** (the S6 engine only): sources, estimates and what is left out are in
-  [realism.md](realism.md). The C 63 S's M177 has none, and none of the GM truck and LS presets are
-  the later engines that do.
+  [realism.md](realism.md). The C 63 S's M177 has none: AMG first fitted it to a
+  turbocharged engine on the later E 63 ([press release](https://www.mbusa.com/vcm/MB/DigitalAssets/pdfmb/about_us/Mercedes-AMG-E63.pdf)).
+  None of the GM truck and LS presets are the later engines that have it.
 - **Left out: the Porsche 9A1 3.8.** On its cam card the model makes the rated 385 hp and 310 lb-ft
   within 2%, but peaks at the 7500 limiter where Porsche says 6500, and only an unreal intake runner
   brings that down.

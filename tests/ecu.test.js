@@ -74,7 +74,10 @@ describe('the default calibration is the original model', () => {
     // cannot: with its torque limit lifted, a B58 or Golf R turbo surges that hot at 1500 RPM.
     const hot = types(b).includes('iatprot') ? eng.cal.protect.iatLimitC : Infinity;
     b.points.forEach((p, i) => { if (!(p.sensedIat > hot)) expect(Math.abs(p.torque - a.points[i].torque)).toBeLessThanOrEqual(1); });
-    expect(types(b).filter((t) => t !== 'iatprot')).toEqual(types(a));
+    // Nor does it have a fuel pump: past its factory torque limit an M177 makes 560 hp, and the
+    // stock pump's rail sags by a kPa at its peak.
+    const ecuOnly = Object.keys(uncapped(id)).length ? ['iatprot', 'rail'] : ['iatprot'];
+    expect(types(b).filter((t) => !ecuOnly.includes(t))).toEqual(types(a));
   });
 
   it.each(S.ENGINE_PRESETS.filter((p) => (p.engine.vvt ?? 'none') !== 'none').map((p) => [p.id]))('moves the %s preset\'s cam phaser for torque, never against it', (id) => {
