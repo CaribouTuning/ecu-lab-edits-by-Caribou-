@@ -13,12 +13,18 @@ import { CAR_MESHES, carGeometry, mirroredX } from './carMesh.js';
 const PAINT_DEPTH = 0.88;
 /** A strong colour is deeper still, and purer: lit like the white, a red goes to brick. */
 const VIVID_DEPTH = 0.42;
+/** How strong a colour is, 0 (white, grey, black) to 1. @param {THREE.Color} c */
+function vividness(c) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  return Math.max(0, Math.min(1, (hsl.s - 0.25) / 0.4)) * (1 - Math.abs(hsl.l * 2 - 1) ** 4);
+}
 /** @param {string} paint */
 function paintColour(paint) {
   const c = new THREE.Color(paint);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
-  const vivid = Math.max(0, Math.min(1, (hsl.s - 0.25) / 0.4)) * (1 - Math.abs(hsl.l * 2 - 1) ** 4);
+  const vivid = vividness(c);
   c.setHSL(hsl.h, Math.min(1, hsl.s * (1 + 0.25 * vivid)), hsl.l);
   c.multiplyScalar(PAINT_DEPTH + (VIVID_DEPTH - PAINT_DEPTH) * vivid);
   // The shop's lamps are warm: a white or a grey is balanced a touch cool, or it comes out cream.
@@ -35,6 +41,9 @@ const paintOf = (k) => W.paint[k] ?? W.paint.silver;
  * @param {string} paint @param {string} rim
  */
 function carMaterials(paint, rim) {
+  // A white is a solid coat: with metal in it, it is silver.
+  const c = new THREE.Color(paint);
+  const solid = (1 - vividness(c)) * Math.max(0, Math.min(1, (c.getHSL({ h: 0, s: 0, l: 0 }).l - 0.8) / 0.08));
   const std = (color, roughness, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
   const clear = (color, opacity, o = {}) => new THREE.MeshPhysicalMaterial({
     color, roughness: 0.05, metalness: 0, transparent: true, opacity, depthWrite: false, envMapIntensity: 0.9, ...o,
@@ -43,7 +52,7 @@ function carMaterials(paint, rim) {
     // A metallic base under a clear coat. The base's own shine takes the paint's colour, so the
     // panels turned to the light glow and those turned away go deep; a plain base shone white
     // all over, which made the red chalky and the white one flat tone.
-    paint: new THREE.MeshPhysicalMaterial({ color: paintColour(paint), metalness: 0.62, roughness: 0.42, specularIntensity: 0.25, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1 }),
+    paint: new THREE.MeshPhysicalMaterial({ color: paintColour(paint), metalness: 0.56 * (1 - solid), roughness: 0.42 + 0.16 * solid, specularIntensity: 0.25, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1 }),
     // Tinted glass: near black, so what shows in it is the lamps.
     glass: clear(W.black, 0.88, { roughness: 0.04, envMapIntensity: 0.55, specularIntensity: 0.6 }),
     amber: std(new THREE.Color(W.paint.sunset).multiplyScalar(0.42), 0.3, 0, { envMapIntensity: 0.6 }),
@@ -51,10 +60,10 @@ function carMaterials(paint, rim) {
     lens: clear(W.black, 0.1),
     // Smoked: dark against any paint until the lamp behind it shows through.
     tail: clear(W.tailSmoke, 0.6),
-    trim: grained(std(new THREE.Color(W.plastic).multiplyScalar(1.35), 0.62, 0, { envMapIntensity: 1 }), 'plastic'),
+    trim: grained(std(new THREE.Color(W.plastic).multiplyScalar(1.7), 0.6, 0, { envMapIntensity: 1 }), 'plastic'),
     gloss: std(new THREE.Color(W.plastic).multiplyScalar(0.4), 0.28, 0, { envMapIntensity: 0.45 }),
     gap: std(W.black, 1, 0, { envMapIntensity: 0 }),
-    grille: std(W.black, 0.75, 0, { envMapIntensity: 0.3 }),
+    grille: std(W.plastic, 0.75, 0, { envMapIntensity: 0.7 }),
     // The grille's bars, a step up from the dark behind them, or the whole mouth is one hole.
     slat: std(new THREE.Color(W.plastic).multiplyScalar(2.4), 0.45, 0.2, { envMapIntensity: 1.2 }),
     under: std(new THREE.Color(W.plastic).multiplyScalar(1.2), 0.9, 0, { envMapIntensity: 0.6 }),
