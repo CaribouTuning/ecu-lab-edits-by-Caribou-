@@ -411,7 +411,7 @@ export const ACTIONS = Object.freeze({
  *   SwitchMapAction | CopyMapAction | SwapMapsAction | SetLayoutAction |
  *   SetSessionFieldAction | SetTuneFieldAction | SetBoostSelAction |
  *   SetPresetPromptAction | SetEngineConfigPatchAction | ApplyPresetAction |
- *   ResetToStockAction | LoadBaseMapAction | {type: 'RESTORE_SANDBOX', build: object, tune: object} | RepairEngineAction | BankPullAction | RestoreCareerAction |
+ *   ResetToStockAction | LoadBaseMapAction | {type: 'RESTORE_SANDBOX', build: object, tune: object, session?: object} | RepairEngineAction | BankPullAction | RestoreCareerAction |
  *   PinRunAction | UnpinRunAction | LiveStepAction | LivePatchAction | UndoAction |
  *   RedoAction | EnterCareerAction | EnterSandboxAction | CareerUpdateAction |
  *   StartChallengeAction | LeaveChallengeAction | ChallengeGradedAction | RestoreChallengesAction
@@ -917,13 +917,14 @@ function baseReducer(state, action) {
       const tune = { ...fresh.tune, ...action.tune, selection: null };
       if (tune.ecu) tune.ecu = upgradeEcuCalibration(tune.ecu);
       const saved = { build: { ...fresh.build, engineReady: true, ...action.build }, tune };
+      // `action.session`: the challenge that was running, with its car's conditions.
       if (state.session.mode === 'career') {
         const stashed = state.stash?.sandbox;
         if (stashed && stashed.build.engineReady !== false) return state;
-        return { ...state, stash: { ...state.stash, sandbox: { ...(stashed ?? { session: {} }), ...saved } } };
+        return { ...state, stash: { ...state.stash, sandbox: { ...saved, session: { ...stashed?.session, ...action.session } } } };
       }
       if (state.build.engineReady !== false) return state;
-      return { ...state, ...saved, history: { past: [], future: [] } };
+      return { ...state, ...saved, session: { ...state.session, ...action.session }, history: { past: [], future: [] } };
     }
 
     case ACTIONS.RESTORE_CAREER: {

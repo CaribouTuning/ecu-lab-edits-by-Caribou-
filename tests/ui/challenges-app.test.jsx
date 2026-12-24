@@ -6,7 +6,7 @@
  * the result back to the app, LEAVE takes the bar away, and the ticks come back from the save.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -65,6 +65,31 @@ describe('sandbox challenges in the app', () => {
     // the check reaches the app with its target.
     expect(within(grade).getByText(/^\d+ whp; 350 needed$/)).toBeTruthy();
     expect(within(grade).getAllByText('NOT YET').length).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('goes on after a reload: the challenge still running, a mile up; and LEAVE is remembered too', async () => {
+    const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+    render(<EcuLab blankStart />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start A mile high' }));
+    await wait();
+    cleanup();
+
+    render(<EcuLab blankStart />);
+    await waitFor(() => expect(bar()).toBeTruthy(), { timeout: 10_000 });
+    expect(within(bar()).getByText('A mile high')).toBeTruthy();
+    fireEvent.click(within(bar()).getByRole('button', { name: 'GRADE' }));
+    const grade = await screen.findByRole('list', { name: 'Last grade of A mile high' }, { timeout: 10_000 });
+    // At sea level this car makes 257: the altitude came back with it.
+    const whp = Number(/(\d+) whp; \d+ needed/.exec(grade.textContent ?? '')?.[1]);
+    expect(whp).toBeGreaterThan(200);
+    expect(whp).toBeLessThan(250);
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'LEAVE' }));
+    await wait();
+    cleanup();
+    render(<EcuLab blankStart />);
+    await wait();
+    expect(bar()).toBeNull();
   }, 30_000);
 
   it('brings back the ticks from the save', async () => {
