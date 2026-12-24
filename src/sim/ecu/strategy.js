@@ -16,6 +16,7 @@
  * from.
  */
 
+import { pointWear } from '../damage.js';
 import { throttleBoreM } from '../throttle.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from '../constants.js';
 import { trappedAirGrams } from '../cycle.js';
@@ -557,9 +558,13 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   }
 
   let last = null;
+  // The engine as it ran before any protection acted. A protection answers what has already
+  // happened, so the pull charges this state's wear where one first trips (`tripWear`).
+  let first = null;
   for (let iter = 0; iter < 4; iter += 1) {
     last = settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, mod);
     const { pt, resolved, solved } = last;
+    first ??= pt;
 
     // ---- PROTECTIONS. Each acts on what the ECU can measure.
     let changed = false;
@@ -624,6 +629,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // so it is named here — a retard the player cannot see the reason for teaches nothing.
   if (cal.protect.iatEnabled && pt.sensedIat > cal.protect.iatLimitC) protect.add('iat');
   const oil = oilPressureKpa(rpm, cond.oilC, oilFlow);
+  const tripped = first !== pt && ['lean', 'knock'].some((k) => protect.has(k)) ? pointWear(first) : null;
   return {
     ...pt,
     boostTarget: Number(solved.target.toFixed(1)),
@@ -646,6 +652,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ecuStoich: Number(resolved.sensed.ecuFuel.stoich.toFixed(2)),
     torqueLimitNm: Math.round(Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm))),
     protect: [...protect],
+    ...(tripped && tripped.piston + tripped.valve > 0 ? { tripWear: tripped } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),

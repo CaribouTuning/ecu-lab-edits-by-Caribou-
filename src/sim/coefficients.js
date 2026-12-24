@@ -759,6 +759,16 @@ export const COEFF = {
   // --- Wear rates (percent of component life per pull) --- The MECHANISMS are sourced (MAHLE,
   // "Engine components.
   WEAR_KNOCK: 0.005,           // per degree of retard the ECU pulled, per logged point
+  // Heavy knock breaks parts far faster than light knock does, even when the ECU hears it: the
+  // control only answers after the cycle that knocked. Past WEAR_KNOCK_SEVERE_DEG of retard
+  // (where the default calibration already calls it a fault, `protect.knockRetardDeg`) wear
+  // grows with the square of the excess, and with the manifold's absolute pressure, since the
+  // end gas that detonates holds that much more charge. Calibration, by ordering: an untuned
+  // stock engine at 7 psi loses a couple of percent a pull, at 24 psi with nothing to stop it
+  // the pistons go in the first pull. Fitton and Nates (1992, docs/damage-model.md) measured the
+  // shape: light knock harmless, piston life falling steeply to heavy knock. None gives a rate.
+  WEAR_KNOCK_SEVERE: 0.02,     // per degree² past that, per logged point, at one atmosphere
+  WEAR_KNOCK_SEVERE_DEG: 8,
   WEAR_KNOCK_UNHEARD: 0.12,    // per degree of knock nobody corrected, per logged point
   WEAR_LEAN: 0.15,
   WEAR_VALVE_LEAN_BOOST: 0.4,

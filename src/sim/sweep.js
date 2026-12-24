@@ -34,6 +34,10 @@ import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
 
 /** Exhaust over intake pressure past which a turbo engine's turbine is logged as choking it. */
 const BACKPRESSURE_RATIO_LIMIT = 1.8;
+/** Wear in one pull worth a sentence in the log, percent of a part's life. */
+const WEAR_WORTH_SAYING_PCT = 3;
+/** A part at or over this health was not already on its way out when the pull broke it. */
+const FRESH_HEALTH_PCT = 80;
 /** The protections that act by taking boost out (strategy.js). */
 const BOOST_CUT_BY = ['lean', 'knock', 'overboost', 'duty', 'limp'];
 
@@ -328,7 +332,13 @@ export function simulateSweep({
     });
   }
 
-  const perPoint = points.map(pointWear);
+  // Where a protection first steps in, the engine has just run what tripped it: that point is
+  // charged both (a point is 0.2 s of the pull, about what a wastegate takes to shed boost).
+  const perPoint = points.map((p, i) => {
+    const w = pointWear(p);
+    const trip = p.tripWear && !points[i - 1]?.tripWear ? p.tripWear : null;
+    return trip ? { piston: w.piston + trip.piston, valve: w.valve + trip.valve } : w;
+  });
   let pistonWear = 0, valveWear = 0;
   perPoint.forEach((w) => {
     pistonWear += w.piston;
@@ -1055,12 +1065,24 @@ export function simulateSweep({
       }
     }
   }
+  // What the pull did to the engine, on the entry that did it: a health bar that drops without
+  // a reason teaches nothing.
+  const worn = Math.max(wear.piston, wear.valve);
+  if (!failure && worn >= WEAR_WORTH_SAYING_PCT) {
+    const part = wear.piston >= wear.valve ? 'pistons and rings' : 'exhaust valves';
+    const by = (wear.piston >= wear.valve ? ['knock', 'leanprot', 'lean'] : ['lean', 'leanprot', 'knock'])
+      .map((t) => events.find((e) => e.type === t)).find(Boolean);
+    if (by) by.cause = `${by.cause} This pull alone used up about ${Math.round(worn)}% of the ${part}: ${worn >= 50 ? 'another one like it breaks the engine' : `about ${Math.ceil(100 / worn)} like it break a healthy engine`}.`;
+  }
   if (failure) {
+    const fresh = Math.min(health[failure.part], 100) >= FRESH_HEALTH_PCT;
     events.push({
       type: 'failure', severity: 3, impact: 100, rpm: failure.rpm,
       msg: `Engine failure at ${failure.rpm} RPM: ${failure.title.toLowerCase()}`,
       cause: failure.cause,
-      fix: 'The engine has to be rebuilt before it runs again. What killed it is in the health history: the pulls before this one wore that part down, and the same tune will wear the rebuilt one the same way.',
+      fix: fresh
+        ? 'The engine has to be rebuilt before it runs again. This one pull did it, to a healthy engine: the other entries in this log are what broke it. Fix those, and start at much less boost, before the rebuilt one runs.'
+        : 'The engine has to be rebuilt before it runs again. What killed it is in the health history: the pulls before this one wore that part down, and the same tune will wear the rebuilt one the same way.',
     });
   }
 

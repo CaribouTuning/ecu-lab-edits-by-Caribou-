@@ -307,3 +307,34 @@ describe('a stock engine run as its maker meant lasts', () => {
     expect(r.failure).toBeNull();
   });
 });
+
+describe('an untuned stock engine on boost it was never built for', () => {
+  const pull = async (psi, { protect = true, health = NEW } = {}) => {
+    const { customerCar } = await import('../src/ui/career/cars.js');
+    const { pullInputs } = await import('../src/ui/state/pullInputs.js');
+    const { simulateSweep } = await import('../src/sim/index.js');
+    const s = customerCar({ preset: 'vq35de', build: (b) => ({
+      turboOn: true, turbineIdx: 1, compressorIdx: 1, turbineCount: 1, boostCurve: Array(8).fill(psi), mods: { ...b.mods, intercooler: true },
+    }) });
+    if (!protect) for (const k of ['leanEnabled', 'knockEnabled', 'dutyEnabled', 'egtEnabled', 'iatEnabled', 'fuelPressEnabled']) s.tune.ecu.protect[k] = false;
+    return simulateSweep({ ...pullInputs(s).args, health });
+  };
+
+  it('breaks in its first pull at 24 psi with no protection, and says this pull did it', async () => {
+    const p = await pull(24, { protect: false });
+    expect(p.failure?.part).toBe('piston');
+    expect(p.events.find((e) => e.type === 'failure').fix).toMatch(/This one pull did it/);
+  });
+
+  it('is badly hurt at 24 psi even when the protections cut the boost, and the log says so', async () => {
+    const p = await pull(24);
+    expect(p.wear.piston).toBeGreaterThan(15);
+    expect(p.events.some((e) => /This pull alone used up about \d+% of the pistons/.test(e.cause))).toBe(true);
+  });
+
+  it('gets a warning, not a rebuild, at 7 psi', async () => {
+    const p = await pull(7);
+    expect(p.wear.piston).toBeGreaterThan(0.5);
+    expect(p.wear.piston).toBeLessThan(5);
+  });
+});

@@ -4,6 +4,7 @@
  */
 
 import { COEFF } from './coefficients.js';
+import { BARO_KPA } from './constants.js';
 import { clamp } from './math.js';
 
 /** @typedef {{piston: number, bearing: number, valve: number}} Health */
@@ -110,6 +111,10 @@ export function pointWear(p) {
   // Only knock that happened wears the piston.
   const realKnockDeg = p.knockPull > (p.knockFalse ?? 0) + 0.05 ? p.knockPull : 0;
   if (p.knock) piston += realKnockDeg * COEFF.WEAR_KNOCK;
+  if (p.knock) {
+    const severe = Math.max(0, realKnockDeg + (p.knockUnheard ?? 0) - COEFF.WEAR_KNOCK_SEVERE_DEG);
+    piston += severe * severe * COEFF.WEAR_KNOCK_SEVERE * ((p.map ?? BARO_KPA) / BARO_KPA);
+  }
   if (p.leanRisk) {
     if (p.valveRisk) valve += COEFF.WEAR_VALVE_LEAN_BOOST;
     else piston += COEFF.WEAR_LEAN;
