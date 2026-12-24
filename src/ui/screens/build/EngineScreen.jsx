@@ -149,6 +149,9 @@ function ShortBlockNote({ own, dirty, onBaseMap }) {
   );
 }
 
+/** Scrolls an element that has just appeared into view. @param {HTMLElement|null} el */
+const intoView = (el) => { el?.scrollIntoView?.({ block: 'center' }); };
+
 /**
  * @param {object} props
  * @param {boolean} props.active whether this is BUILD's open section
@@ -336,7 +339,9 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <Note>Custom build: every value on the next stages is yours to set. Pick a factory engine from the list to start from a known-good configuration instead.</Note>
         )}
         {presetPrompt && (
-          <div className={styles.callout}>
+          // Brought into view: Return to stock, at the top of the bench's sheet, asks here, and the
+          // question opened below the fold, so the button seemed to do nothing.
+          <div className={styles.callout} ref={intoView}>
             <div className={styles.calloutText}>
               <b className={styles.calloutAccent}>This replaces your current tune.</b> Loading {presetPrompt.name} overwrites your VE, spark and fuel tables with its factory calibration. Your sandbox stats are kept.
             </div>
@@ -378,6 +383,9 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
             baseline. It came off the dissolved BoltonsScreen, where it had lived only
             because bolt-ons were what it reset; it is not a bolt-on action and it is
             certainly not an exhaust one. */}
+        <p className={styles.resetLead}>
+          Factory tables and ECU settings, with the bolt-ons taken off. Any other part you changed stays fitted.{factory ? ' Loading the factory engine again puts those back too.' : ''}
+        </p>
         <div className={styles.resetRow}>
           <Button variant="quiet" size="sm" onClick={onResetToStock}>
             <RotateCcw size={12} aria-hidden="true" /> RESET ALL TO STOCK
