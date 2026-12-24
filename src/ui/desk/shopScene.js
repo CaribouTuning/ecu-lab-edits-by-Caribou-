@@ -682,7 +682,7 @@ export function buildShopScene(stage, init) {
       sun.shadow.mapSize.setScalar(window.matchMedia?.('(pointer: coarse)').matches ? 1024 : 2048);
       Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 1, far: 30 });
       sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.normalBias = 0.02;
+      sun.shadow.normalBias = 0.07;
       sun.shadow.radius = 2;
       // Without its shadow it would shine through the walls, so it goes when the shadows do.
       sun.userData.onlyShadowed = true;
@@ -727,7 +727,7 @@ export function buildShopScene(stage, init) {
       const fine = !window.matchMedia?.('(pointer: coarse)').matches;
       key.shadow.mapSize.setScalar(fine ? 2048 : 1024);
       key.shadow.bias = -0.0001;
-      key.shadow.normalBias = 0.05;
+      key.shadow.normalBias = 0.025;
       key.shadow.radius = 8;
       key.shadow.camera.near = 1.5;
       key.shadow.camera.far = 6.5;
