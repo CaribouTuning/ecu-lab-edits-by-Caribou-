@@ -90,39 +90,6 @@ const REGULAR_87 = FUEL_CHOICES.findIndex((f) => f.label === '87');
 /** @type {Preset[]} */
 export const ENGINE_PRESETS = [
   {
-    id: 'vq35de',
-    name: 'Nissan VQ35DE',
-    manufacturer: 'Nissan',
-    years: '2003-2005',
-    blurb: 'The first 350Z engine: shorter cams and longer runners than the Rev-Up that followed, so it pulls harder low down and runs out sooner. The one most Z cam tests were done on.',
-    factory: {
-      crankHp: 287, crankHpRpm: 6200,   // 287 hp @ 6200 rpm
-      crankTq: 274, crankTqRpm: 4800,   // 274 lb-ft @ 4800 rpm
-      displacementL: 3.50,
-    },
-    engine: {
-      configuration: 'V6',
-      bore: 95.5, stroke: 81.4, compression: 10.3,
-      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
-      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
-      // Cams, measured, from Jim Wolf Technology's spec card (see vq35de-revup): Nissan's 240
-      // exhaust / 238 intake degrees are 205.5 at 0.050 inch (206 here), 0.377 in lift, the intake centred
-      // 125 degrees after TDC and the exhaust 112 before it, the phaser parked.
-      camDuration: 206, exhaustCamDuration: 206, intakeLiftMm: 9.57, exhaustLiftMm: 9.57, springRate: 60,
-      iclDeg: 125, lsaDeg: 118.5,
-      // Valves as the Rev-Up's; ports this head's own on a flow bench (the vq35hr's source).
-      intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
-      // No measured length was found. This one meets Nissan's 287 hp, and with it Jim Wolf's C2
-      // cams gain what MotoIQ measured on the same parts (tests/published-dyno.test.js).
-      runnerMm: 480,
-      vvt: 'intake', // continuous on the intake cam only (CVTCS)
-      redline: 6600,
-    },
-    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
-    parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: 0 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
-  },
-  {
     id: 'vq35de-revup',
     name: 'Nissan VQ35DE Rev-Up',
     manufacturer: 'Nissan',
@@ -163,6 +130,39 @@ export const ENGINE_PRESETS = [
       // Auto; Nissan's CVTCS). Their range is not published: the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'vq35de',
+    name: 'Nissan VQ35DE',
+    manufacturer: 'Nissan',
+    years: '2003-2005',
+    blurb: 'The first 350Z engine: shorter cams and longer runners than the Rev-Up that followed, so it pulls harder low down and runs out sooner. The one most Z cam tests were done on.',
+    factory: {
+      crankHp: 287, crankHpRpm: 6200,   // 287 hp @ 6200 rpm
+      crankTq: 274, crankTqRpm: 4800,   // 274 lb-ft @ 4800 rpm
+      displacementL: 3.50,
+    },
+    engine: {
+      configuration: 'V6',
+      bore: 95.5, stroke: 81.4, compression: 10.3,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Cams, measured, from Jim Wolf Technology's spec card (see vq35de-revup): Nissan's 240
+      // exhaust / 238 intake degrees are 205.5 at 0.050 inch (206 here), 0.377 in lift, the intake centred
+      // 125 degrees after TDC and the exhaust 112 before it, the phaser parked.
+      camDuration: 206, exhaustCamDuration: 206, intakeLiftMm: 9.57, exhaustLiftMm: 9.57, springRate: 60,
+      iclDeg: 125, lsaDeg: 118.5,
+      // Valves as the Rev-Up's; ports this head's own on a flow bench (the vq35hr's source).
+      intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
+      // No measured length was found. This one meets Nissan's 287 hp, and with it Jim Wolf's C2
+      // cams gain what MotoIQ measured on the same parts (tests/published-dyno.test.js).
+      runnerMm: 480,
+      vvt: 'intake', // continuous on the intake cam only (CVTCS)
+      redline: 6600,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: 0 },

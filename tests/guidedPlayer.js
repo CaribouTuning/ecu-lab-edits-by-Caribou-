@@ -227,6 +227,12 @@ export const idleStep = (st) => {
   return setCal(setCal(setCal(st, 'idle.damp', Math.min(0.05, i.damp * 1.6)), 'idle.gainUp', i.gainUp / 1.4), 'idle.gainDown', i.gainDown / 1.4);
 };
 const clone = (st) => JSON.parse(JSON.stringify(st));
+/** `field`'s table with every cell passed through `fn(value, its row's kPa, its column's RPM)`. */
+const byRow = (st, field, fn) => {
+  const { load, rpm } = S.layoutById(st.tune.layout)[field];
+  return { ...st, tune: { ...st.tune, [field]: st.tune[field].map((row, i) => row.map((v, c) => fn(v, load[i], rpm[c]))) } };
+};
+
 export function solve(job, prep = (x) => x) {
   let st = prep(clone(customerCar(job.car))); const path = []; const cannot = new Set();
   for (let i = 0; i < 12; i++) {
@@ -237,10 +243,22 @@ export function solve(job, prep = (x) => x) {
     // too hot they are taken back a step at a time (later timing runs hotter).
     const popsFail = v.results.some((x) => !x.pass && x.check.type === 'pops');
     const hotOverrun = v.results.some((x) => !x.pass && x.check.type === 'overrunEgt');
+    const failing = (type) => v.results.find((x) => !x.pass && x.check.type === type)?.check;
     const r = round(st);
     r.cannot.forEach((c) => cannot.add(c));
     if (r.did.length) { st = r.st; path.push(r.did.join(', ')); continue; }
     if (idleFail) { st = idleStep(st); path.push('LIVE: idle damping up, gains down'); continue; }
+    // The mixture the ticket names is typed into FUEL: nothing marks a target that is only rich.
+    const full = failing('fullLambda');
+    if (full || failing('cruise')) {
+      const rich = 14.7 * (full ? (full.min + full.max) / 2 : 0.86);
+      st = byRow(st, 'afr', (_v, kpa) => Number((kpa >= 85 ? rich : 14.7).toFixed(1))); path.push('FUEL: the ticket\'s lambda'); continue;
+    }
+    // Knock on the hot day the ticket asks to be proved: a degree out where that log hears it.
+    if (failing('hotDay')) {
+      const at = Number(/peak near (\d+) RPM/.exec(v.results.find((x) => x.check.type === 'hotDay').measured)?.[1]);
+      st = byRow(st, 'timing', (d, kpa, rpm) => (kpa >= 85 && Math.abs(rpm - at) <= 500 ? d - 1 : d)); path.push(`SPARK: 1° at ${at} RPM for the hot day`); continue;
+    }
     if (popsFail && !S.getCal(st.tune.ecu, 'ignition.burbleEnabled')) { st = setCal(st, 'ignition.burbleEnabled', true); path.push('SPARK: overrun burble on'); continue; }
     if (hotOverrun && S.getCal(st.tune.ecu, 'ignition.burbleSparkDeg') < -10) { st = setCal(st, 'ignition.burbleSparkDeg', S.getCal(st.tune.ecu, 'ignition.burbleSparkDeg') + 5); path.push('SPARK: burble timing 5° earlier'); continue; }
     return { ok: false, path, v, cannot };

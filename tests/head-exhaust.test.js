@@ -19,8 +19,8 @@ const veRow = (cfg, mods = {}, kpa = 100) => {
 
 describe('the defaults are the model itself', () => {
   it('typing in the figure the model already uses changes no cell', () => {
-    // The preset states its own cam's lift: what the model assumes is asked of an engine that does not.
-    const { intakeLiftMm: _in, exhaustLiftMm: _ex, ...base } = stated;
+    // The preset states its own cam and runner: what the model assumes is asked of an engine that does not.
+    const { intakeLiftMm: _in, exhaustLiftMm: _ex, iclDeg: _icl, lsaDeg: _lsa, runnerMm: _run, ...base } = stated;
     const d = S.headDefaultsOf(base);
     const explicit = {
       ...base, intakeLiftMm: d.intakeLiftMm, exhaustLiftMm: d.exhaustLiftMm, exhaustValveMm: d.exhaustValveMm,
@@ -57,8 +57,7 @@ describe('each part pulls the way it does on a real engine', () => {
   });
 
   it('advancing the cam moves the torque down the rev range', () => {
-    const d = S.headDefaultsOf(base);
-    const adv = veRow({ ...base, lsaDeg: d.lsaDeg, iclDeg: d.iclDeg - 10 });
+    const adv = veRow({ ...base, iclDeg: base.iclDeg - 10 });
     const std = veRow(base);
     expect(adv[0]).toBeGreaterThan(std[0]);
     expect(adv[3]).toBeLessThan(std[3]);

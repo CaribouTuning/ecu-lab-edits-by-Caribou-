@@ -28,7 +28,7 @@ describe('preset data integrity', () => {
   it('ships the seventeen engines', () => {
     expect(S.ENGINE_PRESETS).toHaveLength(17);
     expect(S.ENGINE_PRESETS.map((p) => p.id)).toEqual([
-      'vq35de', 'vq35de-revup', 'vq35hr', 'n54', 'b58-m0', 'b58-m1', 'ea888-gti', 'ea888-r',
+      'vq35de-revup', 'vq35de', 'vq35hr', 'n54', 'b58-m0', 'b58-m1', 'ea888-gti', 'ea888-r',
       'ls1', 'ls6', 'lq4', 'lm7', 'lr4', 'hemi-392',
       'fa20d', 'fa20dit', 'ej257',
     ]);

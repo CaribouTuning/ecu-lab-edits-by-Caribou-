@@ -14,7 +14,7 @@ const LOADED_KPA = 60;
 const FULL_KPA = 85;
 /** Up to this speed and pressure the spark is the idle's, and the factory's own is kept: the car has to idle. */
 const IDLE_RPM = 1000;
-const IDLE_KPA = 50;
+const IDLE_KPA = 45;
 
 /** @param {number} rpm @param {number} lo @param {number} hi degrees at 1500 and at 7000 RPM */
 const ramp = (rpm, lo, hi) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, (rpm - 1500) / 5500)));

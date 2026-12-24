@@ -159,8 +159,8 @@ export const JOBS = [
       { type: 'mixture', kind: 'complaint', pct: 3, label: 'Full-throttle mixture on the target you set' },
       { type: 'fullLambda', kind: 'complaint', min: 0.82, max: 0.9, label: 'Full throttle between lambda 0.82 and 0.90: power, and safe' },
       { type: 'cruise', kind: 'complaint', pct: 6, label: 'Cruises at lambda 1, at 80 kPa and below' },
-      // About 275 whp: the finished file makes 279, the same file on the start-up spark 262.
-      { type: 'minHp', kind: 'complaint', hpOf: { spec: { preset: 'vq35de-revup' }, share: 1.065 }, label: 'The power these parts make: 275 whp or more' },
+      // About 265 whp: the finished file makes 270, the same file on the start-up spark 252.
+      { type: 'minHp', kind: 'complaint', hpOf: { spec: { preset: 'vq35de-revup' }, share: 1.065 }, label: 'The power these parts make: 266 whp or more' },
       { type: 'hotDay', kind: 'complaint', label: 'Still no knock on a 40 °C day' },
       ...SAFE, IDLES,
     ],

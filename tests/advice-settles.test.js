@@ -68,11 +68,12 @@ describe('following the advice settles', () => {
     for (const typed of [marked.suggested, marked.suggested - 0.49, marked.suggested - 3]) {
       const a1 = advice(withCell(st, 'timing', marked.ri, marked.ci, typed), pull(withCell(st, 'timing', marked.ri, marked.ci, typed)));
       const again = a1.spark.find((c) => c.ri === marked.ri && c.ci === marked.ci);
-      // Typed at its number, the number stays. Typed lower, the cell is done: never asked for
+      // Typed at its number, the number stays, or loosens by the one degree the knock limit gains
+      // when the pull stops knocking there and leaves less heat behind. Typed lower, the cell is done: never asked for
       // more retard, never marked again. (Its row partner is held by the knock limit carried to
       // its own row, not to this one's, so taking more out here can leave the point clean, and
       // a clean cell's number is what the pull measured room for, if it ran the cell's row.)
-      if (typed === marked.suggested) expect(again.suggested, `typed ${typed}`).toBe(marked.suggested);
+      if (typed === marked.suggested) expect(again.suggested - typed, `typed ${typed}`).toBeLessThanOrEqual(1);
       expect(again.suggested, `typed ${typed}`).toBeGreaterThanOrEqual(typed);
       expect(a1.overAdvanced.some((c) => c.ri === marked.ri && c.ci === marked.ci), `typed ${typed}`).toBe(false);
     }

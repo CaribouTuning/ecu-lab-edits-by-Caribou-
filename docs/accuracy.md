@@ -540,6 +540,25 @@ too much at low load. It is not refitted: no light-load pressure data is in hand
 the term sets every pull. Idle runs on the idle spark table (15°, `idle.sparkBase`)
 instead of the table's 800 RPM cell.
 
+**Exhaust temperature against an engine dyno** (December 2026). High Performance Academy swept a
+Toyota 1ZZ-FE with probes 50 mm from the head flange
+([webinar 067](https://hpacademy.com/webinars/067-effect-of-afr-and-ignition-timing-on-egt)). The
+same bore, stroke and compression here, on assumed ports and cams (theirs were not found), at
+3000 RPM:
+
+| | Dyno | Model |
+|---|---|---|
+| Spark 10° → 45°, about 42 kPa | 745 → 673 °C | 715 → 617 °C |
+| Full throttle, λ 0.75 | about 620 °C | 668 °C |
+| Full throttle, λ 0.97 | about 720 °C | 728 °C |
+| Hottest mixture | 721 °C at λ 1.06 | 728 °C at λ 0.97 |
+| Best-torque spark, about 42 kPa | 37° | 26° |
+
+So retard heats the exhaust about as it should, a rich mixture cools it by 60 °C where the dyno
+says 100, and the hottest mixture sits a little rich. The spark difference is not acted on: the
+curve is flat near its best (5–7° for 1% of torque), the presets' own tables carry 33–36° there, and
+GM's stock maps run 3–5° *less* than the model at part load (docs/realism.md).
+
 **Low-speed breathing at full load** (October 2026). Against the full-load VE rows of seven
 distinct stock GM Gen III calibrations, a real engine keeps 0.76 of its peak VE at a sixth of
 its peak speed, 0.81 at a third and 0.83 at a little over half; the reference curve had
