@@ -1872,6 +1872,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // be exactly the one pulled, and saying it changed would be wrong.
     changed: !result && runs[0]?.inputs ? diffMeasuredInputs(runs[0].inputs, measuredInputs(build, tune, loadKpa)).length > 0 : true,
     peakHp: result?.peakHp,
+    units: U.system,
     attention: attentionList,
     working: inCareer && !!career.working,
     unread: inCareer ? unreadCount(career) : 0,

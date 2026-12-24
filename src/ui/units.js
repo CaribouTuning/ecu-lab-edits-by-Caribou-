@@ -75,6 +75,14 @@ function makeUnits(system) {
     fmtWheel: (hp) => `${Math.round(m ? hp * HP_TO_KW : hp)} ${m ? 'kW' : 'whp'}`,
     fmtPower: (hp) => `${Math.round(m ? hp * HP_TO_KW : hp)} ${m ? 'kW' : 'hp'}`,
     fmtTorque: (lbft) => `${Math.round(m ? lbft * LBFT_TO_NM : lbft)} ${m ? 'N·m' : 'lb-ft'}`,
+    /**
+     * Written text (a job's ticket, a challenge's goal) with its wheel power in these units, so
+     * "266 whp or more" can be held against a dyno that reads kW.
+     */
+    powerText: (s) => (m ? s
+      .replace(/(\d+) whp; (\d+) needed/g, (_, a, b) => `${Math.round(a * HP_TO_KW)} kW; ${Math.round(b * HP_TO_KW)} needed`)
+      .replace(/(\d+) whp/g, (_, a) => `${Math.round(a * HP_TO_KW)} kW`)
+      .replace(/(\d+) wheel horsepower/g, (_, a) => `${Math.round(a * HP_TO_KW)} kW at the wheels`) : s),
     /** A pipe or tube size: inches to two places, millimetres whole. */
     fmtLength: (inch) => (m ? `${Math.round(inch * IN_TO_MM)} mm` : `${inch} in`),
   };

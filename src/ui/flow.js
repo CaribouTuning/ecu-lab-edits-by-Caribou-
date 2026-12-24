@@ -1,5 +1,7 @@
 /** Where to go next: the game's flow, as one step at a time. */
 
+import { unitsFor } from './units.js';
+
 /**
  * Where a step sends the player: build the build bench's computer live the run stand's
  * computer dyno the dyno tune:PAGE that page of the laptop's Tune app board the Jobs app (the
@@ -20,6 +22,7 @@
  * @property {boolean} [changed] the setup differs from the last pull's (false: the pull is the
  *   same setup, only its curves are gone, as after a reload)
  * @property {number} [peakHp] that pull's peak, at the wheels
+ * @property {import('./units.js').UnitSystem} [units] the units on screen, for the step's text
  * @property {{page: string, label: string, count: number}[]} attention the pages the fresh
  *   pull's log points at, in the log's order (its first cause first)
  * @property {boolean} [working] CAREER: a car is on the bay
@@ -94,11 +97,11 @@ export function nextStep(f) {
   if (f.attention.length) return fixStep(f.attention[0]);
   // A clean pull with a guide step still open after it (its boost steps): that step, on its page.
   if (g && g.n < g.of) {
-    return { id: 'guide', text: `A clean pull${f.peakHp ? `, ${Math.round(f.peakHp)} whp` : ''}. ${inGuide.trim()}`, label: g.go === 'dyno' ? 'Dyno' : 'Open it', go: g.go === 'dyno' ? 'dyno' : `tune:${g.go}` };
+    return { id: 'guide', text: `A clean pull${f.peakHp ? `, ${unitsFor(f.units ?? 'imperial').fmtWheel(f.peakHp)}` : ''}. ${inGuide.trim()}`, label: g.go === 'dyno' ? 'Dyno' : 'Open it', go: g.go === 'dyno' ? 'dyno' : `tune:${g.go}` };
   }
   return {
     id: 'more',
-    text: `A clean pull${f.peakHp ? `, ${Math.round(f.peakHp)} whp` : ''}. Build more into it on the bench, or tune for more in TUNE.`,
+    text: `A clean pull${f.peakHp ? `, ${unitsFor(f.units ?? 'imperial').fmtWheel(f.peakHp)}` : ''}. Build more into it on the bench, or tune for more in TUNE.`,
     label: 'Build bench',
     go: 'build',
   };
