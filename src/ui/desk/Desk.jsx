@@ -202,6 +202,19 @@ export function Desk({
   const units = useUnitSystem();
   const [surfaces, setSurfaces] = useState(/** @type {Record<string, HTMLElement>|null} */ (null));
   useEffect(() => { setMenu(null); }, [mode, app]);
+  // A menu shuts on Escape and on a press anywhere outside it, as a menu bar's does: before,
+  // only its own button shut it, and on a phone it sat over the apps.
+  useEffect(() => {
+    if (!menu) return undefined;
+    const onKey = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') setMenu(null); };
+    const onPress = (/** @type {Event} */ e) => {
+      const el = e.target instanceof window.Element ? e.target : null;
+      if (!el?.closest('[data-desk-menu], [aria-expanded="true"]')) setMenu(null);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPress);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onPress); };
+  }, [menu]);
   // A phone shows a station's screen full size, as the laptop shows an app: no faces laid on
   // the 3D things (they are a thumb's width there).
   const phone = usePhone();
@@ -227,7 +240,7 @@ export function Desk({
   const apple = isApplePlatform();
 
   const settingsMenu = menu === 'settings' && (
-    <div className={`${styles.flyout} ink-frame-lg`} data-side="right" role="menu" aria-label="Settings">
+    <div className={`${styles.flyout} ink-frame-lg`} data-side="right" data-desk-menu="" role="menu" aria-label="Settings">
       <button type="button" role="menuitem" onClick={() => { setMenu(null); onMenu?.(); }} aria-label="Main menu">Main menu</button>
       <button type="button" role="menuitem" onClick={() => { setMenu(null); onTutorial?.(); }}>Tutorial</button>
       <button type="button" role="menuitem" onClick={() => { setMenu(null); onRepair?.(); }}>Repair engine</button>
@@ -239,7 +252,7 @@ export function Desk({
     </div>
   );
   const noticesMenu = menu === 'notices' && (
-    <div className={`${styles.flyout} ink-frame-lg`} data-side="right" data-wide="true" aria-label="Notifications">
+    <div className={`${styles.flyout} ink-frame-lg`} data-side="right" data-desk-menu="" data-wide="true" aria-label="Notifications">
       {status && <div className={styles.status}>{status}</div>}
       {notices.length === 0 && <div className={styles.notice}>Nothing needs you right now.</div>}
       {notices.map((n) => (
