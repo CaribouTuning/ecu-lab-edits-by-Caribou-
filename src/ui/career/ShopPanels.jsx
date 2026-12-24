@@ -5,7 +5,7 @@
  */
 
 import { Check, CheckCircle2, Circle, Lock, X } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 
 import { Button } from '../primitives/Button.jsx';
 import { useUnits } from '../units.js';
@@ -14,7 +14,7 @@ import { EQUIPMENT, MILESTONES, TRAINING, nextRepTier, repTier } from './catalog
 import { HOW_TO_SEE } from './evaluate.js';
 import { jobById } from './jobs.js';
 import {
-  blockers, board, buy, cannotBuy, cannotTrain, capacity, giveUp, newCareer, nextDay, overhead, train,
+  GIVE_UP_REP, blockers, board, buy, cannotBuy, cannotTrain, capacity, giveUp, newCareer, nextDay, overhead, train,
 } from './shop.js';
 import { CHAPTERS, chapterFocus, goalProgress, openChapter, sagaOf } from './story.js';
 import styles from './ShopScreen.module.css';
@@ -27,6 +27,9 @@ const VERDICT = {
   fail: { title: 'Not fixed yet', tone: 'warn' },
   unsafe: { title: 'Sent home unsafe', tone: 'danger' },
 };
+
+/** What became of a job, in a word or two. @param {import('./shop.js').HistoryEntry} h */
+const outcomeOf = (h) => (h.gaveUp ? 'Sent back unfinished' : VERDICT[h.verdict]?.title ?? '');
 
 /**
  * Where the story stands: the open chapter, its goal, and how far the shop is towards it,
@@ -75,9 +78,13 @@ function StoryGoal({ career }) {
  */
 export function ShopPanel({ tab, career, update, onWork, setTab, takeJob, taking = null, setLesson, confirmReset, setConfirmReset, unseen, variant = 'page' }) {
   const U = useUnits();
+  /** The job whose car is about to be sent home unfinished, once asked. */
+  const [leaving, setLeaving] = useState(/** @type {string|null} */ (null));
   const last = career.last;
   const tier = repTier(career.rep);
   const nextTier = nextRepTier(career.rep);
+  // A hand-back the customer sent back is not finished: the car is still on its lift.
+  const finished = career.history.filter((h) => h.verdict !== 'fail' || h.gaveUp);
   const working = career.working ? jobById(career.working) : null;
   // Walk-ins that practise what the open chapter teaches come first, marked: the story's
   // curriculum, without changing who walks in (the economy's pace is set on the offers).
@@ -120,8 +127,18 @@ export function ShopPanel({ tab, career, update, onWork, setTab, takeJob, taking
             <p className={styles.small}><b>{working.customer.name} wants:</b> {working.wants}</p>
             <div className={styles.row}>
               <Button onClick={onWork}>Work on the car</Button>
-              <Button variant="quiet" size="sm" onClick={() => update(giveUp(career, working.id))}>Send it back unfinished</Button>
+              {leaving !== working.id && <Button variant="quiet" size="sm" onClick={() => setLeaving(working.id)}>Send it back unfinished</Button>}
             </div>
+            {/* Asked first: one press took the car, the work on it, reputation and a day. */}
+            {leaving === working.id && (
+              <>
+                <p className={styles.small}>No pay, {GIVE_UP_REP} reputation lost, and the day ends ({money(overhead(career))} to open tomorrow). Your work on the car goes with it.</p>
+                <div className={styles.row}>
+                  <Button size="sm" variant="danger" onClick={() => { setLeaving(null); update(giveUp(career, working.id)); }}>Send it back</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setLeaving(null)}>Keep working</Button>
+                </div>
+              </>
+            )}
           </section>
         ) : (
           <section className={styles.card} aria-label="On the bay">
@@ -142,13 +159,13 @@ export function ShopPanel({ tab, career, update, onWork, setTab, takeJob, taking
         })}
         {/* Finished work, apart from the cars still in the shop: the last three jobs (a car
             handed back ends the day), the money in a column. The whole record is in Books. */}
-        {career.history.length > 0 && (
+        {finished.length > 0 && (
           <section className={styles.card} aria-label="Completed">
             <div className={styles.cardTag}>Completed</div>
             <ul className={styles.ledger}>
-              {career.history.slice(0, 3).map((h, i) => (
+              {finished.slice(0, 3).map((h, i) => (
                 <li key={i} data-verdict={h.verdict}>
-                  <span>Day {h.day} · {jobById(h.jobId)?.customer.name}, {VERDICT[h.verdict]?.title.toLowerCase()}</span>
+                  <span>Day {h.day} · {jobById(h.jobId)?.customer.name}, {outcomeOf(h).toLowerCase()}</span>
                   <b>{money(h.paid)}</b>
                 </li>
               ))}
@@ -251,7 +268,7 @@ export function ShopPanel({ tab, career, update, onWork, setTab, takeJob, taking
           {career.history.length === 0 ? <p className={styles.small}>Nothing yet.</p> : (
             <ul className={styles.plain}>
               {career.history.slice(0, 12).map((h, i) => (
-                <li key={i}>Day {h.day}: {jobById(h.jobId)?.customer.name}, {VERDICT[h.verdict]?.title}, {money(h.paid)}</li>
+                <li key={i}>Day {h.day}: {jobById(h.jobId)?.customer.name}, {outcomeOf(h)}, {money(h.paid)}</li>
               ))}
             </ul>
           )}

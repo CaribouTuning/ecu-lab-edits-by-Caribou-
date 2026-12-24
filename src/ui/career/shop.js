@@ -58,6 +58,7 @@ export const START_MONEY = 1000;
  * @property {'pass'|'partial'|'fail'|'unsafe'} verdict
  * @property {number} paid money in (negative when a repair cost more than the job paid)
  * @property {number} repChange
+ * @property {boolean} [gaveUp] sent home unfinished by the shop, not handed back
  * @property {boolean} boosted
  * @property {boolean} [built] an engine the shop built, delivered well
  * @property {number} peakHp
@@ -305,6 +306,9 @@ export function deliver(c, jobId, v, extra = {}) {
   return withMilestones(leaves ? advanceDay(next) : next);
 }
 
+/** Reputation a car sent home unfinished costs. */
+export const GIVE_UP_REP = 2;
+
 /**
  * Sends a car home unfinished: no pay, and the customer is not pleased.
  *
@@ -313,13 +317,13 @@ export function deliver(c, jobId, v, extra = {}) {
  * @returns {Career}
  */
 export function giveUp(c, jobId) {
-  const rep = Math.max(0, c.rep - 2);
+  const rep = Math.max(0, c.rep - GIVE_UP_REP);
   return advanceDay({
     ...c,
     rep,
     lifts: c.lifts.filter((l) => l.jobId !== jobId),
     working: c.working === jobId ? null : c.working,
-    history: [{ day: c.day, jobId, verdict: /** @type {'fail'} */ ('fail'), paid: 0, repChange: rep - c.rep, boosted: false, peakHp: 0 }, ...c.history].slice(0, 60),
+    history: [{ day: c.day, jobId, verdict: /** @type {'fail'} */ ('fail'), paid: 0, repChange: rep - c.rep, gaveUp: true, boosted: false, peakHp: 0 }, ...c.history].slice(0, 60),
   });
 }
 
