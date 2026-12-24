@@ -833,16 +833,6 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
 }
 
 /**
- * Brings crank torque down to a limit with the calibrated actuator, by bisection on
- * that actuator. The torque comes out of the same physics as every other point: pull
- * spark and the burn phases late, so torque falls AND the exhaust runs hotter; close the
- * throttle and there is less air; cut boost and there is less air and less heat; cut
- * cylinders and some events simply do not fire.
- *
- * @param {object} input
- * @returns {{pt: object, resolved: object, solved: object}}
- */
-/**
  * The crank torque the ECU believes the engine makes, which is what its torque limit holds.
  * A factory torque model works from the air it meters (Bosch ME7/MED17's torque structure:
  * air mass, spark efficiency, lambda), so the oxygen a nitrous kit adds past the air meter is
@@ -858,6 +848,16 @@ function ecuTorqueNm(pt) {
   return crankNm * (pt.maf / (pt.maf + n2oGps * N2O_AIR_EQUIV));
 }
 
+/**
+ * Brings crank torque down to a limit with the calibrated actuator, by bisection on
+ * that actuator. The torque comes out of the same physics as every other point: pull
+ * spark and the burn phases late, so torque falls AND the exhaust runs hotter; close the
+ * throttle and there is less air; cut boost and there is less air and less heat; cut
+ * cylinders and some events simply do not fire.
+ *
+ * @param {object} input
+ * @returns {{pt: object, resolved: object, solved: object, trims?: any}}
+ */
 function limitTorque({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear, mod, limitNm }) {
   const method = cal.torque.method;
   const run = (m) => settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m);
