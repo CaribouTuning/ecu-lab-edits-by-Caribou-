@@ -64,7 +64,7 @@ function SprayFirst({ knockDeg, mixOffPct, rich }) {
 function FuelFirst({ lean, cause }) {
   return (
     <div className={styles.prose} data-testid="fuel-first">
-      <b className={styles.emInk}>Fix the fuelling first.</b> The engine is running {lean ? 'leaner' : 'richer'} than its AFR table asks for (the pull log&apos;s first step: {FIX_PAGE[cause] ?? FIX_PAGE.ve}). The limits below are for the mixture it is getting now; {lean ? 'a lean charge knocks sooner, so they will rise once the fuelling is right, and spark taken out now goes back in' : 'they will move once the fuelling is right'}.
+      <b className={styles.emInk}>Fix the fuelling first.</b> The engine is running {lean ? 'leaner' : 'richer'} than its AFR table asks for (the pull log&apos;s first step: {FIX_PAGE[cause] ?? FIX_PAGE.ve}). The limits below are for the mixture it is getting now; they move, up or down, once the fuelling is right, so do not add or remove spark from them yet.
     </div>
   );
 }
