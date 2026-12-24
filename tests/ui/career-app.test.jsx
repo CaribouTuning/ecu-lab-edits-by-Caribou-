@@ -132,7 +132,7 @@ describe('CAREER in the app', () => {
     fireEvent.click(screen.getByRole('button', { name: /Work on the car/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Sensors' }));
     expect(/** @type {HTMLInputElement} */ (screen.getByLabelText('MAF scalar')).value).toBe('1.05');
-  });
+  }, 20_000); // It mounts the app and solves two cars' breathing: over 4 s here, past the 5 s default on a busy CI machine.
 
   it('keeps the customer’s parts: BUILD is for looking, not changing', async () => {
     render(<EcuLab />);
