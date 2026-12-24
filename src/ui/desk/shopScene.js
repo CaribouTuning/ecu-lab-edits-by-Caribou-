@@ -1,7 +1,7 @@
 /** Your shop, behind the laptop: the room the sandbox happens in. */
 
 import { world as W } from '../tokens.js';
-import { THREE, box, cyl, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
+import { THREE, box, cyl, discard, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
 import { createFloorMirror } from './floorMirror.js';
 import { concreteFloor, realize, roomReflections, shopFilm, carReflections, contactShadow } from './realize.js';
 import { makeCar } from '../world/models/car.js';
@@ -119,12 +119,6 @@ function caster(x, z, r = 0.045) {
 }
 
 /**
- * A station's computer, as a shop has it: a steel workstation on casters with the PC in its
- * cabinet, a worktop at hand height with the control box on it, and the monitor on a column
- * off the back.
- * @param {'dyno'|'stand'|'build'} kind
- */
-/**
  * What the floor's shadow catcher is made of: three's shadow material, with each lamp's shadow
  * fading out toward the edge of its beam as its light does. Without that a shadow running past
  * the beam stops dead, a hard straight edge across the floor.
@@ -215,7 +209,13 @@ function settleMachine(g, moving) {
   settleMeshes(g);
 }
 
-/** @param {'dyno'|'stand'|'build'} kind @param {boolean} [bare] its cabinet is already there (the baked shop's) */
+/**
+ * A station's computer, as a shop has it: a steel workstation on casters with the PC in its
+ * cabinet, a worktop at hand height with the control box on it, and the monitor on a column
+ * off the back.
+ * @param {'dyno'|'stand'|'build'} kind
+ * @param {boolean} [bare] its cabinet is already there (the baked shop's)
+ */
 function makeCart(kind, bare = false) {
   const g = new THREE.Group();
   g.userData.spot = kind;
@@ -616,7 +616,7 @@ function makeEngineStand(at, run, turn) {
     },
     /** @param {import('../world/models/engine.js').EngineSpec} spec @param {boolean} [jolt] */
     setSpec(spec, jolt = false) {
-      if (engine) mount.remove(engine.group);
+      discard(engine?.group);
       engine = makeEngine(spec);
       engine.group.scale.setScalar(1.25);
       // Its back face against the head, hanging at the head's height.
@@ -890,11 +890,6 @@ export function buildShopScene(stage, init) {
     rigging.add(strut([tx, 0.05, tz + 0.4], [-7.78, 0.05, tz + 0.4], 0.08, 0.08, W.engine.hose, { round: true }));
     rigging.add(box(0.14, 0.34, 0.26, W.metalDark, { x: -7.9, y: 0.22, z: tz + 0.4 }));
   };
-  /**
-   * Put the cars in: the one on the dyno and the one up on the lift, each a look (a body
-   * and a colour) or nothing, which leaves the rollers bare or the lift down.
-   * @param {ShopCars} cars
-   */
   // The shadows are drawn again only when something that casts one has moved.
   stage.renderer.shadowMap.autoUpdate = false;
   let shadowDue = 3;
@@ -911,18 +906,23 @@ export function buildShopScene(stage, init) {
       if (m?.isMeshStandardMaterial) m.envMap = carRoom;
     });
   };
+  /**
+   * Put the cars in: the one on the dyno and the one up on the lift, each a look (a body
+   * and a colour) or nothing, which leaves the rollers bare or the lift down.
+   * @param {ShopCars} cars
+   */
   const placeCars = (cars) => {
     shadowDue = 3;
     const rollers = cars.rollers !== false;
     if (baked) baked.stations.dyno.visible = rollers;
     if (!!dyno.userData.rollers !== rollers) {
-      root.remove(dyno);
+      discard(dyno);
       dyno = makeDyno(rollers, { monitor: false, fanZ: FAN_Z, rollerZ: ROLLER_Z, bare: !!baked });
       dyno.position.copy(AT.dyno);
       root.add(dyno);
     }
-    if (dynoCar) root.remove(dynoCar.group);
-    if (liftCar) root.remove(liftCar.group);
+    discard(dynoCar?.group);
+    discard(liftCar?.group);
     rigging.clear();
     dynoCar = cars.dyno ? makeCar({ body: 'gtcoupe', color: 'candy', ...cars.dyno }) : null;
     if (dynoCar) {
