@@ -31,7 +31,7 @@ import { peakMapKpaOf, reachableKpa } from './manifold.js';
 import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
-import { DEFAULT_ECU_HW, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel } from './ecu/context.js';
+import { DEFAULT_ECU_HW, camOf, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel } from './ecu/context.js';
 import { VVT_OPTS } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
@@ -77,6 +77,8 @@ export const FACTORY_KNOCK_MARGIN_DEG = 2;
  * @property {object} mods
  * @property {object} [fuel] the tank's fuel (`tankFuel`), when it is not one of OCTANE_OPTS
  *   by index: a flex-fuel blend. A catalogue preset names its pump fuel by index instead
+ * @property {number} [factoryExhaustRetardDeg] where the factory calibration holds the exhaust
+ *   cam, crank degrees retarded from parked; absent means parked
  * @property {number} [bottomEndRatedRpm] the speed the factory pistons and rods are rated to,
  *   when it is not the published limiter
  */
@@ -911,6 +913,263 @@ export const ENGINE_PRESETS = [
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
+  // ---------------------------------------------------------------------------------
+  // THE GERMAN ENGINES (Porsche, Audi, Mercedes-AMG). Where the stock cam card is published it
+  // is used, converted to 0.050 inch through the model's own lift curve; where it is not, it
+  // is ESTIMATED at what comparable factory direct-injected turbo engines are published with (N54
+  // 184 / 206, FA20DIT 183 / 191, RS 3 190 on the intake), and the comment and the blurb both say
+  // so. Those engines' rated power is held by the factory torque limit, so the estimate shapes the
+  // boost they need for it, not the rating.
+  // Turbo sizes are the catalogue's small and medium: no maker publishes a map for these.
+  {
+    id: '9a1-carrera-s',
+    name: 'Porsche 9A1 3.8 (997.2 Carrera S)',
+    manufacturer: 'Porsche',
+    years: '2009-2012',
+    blurb: 'A 3.8 litre naturally aspirated flat six at 12.5:1 with direct injection: 385 hp at 6500 and a 7500 limit. Big bore, short stroke, and an intake cam that changes both its timing and its lift. Its cam figures are Porsche\'s, read second-hand.',
+    factory: {
+      // 385 hp @ 6500, 310 lb-ft @ 4400, 7500 redline (Porsche, 2011 911 Carrera
+      // specifications, newsroom.porsche.com).
+      crankHp: 385, crankHpRpm: 6500,
+      crankTq: 310, crankTqRpm: 4400,
+      displacementL: 3.80,
+    },
+    engine: {
+      configuration: 'H6',
+      // 102 x 77.5 mm, 12.5:1, 3800 cc (the same sheet).
+      bore: 102, stroke: 77.5,
+      compression: 12.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', // DFI, direct only
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', // bucket tappets, the intake's two-stage
+      // Valves: exhaust 36.1 mm (the cam card's table); intake 41.8 mm (aftermarket catalogue
+      // figure for engine code A101, not a Porsche publication).
+      intakeValveMm: 41.8, exhaustValveMm: 36.1,
+      highCompressionBottomEnd: true, // see the FA20D
+      // Cams: Porsche's engine data for the MA1.01, at 1 mm lift with no clearance and the
+      // phaser parked: intake opens 11 degrees after TDC and closes 59 after BDC, exhaust opens
+      // 50 before BDC and closes 4 before TDC, 11.0 mm lift both. SECOND-HAND: the table is a
+      // forum attachment (rennlist.com, '9A1 vs 9A1 Turbo') that would not open for us and was
+      // read through a search engine's copy. 228 / 226 degrees at 1 mm are 222 / 220 at 0.050
+      // inch, centred 125 after TDC and 117 before it.
+      camDuration: 222, exhaustCamDuration: 220, intakeLiftMm: 11, exhaustLiftMm: 11,
+      iclDeg: 125, lsaDeg: 121,
+      springRate: 72,
+      // Not published (the real manifold switches a resonance flap). FITTED: long enough that power
+      // peaks inside 500 RPM of the rated 6500, which costs 5% of it; at 350 mm the model makes
+      // 393 hp and is still climbing at the limiter.
+      runnerMm: 580,
+      // VarioCam Plus: 40 degrees on the intake cam only (the same table).
+      vvt: 'intake', intakePhaserDeg: 40,
+      redline: 7500,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    parts: { injectorIdx: 1, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: '9a2-carrera',
+    name: 'Porsche 9A2 3.0 (991.2 Carrera)',
+    manufacturer: 'Porsche',
+    years: '2017-2019',
+    blurb: 'Porsche\'s switch to turbocharging: three litres, two small turbos and 10.0:1 where the 9A1 ran 3.8 litres at 12.5:1. Less displacement, less compression, more torque everywhere. Compare it with the 9A1. Its cam timing is an estimate.',
+    factory: {
+      // 370 hp @ 6500, 331 lb-ft @ 1700-5000 (Porsche, 2017 911 Carrera technical specifications).
+      crankHp: 370, crankHpRpm: 6500,
+      crankTq: 331, crankTqRpm: 1700,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 2.98,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'H6',
+      // 91.0 x 76.4 mm, 10.0:1, 2981 cc (carsales.com.au, 'Porsche reveals more turbo 911
+      // details'; Porsche's own sheet rounds the stroke to 76.0, which is not 2981 cc).
+      bore: 91, stroke: 76.4,
+      compression: 10.0,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Cams: NOT PUBLISHED, both durations estimated (above).
+      camDuration: 190, exhaustCamDuration: 198, springRate: 62,
+      // VarioCam Plus on the intake, a phaser on the exhaust from this engine on (carsales, as
+      // above). Ranges not published: the intake's is the 9A1's 40, the exhaust's the usual.
+      vvt: 'dual', intakePhaserDeg: 40,
+      redline: 7500,
+    },
+    induction: {
+      // Two small BorgWarner turbos, one per bank, 13 psi peak on the base Carrera (COBB
+      // Tuning, 'Porsche 991.2 & 718 Tuning Guide'; autozine.org gives 0.9 bar). Peak
+      // published; the shape is fitted.
+      turboOn: true, turbineIdx: 0, compressorIdx: 1,
+      turbineCount: 2,
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 6500 ? 13 : 12)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'audi-25-tfsi',
+    name: 'Audi 2.5 TFSI (RS 3)',
+    manufacturer: 'Audi',
+    years: '2017-2020',
+    blurb: 'Audi\'s turbocharged inline five, firing 1-2-4-5-3: the uneven-sounding odd one out among fours, sixes and eights. One turbo at 1.35 bar on a 10.0:1 bottom end, with a torque plateau from 1700 to 5850 RPM. Cam timing and boost are Audi\'s own figures.',
+    factory: {
+      // 400 PS (394 hp) @ 5850-7000, 480 N·m (354 lb-ft) @ 1700-5850 (Audi, 2017 RS 3 technical
+      // data; Self-Study Program 920273 gives 298 kW and the same bands).
+      crankHp: 394, crankHpRpm: [5850, 7000],
+      crankTq: 354, crankTqRpm: 1700,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 2.48,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'I5',
+      // 82.5 x 92.8 mm, 10.0:1, 2480 cc, four valves, firing 1-2-4-5-3 (Audi of America,
+      // Self-Study Program 920273, 'The Audi 2.5L TFSI EA855 EVO Series Engine', on
+      // static.nhtsa.gov as MC-10127901).
+      bore: 82.5, stroke: 92.8,
+      compression: 10.0,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum',
+      // Port and direct injection; the model runs it direct, which is what carries full load.
+      injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
+      // Cams: Audi's own lift curves (the same programme, p. 13), read off the page: 195 degrees
+      // and 10.7 mm on the intake, 270 and 10 mm on the exhaust's full-load lobe, which the
+      // chart marks at 1 mm lift. At 0.050 inch the curves read 190 and 265, centred 127 degrees
+      // after TDC and 158 before it, the phasers parked.
+      camDuration: 190, exhaustCamDuration: 265, intakeLiftMm: 10.7, exhaustLiftMm: 10,
+      iclDeg: 127, lsaDeg: 142.5, springRate: 62,
+      // 50 degrees of intake advance, 42 of exhaust retard (the same programme, p. 12).
+      vvt: 'dual', intakePhaserDeg: 50, exhaustPhaserDeg: 42,
+      redline: 7100,
+    },
+    induction: {
+      // 19.6 psi (1.35 bar) maximum, one turbo (the same programme). Peak published, shape fitted.
+      turboOn: true, turbineIdx: 1, compressorIdx: 1,
+      // Eased off past 5500, where the charge would otherwise heat into the ECU's intake limit.
+      boost: [0, 12, 17, 19.6, 19.6, 19, 17.5, 17],
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // Parked, the full-load exhaust lobe opens 110 degrees before bottom dead centre and throws
+    // the expansion away; the 42 degree phaser is there to bring it back. Audi's own schedule is
+    // not published: held near the end of its range everywhere, an ESTIMATE.
+    factoryExhaustRetardDeg: 40,
+  },
+  {
+    id: 'audi-40-tfsi',
+    name: 'Audi 4.0 TFSI (C7 S6)',
+    manufacturer: 'Audi',
+    years: '2013-2018',
+    blurb: 'A 4.0 litre V8 with both turbos inside the vee, in the S6\'s mild state of tune. Low boost and a torque plateau from 1400 RPM: the same family as the RS 6 engine, and a lot of room before you reach it. Its cam timing is an estimate.',
+    factory: {
+      // 420 hp @ 5500-6400, 406 lb-ft @ 1400-5200 (Audi of America, 2013 S6 technical
+      // specifications).
+      crankHp: 420, crankHpRpm: [5500, 6400],
+      crankTq: 406, crankTqRpm: 1400,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 3.99,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'V8',
+      // 84.5 x 89.0 mm, 10.5:1, 3993 cc. Audi publishes no limiter; owners report 6500.
+      bore: 84.5, stroke: 89,
+      compression: 10.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
+      // Cams: NOT PUBLISHED, both durations estimated (above).
+      camDuration: 190, exhaustCamDuration: 198, springRate: 58,
+      // Phasers on all four cams; 50 degrees is what Audi gives this engine's successor (Self-
+      // Study Program 920493, the EA825), the exhaust's left at the model's usual.
+      vvt: 'dual', intakePhaserDeg: 50,
+      redline: 6500,
+    },
+    induction: {
+      // Two twin-scroll turbos, one per bank. Audi publishes no boost figure for the S6 tune, so
+      // the whole curve is fitted; the A8's same 420 hp tune is reported at 12.3 psi peak.
+      turboOn: true, turbineIdx: 0, compressorIdx: 0,
+      turbineCount: 2,
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 5500 ? 12 : r < 6500 ? 11 : 9)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'm156',
+    name: 'Mercedes-AMG M156 (E 63 AMG)',
+    manufacturer: 'Mercedes-AMG',
+    years: '2007-2009',
+    blurb: 'AMG\'s first in-house engine: 6.2 litres, no turbos, 11.3:1 and a 7200 RPM limit, built by hand. The C 63 ran the same engine held back to 451 hp. Its cam durations are a cam grinder\'s, read second-hand.',
+    factory: {
+      // 507 hp @ 6800, 465 lb-ft @ 5200 (2007 E 63 and CLS 63; Wikipedia, 'Mercedes-Benz M156
+      // engine'). The C 63's 451 hp is the same engine held back at the factory; on the stock cams
+      // below the model makes the E 63's figure, so that is the car this preset is.
+      crankHp: 507, crankHpRpm: 6800,
+      crankTq: 465, crankTqRpm: 5200,
+      displacementL: 6.21,
+    },
+    engine: {
+      configuration: 'V8',
+      // 102.2 x 94.6 mm, 11.3:1, 6208 cc, 7200 RPM limit (Mercedes-Benz technical data).
+      bore: 102.2, stroke: 94.6,
+      compression: 11.3,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      // Four valves, 40 mm intake and 34 mm exhaust, on bucket tappets.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', intakeValveMm: 40, exhaustValveMm: 34,
+      // Cams: Web Cam's figures for the stock cams, 215 / 213 degrees at 0.050 inch, 11.9 /
+      // 11.05 mm lift. SECOND-HAND: quoted by an owner (mbworld.org, 'Camshaft lifts over .500
+      // M156/M159'), a page that would not open for us and was read through a search engine's copy.
+      camDuration: 215, exhaustCamDuration: 213, intakeLiftMm: 11.9, exhaustLiftMm: 11.05, springRate: 66,
+      // Not published. FITTED: it puts the peak at the rated 6800.
+      runnerMm: 375,
+      // Phasers on all four cams, up to 42 crank degrees (starmagazine.mbca.org, 'Today's
+      // Technology', read the same way).
+      vvt: 'dual', intakePhaserDeg: 42, exhaustPhaserDeg: 42,
+      redline: 7200,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    parts: { injectorIdx: 1, exhaustDiaIdx: 3, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'm177',
+    name: 'Mercedes-AMG M177 (C 63 S)',
+    manufacturer: 'Mercedes-AMG',
+    years: '2015-2018',
+    blurb: 'The M156\'s replacement: two thirds of the displacement, two turbos inside the vee, and more power and far more torque everywhere. Put the two side by side to see what turbocharging did to the V8. Its cam timing is an estimate.',
+    factory: {
+      // 503 hp @ 5500-6250, 516 lb-ft @ 1750-4500 (Mercedes-Benz USA, 2017 Mercedes-AMG
+      // C 63 S press information).
+      crankHp: 503, crankHpRpm: [5500, 6250],
+      crankTq: 516, crankTqRpm: 1750,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 3.98,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'V8',
+      // 83.0 x 92.0 mm, 10.5:1, 3982 cc (Mercedes-AMG technical data), 7000 RPM limit.
+      bore: 83, stroke: 92,
+      compression: 10.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
+      // Cams: NOT PUBLISHED, both durations estimated (above).
+      camDuration: 190, exhaustCamDuration: 198, springRate: 60,
+      // Phasers on both sides, 40 crank degrees each (Mercedes-Benz, M177 'Introduction into
+      // Service Manual').
+      vvt: 'dual', intakePhaserDeg: 40, exhaustPhaserDeg: 40,
+      redline: 7000,
+    },
+    induction: {
+      // Two turbos inside the vee, one per bank, 1.2 bar (17 psi) maximum charge pressure
+      // (Wikipedia, 'Mercedes-Benz M176/M177/M178 engine'). Peak reported, shape fitted.
+      turboOn: true, turbineIdx: 0, compressorIdx: 1,
+      turbineCount: 2,
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 5500 ? 17 : r < 6500 ? 16 : 14)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
 ];
 
 /**
@@ -1054,6 +1313,9 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing });
   const schedule = factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
   if (schedule) ecu.vvt.intakeTarget = { ...ecu.vvt.intakeTarget, z: schedule };
+  if (preset.factoryExhaustRetardDeg) {
+    ecu.vvt.exhaustTarget = { ...ecu.vvt.exhaustTarget, z: ecu.vvt.exhaustTarget.z.map((row) => row.map(() => preset.factoryExhaustRetardDeg)) };
+  }
   // A factory turbo engine rated as a torque plateau holds its rating with the engine computer's
   // torque limit, trimming boost as BMW's and VW's do: the rated torque, and above the plateau the
   // rated power at each speed. The hardware could make more (docs/realism.md); raising the limit is
@@ -1200,7 +1462,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       rpm, mapKpa: kpa, empKpa, intakeK: chargeK, airChargeG,
       burnedFuelG: Math.min(deliveredFuelG, airChargeG / fuel.stoich), fuelMassG: deliveredFuelG, lambda, fuel,
       derived: kit ? { ...derived, evapInCylinder: kit.evapInCylinder } : derived,
-      ...(camAt ? { cam: { intakeAdvDeg: camAt(rpm, kpa) } } : {}),
+      ...(camAt ? { cam: camOf(camAt, rpm, kpa) } : {}),
     });
     return { safe: knockLimitedSpark(cyc) - FACTORY_KNOCK_MARGIN_DEG, mbt: mbtFromBurn(cyc.burnDeg) };
   };
@@ -1487,9 +1749,10 @@ export const CUSTOM_ENGINE_LIMITS = Object.freeze({
   intakePortCfm: { min: 120, max: 420, step: 1, unit: 'cfm' },
   exhaustPortCfm: { min: 90, max: 330, step: 1, unit: 'cfm' },
   // Lobe separation: aftermarket cams are ground 104-118 degrees, OEM ones wider (Nissan's
-  // VQ35DE Rev-Up 126, its phasers parked). Installed
+  // VQ35DE Rev-Up 126, its phasers parked; the RS 3 five-cylinder 142.5, its exhaust phaser
+  // parked 42 degrees early). Installed
   // intake centreline: about four degrees before the separation is the usual install.
-  lsaDeg: { min: 100, max: 128, step: 0.5, unit: '°' },
+  lsaDeg: { min: 100, max: 145, step: 0.5, unit: '°' },
   iclDeg: { min: 96, max: 130, step: 0.5, unit: '°' },
   runnerMm: { min: 100, max: 900, step: 5, unit: 'mm' },
   // Long-tube header primaries: 24-36 inches is the usual run, 1.5-2 inch tube.
@@ -1573,7 +1836,7 @@ export function validateCustomEngine(spec) {
     estimated,
     assumed,
     engine: {
-      configuration: /** @type {'I4'|'I6'|'V6'|'V8'} */ (spec.configuration),
+      configuration: /** @type {'I4'|'I5'|'I6'|'V6'|'V8'|'H4'|'H6'} */ (spec.configuration),
       bore: /** @type {number} */ (bore), stroke: /** @type {number} */ (stroke),
       compression: /** @type {number} */ (compression),
       blockMaterial: /** @type {'Cast Iron'|'Aluminum'} */ (material(spec.blockMaterial)),

@@ -54,7 +54,7 @@ const WHEEL_STYLES = {
 
 /**
  * @typedef {object} EngineBay
- * @property {string} [layout] I4, I6, V6, V8, H4 or H6 (drawn as the flat bay), or flat
+ * @property {string} [layout] I4, I5, I6, V6, V8, H4 or H6 (drawn as the flat bay), or flat
  * @property {boolean} [turbo]
  * @property {boolean} [supercharger]
  * @property {boolean} [intercooler]
@@ -86,8 +86,8 @@ function makeEngineBay(e, width, len) {
     g.add(box(0.36, 0.22, len * 0.55, cast, { y: 0.12, edge: false }));
     for (const s of [-1, 1]) g.add(box(0.26, 0.2, len * 0.5, W.metalLight, { x: s * 0.32, y: 0.12, edge: false }));
   } else {
-    g.add(box(0.36, 0.34, len * (layout === 'I6' ? 0.7 : 0.5), cast, { y: 0.17, edge: false }));
-    g.add(box(0.34, 0.1, len * (layout === 'I6' ? 0.66 : 0.46), W.metalLight, { y: 0.39, edge: false }));
+    g.add(box(0.36, 0.34, len * (layout === 'I6' ? 0.7 : layout === 'I5' ? 0.6 : 0.5), cast, { y: 0.17, edge: false }));
+    g.add(box(0.34, 0.1, len * (layout === 'I6' ? 0.66 : layout === 'I5' ? 0.56 : 0.46), W.metalLight, { y: 0.39, edge: false }));
   }
   // Coloured fluid bottles and the battery, always there.
   g.add(box(0.14, 0.12, 0.1, W.toolYellow, { x: bw / 2 + 0.05 - 0.3, y: 0.12, z: len / 2 - 0.15, edge: false }));

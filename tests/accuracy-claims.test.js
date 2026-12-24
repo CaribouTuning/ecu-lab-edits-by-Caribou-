@@ -80,7 +80,8 @@ describe('the known approximations are the size the pages say', () => {
   it('turbo spool: from 1% over to 24% under the rated torque at 1500-2000 RPM, where the real engine makes it', () => {
     // Each maker publishes a flat torque plateau from a stated RPM; below 2000 RPM that is
     // the real engine's torque wherever the plateau has begun.
-    const plateauFrom = { n54: 1400, 'b58-m0': 1380, 'b58-m1': 1800, 'ea888-gti': 1500, 'ea888-r': 1800 };
+    const plateauFrom = { n54: 1400, 'b58-m0': 1380, 'b58-m1': 1800, 'ea888-gti': 1500, 'ea888-r': 1800,
+      '9a2-carrera': 1700, 'audi-25-tfsi': 1700, 'audi-40-tfsi': 1400, m177: 1750 };
     const deficits = [];
     for (const { preset, pull, boosted } of PRESETS) {
       if (!boosted) continue;

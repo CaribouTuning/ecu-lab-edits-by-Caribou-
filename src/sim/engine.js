@@ -230,7 +230,7 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} EngineConfig
- * @property {'I4'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
+ * @property {'I4'|'I5'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
  * @property {number} bore mm
  * @property {number} stroke mm
  * @property {number} compression static compression ratio

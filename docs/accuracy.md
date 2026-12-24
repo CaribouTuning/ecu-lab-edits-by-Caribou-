@@ -15,7 +15,7 @@ source, and the weaker sources are marked as such.
 
 | Test | What it holds the model to |
 |---|---|
-| `tests/presets.test.js` | Each of the seventeen factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
+| `tests/presets.test.js` | Each of the twenty-three factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
 | `tests/benchmark.test.js` | Everything else a dyno sheet or a textbook would show about those pulls — mixture, timing, fuel per horsepower, air per horsepower, exhaust temperature, cylinder pressure, load per litre, friction — sits inside the range real gasoline engines run in, and boost pays roughly what it does on a real engine. |
 | `tests/physics-invariants.test.js` | Laws checked on 1,500 random operating points and 120 random builds: energy (no cycle beats the ideal Otto cycle), units (hp = torque × RPM ÷ 5252, airflow, mixture and mean pressures agree), and every lever pulls the right way (octane, boost, intercooling, compression, MBT, retard, mixture, knock, and boost never falling as more is asked for). |
 | `tests/consistency-fuzz.test.js` | On 40 random builds, the TUNE advisor, the dyno pull log and LIVE tell the same story, and following the advice clears the knock it reports. |
@@ -55,6 +55,12 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.438 | 11.0 | 699 | 81 | 14.4 |
 | Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
 | Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 298 hp / 291 lb-ft | 6000 / 6000 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
+| Porsche 9A1 3.8 (997.2 Carrera S) | 385 hp / 310 lb-ft | 367 hp / 329 lb-ft | 6500 / 7000 | 0.842 | 31.9° | 0.447 | 10.8 | 711 | 81 | 14.8 |
+| Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6100 | 0.795 | 23.7° | 0.481 | 10.7 | 743 | 87 | 18.9 |
+| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 395 hp / 354 lb-ft | 5850–7000 / 6900 | 0.790 | 17.6° | 0.501 | 10.3 | 796 | 93 | 24.3 |
+| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5600 | 0.798 | 21.6° | 0.483 | 10.6 | 736 | 86 | 17.3 |
+| Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 519 hp / 504 lb-ft | 6800 / 6800 | 0.843 | 32.3° | 0.467 | 10.4 | 748 | 71 | 13.8 |
+| Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5500 | 0.796 | 15.9° | 0.482 | 10.7 | 751 | 92 | 22.1 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
@@ -91,6 +97,26 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   MGT2259S compressors, sized from their published inducers; the boost targets from owners'
   logs), and the factory torque limit holds their ratings, as the drive-by-wire ECUs do. The
   EJ257 runs the rich full-throttle fuel owners report from Subaru's map (about 11.0 at the top).
+- **The German engines.** What is published and what is not:
+
+  | Engine | Cam timing | Boost |
+  |---|---|---|
+  | Porsche 9A1 3.8 | Porsche's table at 1 mm lift, read second-hand (the page would not open) | none |
+  | Porsche 9A2 3.0 | **estimate** | 13 psi peak (COBB Tuning), shape fitted |
+  | Audi 2.5 TFSI | Audi's lift curves (Self-Study Program 920273) | 1.35 bar peak (Audi), shape fitted |
+  | Audi 4.0 TFSI (S6) | **estimate** | not published, fitted |
+  | AMG M156 | Web Cam's stock figures, read second-hand (the page would not open) | none |
+  | AMG M177 | **estimate** | 1.2 bar peak (Wikipedia), shape fitted |
+
+  The estimates are 190° / 198° at 0.050 in, among the published figures of other factory
+  direct-injected turbo engines. On the torque-limited engines the limit holds the rating, so a
+  match there says the engine can make it, not that the cam is right. They hold their torque on
+  about 7 psi (9A2), 5 (S6) and 11 (M177), less than the real engines are reported to run: the
+  model fills better per psi. The 9A2, RS 3 and M177 reach their torque plateau by about 2500 RPM
+  where the makers say 1700–1750. The 9A1's runners are fitted (580 mm) so that it peaks inside
+  500 RPM of the rated 6500; it reads 5% low on power for it. The M156 is the E 63's 507 hp
+  version: on its stock cams the model makes that, not the 451 hp Mercedes held the C 63 to. The
+  RS 3's exhaust cam is held 40° retarded by an estimated factory schedule.
 - **The VQ35DE Rev-Up makes 5% under its 300 hp** (285) on its published cams; it read 4.7%
   under before the blowdown began from the seat's pressure.
 

@@ -18,6 +18,7 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { clamp, curveAt, groupRuns, interp1 } from './math.js';
 import { evaluatePoint, portKitBlend, stagedPortShare } from './point.js';
 import { wearEffects } from './damage.js';
+import { camOf } from './ecu/context.js';
 import { setupCause } from './ecu/fuelCauses.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
@@ -560,7 +561,7 @@ export function calibrationAdvice({
       ...inductionAt(rpm, mapKpa),
       veVal, veActualVal: kit ? (veActualVal ?? veVal) * kit.veScale : veActualVal, timingVal, afrCommanded,
       // Where the phaser holds the intake cam here: it sets effective compression.
-      ...(camAt ? { cam: { intakeAdvDeg: camAt(rpm, mapKpa) } } : {}),
+      ...(camAt ? { cam: camOf(camAt, rpm, mapKpa) } : {}),
       fuel, mods: { ...mods, turboFitted: turboOn }, mafScalar, mafErrorBase,
       injectorCc, ecuInjectorCc, derived: kit ? kit.derived : derived, compressor,
       turbine: turboOn ? turbine : null, exhaustDia,

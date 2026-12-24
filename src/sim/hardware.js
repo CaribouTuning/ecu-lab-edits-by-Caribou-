@@ -8,15 +8,17 @@ import { clamp } from './math.js';
 /**
  * Cylinder count per configuration.
  *
+ * I5 is the inline five (Audi's 2.5 TFSI): one bank, a firing every 144 degrees.
+ *
  * H4 and H6 are horizontally opposed ("boxer") engines: two banks lying flat, each
  * cylinder facing its twin across the crank (Subaru's EJ and FA fours, Porsche's flat
  * sixes). For everything the physics computes per bank (cam bearings, heads, exhaust
  * collectors, runner distribution) a boxer is a two-bank engine like a V; see `bankCount`.
  */
-export const CYL_COUNT = { I4: 4, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
+export const CYL_COUNT = { I4: 4, I5: 5, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
 
 /** Selectable engine configurations. */
-export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8', 'H4', 'H6'];
+export const CONFIG_OPTS = ['I4', 'I5', 'I6', 'V6', 'V8', 'H4', 'H6'];
 
 /**
  * How many cylinder banks (heads) a layout has: one for an inline, two for a V or a boxer.
@@ -46,7 +48,7 @@ export function bankCount(configuration) {
 // bearing sheet, DSPORT/Tomei), and Porsche's water-cooled flat sixes seven, the count
 // the same rule gives a six (an inference from the layout, not a sourced figure for the
 // 9A1/9A2: Porsche's own parts listings count shells, not journals).
-export const MAIN_BEARINGS = { I4: 5, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
+export const MAIN_BEARINGS = { I4: 5, I5: 6, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
 
 /** Main bearing count treated as the calibration baseline (the stock V6). */
 export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
@@ -57,7 +59,9 @@ export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
  * An I6 is balanced in both primary and secondary order and needs none — its genuine
  * mechanical advantage. A cross-plane V8 and a 60-degree V6 likewise, and a boxer: each
  * piston's twin moves opposite it, so its primary and secondary forces cancel and only a
- * small rocking couple is left, which no production flat four or six balances out. An I4 above ~1.8 L
+ * small rocking couple is left, which no production flat four or six balances out. An
+ * inline five's primary and secondary forces cancel too, leaving a rocking couple that Audi
+ * carries without a balance shaft. An I4 above ~1.8 L
  * has enough secondary imbalance that manufacturers fit counter-rotating shafts; the
  * EA888.3 has two. They cost real friction — see FMEP_BALANCE_SHAFT_FRAC.
  *
