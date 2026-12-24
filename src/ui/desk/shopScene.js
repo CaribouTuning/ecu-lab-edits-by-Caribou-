@@ -734,7 +734,7 @@ export function buildShopScene(stage, init) {
       lead.castShadow = true;
       trolley.add(lead);
       // The clamp on the post, and the one at the free end.
-      [[path[0], 0], [path[path.length - 1], 0.5]].forEach(([[x, y, z], ry]) => {
+      [{ at: path[0], ry: 0 }, { at: path[path.length - 1], ry: 0.5 }].forEach(({ at: [x, y, z], ry }) => {
         const jaw = new THREE.Group();
         jaw.add(box(0.022, 0.012, 0.075, W.plastic, { y: 0.008, mat, edge: false }));
         jaw.add(box(0.02, 0.012, 0.075, W.plastic, { y: -0.008, mat, edge: false }));
