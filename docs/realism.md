@@ -145,8 +145,13 @@ breathing turns on it, so this is not yet evidence against the physics.
   stock timing carries its own margin), and the measured knock-limit-against-speed curves are in paywalled
   papers. Best-power timing (about 30–31° up top) caps what a table can usefully hold, so the leniency
   mostly cannot reach a tune.
-- **LR4 on 87**: the physics puts its knock limit up to 5° under GM's most advanced LR4 cell, where the LM7,
-  the same engine with 9 mm more stroke, has 3.5° in hand.
+- **LR4 on 87, one calibration of the three.** The physics' knock limit is 3.5–5.4° under GM's most
+  advanced LR4 spark from 1600 to 3200 rpm, but that spark is one image, the 2002 manual-gearbox truck
+  (OS 12212156), 12° ahead of the other two at the same air (28° against 16° at 2000 rpm, 0.60 g).
+  Against the mean of the three the limit has 1.2–3.3° in hand there and 6–12° above 3600 rpm. The
+  manual's figure is also up to 5° past the model's best-power timing, where spark makes no more
+  torque, and GM relies on the knock sensor to pull it back to the low-octane table. No knock
+  constant was moved for it: raising it enough would loosen the high-rpm limit above further.
 - **Low-speed part load.** At 1000–2000 rpm and mid load, GM runs 3–5° under the game's spark on every
   LS family, more toward idle. The burn's speed dependence is not the cause: MIT's
   [2.61 lecture notes](https://web.mit.edu/2.61/www/Lecture%20notes/Lec.%2009%20SI%20engine%20combustion%20I.pdf)
