@@ -43,6 +43,7 @@ import { CareerBar } from './career/CareerBar.jsx';
 import { nextStep, spotOf } from './flow.js';
 import { evaluateJob, gradeChecks } from './career/evaluate.js';
 import { ChallengeBar } from './challenges/ChallengeBar.jsx';
+import { customerCar } from './career/cars.js';
 import { challengeById } from './challenges/challenges.js';
 import { jobById } from './career/jobs.js';
 import { canReadCareer, deliver, pageUnlocked, reviveCareer, sectionUnlocked, storeCar, trainingFor } from './career/shop.js';
@@ -981,17 +982,26 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     (async () => {
       const s = await loadSandbox();
       if (cancelled) return;
-      if (s) dispatch({ type: ACTIONS.RESTORE_SANDBOX, build: s.build, tune: s.tune });
+      if (s) {
+        // A challenge that was running goes on, in its own conditions (a mile up, its fuel).
+        const c = s.challenge ? challengeById(s.challenge) : undefined;
+        const its = c && customerCar(c.car, 'sandbox').session;
+        dispatch({
+          type: ACTIONS.RESTORE_SANDBOX, build: s.build, tune: s.tune,
+          ...(c && its && { session: { challenge: c.id, env: its.env, faults: its.faults, liveAux: its.liveAux } }),
+        });
+      }
       setSandboxLoaded(true);
     })();
     return () => { cancelled = true; };
   }, [dispatch]);
   const sandboxBench = mode === 'sandbox' ? { build, tune } : sandboxStash;
+  const sandboxChallenge = mode === 'sandbox' ? session.challenge : sandboxStash?.session?.challenge;
   useEffect(() => {
     if (!sandboxLoaded || !sandboxBench || sandboxBench.build.engineReady === false) return undefined;
-    const t = setTimeout(() => { saveSandbox(sandboxBench); }, 600);
+    const t = setTimeout(() => { saveSandbox({ build: sandboxBench.build, tune: sandboxBench.tune, challenge: sandboxChallenge }); }, 600);
     return () => clearTimeout(t);
-  }, [sandboxLoaded, sandboxBench?.build, sandboxBench?.tune]); // eslint-disable-line react-hooks/exhaustive-deps -- saves when the bench's build or tune changes, not when the wrapper object is rebuilt
+  }, [sandboxLoaded, sandboxBench?.build, sandboxBench?.tune, sandboxChallenge]); // eslint-disable-line react-hooks/exhaustive-deps -- saves when the bench's build, tune or challenge changes, not when the wrapper object is rebuilt
 
   // Career state is written back whenever it moves. A save call inside `doRun` could
   // not cover the pin: pinning is a dispatch like any other and has no natural "and now

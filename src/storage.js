@@ -180,7 +180,7 @@ export const SANDBOX_SAVE_VERSION = 1;
 
 /**
  * Reads SANDBOX's saved engine and tables.
- * @returns {Promise<{build: object, tune: object}|null>} the save, or null if there is none,
+ * @returns {Promise<{build: any, tune: any, challenge?: string}|null>} the save, or null if there is none,
  *   it is unreadable, or it is from a version this build cannot read
  */
 export async function loadSandbox() {
@@ -194,7 +194,7 @@ export async function loadSandbox() {
     if (!raw) return null;
     const s = JSON.parse(raw);
     if (s?.v !== SANDBOX_SAVE_VERSION || !s.build || !s.tune) return null;
-    return { build: s.build, tune: s.tune };
+    return { build: s.build, tune: s.tune, ...(typeof s.challenge === 'string' && { challenge: s.challenge }) };
   } catch {
     return null;
   }
@@ -202,13 +202,13 @@ export async function loadSandbox() {
 
 /**
  * Writes SANDBOX's engine and tables. Best-effort: a failure never interrupts play.
- * @param {{build: object, tune: object}} sandbox
+ * @param {{build: object, tune: object, challenge?: string|null}} sandbox `challenge`: the id of the one running, if any
  * @returns {Promise<boolean>}
  */
-export async function saveSandbox({ build, tune }) {
+export async function saveSandbox({ build, tune, challenge = null }) {
   try {
     // A selection is where the player's cursor was, not part of the calibration.
-    const raw = JSON.stringify({ v: SANDBOX_SAVE_VERSION, build, tune: { ...tune, selection: null } });
+    const raw = JSON.stringify({ v: SANDBOX_SAVE_VERSION, build, tune: { ...tune, selection: null }, ...(challenge && { challenge }) });
     switch (storageBackend()) {
       case 'artifact': await window.storage.set(SANDBOX_KEY, raw); return true;
       case 'local': localStorage.setItem(SANDBOX_KEY, raw); return true;
