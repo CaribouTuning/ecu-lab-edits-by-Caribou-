@@ -46,7 +46,7 @@ function FindYourWay() {
           { at: '[data-tour="nav-dyno"]', text: <><K>DYNO</K>: measures it. Nothing is known until you pull.</> },
           { at: '[data-tour="strip-last-pull"]', text: 'Your last pull’s peak power, always in view.' },
         ]}
-        caption="The real frame around every screen. The engine stand runs the engine in real time; the LEARN app teaches tuning a page at a time; in CAREER you run a tuning shop of your own."
+        caption="The real frame around every screen. LIVE runs the engine in real time; the LEARN app teaches tuning a page at a time; in CAREER you run a tuning shop of your own."
       >
         <div style={{ height: 290, display: 'flex', flexDirection: 'column' }}>
           <AppShell route={{ view: 'app', tab: 'tune', section: 'airflow' }} onNavigate={() => {}} onTutorial={() => {}} onRepair={() => {}}>
