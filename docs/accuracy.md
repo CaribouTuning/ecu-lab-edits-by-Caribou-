@@ -180,14 +180,16 @@ the model.
 
 Known limits of the air model, measured:
 
-- **Cam swaps on the VQ engines pay less than real ones: nothing at all, today.** On published cam swaps the LS1
-  checks out: GM's 196/201 to a 224/228 grind with the rev limit at 6500 gains 10.5% here,
-  where cam-only swaps on stock LS1s measure about 9–10%. A VQ35DE Rev-Up
-  *loses* about 1% from a cam 14° longer (with its phasers, runners and separation held), where MotoIQ's JWT C2 test on a VQ35DE measured 6% (13.3 whp, losing up to
-  6 whp below 4400 RPM, which the model also does). Its stock intake already fills the cylinder to
-  about 102% at 6500 RPM, so the later closing only returns charge below 5000 and has nothing left
-  to win above. That is the airflow curve's shape (#15), not the cam. The career's NA builds are
-  set from what the model gives.
+- **Cam swaps gain the right way, and on the VQ about half as much as a real one.** On published cam
+  swaps the LS1 checks out: GM's 196/201 to a 224/228 grind with the rev limit at 6500 gains 10.5%
+  here, where cam-only swaps on stock LS1s measure about 9-10%. MotoIQ's JWT C2 test (261 degrees
+  advertised, 0.456 inch lift) was on the earlier VQ35DE, whose stock cam is about 208 degrees at
+  0.050 inch: it gained 13.3 whp up top and lost up to 6 whp below 4400 RPM. The same swap here loses
+  the same low down and gains about 6-8 whp near 7000 (`tests/published-dyno.test.js`). The Rev-Up
+  already has a 218 degree cam, so duration alone, with its lift, runners and phasers held, buys it
+  nothing: its stock intake fills the cylinder to about 100% at 6500 RPM, which its 300 hp rating
+  needs, and its power peak sits some 400 RPM above Nissan's. That is the airflow curve's shape
+  (#15). The career's NA builds are set from what the model gives.
 - **Headers** gain about 1% on the stock VQ35DE where dynos measure 3–6%, and their primary
   length moves its torque peak little: its cam has almost no overlap for the suction wave to
   work through. On a cammed LS1 (25° of overlap) long tubes gain 1.5–2 VE points and longer

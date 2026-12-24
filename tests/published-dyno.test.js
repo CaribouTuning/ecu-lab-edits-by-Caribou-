@@ -64,3 +64,23 @@ describe('stock truck engines against published engine-dyno tests', () => {
     expect(boosted / na).toBeLessThan(1.80);
   });
 });
+
+describe('a cam swap on the VQ35DE, against MotoIQ\'s JWT C2 test', () => {
+  // motoiq.com, 'Project 350Z: Testing Jim Wolf Technology C2 Camshafts': 261 degrees advertised
+  // and 0.456 in (11.6 mm) lift, in place of the earlier DE's cam (about 208 at 0.050 in).
+  // Measured: +13.3 whp up top, up to 6 whp lost below 4400 RPM.
+  const { engineConfig } = S.applyPreset(S.presetById('vq35de-revup'));
+  const stock = { camDuration: 208, exhaustCamDuration: 208 };
+  const early = { ...engineConfig, ...stock, manifoldCam: stock, intakeLiftMm: 9.5, exhaustLiftMm: 9.3 };
+  const pull = (over) => S.buildRig({ preset: 'vq35de-revup', build: { engineConfig: { ...early, ...over } } }).pull(100).points;
+  const near = (points, rpm) => points.reduce((a, p) => (Math.abs(p.rpm - rpm) < Math.abs(a.rpm - rpm) ? p : a)).hp;
+
+  it('gives up a little below 4400 RPM and gains up top', () => {
+    const before = pull({});
+    const after = pull({ camDuration: 226, exhaustCamDuration: 226, intakeLiftMm: 11.6, exhaustLiftMm: 11.6 });
+    const low = near(after, 3500) - near(before, 3500);
+    expect(low).toBeLessThan(0);
+    expect(low).toBeGreaterThan(-12);
+    expect(near(after, 6900) - near(before, 6900)).toBeGreaterThan(4);
+  });
+});
