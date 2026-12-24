@@ -90,6 +90,39 @@ const REGULAR_87 = FUEL_CHOICES.findIndex((f) => f.label === '87');
 /** @type {Preset[]} */
 export const ENGINE_PRESETS = [
   {
+    id: 'vq35de',
+    name: 'Nissan VQ35DE',
+    manufacturer: 'Nissan',
+    years: '2003-2005',
+    blurb: 'The first 350Z engine: shorter cams and longer runners than the Rev-Up that followed, so it pulls harder low down and runs out sooner. The one most Z cam tests were done on.',
+    factory: {
+      crankHp: 287, crankHpRpm: 6200,   // 287 hp @ 6200 rpm
+      crankTq: 274, crankTqRpm: 4800,   // 274 lb-ft @ 4800 rpm
+      displacementL: 3.50,
+    },
+    engine: {
+      configuration: 'V6',
+      bore: 95.5, stroke: 81.4, compression: 10.3,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Cams, measured, from Jim Wolf Technology's spec card (see vq35de-revup): Nissan's 240
+      // exhaust / 238 intake degrees are 205.5 at 0.050 inch (206 here), 0.377 in lift, the intake centred
+      // 125 degrees after TDC and the exhaust 112 before it, the phaser parked.
+      camDuration: 206, exhaustCamDuration: 206, intakeLiftMm: 9.57, exhaustLiftMm: 9.57, springRate: 60,
+      iclDeg: 125, lsaDeg: 118.5,
+      // Valves as the Rev-Up's; ports this head's own on a flow bench (the vq35hr's source).
+      intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
+      // No measured length was found. This one meets Nissan's 287 hp, and with it Jim Wolf's C2
+      // cams gain what MotoIQ measured on the same parts (tests/published-dyno.test.js).
+      runnerMm: 480,
+      vvt: 'intake', // continuous on the intake cam only (CVTCS)
+      redline: 6600,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
     id: 'vq35de-revup',
     name: 'Nissan VQ35DE Rev-Up',
     manufacturer: 'Nissan',
@@ -112,18 +145,20 @@ export const ENGINE_PRESETS = [
       // DOHC, four valves, direct-acting buckets with shims (Nissan parts list: intake valve
       // shim buckets; Tomei: 'conventional direct-acting valve train').
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
-      // Cams: Nissan quotes the Rev-Up's (and the HR's) valve timing as 248 / 248 degrees with
-      // 10.5 mm lift (maxima.org, 'VQ OEM and Aftermarket Cam data'), where the earlier DE's
-      // 238 / 240 is the same cam as 208 / 208 at 0.050 inch (my350z.com, 'VQ35 Camshaft Spec
-      // Thread').
-      camDuration: 218, exhaustCamDuration: 218, intakeLiftMm: 10.5, exhaustLiftMm: 10.5, springRate: 60,
+      // Cams, measured, from Jim Wolf Technology's spec card for the VQ35 (jimwolftechnology.com,
+      // cam_spec_card_vq35_incl_revup.pdf, 'Stock to compare'): Nissan's 248 / 248 degrees are
+      // 214 at 0.050 inch over the stock lash, 0.417 in lift, both lobes centred 126 degrees from
+      // TDC with the phasers parked.
+      camDuration: 214, exhaustCamDuration: 214, intakeLiftMm: 10.59, exhaustLiftMm: 10.59, springRate: 60,
+      iclDeg: 126, lsaDeg: 126,
       // Valves 37.0-37.3 / 31.2-31.5 mm (engine-specs.net, from Nissan's service data; Ferrea's
       // stock-size exhaust valve is 31.35). Ports: no Rev-Up head on a bench was found, so the
       // earlier DE head's 283 / 185 cfm (the vq35hr's source), which the Rev-Up's is no worse than.
       intakeValveMm: 37.15, exhaustValveMm: 31.35, intakePortCfm: 283, exhaustPortCfm: 185,
-      // The runner length that puts both of Nissan's published peaks where it rates them; no
-      // measured total was found (the Rev-Up's upper half alone is about 150 mm).
-      runnerMm: 400,
+      // No measured runner length was found (the Rev-Up's upper half alone is about 150 mm; its
+      // manifold is shorter than the earlier DE's). This one puts the engine's power within 2% of
+      // Nissan's, on the cam card above, and its flat top at the 6400 RPM Nissan rates it at.
+      runnerMm: 415,
       // Phasers on both cams, hydraulic on the intake and electromagnetic on the exhaust (Ward's
       // Auto; Nissan's CVTCS). Their range is not published: the model's usual (ecu/vvt.js).
       vvt: 'dual',
@@ -150,10 +185,11 @@ export const ENGINE_PRESETS = [
       compression: 10.6,                 // 10.6:1
       blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port', // sequential multi-port
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', // as the DE: direct-acting buckets
-      // Cams: 248 / 248 degrees, 10.5 mm lift, as the Rev-Up's (maxima.org, 'VQ OEM and
-      // Aftermarket Cam data'), so 218 / 218 at 0.050 inch the same way (see vq35de-revup).
+      // Cams from the same card as the Rev-Up's: 248 / 248 degrees, 214 at 0.050 inch, 0.415 in
+      // lift, the intake centred 122 degrees after TDC and the exhaust 124 before it, parked.
       // The spring rate carries the 7500 redline with margin to spare.
-      camDuration: 218, exhaustCamDuration: 218, intakeLiftMm: 10.5, exhaustLiftMm: 10.5, springRate: 68,
+      camDuration: 214, exhaustCamDuration: 214, intakeLiftMm: 10.54, exhaustLiftMm: 10.54, springRate: 68,
+      iclDeg: 122, lsaDeg: 123,
       // Valves 36.6-36.9 / 30.2-30.5 mm, the later VQ35's (engine-specs.net).
       intakeValveMm: 36.75, exhaustValveMm: 30.35,
       // Ports on a flow bench: the HR head flows about 304 cfm intake and 208 cfm exhaust per
@@ -164,8 +200,9 @@ export const ENGINE_PRESETS = [
       // valves instead, the model gave the HR the DE's ports, 200 and 141 cfm, and the HR fell
       // about 9% short of its rating.
       intakePortCfm: 304, exhaustPortCfm: 208,
-      // Runner and phasers as the Rev-Up's.
-      runnerMm: 400, vvt: 'dual',
+      // Phasers as the Rev-Up's. The runner, unpublished, is the length that peaks at Nissan's
+      // 6800 RPM: the HR's straight ports and twin plenums make it the shortest of the three.
+      runnerMm: 380, vvt: 'dual',
       redline: 7500,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -1449,9 +1486,10 @@ export const CUSTOM_ENGINE_LIMITS = Object.freeze({
   // past 350; exhaust ports flow about three quarters of the intake's.
   intakePortCfm: { min: 120, max: 420, step: 1, unit: 'cfm' },
   exhaustPortCfm: { min: 90, max: 330, step: 1, unit: 'cfm' },
-  // Lobe separation: aftermarket cams are ground 104-118 degrees, OEM ones wider. Installed
+  // Lobe separation: aftermarket cams are ground 104-118 degrees, OEM ones wider (Nissan's
+  // VQ35DE Rev-Up 126, its phasers parked). Installed
   // intake centreline: about four degrees before the separation is the usual install.
-  lsaDeg: { min: 100, max: 124, step: 0.5, unit: '°' },
+  lsaDeg: { min: 100, max: 128, step: 0.5, unit: '°' },
   iclDeg: { min: 96, max: 130, step: 0.5, unit: '°' },
   runnerMm: { min: 100, max: 900, step: 5, unit: 'mm' },
   // Long-tube header primaries: 24-36 inches is the usual run, 1.5-2 inch tube.
