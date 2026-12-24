@@ -1109,12 +1109,12 @@ describe('the inlet Mach index', () => {
   });
 
   /**
-   * MEASURED (December 2026): the FA20D climbs 2.4% from 6900 to 7400 RPM, where Subaru's
+   * MEASURED (December 2026): the FA20D climbs 3.0% from 6900 to 7400 RPM on its measured lift, where Subaru's
    * rating peaks at 7000 and holds to the 7450 limiter. The LS6 and the 6.4 HEMI, which used
    * to climb too, now peak at 5700-5900 and ease off. The VQ35DE Rev-Up is flat from 6800
    * to its 7000 limiter, 1.2% up on 6500 where Nissan rates it at 6400.
    */
-  const FLAT_TO_LIMITER = { fa20d: 0.026, 'vq35de-revup': 0.015 };
+  const FLAT_TO_LIMITER = { fa20d: 0.031, 'vq35de-revup': 0.015 };
 
   it('gives a naturally aspirated engine a power peak before its redline', () => {
     // The headline of the issue, asserted on the shipped engines rather than in the
@@ -1289,11 +1289,14 @@ describe('the spark advisor', () => {
     for (const c of knocking) expect(pastIds.has(`${c.ri}:${c.ci}`)).toBe(false);
   });
 
+  /** What the engine breathes. With variable lift a row of the table is a load, not a pressure, so the app hands over the engine's own reader. */
+  const truthOf = (preset, p) => (preset.engine.lift ? makeEngine({ preset: preset.id }).veTruth : p.ve);
+
   /** The advice the app itself would show for a preset, wired exactly as EcuLab wires it. */
   function factoryAdvice(preset) {
     const p = S.applyPreset(preset);
     return S.calibrationAdvice({
-      ve: p.ve, veTruth: p.ve, layout: p.layout, timing: p.timing, afr: p.afr,
+      ve: p.ve, veTruth: truthOf(preset, p), layout: p.layout, timing: p.timing, afr: p.afr,
       derived: S.deriveEngine(p.engineConfig), fuel: S.tankFuel(p),
       mods: p.mods, turboOn: p.turboOn, boostCurve: p.boostCurve,
       compressor: S.presetCompressor(preset),
@@ -1482,7 +1485,7 @@ describe('spark advice survives interpolation', () => {
     for (const preset of S.ENGINE_PRESETS) {
       const p = S.applyPreset(preset);
       const a = S.calibrationAdvice({
-        ve: p.ve, veTruth: p.ve, layout: p.layout, timing: p.timing, afr: p.afr,
+        ve: p.ve, veTruth: preset.engine.lift ? makeEngine({ preset: preset.id }).veTruth : p.ve, layout: p.layout, timing: p.timing, afr: p.afr,
         derived: S.deriveEngine(p.engineConfig), fuel: S.tankFuel(p),
         mods: p.mods, turboOn: p.turboOn, boostCurve: p.boostCurve,
         compressor: S.presetCompressor(preset), turbine: S.presetTurbine(preset), camAt: S.intakeCamAt(p.engineConfig, p.ecu.vvt),

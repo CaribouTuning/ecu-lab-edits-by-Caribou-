@@ -37,6 +37,8 @@ const parked = (id) => {
   // Variable lift is held at the lobe the cam figures describe, for the same reason.
   return {
     'vvt.intakeTarget': flat(vvt.intakeTarget, 0),
+    // Nor does it move the exhaust cam, which the EJ257's calibration holds retarded.
+    ...(p.engine.factoryExhaustRetardDeg ? { 'vvt.exhaustTarget': flat(vvt.exhaustTarget, 0) } : {}),
     ...(vvt.lift ? { 'vvt.lift.target': flat(vvt.lift.target, p.engine.lift.nominal) } : {}),
   };
 };
