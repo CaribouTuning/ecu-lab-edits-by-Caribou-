@@ -3,15 +3,18 @@
  * shut: the dyno, the build bench, the engine stand and the laptop itself.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { useStage } from './useStage.js';
 
 import styles from './Desk.module.css';
 
 /** What the shop is drawn with, fetched when it first draws (useStage.js). */
-const loadShop = () => Promise.all([import('../world/gfx.js'), import('./shopScene.js'), import('./bakedShop.js').then((m) => m.loadBakedShop()).catch(() => null)])
+const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.all([import('../world/gfx.js'), import('./shopScene.js'), import('./bakedShop.js').then((m) => m.loadBakedShop(onProgress)).catch(() => null)])
   .then(([gfx, scene, baked]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene, baked }));
+
+/** Waiting longer than this (ms) for the 3D, the shop's places show as a list meanwhile. */
+const LONG_WAIT_MS = 4000;
 
 /** The shop's three hotspots: what each is called and what it opens. */
 export const HOTSPOTS = [
@@ -58,7 +61,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   /** @type {React.MutableRefObject<Record<string, HTMLButtonElement|null>>} */
   const spots = useRef({});
 
-  const { canvasRef, failed, canvasKey } = useStage((stage, { THREE, buildShopScene, baked }) => {
+  const { canvasRef, failed, canvasKey, ready, loaded } = useStage((stage, { THREE, buildShopScene, baked }) => {
     const v = new THREE.Vector3();
     const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
@@ -232,15 +235,26 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
   // Settings offers to turn the 3D back on once it has fallen back to the flat shop.
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
+  const waiting = !failed && !ready;
+  const [longWait, setLongWait] = useState(false);
+  useEffect(() => {
+    if (!waiting) { setLongWait(false); return undefined; }
+    const t = setTimeout(() => setLongWait(true), LONG_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [waiting]);
+  const flat = failed || (waiting && longWait);
   return (
     <div className={styles.backdrop} data-mode={mode}>
-      {failed ? <div className={styles.backdropFallback} /> : <canvas key={canvasKey} ref={canvasRef} className={styles.backdropCanvas} />}
+      {/* Until there is a picture the still stands in for it, never a black canvas. */}
+      {!failed && <canvas key={canvasKey} ref={canvasRef} className={styles.backdropCanvas} />}
+      {(failed || waiting) && <div className={failed ? styles.backdropFallback : `${styles.backdropFallback} ${styles.backdropWaiting}`} />}
+      {waiting && mode === 'bay' && <p className={styles.backdropLoading} role="status">{loaded > 0 && loaded < 1 ? `Loading the shop ${Math.round(loaded * 100)}%` : 'Loading the shop'}</p>}
       {mode === 'desk' && (
         <button type="button" className={styles.lookUp} onClick={onLook} aria-label="Look up at the shop" />
       )}
       {mode === 'bay' && (
-        <div className={failed ? styles.spotRow : styles.spotLayer} role={failed ? 'list' : undefined} aria-label={failed ? 'The shop' : undefined}>
-          {failed && <h2 className={styles.spotRowHead}>The shop</h2>}
+        <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined}>
+          {flat && <h2 className={styles.spotRowHead}>The shop</h2>}
           {HOTSPOTS.map((h) => (
             <button
               key={h.id}
@@ -254,7 +268,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
             >
               <span className={`${styles.spotLabel} ink-frame`}>{h.id === 'laptop' && phone ? 'Pick up the phone' : h.label}</span>
               {/* With no 3D room the places are a list, each saying what it is for. */}
-              {failed && <span className={styles.spotHint} aria-hidden="true">{h.id === 'laptop' && phone ? 'Tune, messages and search' : h.hint}</span>}
+              {flat && <span className={styles.spotHint} aria-hidden="true">{h.id === 'laptop' && phone ? 'Tune, messages and search' : h.hint}</span>}
             </button>
           ))}
         </div>

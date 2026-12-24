@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const stages = [];
 const shops = [];
 const slow = { hopeless: false };
+/** How much there is in the picture on each way of drawing it. */
+const seen = { full: 200, plain: 200, direct: 200 };
 
 vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn() }));
 vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
@@ -14,12 +16,15 @@ vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
 }));
 vi.mock('../../src/ui/world/stage.js', () => ({
   createStage: (canvas) => {
-    const s = { canvas, renderer: { debug: {} }, setLook: vi.fn(), resize: vi.fn(), render: vi.fn(), dispose: vi.fn() };
+    const s = { canvas, renderer: { debug: {} }, setLook: vi.fn(), resize: vi.fn(), render: vi.fn(), dispose: vi.fn(), path: 'full',
+      contrast: () => seen[s.path],
+      simplify: () => { if (s.path === 'direct') return false; s.path = s.path === 'full' ? 'plain' : 'direct'; return true; } };
     stages.push(s);
     return s;
   },
 }));
-vi.mock('../../src/ui/desk/bakedShop.js', () => ({ loadBakedShop: async () => null }));
+const load = { never: false };
+vi.mock('../../src/ui/desk/bakedShop.js', () => ({ loadBakedShop: (onProgress) => { onProgress(0.42); return load.never ? new Promise(() => {}) : Promise.resolve(null); } }));
 vi.mock('../../src/ui/desk/shopScene.js', () => ({
   buildShopScene: () => {
     const shop = {
@@ -42,7 +47,7 @@ const tick = async () => { const f = frames; frames = []; await act(async () => 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => { setTimeout(r, 0); }); });
 
 beforeEach(() => {
-  stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false;
+  stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false; load.never = false; Object.assign(seen, { full: 200, plain: 200, direct: 200 });
   vi.stubGlobal('WebGLRenderingContext', class {});
   vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
   vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
@@ -89,6 +94,58 @@ describe('a 3D view that gives up', () => {
     await tick();
     unmount();
     expect(stages[0].dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('never a black shop', () => {
+  const shop = () => render(<ShopBackdrop mode="bay" engineSpec={{}} rpm={0} onPick={() => {}} onLook={() => {}} />);
+
+  it('shows the still and how far the download is until there is a picture', async () => {
+    load.never = true;
+    const { container, findByText } = shop();
+    await settle();
+    await findByText('Loading the shop 40%');
+    expect(container.querySelector('[class*=backdropWaiting]')).toBeTruthy();
+  });
+
+  it('takes the still away once the picture is there', async () => {
+    const { container } = shop();
+    await waitFor(() => expect(shops).toHaveLength(1));
+    expect(container.querySelector('[class*=backdropWaiting]')).toBeTruthy();
+    await tick();
+    expect(container.querySelector('[class*=backdropWaiting]')).toBeNull();
+    expect(stages[0].path).toBe('full');
+  });
+
+  it('draws it a simpler way when the picture comes out black', async () => {
+    seen.full = 0; seen.plain = 0;
+    const { container } = shop();
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await tick(); await tick();
+    expect(container.querySelector('[class*=backdropWaiting]')).toBeTruthy();
+    await tick();
+    expect(stages[0].path).toBe('direct');
+    expect(container.querySelector('[class*=backdropWaiting]')).toBeNull();
+    expect(container.querySelector('canvas')).toBeTruthy();
+  });
+
+  it('shows the flat shop when every way is black', async () => {
+    Object.assign(seen, { full: 0, plain: 0, direct: 0 });
+    const { findByRole } = shop();
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await tick(); await tick(); await tick();
+    await findByRole('list', { name: 'The shop' });
+  });
+
+  it('shows the flat shop when a frame throws', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { findByRole } = shop();
+    await waitFor(() => expect(shops).toHaveLength(1));
+    shops[0].update.mockImplementation(() => { throw new Error('bad save'); });
+    await tick();
+    await findByRole('list', { name: 'The shop' });
+    expect(stages[0].dispose).toHaveBeenCalledTimes(1);
+    quiet.mockRestore();
   });
 });
 

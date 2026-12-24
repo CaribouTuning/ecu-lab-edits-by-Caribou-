@@ -47,12 +47,16 @@ const NO_IBL_DIFFUSE = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradi
 
 /**
  * Fetch and set up the baked shop. Resolves to null if anything is missing.
+ * @param {(share: number) => void} [onProgress] how much of it is in, 0 to 1
  * @returns {Promise<BakedShop|null>}
  */
-export async function loadBakedShop() {
+export async function loadBakedShop(onProgress) {
   try {
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [gltf, env] = await Promise.all([gl.loadAsync(glbUrl), new RGBELoader().loadAsync(envUrl)]);
+    const [gltf, env] = await Promise.all([
+      gl.loadAsync(glbUrl, (e) => { if (e.total) onProgress?.(Math.min(1, e.loaded / e.total)); }),
+      new RGBELoader().loadAsync(envUrl),
+    ]);
     env.mapping = THREE.EquirectangularReflectionMapping;
     /** @type {Record<string, THREE.Group>} */
     const groups = {};
