@@ -12,11 +12,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import { createGovernor } from './stageGovernor.js';
 
+/** Times a lost picture is drawn afresh in one visit before the flat shop shows instead. */
+const MAX_REVIVES = 3;
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
 // (every frame, under a full-screen app) kept the lowest resolution for two weeks, and the
 // shop came back blurry.
-/** Times a lost picture is drawn afresh in one visit before the flat shop shows instead. */
-const MAX_REVIVES = 3;
 const RUNG_KEY = 'ecu-lab-stage-rung-3';
 /** A remembered rung is trusted for this long (ms): a phone changes, an update changes the scene. */
 const RUNG_TTL_MS = 14 * 24 * 3600 * 1000;
@@ -49,6 +49,8 @@ export function useStage(setup, opts = {}) {
   setupRef.current = setup;
   const [failed, setFailed] = useState(false);
   const [canvasKey, setCanvasKey] = useState(0);
+  /** Gives back what the stage holds: on the graphics card, on the page and in the frame loop. */
+  const teardown = useRef(() => {});
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
@@ -61,7 +63,6 @@ export function useStage(setup, opts = {}) {
     if (choice !== 'force' && !hasHardwareGl()) { setFailed(true); return undefined; }
     // Fetched now, once a view is to be drawn; the mount may be gone by the time they arrive.
     let gone = false;
-    let teardown = () => {};
     Promise.all([import('../world/stage.js'), opts.load ? opts.load() : null]).then(([{ createStage }, mods]) => {
       if (gone) return;
       let stage;
@@ -91,15 +92,28 @@ export function useStage(setup, opts = {}) {
       canvas.addEventListener('webglcontextlost', giveUp);
       if (opts.real) stage.renderer.debug.onShaderError = shaderFailed;
       stageRef.current = stage;
+      let raf = 0;
+      let ro = /** @type {ResizeObserver|null} */ (null);
+      let scene = /** @type {{update?: (dt: number) => (boolean|void), dispose?: () => void}} */ ({});
+      // Set before the scene is built: a scene that throws half way still gives the stage back.
+      teardown.current = () => {
+        teardown.current = () => {};
+        cancelAnimationFrame(raf);
+        canvas.removeEventListener('webglcontextlost', giveUp);
+        document.removeEventListener('visibilitychange', revive);
+        ro?.disconnect();
+        scene.dispose?.();
+        stage.dispose();
+        stageRef.current = null;
+      };
       // Only the lit shop (`real`) is heavy enough to need it; the small engine views are not.
       const governor = createGovernor(opts.real ? savedRung() : 0);
       if (opts.real) stage.setLook(governor.look);
-      const scene = setupRef.current(stage, /** @type {any} */ (mods)) ?? {};
+      scene = setupRef.current(stage, /** @type {any} */ (mods)) ?? {};
       // A resize clears the canvas, so the next frame is drawn whatever update says.
       let dirty = true;
-      const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { stage.resize(); dirty = true; }) : null;
+      ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { stage.resize(); dirty = true; }) : null;
       if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
-      let raf = 0;
       let last = 0;
       const frame = (now) => {
         const ms = last ? now - last : 0;
@@ -116,19 +130,12 @@ export function useStage(setup, opts = {}) {
         raf = requestAnimationFrame(frame);
       };
       raf = requestAnimationFrame(frame);
-      teardown = () => {
-        cancelAnimationFrame(raf);
-        canvas.removeEventListener('webglcontextlost', giveUp);
-        document.removeEventListener('visibilitychange', revive);
-        ro?.disconnect();
-        scene.dispose?.();
-        stage.dispose();
-        stageRef.current = null;
-      };
     }).catch(() => { if (!gone) setFailed(true); });
-    return () => { gone = true; teardown(); };
+    return () => { gone = true; teardown.current(); };
     // The stage is made once per canvas; what changes is fed through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasKey]);
+  // The flat shop is showing: nothing of the 3D one is kept behind it.
+  useEffect(() => { if (failed) teardown.current(); }, [failed]);
   return { canvasRef, failed, stageRef, canvasKey };
 }
