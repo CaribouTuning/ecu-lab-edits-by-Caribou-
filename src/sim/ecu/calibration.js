@@ -531,6 +531,16 @@ export const ECU_META = [
     help: 'Degrees the intake cam is advanced. Earlier intake close traps more charge at low speed and less at high speed; earlier opening adds overlap.' },
   { path: 'vvt.exhaustTarget', section: 'vvt', group: 'Targets', label: 'Exhaust cam retard', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 30, step: 1,
     help: 'Degrees the exhaust cam is retarded. More overlap keeps burned gas in the cylinder — internal EGR — and a later exhaust opening lets the gas work longer on the piston.' },
+  // Only an engine with Nissan's VVEL has these (`vvt.lift`, presets.js vvelCalibration). The two
+  // targets carry the axes EcuTek's Nissan tables have; its unit is cam degrees too.
+  { path: 'vvt.lift.target', section: 'vvt', group: 'VVEL (valve lift)', label: 'VVEL valve duration', kind: 'map', unit: '°cam', xLabel: 'RPM', yLabel: 'Load kPa', min: 26.6, max: 72, step: 0.5, decimals: 1, needs: 'vvel',
+    help: 'Cam degrees from the intake valve opening to full lift: a quarter of the whole event in crank degrees. Lift goes with it, about 0.8 mm at 25 and 11.5 mm at 70. The lift decides how much air a cylinder can take, and the throttle blade makes up the rest. Too small at full throttle and the engine runs out of air with the blade wide open. Too large and the valve closes so late at low speed that air is pushed back out.' },
+  { path: 'vvt.lift.refAir', section: 'vvt', group: 'VVEL (valve lift)', label: 'Full-load air', kind: 'curve', unit: 'kPa', xLabel: 'RPM', min: 20, max: 140, step: 0.5, decimals: 1, needs: 'vvel', pro: true,
+    help: 'The cylinder filling this engine reaches at full throttle at each speed, as VE times manifold pressure. The ECU calls it 100% load, and every table on this engine is read by load. It is a property of the hardware: change it only when the engine breathes differently.' },
+  { path: 'vvt.lift.min', section: 'vvt', group: 'VVEL (valve lift)', label: 'Smallest duration', kind: 'number', unit: '°cam', min: 26.6, max: 50, step: 0.5, decimals: 1, needs: 'vvel', pro: true,
+    help: 'The least the ECU may ask the lift motor for.' },
+  { path: 'vvt.lift.max', section: 'vvt', group: 'VVEL (valve lift)', label: 'Largest duration', kind: 'number', unit: '°cam', min: 50, max: 72, step: 0.5, decimals: 1, needs: 'vvel', pro: true,
+    help: 'The most the ECU may ask for. On the car this limit also keeps the valves off the pistons. Tuners leave it alone.' },
   { path: 'vvt.rateDegS', section: 'vvt', group: 'Control', label: 'Maximum phaser rate', kind: 'number', unit: '°/s', min: 10, max: 500, step: 10,
     help: 'How fast oil pressure can swing the cam.' },
   { path: 'vvt.gain', section: 'vvt', group: 'Control', label: 'Position gain', kind: 'number', unit: '1/s', min: 0.5, max: 60, step: 0.5, decimals: 1,
@@ -746,6 +756,14 @@ function fillMissing(saved, fresh) {
 }
 
 const getPath = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+
+/**
+ * A field as it stands on this engine. With VVEL the cam table is read by load, not manifold
+ * pressure (airPath.js), and its phaser swings further than the 50 degrees the field allows.
+ * @param {EcuFieldMeta} meta @param {{vvel?: boolean}} hw
+ * @returns {EcuFieldMeta}
+ */
+export const fieldOn = (meta, hw) => (hw?.vvel && meta.path === 'vvt.intakeTarget' ? { ...meta, yLabel: 'Load kPa', max: 65 } : meta);
 
 /**
  * Brings a saved ECU calibration up to this build: settings that did not exist when it was

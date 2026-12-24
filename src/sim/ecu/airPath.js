@@ -29,7 +29,7 @@ import { camStateOf, liftRangeOf } from '../lift.js';
 import { clamp } from '../math.js';
 import { inletDropKpa, throttleAreaM2, throttledMapKpa } from '../throttle.js';
 import { read1, read2 } from './ecuTables.js';
-import { ambientVeScale, phaserRangeOf, valveLossAtPhase, veOnTheDay } from './vvt.js';
+import { ambientVeScale, phaserRangeOf, valveLossAtPhase, veAtPhase, veOnTheDay } from './vvt.js';
 
 /** A request this close to full load is full load: the blade goes to its stop. */
 const WIDE_OPEN_LOAD_KPA = 0.995 * BARO_KPA;
@@ -139,8 +139,45 @@ function bladeFor({ flow, mapKpa, body, baro, inletK }) {
   return (lo + hi) / 2;
 }
 
+/**
+ * Where the lift mechanism ends up for a target. Without power the VVEL motor lets the control
+ * shaft fall back to its smallest angle; with its position sensor lost the module holds it at one
+ * fixed angle (Nissan's G37 service manual, EC section, fail-safe table: P1090/P1091 and P1089).
+ * The angle it holds is not published: a third of the range is an estimate.
+ * @param {any} cfg @param {number} target @param {string|null|undefined} fault
+ */
+export function liftUnderFault(cfg, target, fault) {
+  if (!fault) return target;
+  const { min, max } = liftRangeOf(cfg.lift);
+  return fault === 'sensor' ? min + (max - min) / 3 : min;
+}
+
+/** A filling as calculated load on the tables' axis, on the day's own air.
+ * @param {number} ve percent @param {number} mapKpa @param {number} refKpa @param {any} [env] */
+export const airLoadOf = (ve, mapKpa, refKpa, env) => (BARO_KPA * ve * mapKpa) / 100 / (refKpa * ((env?.baroKpa ?? BARO_KPA) / BARO_KPA) * ambientVeScale(env));
+
 /** Whether this engine's air is decided this way: the parts and the tables for it are both there. */
 export const hasLiftControl = (cfg, vvtCal) => !!(cfg?.lift && vvtCal?.lift);
+
+/**
+ * The load a logged point ran at, on the tables' axis: its air on an engine that meters air by
+ * valve lift, its manifold pressure on every other.
+ * @param {any} p a pull's point
+ */
+export const loadOfPoint = (p) => p.airLoad ?? p.map;
+
+/**
+ * What a load row means to the engine: the manifold pressure it runs there, its cam state, and
+ * its breathing at any pressure with the valves as they are. On an engine with a plain throttle
+ * the row is the pressure.
+ * @param {any} veAt a breathing curve from `scheduledVeAt`
+ * @param {number} rpm @param {number} loadKpa
+ * @returns {{mapKpa: number, cam: any, veAt: (kpa: number) => number}}
+ */
+export function manifoldAt(veAt, rpm, loadKpa) {
+  const s = veAt?.stateAt?.(rpm, loadKpa);
+  return s ? { mapKpa: s.mapKpa, cam: s.cam, veAt: s.veAtMap } : { mapKpa: loadKpa, cam: null, veAt: (m) => veAt(rpm, m) };
+}
 
 /** The full-load filling the ECU holds for a speed, kPa. @param {any} vvtCal @param {number} rpm */
 export const refAirKpa = (vvtCal, rpm) => Math.max(5, read1(vvtCal.lift.refAir, rpm));
@@ -150,10 +187,10 @@ export const refAirKpa = (vvtCal, rpm) => Math.max(5, read1(vvtCal.lift.refAir, 
  * cell of the VE, spark or fuel table describes.
  * @param {{cfg: any, breathing: any[], vvtCal: any, body: any}} engine
  * @param {number} rpm @param {number} loadKpa
- * @returns {AirState & {valveLossKpa: number}}
+ * @returns {AirState & {valveLossKpa: number, veAtMap: (kpa: number) => number}}
  */
 export function airStateAtLoad({ cfg, breathing, vvtCal, body }, rpm, loadKpa) {
   const valves = liftTargets({ vvtCal, cfg, rpm, loadKpa });
   const s = solveAirState({ cfg, breathing, valves, requestKpa: loadKpa, refKpa: refAirKpa(vvtCal, rpm), rpm, body, boosted: loadKpa > BARO_KPA + 1 && !!body.boosted });
-  return { ...s, valveLossKpa: valveLossAtPhase(breathing, rpm, s.mapKpa, valves.intakeAdvDeg, valves.lift) };
+  return { ...s, veAtMap: (m) => veAtPhase(breathing, rpm, m, valves.intakeAdvDeg, valves.lift), valveLossKpa: valveLossAtPhase(breathing, rpm, s.mapKpa, valves.intakeAdvDeg, valves.lift) };
 }

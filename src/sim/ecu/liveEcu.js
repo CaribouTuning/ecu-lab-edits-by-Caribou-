@@ -31,6 +31,8 @@ import { SWEEP_START_RPM, SWEEP_STEP_RPM } from '../sweep.js';
 import { CURVE_RPM, RPM } from '../tables.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from '../thermo.js';
 import { solveInduction } from '../turbo.js';
+import { camStateOf, liftStateAt } from '../lift.js';
+import { airLoadOf, allowedAdvance, hasLiftControl, liftTargets, liftUnderFault, refAirKpa, requestLoadKpa, solveAirState } from './airPath.js';
 import { boostTarget, gateHoldPsi } from './boost.js';
 import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
@@ -127,6 +129,12 @@ export const LOG_CHANNELS = [
   { id: 'knockV', label: 'Knock signal', unit: 'V' },
   { id: 'camIn', label: 'Intake cam', unit: '°' },
   { id: 'camInTarget', label: 'Intake cam target', unit: '°' },
+  // Only an engine with variable valve lift logs these (its `lift`).
+  { id: 'vvel', label: 'VVEL duration', unit: '°cam', lift: true },
+  { id: 'vvelTarget', label: 'VVEL target', unit: '°cam', lift: true },
+  { id: 'vvelLift', label: 'Intake valve lift', unit: 'mm', lift: true },
+  { id: 'airLoad', label: 'Calculated load', unit: 'kPa', lift: true },
+  { id: 'blade', label: 'Throttle blade', unit: '%', lift: true },
   { id: 'camEx', label: 'Exhaust cam', unit: '°' },
   { id: 'idleTarget', label: 'Idle target', unit: 'rpm' },
   { id: 'idleAir', label: 'Idle air', unit: '%' },
@@ -276,6 +284,10 @@ export function liveStepEcu(st, dt, input, cfg) {
   e.limp = null;
   if (P.sensorLimp && faultList.length) e.limp = `${faultList.join(', ')} sensor fault`;
   if (P.ectEnabled && e.sEct > P.ectLimitC) e.limp = 'Coolant over temperature';
+  // A VVEL fault has its own fail-safe, in the lift module (airPath.js): the smallest or a fixed
+  // lift, and fuel cut above Nissan's fail-safe speed. The throttle limit is not part of it.
+  const lifted = hasLiftControl(hw.cfg, cal.vvt);
+  const vvelFault = lifted ? faults.vvel : null;
   const limp = !!e.limp;
 
   // ---- THROTTLE: pedal map, limp limit, electronic throttle slew.
@@ -358,6 +370,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     && s.rpm > (s.dfco ? cal.fuel.dfcoExitRpm : cal.fuel.dfcoEnterRpm) + dfcoCold && e.sEct > cal.fuel.dfcoMinEctC;
   s.dfco = dfco;
   let hardCut = limp ? Math.min(P.limpRpm, redline + cal.limiter.offsetRpm) : redline + cal.limiter.offsetRpm;
+  if (vvelFault) hardCut = Math.min(hardCut, E.VVEL_FAILSAFE_RPM);
   if (cal.limiter.coldLimitRpm > 0 && e.sEct < cal.limiter.coldBelowC) hardCut = Math.min(hardCut, cal.limiter.coldLimitRpm);
   // Launch control: a second limiter, armed with the clutch in and the throttle pinned.
   const launchArmed = !!(aux.launch && cal.arc.launchEnabled && s.running && pedal > 80);
@@ -412,13 +425,37 @@ export function liveStepEcu(st, dt, input, cfg) {
     const gpsPerL = s.running ? (lastPt?.maf ?? 0) / derived.displacementL : 1e3;
     const heat = chargeHeatScale(inletK - KELVIN_OFFSET, s.coolantC, gpsPerL);
     const heatSensed = chargeHeatScale(e.sIat, e.sEct, gpsPerL);
-    const loadSteady = s.cranking
+    // Variable lift: the pedal asks for air, the tables set lift for it, the motor takes its time
+    // getting there, and the blade makes up whatever the valves leave (airPath.js).
+    /** @type {{refKpa: number, want: any, blade: number, mapKpa?: number}|null} */
+    let air = null;
+    if (lifted) {
+      const refKpa = refAirKpa(cal.vvt, rpmC);
+      const boreM = throttleBoreM(derived);
+      const request = s.cranking ? BARO_KPA * E.VVEL_CRANK_LOAD : requestLoadKpa({ throttleFrac: aFrac, refKpa, rpm: rpmC, boreM, displacementL: derived.displacementL });
+      const boosted = turboOn || !!hw.blower;
+      const want = liftTargets({ vvtCal: cal.vvt, cfg: hw.cfg, rpm: rpmC, loadKpa: boosted ? e.airLoad ?? request : request });
+      const to = liftUnderFault(hw.cfg, want.lift, vvelFault);
+      const most = (cal.vvt.lift.rateDegS ?? E.VVEL_RATE_DEG_S) * dt;
+      e.vvel = e.vvel == null ? to : e.vvel + clamp(to - e.vvel, -most, most);
+      e.vvelTarget = want.lift;
+      air = { refKpa, want, blade: aFrac };
+      if (!boosted && !s.cranking) {
+        const at = solveAirState({
+          cfg: hw.cfg, breathing: hw.veTruthByPhase, valves: { lift: e.vvel, intakeAdvDeg: allowedAdvance(hw.cfg, e.vvel, e.camIn) },
+          requestKpa: request, refKpa, rpm: rpmC, body: { boreM, displacementL: derived.displacementL, coldAirIntake: !!mods.intake },
+          env: { ambientK: env.ambientK, baroKpa: BARO_KPA },
+        });
+        air.blade = at.bladeFrac; air.mapKpa = at.mapKpa;
+      }
+    } else e.vvel = null;
+    const loadSteady = air?.mapKpa ?? (s.cranking
       ? BARO_KPA * clamp(E.CRANKING_MAP_FRAC - (s.rpm / 1000) * E.CRANKING_MAP_FALL_PER_KRPM, E.CRANKING_MAP_MIN_FRAC, E.CRANKING_MAP_MAX_FRAC)
       : throttledMapKpa({
         throttleFrac: aFrac, boreM: throttleBoreM(derived), coldAirIntake: !!mods.intake, baroKpa: BARO_KPA, inletK,
-        engineFlowAt: (m) => (heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }) / 100) * (derived.displacementL / 1000)
+        engineFlowAt: (m) => (heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, { ambientK: env.ambientK }, e.vvel) / 100) * (derived.displacementL / 1000)
           * ((m * 1000) / (R_AIR * inletK)) * (rpmC / 120),
-      });
+      }));
     // MANIFOLD FILLING. The plenum is a volume the throttle fills and the engine empties,
     // so its pressure follows a change with a time constant of roughly the plenum's volume
     // over what the engine swallows per second: about a fifth of a second at idle, a few
@@ -456,7 +493,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // locked on its pin until the oil is warm enough to move it predictably.
     const vvt = VVT_OPTS.find((o) => o.id === hw.vvt) ?? VVT_OPTS[0];
     const range = phaserRangeOf(hw.cfg);
-    const inT = vvt.intake ? clamp(read2(cal.vvt.intakeTarget, rpmC, e.sMap), 0, range.intake) : 0;
+    const inT = air ? air.want.intakeAdvDeg : vvt.intake ? clamp(read2(cal.vvt.intakeTarget, rpmC, e.sMap), 0, range.intake) : 0;
     const exT = vvt.exhaust ? clamp(read2(cal.vvt.exhaustTarget, rpmC, e.sMap), 0, range.exhaust) : 0;
     // Worn bearings bleed oil through their opened clearances: the pump's pressure below
     // its relief valve divides by how much more freely the system leaks.
@@ -469,12 +506,14 @@ export function liveStepEcu(st, dt, input, cfg) {
       return clamp(pos + rate * dt, -E.PHASER_OVERTRAVEL_DEG, max + E.PHASER_OVERTRAVEL_DEG);
     };
     e.camIn = phase(e.camIn, inT, range.intake);
+    // The valves never meet the pistons: the phaser gives way to the lift (airPath.js).
+    if (air) e.camIn = Math.min(e.camIn, allowedAdvance(hw.cfg, e.vvel, range.intake));
     e.camEx = phase(e.camEx, exT, range.exhaust);
     e.camInTarget = inT;
 
     const steady = solveInduction({
       rpm: rpmC, loadKpa, turboOn, boostTargetPsi: gateHold, targetIsFinal: true, turbine, compressor,
-      veAt: (m) => heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env), derived,
+      veAt: (m) => heat * veOnTheDay(hw.veTruthByPhase, rpmC, m, e.camIn, env, e.vvel), derived,
       intakeKAt: (b) => chargeTempK(b, mods.intercooler, env),
       // The turbine is priced at the reference full-load exhaust temperature the dyno
       // uses, unless the exhaust is running hotter than that — retarded or afterburning
@@ -558,11 +597,16 @@ export function liveStepEcu(st, dt, input, cfg) {
     // Knock control: retard in steps on each event heard, recover slowly.
     const idleSpark = s.running && idleZone && pedal < 3 && s.rpm < E.IDLE_SPARK_MAX_RPM
       ? clamp((idleTarget - s.rpm) * cal.idle.sparkGain, -cal.idle.sparkLimit, cal.idle.sparkLimit) : 0;
-    const veActual = heat * veOnTheDay(hw.veTruthByPhase, rpmC, mapKpa, e.camIn, env);
+    const veActual = heat * veOnTheDay(hw.veTruthByPhase, rpmC, mapKpa, e.camIn, env, e.vvel);
+    // What the tables are read by: calculated load off the air meter on a variable-lift engine
+    // (airPath.js), the MAP sensor on every other.
+    const airLoadKpa = air ? airLoadOf(veActual, mapKpa, air.refKpa, env) : null;
+    if (air) e.airLoad = airLoadKpa;
+    const sLoad = airLoadKpa ?? e.sMap;
     const crankingPct = s.cranking ? read1(cal.fuel.cranking, e.sEct) : 0;
     // Target lookup delay: a move to a richer target is eased in over the delay; a move
     // leaner is immediate.
-    const afrLoad = ambientNormalized(e.sMap, baro);
+    const afrLoad = air ? { mapKpa: airLoadKpa, scale: 1 } : ambientNormalized(e.sMap, baro);
     const afrTable = readEcuTable(tables, 'afr', rpmC, {
       mapKpa: afrLoad.mapKpa,
       airmassG: needsAirmass(tables.layout)
@@ -586,7 +630,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     const condNow = hw.nitrous ? { ...cond, nitrous: { armed, bottleK: s.bottle.tempK } } : cond;
     const res = resolveEcuPoint({
       cal, hw, cond: condNow, tables, rpm: rpmC, mapKpa, boostPsi: s.boostPsi, veActual,
-      cam: { intakeAdvDeg: e.camIn, exhaustRetDeg: e.camEx }, empKpa: steady.empKpa,
+      cam: camStateOf(hw.cfg, { intakeAdvDeg: e.camIn, exhaustRetDeg: e.camEx }, e.vvel), empKpa: steady.empKpa, airLoadKpa,
       dyn: {
         sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.aePct + (e.filmCompPct ?? 0),
@@ -615,7 +659,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     const knockV = noiseV + actualKnockDeg * knockSignalPerDegV(pt.peakPressure);
     const thresholdV = knockThresholdAt(cal.ignition.knockThreshold, s.rpm, derived);
     const det = knockDetection({ rpm: s.rpm, peakBar: pt.peakPressure, thresholdV, derived, maxRetardDeg: cal.ignition.knockMaxRetard });
-    const listening = cal.ignition.knockEnabled && s.running && s.rpm >= cal.ignition.knockMinRpm && e.sMap >= cal.ignition.knockMinKpa;
+    const listening = cal.ignition.knockEnabled && s.running && s.rpm >= cal.ignition.knockMinRpm && sLoad >= cal.ignition.knockMinKpa;
     const heard = listening && (knockV > thresholdV || det.falseRetardDeg > 0.5 && liveRandom(s) < det.falseRetardDeg / cal.ignition.knockMaxRetard);
     // Timing past what this engine tolerates at this instant — as opposed to retard
     // the controller is still giving back after an earlier event, or noise it
@@ -658,7 +702,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     const prot = [];
     // Lean protection is disarmed while the ECU itself is cutting fuel: a cut cylinder
     // pumps straight air past the wideband, and that is not a lean mixture.
-    if (P.leanEnabled && e.sLambda > P.leanLambda && e.sMap > P.leanMinKpa && s.running && cutFrac === 0 && e.cutQuiet > E.CUT_SETTLE_S) e.leanT += dt; else e.leanT = 0;
+    if (P.leanEnabled && e.sLambda > P.leanLambda && sLoad > P.leanMinKpa && s.running && cutFrac === 0 && e.cutQuiet > E.CUT_SETTLE_S) e.leanT += dt; else e.leanT = 0;
     if (e.leanT > E.LEAN_CONFIRM_S) {
       prot.push('lean');
       if (P.leanAction === 'fuel-cut') e.fuelCutProt = true;
@@ -700,6 +744,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.protect = prot;
 
     log = {
+      ...(air ? { airLoad: airLoadKpa, ecuLoad: pt.ecuLoad, blade: air.blade * 100 } : {}),
       map: pt.map, boost: s.boostPsi, boostTarget: e.boostTargetRamped, boostWanted: steps.length ? target + e.boostCutPsi : 0, wgDuty: duty, lambda: pt.lambdaExhaust ?? pt.lambda,
       lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
       timing: pt.timing, egt: pt.egt, misfire: pt.misfire, afterfire: pt.afterfire ?? 0, filmFactor: filmFactor * 100, bfs: pt.bfs,
@@ -768,7 +813,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   }
 
   // ---- DISPLAY SENSORS (the gauges), as the ECU-less model shows them.
-  readSpeedAndAirflow(s, pt, dt, (derived.overlapDeg || 0) + e.camIn + e.camEx);
+  readSpeedAndAirflow(s, pt, dt, e.vvel != null ? Math.max(0, camStateOf(hw.cfg, { intakeAdvDeg: 0, exhaustRetDeg: 0 }, e.vvel).overlapDeg + e.camIn + e.camEx) : (derived.overlapDeg || 0) + e.camIn + e.camEx);
   s.sensedMap = e.sMap;
   s.sensedIat = e.sIat;
   s.sensedLambda = e.sLambda;
@@ -791,6 +836,10 @@ export function liveStepEcu(st, dt, input, cfg) {
     t: Number(s.elapsed.toFixed(2)), rpm: Math.round(s.rpm), pedal: Math.round(pedal), throttle: Number(e.throttle.toFixed(1)),
     tps: Number(e.sTps.toFixed(1)), sMap: Math.round(e.sMap),
     ...(cal.config.airModel === 'alphan' ? { ecuLoad: Number((clamp(e.sTps, 0, 100) / 100 * BARO_KPA).toFixed(1)) } : {}),
+    ...(e.vvel != null ? {
+      vvel: Number(e.vvel.toFixed(1)), vvelTarget: Number((e.vvelTarget ?? 0).toFixed(1)), vvelLift: Number(liftStateAt(hw.cfg, e.vvel).liftMm.toFixed(2)),
+      ...(log ? { airLoad: Number(log.airLoad.toFixed(1)), ecuLoad: log.ecuLoad, blade: Number(log.blade.toFixed(1)) } : {}),
+    } : {}),
     stft: Number(s.stft.toFixed(1)), ltft: Number(s.ltft.toFixed(1)),
     ae: Number((e.aePct + (e.filmCompPct ?? 0)).toFixed(1)), warm: Number(read1(cal.fuel.warmup, e.sEct).toFixed(1)), knockRetard: Number(e.knockRetard.toFixed(1)), knockV: Number((e.knockV ?? 0).toFixed(3)),
     camIn: Number(e.camIn.toFixed(1)), camInTarget: Number((e.camInTarget ?? 0).toFixed(1)), camEx: Number(e.camEx.toFixed(1)),
@@ -821,6 +870,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     failing: [
       circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
       circuitCode('wideband', wbRd), circuitCode('fuelPressure', fuelRd), circuitCode('oilPressure', oilRd),
+      vvelFault && (vvelFault === 'sensor' ? 'P1089' : 'P1091'),
       ...(s.running && log ? failingTests({
         cal, protect: e.protect, closedLoop, row, hardCutRpm: redline + cal.limiter.offsetRpm, boostWanted: log.boostWanted, turboOn,
       }) : []),

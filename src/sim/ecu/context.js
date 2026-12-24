@@ -92,6 +92,8 @@ export function ecuHardwareOf(build) {
     sensorHw: { ...DEFAULT_ECU_HW.sensorHw, ...(build.sensorHw ?? {}) },
     gate: { ...DEFAULT_ECU_HW.gate, ...(build.wastegate ?? {}) },
     vvt: build.engineConfig?.vvt ?? 'none',
+    // Continuously variable intake lift, which brings its own tables (airPath.js).
+    ...(build.engineConfig?.lift?.type === 'continuous' ? { vvel: true } : {}),
     coil: build.coil ?? DEFAULT_ECU_HW.coil,
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,
     cfg: build.engineConfig,
@@ -217,44 +219,43 @@ export function intakeCamAt(cfg, vvtCal) {
   return (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, range);
 }
 
-/** Lift steps a full-load schedule is searched in, in the setting's own unit. */
+/** Lift steps the best filling is searched in, in the setting's own unit. */
 const FULL_LOAD_LIFT_STEP = 1;
 
 /**
- * The full-load lift and phase that fill the cylinder best at each speed, and the filling they
- * make: an engine with continuously variable lift has its full-throttle tables written so. The
- * filling is what its ECU calls 100% load at that speed.
- * @param {any} cfg @param {any} mods @param {any} hwForVe @param {number[]} rpmAx
- * @param {{min: number, max: number}} limits the ECU's lift limits
- * @returns {{lift: number[], advDeg: number[], refAir: number[]}}
+ * The full-load filling an engine with variable lift makes at a speed on given valves, VE x
+ * manifold pressure in kPa, on the standard day with the blade wide open and no boost.
+ * @param {{cfg: any, breathing: any[], body: any}} engine
+ * @param {number} rpm @param {{lift: number, intakeAdvDeg: number}} valves
  */
-export function fullLoadLiftSchedule(cfg, mods, hwForVe, rpmAx, limits) {
-  const breathing = veTruthByPhaseFor(cfg, mods, { ...hwForVe, turboOn: false, turbine: null });
-  const body = airBodyOf(cfg, mods);
-  const out = { lift: [], advDeg: [], refAir: [] };
-  const redline = cfg.redline ?? 7000;
-  for (const r of rpmAx) {
-    const rpm = Math.min(r, redline);
-    const wideAt = (adv, x) => {
-      const flowAt = (m) => (veAtPhase(breathing, rpm, m, adv, x) / 100) * (body.displacementL / 1000) * ((m * 1000) / (R_AIR * AMBIENT_K)) * (rpm / 120);
-      const m = throttledMapKpa({ throttleFrac: 1, boreM: body.boreM, coldAirIntake: body.coldAirIntake, engineFlowAt: flowAt });
-      return (veAtPhase(breathing, rpm, m, adv, x) * m) / 100;
-    };
-    const tryAll = (xs, advs, start) => {
-      let best = start;
-      for (const x of xs) for (const a of advs) {
-        const adv = allowedAdvance(cfg, x, a);
-        const v = veAtPhase(breathing, rpm, BARO_KPA, adv, x);
-        if (v > best.v + 1e-9) best = { v, x, adv };
-      }
-      return best;
-    };
-    const span = (from, to, by) => { const o = []; for (let v = from; v <= to + 1e-9; v += by) o.push(v); return o; };
-    let best = tryAll(span(limits.min, limits.max, 5), span(0, phaserRangeOf(cfg).intake, 10), { v: -Infinity, x: limits.max, adv: 0 });
-    best = tryAll(span(Math.max(limits.min, best.x - 4), Math.min(limits.max, best.x + 4), FULL_LOAD_LIFT_STEP), span(Math.max(0, best.adv - 7.5), best.adv + 7.5, FACTORY_PHASE_STEP_DEG), best);
-    out.lift.push(Number(best.x.toFixed(1))); out.advDeg.push(best.adv); out.refAir.push(Number(wideAt(best.adv, best.x).toFixed(2)));
-  }
-  return out;
+export function wideOpenFillKpa({ cfg, breathing, body }, rpm, valves) {
+  const adv = allowedAdvance(cfg, valves.lift, valves.intakeAdvDeg);
+  const ve = (m) => veAtPhase(breathing, rpm, m, adv, valves.lift);
+  const engineFlowAt = (m) => (ve(m) / 100) * (body.displacementL / 1000) * ((m * 1000) / (R_AIR * AMBIENT_K)) * (rpm / 120);
+  const m = throttledMapKpa({ throttleFrac: 1, boreM: body.boreM, coldAirIntake: body.coldAirIntake, engineFlowAt });
+  return (ve(m) * m) / 100;
+}
+
+/**
+ * The lift and cam phase that fill the cylinder best at a speed with the blade open: what the
+ * advice and the log judge a full-load VVEL table against.
+ * @param {{cfg: any, breathing: any[]}} engine @param {number} rpm @param {number} [mapKpa]
+ * @returns {{lift: number, intakeAdvDeg: number, ve: number}}
+ */
+export function bestFillingValves({ cfg, breathing }, rpm, mapKpa = BARO_KPA) {
+  const min = cfg.lift.min; const max = nominalLiftOf(cfg);
+  let best = { lift: max, intakeAdvDeg: 0, ve: -Infinity };
+  const tryAll = (from, to, by, a0, a1, step) => {
+    for (let x = from; x <= to + 1e-9; x += by) for (let a = a0; a <= a1 + 1e-9; a += step) {
+      const adv = allowedAdvance(cfg, x, a);
+      const ve = veAtPhase(breathing, rpm, mapKpa, adv, x);
+      if (ve > best.ve + 1e-9) best = { lift: x, intakeAdvDeg: adv, ve };
+    }
+  };
+  tryAll(min, max, 5, 0, phaserRangeOf(cfg).intake, 10);
+  const { lift, intakeAdvDeg } = best;
+  tryAll(Math.max(min, lift - 4), Math.min(max, lift + 4), FULL_LOAD_LIFT_STEP, Math.max(0, intakeAdvDeg - 7.5), intakeAdvDeg + 7.5, FACTORY_PHASE_STEP_DEG);
+  return best;
 }
 
 /** Steps a factory phaser schedule is searched in, crank degrees. */

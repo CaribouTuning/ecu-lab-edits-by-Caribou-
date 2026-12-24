@@ -14,6 +14,8 @@ import { ECU_META } from './calibration.js';
 
 import { setupEvents } from './fuelCauses.js';
 import { LINEAR_SCALES } from './sensors.js';
+import { hasLiftControl } from './airPath.js';
+import { bestFillingValves } from './context.js';
 
 /**
  * How big a departure has to be before the pull log reports it — below these it is too
@@ -403,6 +405,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     });
   });
 
+  if (hasLiftControl(hw.cfg, cal.vvt)) events.push(...vvelEvents(points, { hw, label, span, imp }));
+
   const satRun = groupRuns(points, (p) => p.sensedMap < p.map - 6);
   satRun.forEach((run) => {
     const peak = run[run.length - 1];
@@ -450,4 +454,52 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
   }
 
   return events;
+}
+
+/**
+ * Air a full-throttle lift setting may give away before the log says so, percent of the best
+ * filling. Nissan's own full-load column gives away up to about 5% of the model's best (at 1,500
+ * RPM), so a smaller limit would call the factory table wrong.
+ */
+const VVEL_LOST_AIR_PCT = 8;
+
+/**
+ * The log's entries for variable valve lift: a fail-safe, and a lift table that costs air.
+ * @param {any[]} points @param {{hw: any, label: (run: any[]) => string, span: (run: any[]) => any, imp: (base: number, run: any[]) => number}} ctx
+ * @returns {any[]}
+ */
+function vvelEvents(points, { hw, label, span, imp }) {
+  const off = points.filter((p) => Math.abs(p.vvel - p.vvelTarget) > 1);
+  if (off.length) {
+    const p = off[0];
+    return [{
+      type: 'vvelfault', severity: 3, impact: imp(30, off), ...span(off),
+      msg: `VVEL fault: the intake valves sit at ${p.vvel} °cam where the table asks for ${p.vvelTarget}`,
+      cause: 'The lift motor or its shaft sensor has failed, so the lift module holds the valves at one small setting whatever the pedal asks for. The ECU also cuts fuel above 3,500 RPM, as Nissan\'s does. No table can bring the air back.',
+      fix: 'On LIVE, read the fault code: P1091 is the motor\'s power supply, P1089 the control shaft position sensor. Put that part right before you change the tune.',
+    }];
+  }
+  // What the valves gave away with the blade wide open, against the best lift and cam for that speed.
+  const lost = new Map();
+  let last = null;
+  for (const p of points) {
+    if (!(p.blade >= 99) || p.boostPsi > 0.5) continue;
+    if (!last || p.rpm - last.rpm >= 400) last = { rpm: p.rpm, best: bestFillingValves({ cfg: hw.cfg, breathing: hw.veTruthByPhase }, p.rpm, p.map) };
+    const pct = 100 * (1 - p.ve / last.best.ve);
+    if (pct > VVEL_LOST_AIR_PCT) lost.set(p, { pct, best: last.best });
+  }
+  return mergeNearbyRuns(groupRuns(points, (p) => lost.has(p)), 300).map((run) => {
+    const p = run.reduce((a, b) => ((lost.get(b)?.pct ?? 0) > (lost.get(a)?.pct ?? 0) ? b : a));
+    const { pct, best } = lost.get(p);
+    const liftOff = p.vvel - best.lift;
+    const what = Math.abs(liftOff) < 3 ? 'The intake cam sits in the wrong place for this lift'
+      : liftOff < 0 ? 'The valves open too little and shut too early, so the cylinder stops filling while the piston is still going down'
+        : 'The valves stay open too long for this speed, so air already in the cylinder is pushed back out before they shut';
+    return {
+      type: 'vvel', severity: 2, impact: imp(16, run), ...span(run),
+      msg: `VVEL costs air across ${label(run)}: ${Math.round(pct)}% less than these valves can take at ${p.rpm} RPM`,
+      cause: `${what}. The throttle blade is wide open, so it has nothing left to add: the table asks for ${p.vvelTarget} °cam (${p.vvelLift} mm) with the intake cam at ${Math.round(p.camIn)}°.`,
+      fix: `On TUNE → VVT, set VVEL valve duration near ${Math.round(best.lift)} °cam and Intake cam advance near ${Math.round(best.intakeAdvDeg)}° in the full-load rows around ${p.rpm} RPM. Then pull again and use Correct VE from logs on TUNE → AIRFLOW.`,
+    };
+  });
 }

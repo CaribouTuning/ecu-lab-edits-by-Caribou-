@@ -59,6 +59,7 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
  *   omission
  * @property {number} [valveLossKpa] the gas exchange's work beyond exhaust less intake manifold
  *   pressure, kPa (airflow.js `VeReader`); none charged without it
+ * @property {number|null} [airLoadKpa] calculated load, on an engine whose valve lift meters the air
  * @property {number} [empKpa] exhaust manifold pressure, when the caller has already
  *   solved the induction system and knows it. Omitted, it is computed here from this
  *   point's own exhaust flow
@@ -107,6 +108,8 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
  *   the MAP sensor (alpha-N: the barometric pressure)
  * @property {number} [mafNetFactor] the MAF's total reading error after the ECU's own
  *   transfer-function correction, as a multiplier on true airflow
+ * @property {number} [airLoadKpa] the cylinder's true load on the tables' axis, on an engine whose
+ *   valve lift meters the air (ecu/airPath.js); manifold pressure no longer says it there
  * @property {number} [openLoopKpa] MAP above which the ECU stops trimming
  * @property {number} [trimResidual] fraction of a steady fuelling error closed loop leaves
  * @property {number} [trimLimitPct] the most the trims may correct, percent
@@ -155,8 +158,11 @@ export function evaluatePoint(input) {
     fuel, mods, mafScalar, mafErrorBase,
     injectorCc, ecuInjectorCc, derived, compressor, turbine = null, traceCycle = false, compressorEff = null,
     empKpa: empOverride, valveLossKpa = 0, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
-    exhaustDia = null,
+    exhaustDia = null, airLoadKpa: loadIn = null,
   } = input;
+  // How hard the cylinder works, on the tables' load axis. Manifold pressure says it, except on
+  // an engine whose valve lift meters the air (ecu/airPath.js).
+  const loadKpa = E?.airLoadKpa ?? loadIn ?? mapKpa;
   // A port kit on a direct-injected engine carries this share of the fuel; the direct
   // injectors carry the rest. Zero without a kit, and zero off boost on factory staging.
   // A kit only exists on a direct-injected engine: the VE scaling below divides out
@@ -222,9 +228,9 @@ export function evaluatePoint(input) {
   // --- MAF error / fuel trim. Open loop above OPEN_LOOP_KPA (near WOT).
   const netFactor = airModel === 'sd' || airModel === 'alphan' ? 1 : (E?.mafNetFactor ?? mafErrorBase * mafScalar);
   // Open loop starts at a LOAD: manifold pressure, or on alpha-N the throttle opening.
-  const ecuMapKpa = E?.ecuLoadKpa ?? E?.sensedMapKpa ?? mapKpa;
+  const ecuMapKpa = E?.ecuLoadKpa ?? E?.sensedMapKpa ?? loadKpa;
   const openLoop = ecuMapKpa >= (E?.openLoopKpa ?? OPEN_LOOP_KPA);
-  const effFactor = E ? ecuTrimmedFactor(netFactor, openLoop, E) : effectiveMafFactor(netFactor, mapKpa);
+  const effFactor = E ? ecuTrimmedFactor(netFactor, openLoop, E) : effectiveMafFactor(netFactor, loadKpa);
   const trimPct = (effFactor - 1) * 100;
 
   // --- FUEL MASS from lambda and the fuel's own stoichiometric ratio. Computed from
@@ -373,7 +379,7 @@ export function evaluatePoint(input) {
   // Pumping is exhaust manifold pressure minus intake: a loss when throttled, and
   // genuinely negative — work returned to the piston — when boost exceeds backpressure.
   const pmepPa = pumpingFmepPa(mapKpa, empKpa, valveLossKpa);
-  const rubbingPa = rubbingFmepPa(rpm, derived.springPa || 0, derived, mapKpa);
+  const rubbingPa = rubbingFmepPa(rpm, derived.springPa || 0, derived, loadKpa);
   // A supercharger is driven off the crank, so the power it takes to compress the air is
   // a load on the engine like friction: FMEP = power ÷ (displacement × firing rate).
   const blowerPa = blower ? blower.driveW / ((derived.displacementL / 1000) * (rpm / 120)) : 0;
@@ -419,10 +425,10 @@ export function evaluatePoint(input) {
       + unlitHot * ECU_COEFF.AFTERBURN_RISE_C;
   }
   const egtRisk = egtC > COEFF.EGT_LIMIT_C;
-  const leanRisk = actualAfr > COEFF.LEAN_DAMAGE_AFR && mapKpa >= 85;
+  const leanRisk = actualAfr > COEFF.LEAN_DAMAGE_AFR && loadKpa >= 85;
   // Excessively rich is its own failure mode, not just "safe": unburnt fuel washes the
   // oil film off the bores, fouls plugs and costs power. Slower than knock, still damage.
-  const richRisk = lambdaActual < COEFF.RICH_DAMAGE_LAMBDA && mapKpa >= 55;
+  const richRisk = lambdaActual < COEFF.RICH_DAMAGE_LAMBDA && loadKpa >= 55;
   const valveRisk = leanRisk && boostPsi > 3;
   // A MAF reading the air wrong by more than a professional's tolerance
   // (MIXTURE_TOLERANCE_PCT) fuels the engine that far off.

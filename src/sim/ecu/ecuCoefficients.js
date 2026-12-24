@@ -342,6 +342,15 @@ export const ECU_COEFF = Object.freeze({
   DTC_UNDERBOOST_PSI: 4,
   DTC_UNDERBOOST_FROM_RPM: 4000,
 
+  // ---- Variable valve lift (airPath.js).
+  /** Fuel is cut above this with a VVEL fault set, RPM: Nissan's G37 service manual, EC section. */
+  VVEL_FAILSAFE_RPM: 3500,
+  /** Load the lift table is read at while cranking, share of full: its low-load rows. */
+  VVEL_CRANK_LOAD: 0.3,
+  /** How fast the lift motor moves the setting, cam degrees/s. No published figure was found: this
+   * estimate crosses the whole range in about 0.3 s, as a DC motor on a ball screw does. */
+  VVEL_RATE_DEG_S: 150,
+
   // ---- Ethanol.
   /** Octane gained from E85 to pure ethanol. */
   ETHANOL_OCTANE_PAST_E85: 2,

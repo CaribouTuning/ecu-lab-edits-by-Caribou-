@@ -18,6 +18,7 @@ import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { clamp, curveAt, groupRuns, interp1 } from './math.js';
 import { evaluatePoint, portKitBlend, stagedPortShare } from './point.js';
 import { wearEffects } from './damage.js';
+import { loadOfPoint, manifoldAt } from './ecu/airPath.js';
 import { setupCause } from './ecu/fuelCauses.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
@@ -218,7 +219,7 @@ export function veRecommendations(currentVe, cfg, mods, hw, axes = GAME_LAYOUT.v
  * @param {object} input
  * @returns {number} MBT spark advance, degrees BTDC
  */
-function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, turbine, exhaustDia = null, compressorEff = null }) {
+function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, turbine, exhaustDia = null, compressorEff = null, cam = null }) {
   const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
   // Heated as the dyno heats it: at the compressor map's efficiency at this cell.
   const chargeK = chargeTempK(boostPsi, mods.intercooler, undefined, chargeHeatEff({ boostPsi, compressorEff }));
@@ -233,7 +234,7 @@ function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, 
   const deliveredFuelG = airG / (fuel.stoich * lambda);
   const burnedFuelG = Math.min(deliveredFuelG, airG / fuel.stoich);
   return mbtForCell({
-    rpm, mapKpa, intakeK: chargeK, airChargeG: airG, burnedFuelG,
+    rpm, mapKpa, intakeK: chargeK, airChargeG: airG, burnedFuelG, ...(cam ? { cam } : {}),
     fuelMassG: deliveredFuelG, lambda, fuel, derived,
     empKpa: exhaustManifoldKpa({
       turboOn, turbine: turboOn ? turbine : null,
@@ -334,7 +335,7 @@ export function mixtureBand({ kpa, bestAfr, boostPsi, direct }) {
 function fuelCell(ri, ci, rpm, rowKpa, rowLoad, bracketOnly, current, pt, direct, pastRedline = false) {
   // Judged at the row's own pressure (a bracket row, which only the advice reads, where it is
   // in force).
-  const kpa = bracketOnly && Number.isFinite(pt.map) ? pt.map : rowKpa;
+  const kpa = bracketOnly && Number.isFinite(loadOfPoint(pt)) ? loadOfPoint(pt) : rowKpa;
   const v = afrTargetVerdict({ value: current, kpa, direct });
   // A column past the redline is never run at its own speed: the engine meets it only blended
   // into the speeds below, and its target is carried on from them.
@@ -373,7 +374,7 @@ export function reachKpaAt({ turboOn, boostCurve, pull = null }) {
       rpm: p.rpm,
       kpa: p.protect?.some((x) => BOOST_CUTTING.has(x))
         ? reachableKpa({ turboOn, boostCurve, rpm: p.rpm })
-        : p.map + REACHABLE_SLACK_KPA,
+        : loadOfPoint(p) + REACHABLE_SLACK_KPA,
     }))
     : null;
   const turboPullAt = (rpm) => (rpm < turboPull[0].rpm
@@ -481,14 +482,16 @@ export function calibrationAdvice({
     inductionMemo = INDUCTION_MEMO.get(truthAt);
     if (inductionMemo.size > 20000) inductionMemo.clear();
   }
-  const inductionAt = (rpm, mapKpa) => {
+  const inductionAt = (rpm, loadKpa) => {
+    const run = truthAt?.stateAt ? manifoldAt(truthAt, rpm, loadKpa) : null;
+    const mapKpa = run?.mapKpa ?? loadKpa;
     const plain = { boostPsi: Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA) };
     if (!turboOn || blowerPull) return plain;
     const key = `${hardwareKey}|${curveAt(boostCurve, rpm)}|${rpm}:${mapKpa.toFixed(2)}`;
     if (!inductionMemo.has(key)) {
       const solve = (m) => inductionAtMap({
         rpm, mapKpa: m, boostTargetPsi: curveAt(boostCurve, rpm), turbine, compressor,
-        veAt: (x) => (truthAt ? truthAt(rpm, x) : read('ve', rpm, x)), derived,
+        veAt: (x) => (run ? run.veAt(x) : truthAt ? truthAt(rpm, x) : read('ve', rpm, x)), derived,
         intakeKAt: (b) => chargeTempK(b, mods.intercooler),
         intakeKAtEff: (b, eta) => chargeTempK(b, mods.intercooler, undefined, eta),
       });
@@ -514,6 +517,8 @@ export function calibrationAdvice({
     }
     return inductionMemo.get(key);
   };
+  /** A load row as the engine runs it (ecu/airPath.js): the row itself on a plain throttle. */
+  const runAt = (rpm, loadKpa) => (truthAt?.stateAt ? manifoldAt(truthAt, rpm, loadKpa) : { mapKpa: loadKpa, cam: camAt ? { intakeAdvDeg: camAt(rpm, loadKpa) } : null });
 
   /**
    * What a port kit takes from direct injection here (rule 5), or null when it carries
@@ -552,25 +557,26 @@ export function calibrationAdvice({
     if (!pt) { pt = solvePoint(rpm, mapKpa, asked); pointMemo.set(key, pt); }
     return pt;
   };
-  const solvePoint = (rpm, mapKpa, { veVal, veActualVal, timingVal, afrCommanded }) => {
+  const solvePoint = (rpm, loadKpa, { veVal, veActualVal, timingVal, afrCommanded }) => {
+    const { mapKpa, cam } = runAt(rpm, loadKpa);
     // Evaluated without an ECU, so the kit's share is applied here, as point.js applies it
     // on the ECU path: to the true filling, and through `derived` to the charge cooling.
     const run = (kit) => evaluatePoint({
-      rpm, mapKpa,
-      ...inductionAt(rpm, mapKpa),
+      rpm, mapKpa, ...(truthAt?.stateAt ? { airLoadKpa: loadKpa, valveLossKpa: truthAt.valveLossKpa(rpm, loadKpa) } : {}),
+      ...inductionAt(rpm, loadKpa),
       veVal, veActualVal: kit ? (veActualVal ?? veVal) * kit.veScale : veActualVal, timingVal, afrCommanded,
       // Where the phaser holds the intake cam here: it sets effective compression.
-      ...(camAt ? { cam: { intakeAdvDeg: camAt(rpm, mapKpa) } } : {}),
+      ...(cam ? { cam } : {}),
       fuel, mods: { ...mods, turboFitted: turboOn }, mafScalar, mafErrorBase,
       injectorCc, ecuInjectorCc, derived: kit ? kit.derived : derived, compressor,
       turbine: turboOn ? turbine : null, exhaustDia,
       ...(wear ? { wear } : {}),
     });
-    const kit = kitAt(rpm, mapKpa);
+    const kit = kitAt(rpm, loadKpa);
     const pt = run(kit);
     // The ECU stages on the fuel it commands, so the share it would not meter is judged on
     // this point's own fuel, and the point is then the engine with the kit carrying nothing.
-    return kit && !kitAt(rpm, mapKpa, pt.fuelCmd / 1000) ? run(null) : pt;
+    return kit && !kitAt(rpm, loadKpa, pt.fuelCmd / 1000) ? run(null) : pt;
   };
 
   /**
@@ -587,8 +593,8 @@ export function calibrationAdvice({
   const pullNear = (rpm, mapKpa) => {
     let best = null; let bestD = Infinity;
     for (const p of pull?.points ?? []) {
-      if (!offSpray(p) || Math.abs(p.rpm - rpm) > PULL_CEILING_RPM || Math.abs(p.map - mapKpa) > PULL_CEILING_KPA || !Number.isFinite(p.threshold)) continue;
-      const d = Math.abs(p.rpm - rpm) / PULL_CEILING_RPM + Math.abs(p.map - mapKpa) / PULL_CEILING_KPA;
+      if (!offSpray(p) || Math.abs(p.rpm - rpm) > PULL_CEILING_RPM || Math.abs(loadOfPoint(p) - mapKpa) > PULL_CEILING_KPA || !Number.isFinite(p.threshold)) continue;
+      const d = Math.abs(p.rpm - rpm) / PULL_CEILING_RPM + Math.abs(loadOfPoint(p) - mapKpa) / PULL_CEILING_KPA;
       if (d < bestD) { bestD = d; best = p; }
     }
     return best;
@@ -622,8 +628,8 @@ export function calibrationAdvice({
       if (!offSpray(q) || !Number.isFinite(q.threshold) || Math.abs(q.rpm - rpm) > PULL_CEILING_RPM) continue;
       if (!top || Math.abs(q.rpm - rpm) < Math.abs(top.rpm - rpm)) top = q;
     }
-    if (!top || mapKpa <= top.map + PULL_CEILING_KPA || mapKpa > top.map + COEFF.KNOCK_CARRY_MAX_KPA) return null;
-    return limitOf(top) - (COEFF.KNOCK_LIMIT_DEG_PER_PSI / PSI_TO_KPA) * (mapKpa - top.map);
+    if (!top || mapKpa <= loadOfPoint(top) + PULL_CEILING_KPA || mapKpa > loadOfPoint(top) + COEFF.KNOCK_CARRY_MAX_KPA) return null;
+    return limitOf(top) - (COEFF.KNOCK_LIMIT_DEG_PER_PSI / PSI_TO_KPA) * (mapKpa - loadOfPoint(top));
   };
   // Knock only gets likelier with pressure, so a limit the pull measured at this speed at a
   // higher pressure is a floor under the limit here. Without it, a gap between two rows the pull
@@ -633,7 +639,7 @@ export function calibrationAdvice({
   const measuredAbove = (rpm, mapKpa) => {
     let near = null;
     for (const q of pull?.points ?? []) {
-      if (!offSpray(q) || !Number.isFinite(q.threshold) || q.map < mapKpa || Math.abs(q.rpm - rpm) > PULL_CEILING_RPM) continue;
+      if (!offSpray(q) || !Number.isFinite(q.threshold) || loadOfPoint(q) < mapKpa || Math.abs(q.rpm - rpm) > PULL_CEILING_RPM) continue;
       if (!near || Math.abs(q.rpm - rpm) < Math.abs(near.rpm - rpm)) near = q;
     }
     return near ? limitOf(near) : -Infinity;
@@ -643,7 +649,7 @@ export function calibrationAdvice({
     if (carried != null) return carried;
     const p = pullNear(rpm, mapKpa);
     const est = staticCeilingAt(rpm, mapKpa);
-    return Math.max(p ? est + (limitOf(p) - staticCeilingAt(p.rpm, p.map)) : est, measuredAbove(rpm, mapKpa));
+    return Math.max(p ? est + (limitOf(p) - staticCeilingAt(p.rpm, loadOfPoint(p))) : est, measuredAbove(rpm, mapKpa));
   };
   const staticCeilingAt = (rpm, mapKpa) => {
     const key = `${rpm}|${mapKpa}`;
@@ -741,7 +747,7 @@ export function calibrationAdvice({
       const limitHere = carried ?? Math.min(limitOf(pt), fuelledRight);
       const knockCeiling = limitHere - KNOCK_SAFETY_DEG;
       const mbt = mbtAtRow({
-        rpm, mapKpa: gradeKpa, veCell, afrCell,
+        rpm, mapKpa: truthAt?.stateAt ? runAt(rpm, gradeKpa).mapKpa : gradeKpa, veCell, afrCell, ...(truthAt?.stateAt ? { cam: runAt(rpm, gradeKpa).cam } : {}),
         fuel, mods, derived: kitAt(rpm, gradeKpa, pt.fuelCmd / 1000)?.derived ?? derived, turboOn, turbine, exhaustDia,
         compressorEff: inductionAt(rpm, gradeKpa).compressorEff ?? null,
       });
@@ -999,7 +1005,7 @@ export function calibrationAdvice({
     const floatFrom = floatMissFromRpm(derived, L.ve, reached);
     /** @type {any[]} */
     const missedMix = pull.points
-      .filter((p) => p.map >= OPEN_LOOP_KPA && offSpray(p) && missesTarget(p));
+      .filter((p) => loadOfPoint(p) >= OPEN_LOOP_KPA && offSpray(p) && missesTarget(p));
     // A cause for each run of neighbouring speeds missed the same way, as the log groups
     // them: one build can miss lean on its VE table low down and on its injectors up top.
     const runs = groupRuns(pull.points, (p) => missedMix.includes(p) && p.afr > p.afrCommanded)
@@ -1011,7 +1017,7 @@ export function calibrationAdvice({
       for (const p of run) causeOf.set(p, c === 've' && p.rpm >= floatFrom ? 'float' : c);
     }
     // `settled`: Correct VE from logs has done all it can there; the log says so and so does FUEL.
-    for (const p of missedMix.splice(0)) missedMix.push({ rpm: p.rpm, map: p.map, afr: p.afr, afrCommanded: p.afrCommanded, lean: p.afr > p.afrCommanded, cause: causeOf.get(p) ?? 've', ...(causeOf.get(p) === 'float' ? { floatRpm: Math.round(derived.floatRpm) } : {}), ...(causeOf.get(p) === 've' && veDone.settled(p) ? { settled: true } : {}) });
+    for (const p of missedMix.splice(0)) missedMix.push({ rpm: p.rpm, map: loadOfPoint(p), afr: p.afr, afrCommanded: p.afrCommanded, lean: p.afr > p.afrCommanded, cause: causeOf.get(p) ?? 've', ...(causeOf.get(p) === 'float' ? { floatRpm: Math.round(derived.floatRpm) } : {}), ...(causeOf.get(p) === 've' && veDone.settled(p) ? { settled: true } : {}) });
     // What the pull met while the nitrous sprayed, which the base tables are never judged on:
     // TUNE → NITROUS answers it (its retard and its fuel), and TUNE's pages say so.
     const sprayPts = pull.points.filter((p) => !offSpray(p));
@@ -1139,7 +1145,7 @@ export function veSettledFor(points, veAxes, endRpm, counts = () => true) {
   const thinWays = new Map();
   const add = (m, k, sign) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(sign); };
   for (const q of points) {
-    if (!(q.map >= OPEN_LOOP_KPA) || !counts(q) || !missesTarget(q)) continue;
+    if (!(loadOfPoint(q) >= OPEN_LOOP_KPA) || !counts(q) || !missesTarget(q)) continue;
     const sign = Math.sign(q.afr - q.afrCommanded);
     const col = unloggedAbove(q);
     if (col != null) add(ways, col, sign);
@@ -1196,7 +1202,7 @@ export function pullTableCells({ tables, derived, mods }, name) {
     veActual: readEcuTable(tables, 've', rpm, { mapKpa: kpa }), mapKpa: kpa,
     chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), mods.intercooler), sweptM3,
   });
-  return (p) => cellsInForce(p.rpm, loadForKpa(axes, p.rpm, p.map, ecuAirAt), axes)
+  return (p) => cellsInForce(p.rpm, loadForKpa(axes, p.rpm, loadOfPoint(p), ecuAirAt), axes)
     .map((c) => ({ ...c, rowKpa: kpaForLoad(axes, axes.rpm[c.ci], axes.load[c.ri], ecuAirAt) }));
 }
 
@@ -1300,10 +1306,10 @@ function splitByRow(p, all, wSum, limitHere) {
   if (all.some((c) => !Number.isFinite(c.rowKpa))) return same;
   const rows = new Set(all.map((c) => c.rowKpa));
   const mean = all.reduce((a, c) => a + c.w * /** @type {number} */ (c.rowKpa), 0) / wSum;
-  if (rows.size < 2 || Math.abs(mean - p.map) > 1) return same;
+  if (rows.size < 2 || Math.abs(mean - loadOfPoint(p)) > 1) return same;
   const perKpa = COEFF.KNOCK_LIMIT_DEG_PER_PSI / PSI_TO_KPA;
   // The number each cell is asked for at the slope, in the terms sparkForLimit reads.
-  const want = all.map((c) => limitHere - KNOCK_SAFETY_DEG + perKpa * (p.map - /** @type {number} */ (c.rowKpa)));
+  const want = all.map((c) => limitHere - KNOCK_SAFETY_DEG + perKpa * (loadOfPoint(p) - /** @type {number} */ (c.rowKpa)));
   // Held at the table's least spark where the slope asks for less; the cells over it give up
   // the difference, evenly, so the blend still meets the limit.
   const floor = SPARK_MIN_DEG;
@@ -1381,7 +1387,7 @@ export function cellsInForce(rpm, load, axes = GAME_LAYOUT.timing) {
 export function cellsNotRunBy(cells, pull, axes = GAME_LAYOUT.timing) {
   const run = new Set();
   for (const p of pull.points) {
-    const load = loadForKpa(axes, p.rpm, p.map, () => p.airCharge ?? 0);
+    const load = loadForKpa(axes, p.rpm, loadOfPoint(p), () => p.airCharge ?? 0);
     for (const { ri, ci, w } of cellsInForce(p.rpm, load, axes)) if (w >= IN_FORCE_WEIGHT) run.add(`${ri}|${ci}`);
   }
   return cells.filter((c) => !run.has(`${c.ri}|${c.ci}`));
@@ -1441,10 +1447,10 @@ function judgeAgainstPull(spark, pull, inForce, timing) {
         c.knockingOnPull = true;
         // Read only below its own row (boost not yet built, or cut by a protection): the number
         // is the limit there, and the next pull at the row's own pressure checks it.
-        if (!ranRow && L.worst) c.measuredAtKpa = L.worst.map;
+        if (!ranRow && L.worst) c.measuredAtKpa = loadOfPoint(L.worst);
         // The evidence, for the cell's own explanation: where the pull met the limit that sets
         // this number, and how much of that point's timing this cell carried.
-        if (L.worst) c.why = { rpm: L.worst.rpm, map: L.worst.map, knockBy: Number(L.knockBy.toFixed(1)), sharePct: Math.round(L.worstShare * 100) };
+        if (L.worst) c.why = { rpm: L.worst.rpm, map: loadOfPoint(L.worst), knockBy: Number(L.knockBy.toFixed(1)), sharePct: Math.round(L.worstShare * 100) };
         // The number is the limit's, whatever the cell holds: typed lower, the cell is done and
         // keeps its number. (The row under a knock between rows can be held to more than it has:
         // also done, never a mark that adds timing.)

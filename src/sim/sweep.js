@@ -27,6 +27,7 @@ import { trappedAirGrams } from './cycle.js';
 import { loadFor, needsAirmass, readEcuTable, truthReader } from './layouts.js';
 import { CURVE_RPM, IDLE_COLUMN_MAX_RPM, LOAD, OPEN_LOOP_KPA, RPM, SPARK_MIN_DEG } from './tables.js';
 import { ecuSweepEvents } from './ecu/ecuEvents.js';
+import { loadOfPoint } from './ecu/airPath.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { setupCause, setupFixText } from './ecu/fuelCauses.js';
 import { ecuDemandPoint, ecuSteadyPoint } from './ecu/strategy.js';
@@ -402,7 +403,7 @@ export function simulateSweep({
   // calls it out of reach.
   const reachOf = reachKpaAt({ turboOn, boostCurve, pull: { points } });
   const offTargets = (p) => (afr ? afrCellsOf(p) : [])
-    .filter((c) => c.w >= IN_FORCE_WEIGHT && c.rowKpa <= Math.min(p.map + 0.5, reachOf(afrAxesOf.rpm[c.ci]) + 1e-6) && c.rowKpa >= OPEN_LOOP_KPA
+    .filter((c) => c.w >= IN_FORCE_WEIGHT && c.rowKpa <= Math.min(loadOfPoint(p) + 0.5, reachOf(afrAxesOf.rpm[c.ci]) + 1e-6) && c.rowKpa >= OPEN_LOOP_KPA
       && afrAxesOf.rpm[c.ci] > IDLE_COLUMN_MAX_RPM && !pastRedlineCol(c.ci))
     .map((c) => ({ ...c, v: afrTargetVerdict({ value: afr[c.ri][c.ci], kpa: c.rowKpa, direct: derived.injection === 'direct' && !portBandAt(c.ri, c.ci) }) }))
     .filter((c) => c.v.outside);
@@ -530,10 +531,13 @@ export function simulateSweep({
   // barometer less what the intake and the throttle lose, which can sit a kPa over a table
   // topped at 100. That is the full-throttle row, not boost nobody has tuned.
   const pastKpa = Math.max(topKpa, (ecu?.cond?.env?.baroKpa ?? BARO_KPA)) + 0.5;
+  // Calculated load passes 100% without boost once an engine breathes better than it left the
+  // factory: the top row is still full throttle, so only real boost is past the tables.
+  const boostedLoad = (p) => (p.airLoad != null && !(p.boostPsi > 0.5) ? 0 : loadOfPoint(p));
   const deliveryFix = (peak, run, deliveryLean) => {
     const lean = deliveryLean > 0;
     const pct = Math.max(1, Math.round(Math.abs(peak.afr / peak.afrCommanded - 1) * 100));
-    const where = `${tableRowsAt(peak.map, layout, peak.airCharge)} around ${peak.rpm} RPM`;
+    const where = `${tableRowsAt(loadOfPoint(peak), layout, peak.airCharge)} around ${peak.rpm} RPM`;
     const cause = missedMixCause(run, { injectorCc, ecuInjectorCc });
     switch (cause) {
       case 'injectors': return `Fuel first: the injectors are at their limit here, so the table's mixture cannot be delivered. On BUILD → FUEL SYSTEM fit larger injectors, then set their flow on TUNE → INJECTORS.`;
@@ -544,7 +548,7 @@ export function simulateSweep({
       default: {
         // Boost past the last load row reads that row, and so does full throttle without it:
         // one number cannot be right for both, so correcting it for one pull undoes the other.
-        if (peak.map > pastKpa) return `Fuel first: the engine is not getting the mixture the AFR table asks for, and no VE cell can fix it yet: the tables stop at ${topKpa} kPa and it ran at ${Math.round(peak.map)} kPa, so the ${topKpa} kPa row is read both here and at full throttle without boost, and one number cannot be right for both. On TUNE → SPARK, press Extend the axes to this engine first. Then pull again and use Correct VE from logs, which fills the new boost rows of the VE table on TUNE → AIRFLOW.`;
+        if (boostedLoad(peak) > pastKpa) return `Fuel first: the engine is not getting the mixture the AFR table asks for, and no VE cell can fix it yet: the tables stop at ${topKpa} kPa and it ran at ${Math.round(peak.map)} kPa, so the ${topKpa} kPa row is read both here and at full throttle without boost, and one number cannot be right for both. On TUNE → SPARK, press Extend the axes to this engine first. Then pull again and use Correct VE from logs, which fills the new boost rows of the VE table on TUNE → AIRFLOW.`;
         // A miss just under a column the pull never reaches (past the redline) is that
         // column's doing: the engine blends toward it, and a log cannot correct a cell it
         // has no samples for. A tuner carries the trend of the cells before it on by hand.
@@ -737,7 +741,7 @@ export function simulateSweep({
   // tuner runs at this load. Nothing else in the log would say so: the fuelling is on target and
   // the wideband sits on the commanded line, which reads as a clean pull.
   // Points between two load rows can read cells TUNE does not mark, so nearby runs are one entry.
-  mergeNearbyRuns(groupRuns(points, (p) => p.map >= OPEN_LOOP_KPA && !p.leanRisk && !spraying(p) && !missedTarget(p)
+  mergeNearbyRuns(groupRuns(points, (p) => loadOfPoint(p) >= OPEN_LOOP_KPA && !p.leanRisk && !spraying(p) && !missedTarget(p)
     && p.afr - p.bestAfr > LEAN_TARGET_AFR && offTargets(p).some((c) => c.v.lean)), KNOCK_MERGE_GAP_RPM).forEach((run) => {
     const peak = run.reduce((x, y) => (y.afr - y.bestAfr > x.afr - x.bestAfr ? y : x));
     const cells = [...new Map(run.flatMap(offTargets).filter((c) => c.v.lean).map((c) => [`${c.ri}|${c.ci}`, c])).values()];
@@ -745,7 +749,7 @@ export function simulateSweep({
     events.push({
       type: 'lean', severity: boosted ? 2 : 1, impact: Math.max(3, Math.round((boosted ? 10 : 6) * (0.3 + 0.7 * rangeFrac(run)))),
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
-      msg: `The AFR table asks for a lean mixture under load: ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(peak.map)} kPa`,
+      msg: `The AFR table asks for a lean mixture under load: ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(loadOfPoint(peak))} kPa`,
       cause: `The engine got what the table asked for (${peak.afr.toFixed(1)}:1), so the fuelling is right and the target is not. Best power here is about ${peak.bestAfr.toFixed(1)}:1. This lean it makes no more power and runs hot (${Math.round(peak.egt)} °C in the exhaust): the extra fuel is what cools the ${boosted ? 'pistons, valves and turbine' : 'pistons and valves'}. A pull with no knock does not make it safe.`,
       fix: `On TUNE → FUEL, richen the targets marked in ${rangeLabel(run)} to the number under each: ${cells.slice(0, 3).map(afrCellText).join(', ')}${cells.length > 3 ? `, and ${cells.length - 3} more` : ''}. Leave the VE table alone. Then pull again before touching spark: the knock limit moves with the mixture.`,
     });
@@ -755,7 +759,7 @@ export function simulateSweep({
   // load, by more than a wideband's and a tuner's tolerance: the table is not the fault, the
   // fuelling is (the air estimate, the injectors, the pump).
   for (const lean of [true, false]) {
-    groupRuns(points, (p) => p.map >= 85 && !spraying(p) && !p.leanRisk && !p.richRisk && !p.valveRisk
+    groupRuns(points, (p) => loadOfPoint(p) >= 85 && !spraying(p) && !p.leanRisk && !p.richRisk && !p.valveRisk
       && missesTarget(p) && (lean ? p.afr > p.afrCommanded : p.afr < p.afrCommanded)).forEach((run) => {
       // Only where the air estimate is the cause: a mis-scaled MAF, a mis-set injector, maxed
       // injectors or a starved rail each has its own entry in this log already.
@@ -770,7 +774,7 @@ export function simulateSweep({
         rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
         ...(grid ? { gridBound: true } : {}),
         msg: `Mixture ${lean ? 'leaner' : 'richer'} than the AFR table asks for across ${rangeLabel(run)}: ${peak.afr.toFixed(1)}:1 where it asks for ${peak.afrCommanded.toFixed(1)}:1`,
-        cause: `The AFR table asks for ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(peak.map)} kPa and the engine got ${peak.afr.toFixed(1)}:1. What reaches the cylinder is not what the ECU meant to give it, so the fuelling is what to fix.${targetNote(peak)} ${lean ? `Lean under load runs hotter${leanKnocksSooner(peak.afr, peak.afrCommanded) ? ' and knocks sooner' : ''}.` : 'Rich past best power costs torque and washes the bores.'}`,
+        cause: `The AFR table asks for ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(loadOfPoint(peak))} kPa and the engine got ${peak.afr.toFixed(1)}:1. What reaches the cylinder is not what the ECU meant to give it, so the fuelling is what to fix.${targetNote(peak)} ${lean ? `Lean under load runs hotter${leanKnocksSooner(peak.afr, peak.afrCommanded) ? ' and knocks sooner' : ''}.` : 'Rich past best power costs torque and washes the bores.'}`,
         fix: afterFloat(run, peak) ? floatMixFix() : deliveryFix(peak, run, miss).replace(/^Fuel first: (.)/, (m, c) => c.toUpperCase()),
       });
     });
@@ -791,7 +795,7 @@ export function simulateSweep({
         rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
         msg: `Fuel trims are ${add ? 'adding' : 'pulling'} ${pct}% across ${rangeLabel(run)} to ${railed ? 'chase the target, and have run out of range' : 'hold the target'} (short-term ${peak.stft > 0 ? '+' : ''}${peak.stft}%, long-term ${peak.ltft > 0 ? '+' : ''}${peak.ltft}%)`,
         cause: `In closed loop the ECU corrects its fuel until the wideband reads the target, so ${railed ? 'even its full correction does not reach it' : 'the mixture looks right'} and the trims show what the base tune is off by. Healthy trims sit within a few percent. The VE table here says ${add ? 'less' : 'more'} air than the engine takes in, and with the throttle open far enough for open loop nothing covers for it.`,
-        fix: `On TUNE → AIRFLOW, use Correct VE from logs, which reads the trims of this pull, or ${add ? 'raise' : 'lower'} the VE cells in ${tableRowsAt(peak.map, layout, peak.airCharge)} around ${peak.rpm} RPM by about ${pct}%.`,
+        fix: `On TUNE → AIRFLOW, use Correct VE from logs, which reads the trims of this pull, or ${add ? 'raise' : 'lower'} the VE cells in ${tableRowsAt(loadOfPoint(peak), layout, peak.airCharge)} around ${peak.rpm} RPM by about ${pct}%.`,
       });
     });
   }
@@ -926,12 +930,12 @@ export function simulateSweep({
   }
 
   // Manifold pressure past the top of the tables.
-  groupRuns(points, (p) => p.map > pastKpa).forEach((run) => {
-    const peak = run.reduce((a, b) => (b.map > a.map ? b : a));
+  groupRuns(points, (p) => boostedLoad(p) > pastKpa).forEach((run) => {
+    const peak = run.reduce((a, b) => (boostedLoad(b) > boostedLoad(a) ? b : a));
     events.push({
-      type: 'pastTable', severity: 3, impact: Math.round(clamp((peak.map - topKpa) / 4, 6, 30)),
+      type: 'pastTable', severity: 3, impact: Math.round(clamp((boostedLoad(peak) - topKpa) / 4, 6, 30)),
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
-      msg: `Boost past the top of the tables across ${rangeLabel(run)}: up to ${peak.map} kPa, and the tables stop at ${topKpa} kPa`,
+      msg: `Boost past the top of the tables across ${rangeLabel(run)}: up to ${loadOfPoint(peak)} kPa, and the tables stop at ${topKpa} kPa`,
       cause: `An ECU does not guess past its last load breakpoint: above ${topKpa} kPa it reads the ${topKpa} kPa row, so every psi of boost past it is fuelled and timed as if it were not there. That row was written for ${topKpa > BARO_KPA + 5 ? 'less' : 'no'} boost: its timing is too far advanced for the denser, hotter charge and its fuel target too lean for it. Nobody has tuned these cells yet.`,
       fix: `On TUNE → SPARK, press Extend the axes to this engine (above the table; it extends all three tables), then tune the new boost rows: on TUNE → FUEL, the best-power target for ${peak.boostPsi.toFixed(0)} psi is about ${bestPowerAfr(peak.boostPsi).toFixed(1)}:1 on gasoline; on TUNE → SPARK, start well below the ${topKpa} kPa row and add timing from the log. The new rows start as a copy of the ${topKpa} kPa row, marked Not tuned, which is exactly what the ECU reads there now.`,
     });
@@ -1015,7 +1019,8 @@ export function simulateSweep({
   // This is a HARDWARE trade-off, not a calibration fault, so it is flagged as an
   // advisory rather than something the player can tune away.
   const overlap = derived.overlapDeg || 0;
-  if (overlap > 10) {
+  // Variable lift shortens the lobe at light load, so its overlap goes with it (lift.js).
+  if (overlap > 10 && !derived.variableLift) {
     const lowTq = points.find((p) => p.rpm === 2500)?.torque ?? 0;
     const peakTqPt = points.reduce((a, b) => (b.torque > a.torque ? b : a));
     events.push({
@@ -1047,6 +1052,11 @@ export function simulateSweep({
 
   if (ecu) {
     events.push(...ecuSweepEvents(points, { cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts }));
+    // On the VVEL fail-safe the engine is not running its tables, so no fuelling entry is true of them.
+    if (events.some((e) => e.type === 'vvelfault')) {
+      const about = ['trims', 'missedmix', 'rich', 'lean', 'leanprot'];
+      for (let i = events.length - 1; i >= 0; i--) if (about.includes(events[i].type)) events.splice(i, 1);
+    }
     // One cause, one fix. Where this log already names a sensor or injector scaling error,
     // that error IS the lean the protection caught: the airflow or the fuel the ECU computes
     // is off by it everywhere.
