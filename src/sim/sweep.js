@@ -846,7 +846,11 @@ export function simulateSweep({
     // Two errors can cancel: a VE table bent around a wrong MAF number reads right on the wideband.
     // The scalar still has to be fixed, and the table with it, or the next pull runs off by the lot.
     const mixErr = (run.reduce((x, p) => x + p.afrCommanded / p.afr, 0) / run.length - 1) * 100;
-    const covered = !trimmed && mixErr * Math.sign(avgTrim) < Math.abs(avgTrim) / 2;
+    const half = Math.abs(avgTrim) / 2;
+    const veOff = (run.reduce((x, p) => x + (p.ve > 0 ? p.veTable / p.ve : 1), 0) / run.length - 1) * 100;
+    // Named only where the table really is off the other way; a wrong injector flow has its own entry.
+    const covered = !trimmed && !injMismatch && Math.abs(mixErr) < half && veOff * Math.sign(avgTrim) < -half;
+    const shows = mixErr * Math.sign(avgTrim) >= half;
     const uncoveredPct = Math.round(Math.abs((1 + mixErr / 100) / (1 + avgTrim / 100) - 1) * 100);
     // A part that moves the reading, and still explains it at this scalar; otherwise the number is just wrong.
     const partErr = mafErrorFactor(mods, turboOn) - 1;
@@ -861,8 +865,8 @@ export function simulateSweep({
     events.push({
       type: 'maf', severity: 1, impact,
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
-      msg: `MAF reading about ${Math.abs(avgTrim).toFixed(0)}% ${avgTrim < 0 ? 'low' : 'high'} across ${rangeLabel(run)} — ${trimmed ? `the fuel trims are ${avgTrim < 0 ? 'adding' : 'pulling'} fuel to cover it` : covered ? 'another error is covering for it' : `running ${direction}`}`,
-      cause: `${byParts ? `${source.charAt(0).toUpperCase() + source.slice(1)} changed how much air reads across the MAF sensor at a given flow rate, and the ECU has not been rescaled for it.` : `The MAF scalar (${mafScalar.toFixed(2)}) does not suit the air meter and pipework fitted.`} An airflow error is the same share at every speed, which is what tells it from a VE table that is off in places. The ECU sees ${avgTrim < 0 ? 'less' : 'more'} air than the engine really takes in, so it fuels ${avgTrim < 0 ? 'too little' : 'too much'}.${covered ? ` The mixture still lands near its target (${run[0].afr.toFixed(1)}:1 where it asks for ${run[0].afrCommanded.toFixed(1)}:1), so something is off by about as much the other way: usually a VE table bent to hide this.` : ''}${run.some((p) => p.stft != null) ? ' In closed loop the trims hide it; at full throttle, in open loop, nothing does.' : ''}`,
+      msg: `MAF reading about ${Math.abs(avgTrim).toFixed(0)}% ${avgTrim < 0 ? 'low' : 'high'} across ${rangeLabel(run)} — ${trimmed ? `the fuel trims are ${avgTrim < 0 ? 'adding' : 'pulling'} fuel to cover it` : covered ? 'the VE table is covering for it' : shows ? `running ${direction}` : `pushing the mixture ${direction}`}`,
+      cause: `${byParts ? `${source.charAt(0).toUpperCase() + source.slice(1)} changed how much air reads across the MAF sensor at a given flow rate, and the ECU has not been rescaled for it.` : `The MAF scalar (${mafScalar.toFixed(2)}) does not suit the air meter and pipework fitted.`} An airflow error is the same share at every speed, which is what tells it from a VE table that is off in places. The ECU sees ${avgTrim < 0 ? 'less' : 'more'} air than the engine really takes in, so it fuels ${avgTrim < 0 ? 'too little' : 'too much'}.${covered ? ` The mixture still lands near its target (${run[0].afr.toFixed(1)}:1 where it asks for ${run[0].afrCommanded.toFixed(1)}:1), because the VE table is off by about as much the other way.` : ''}${run.some((p) => p.stft != null) ? ' In closed loop the trims hide it; at full throttle, in open loop, nothing does.' : ''}`,
       fix: `On TUNE → SENSORS, ${avgTrim < 0 ? 'raise' : 'lower'} the MAF scalar from ${mafScalar.toFixed(2)} to about ${(mafScalar * 100 / (100 + avgTrim)).toFixed(2)}, which cancels this. ${covered ? `Do not pull on that change alone: with the scalar right the engine runs about ${uncoveredPct}% ${avgTrim < 0 ? 'rich' : 'lean'}. ${avgTrim < 0 ? 'Lower' : 'Raise'} the VE table on TUNE → AIRFLOW by the same share first, then use Correct VE from logs. ` : ''}Re-pull and check the actual AFR trace sits on the commanded one.`,
     });
   });
