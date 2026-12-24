@@ -517,3 +517,23 @@ export const MOD_INFO = {
   exhaust: { label: 'Cat-Back Exhaust', blurb: 'Frees up mid-to-high RPM flow; modest gain, good sound.' },
   headers: { label: 'Long-Tube Headers', blurb: 'The biggest single N/A bolt-on gain, spread across the mid-to-upper range.' },
 };
+
+/**
+ * Factory valve springs with a published load, by preset: pounds on the seat, and at
+ * `travelMm` of lift. The middle of the maker's range where it gives one. An engine that is
+ * not here has no published figure we could find, and BUILD marks its pounds as an estimate.
+ * @type {Record<string, {seatLb: number, openLb: number, travelMm: number}>}
+ */
+export const FACTORY_SPRINGS = {
+  // 166-188 N at 37.0 mm, 502-566 N at 26.8 mm (service figures quoted on maxima.org, 'VQ35HR
+  // Valvespring Spec?'). The Rev-Up's spring has the same 43.85 mm free length, but no load of
+  // its own was found, so it is not listed.
+  vq35hr: { seatLb: 39.8, openLb: 120, travelMm: 10.2 },
+  // 22.1 kgf at 32.1 mm, 60.8 kgf at 21.37 mm (Tomei's FA20 teardown, dsportmag.com).
+  fa20d: { seatLb: 48.7, openLb: 134, travelMm: 10.73 },
+  // 182-210 N at 33.0 mm, 552-610 N at 22.0 mm, the six-speed car's (comeanddriveit.com).
+  fa20dit: { seatLb: 44.1, openLb: 130.6, travelMm: 11 },
+  // 204.6-235.4 N at 36.0 mm, 363.5-401.7 N at 26.7 mm: the 8.2:1 dual-AVCS engine
+  // (ProDemand's specifications for the 2010 STI).
+  ej257: { seatLb: 49.5, openLb: 86, travelMm: 9.3 },
+};

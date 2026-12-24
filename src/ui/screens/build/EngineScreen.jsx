@@ -14,7 +14,7 @@ import { RotateCcw, Settings } from 'lucide-react';
 import React, { useContext, useMemo } from 'react';
 
 import {
-  BOTTOM_END_OPTS, COIL_OPTS, CONFIG_OPTS, CUSTOM_ENGINE_LIMITS, CYL_COUNT, ENGINE_PRESETS, FOLLOWER_OPTS, FRICTION_LEVEL_OPTS, MATERIAL_OPTS, PRESET_GROUPS,
+  BOTTOM_END_OPTS, COIL_OPTS, CONFIG_OPTS, CUSTOM_ENGINE_LIMITS, CYL_COUNT, ENGINE_PRESETS, FACTORY_SPRINGS, FOLLOWER_OPTS, FRICTION_LEVEL_OPTS, MATERIAL_OPTS, PRESET_GROUPS,
   SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, breathingGeometry, headDefaultsOf, intakeValvesFor, layoutById, pistonMotion, springLoads,
 } from '../../../sim/index.js';
 import { BuildBenchMode, BuildSection } from '../../components/BuildSection.jsx';
@@ -87,12 +87,20 @@ function camCardRows(cfg, d) {
  * @param {object} cfg
  * @param {EngineDerived} d
  * @param {{intakeLiftMm: number}} hd the head's defaults
+ * @param {{seatLb: number, openLb: number, travelMm: number}|undefined} factory this engine's
+ *   published factory spring, which the stock slider then reads; without one, an estimate
+ * @param {number|null} stockRate the slider's stock setting
  * @returns {string}
  */
-function springText(cfg, d, hd) {
+function springText(cfg, d, hd, factory, stockRate) {
   const liftIn = Math.max(cfg.intakeLiftMm ?? hd.intakeLiftMm, cfg.exhaustLiftMm ?? 0) / 25.4;
-  const { seatLb, openLb, rateLbIn } = springLoads(d.springRate, d.valvetrain, liftIn);
-  return `${Math.round(seatLb)} lb seat, ${Math.round(openLb)} lb open, ${Math.round(rateLbIn)} lb/in`;
+  let { seatLb, rateLbIn } = springLoads(d.springRate, d.valvetrain, liftIn);
+  if (factory && stockRate != null) {
+    const stock = springLoads(stockRate, d.valvetrain, liftIn);
+    seatLb *= factory.seatLb / stock.seatLb;
+    rateLbIn *= ((factory.openLb - factory.seatLb) / (factory.travelMm / 25.4)) / stock.rateLbIn;
+  }
+  return `${Math.round(seatLb)} lb seat, ${Math.round(seatLb + rateLbIn * liftIn)} lb open, ${Math.round(rateLbIn)} lb/in${factory ? '' : ' (estimated)'}`;
 }
 
 /**
@@ -515,7 +523,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <br /><br />The two lobes are separate, as on a real cam: factory exhaust lobes usually run a few degrees longer than the intake. A longer exhaust lobe opens the valve earlier, giving up a little expansion work to empty the cylinder better at high RPM.
           <br /><br /><b className={styles.em}>Overlap</b> is the window where both valves are open together. It grows with duration, and it is why cammed engines idle lumpy, pull weak manifold vacuum, and sound the way they do.
         </ExpandableInfo>
-          <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`${springText(engineConfig, engineDerived, hd)} · float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
+          <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`${springText(engineConfig, engineDerived, hd, FACTORY_SPRINGS[origin?.id ?? ''], stockCfg?.springRate ?? null)} · float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
           {floating && (
           <div className={styles.floatWarning}>
             Springs float below redline: cylinder filling collapses above {Math.round(engineDerived.floatRpm)} RPM. Stiffen them or fit a milder cam.

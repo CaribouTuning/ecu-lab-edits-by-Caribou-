@@ -55,7 +55,7 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 496 hp / 513 lb-ft | 6100 / 5700 | 0.859 | 21.8° | 0.435 | 10.9 | 741 | 81 | 13.6 |
 | Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.438 | 11.0 | 699 | 81 | 14.4 |
 | Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
-| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 298 hp / 291 lb-ft | 6000 / 6000 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 294 hp / 291 lb-ft | 6000 / 5800 | 0.769 | 23.7° | 0.564 | 9.4 | 813 | 70 | 20.1 |
 | Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 23.1° | 0.479 | 10.7 | 743 | 87 | 18.9 |
 | Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 395 hp / 355 lb-ft | 5850–7000 / 6400 | 0.792 | 14.4° | 0.514 | 10.0 | 795 | 96 | 24.4 |
 | Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5500 | 0.796 | 20.6° | 0.482 | 10.6 | 737 | 85 | 17.3 |

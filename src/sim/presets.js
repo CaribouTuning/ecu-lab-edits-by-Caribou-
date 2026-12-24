@@ -846,19 +846,20 @@ export const ENGINE_PRESETS = [
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller', intakeValveMm: 35,
       // A 12.5:1 factory bottom end: see `highCompressionBottomEnd` (engine.js).
       highCompressionBottomEnd: true,
-      // Cams: the OEM figures HKS lists against its FA20 step-one cams, 255 / 252 degrees with
-      // 11.0 mm lift both (HKS product data; dsportmag.com, 'HKS FA20 camshafts'), converted
-      // at 0.1 mm (see above): 201 / 198 at 0.050 inch. Not fitted: power lands on the rating
+      // Cams: the OEM figures HKS lists against its FA20 step-one cams, 255 / 252 degrees (HKS
+      // product data; dsportmag.com, 'HKS FA20 camshafts'), converted at 0.1 mm (see above):
+      // 201 / 198 at 0.050 inch. Lift as Tomei measured it on a teardown, 10.75 / 10.47 mm
+      // (dsportmag.com, 'Tomei Powered dissects the FA20'; HKS rounds both to 11.0). Not fitted: power lands on the rating
       // with these.
-      camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 11, exhaustLiftMm: 11,
+      camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 10.75, exhaustLiftMm: 10.47,
       // Ports at full lift on a flow bench: 265 / 180 cfm (dsportmag.com, 'WRX vs BRZ FA20
       // Cylinder Heads', which also measures the 35 mm valve).
       intakePortCfm: 265, exhaustPortCfm: 180,
       springRate: 64,
-      // Dual AVCS: phasers on both cams, 60 degrees of intake advance and 54 of exhaust retard
-      // (crank degrees; australiancar.reviews, 'Subaru FA20D engine'). The factory schedule
+      // Dual AVCS: phasers on both cams, 68 degrees of intake advance and 54 of exhaust retard
+      // (crank degrees; the same Tomei teardown). The factory schedule
       // moves the intake cam to best filling (factoryIntakeSchedule).
-      vvt: 'dual', intakePhaserDeg: 60, exhaustPhaserDeg: 54,
+      vvt: 'dual', intakePhaserDeg: 68, exhaustPhaserDeg: 54,
       redline: 7450,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -946,9 +947,13 @@ export const ENGINE_PRESETS = [
       camDuration: 204, exhaustCamDuration: 208, intakeLiftMm: 9.6, exhaustLiftMm: 9.78,
       springRate: 58,
       // Dual AVCS on the 2008-on US STI (W25 heads; intake and exhaust phasers, which is why
-      // aftermarket STI cams are sold 'for dual AVCS'). Its range is not published, so the
-      // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
-      vvt: 'dual',
+      // aftermarket STI cams are sold 'for dual AVCS'). Range and parked centres from the events
+      // ProDemand lists for the 2010 STI: intake opens 25 BTDC to 5 ATDC and closes 35 to 65
+      // ABDC, exhaust opens 72 to 32 BBDC and closes 12 BTDC to 28 ATDC.
+      // Subaru's exhaust-cam table is not published: 30 degrees of retard is fitted, inside the
+      // published range. Held parked, the engine reads 9% under its rating.
+      iclDeg: 125, lsaDeg: 128.5, factoryExhaustRetardDeg: 30,
+      vvt: 'dual', intakePhaserDeg: 30, exhaustPhaserDeg: 40,
       redline: 6700,
     },
     induction: {

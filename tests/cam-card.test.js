@@ -17,10 +17,10 @@ describe('valve springs in pounds', () => {
   });
 
   it('runs an overhead-cam valvetrain on lighter springs than a pushrod one', () => {
-    // A DOHC bucket follower moves far less mass: typically 50-70 lb seat.
+    // Published factory DOHC springs: 40-50 lb seat (FACTORY_SPRINGS).
     const dohc = S.springLoads(50, 'dohc', 0.4);
-    expect(dohc.seatLb).toBeGreaterThan(50);
-    expect(dohc.seatLb).toBeLessThan(70);
+    expect(dohc.seatLb).toBeGreaterThan(38);
+    expect(dohc.seatLb).toBeLessThan(52);
     expect(dohc.openLb).toBeLessThan(S.springLoads(50, 'ohv', 0.4).openLb);
   });
 });
