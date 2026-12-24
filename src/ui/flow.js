@@ -112,7 +112,7 @@ export function nextStep(f) {
 function fixStep(a) {
   return {
     id: 'fix',
-    text: `The pull log points at ${a.label} ${a.count === 1 ? 'once' : `${a.count} times`}. Read it, then fix it in TUNE.`,
+    text: `The pull log has ${a.count === 1 ? 'an entry' : `${a.count} entries`} for ${a.label}. Read it, then fix it in TUNE.`,
     label: a.label,
     go: `tune:${a.page}`,
   };

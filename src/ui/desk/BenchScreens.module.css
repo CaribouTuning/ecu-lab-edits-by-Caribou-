@@ -21,7 +21,7 @@
 .meter { min-width: 0; }
 .meterHead { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); }
 .meterHead b { font-family: var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); }
-.meterHead small { font-weight: 600; color: var(--ink2); }
+.meterHead small { font-size: var(--fs-micro); font-weight: 600; color: var(--ink2); }
 .meter[data-big='true'] .meterHead { font-size: var(--fs-sm); }
 .track { height: 8px; margin-top: 3px; border-radius: 4px; background: var(--panel3); overflow: hidden; }
 .meter[data-big='true'] .track { height: 16px; border-radius: var(--r-xs); }

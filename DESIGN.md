@@ -123,7 +123,7 @@ rule is to give each kind of thing the look it has in the world it comes from:
   the player's other tools use, and it costs nothing to load.
 - **Mono only for numbers** (`--mono`): readouts, axis ticks, table cells, the version.
   Prose is never mono.
-- **Scale** (`--fs-*`): 9, 10.5, 12, 13.5, 14.5 and 18 px. The start screen's 40 px
+- **Scale** (`--fs-*`): 10, 10.5, 12, 13.5, 14.5 and 18 px. The start screen's 40 px
   title (30 px on a phone) is the one exception, and it is written down where it is used.
 - **Sentence case.** No letter-spacing and no forced capitals anywhere: `sketch.css`
   turns both off globally (`[data-keep-tracking]` opts out, for real engraved labels

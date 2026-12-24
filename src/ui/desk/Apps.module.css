@@ -101,7 +101,7 @@
 
 /* ---------- Tune: one row of tabs, VE first ---------- */
 /* Tune as a Mac app: a source-list sidebar of the ECU's tables beside the open one. */
-.tuneLayout { display: grid; grid-template-columns: 164px minmax(0, 1fr); align-items: start; min-height: 100%; }
+.tuneLayout { display: grid; grid-template-columns: 184px minmax(0, 1fr); align-items: start; min-height: 100%; }
 .tuneSidebar {
   position: sticky; top: 0; align-self: stretch; display: flex; flex-direction: column; gap: 2px;
   padding: 4px 8px 10px 10px; background: transparent;

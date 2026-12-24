@@ -189,7 +189,7 @@
      why these six steps replace fifteen raw values rather than naming all of
      them. One-off screen headlines (21/25/27/34px) are intentionally not on
      this ramp — see the comments at their declarations. */
-  --fs-micro: 9px;
+  --fs-micro: 10px;
   --fs-xs: 10.5px;
   --fs-sm: 12px;
   --fs-base: 13.5px;
