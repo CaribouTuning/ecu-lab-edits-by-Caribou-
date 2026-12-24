@@ -23,6 +23,7 @@ import { dutyForHold } from './boost.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { injectorDeadTimeMs } from './ecuHardware.js';
 import { curve, map2, read2 } from './ecuTables.js';
+import { stockLowOctaneDrop } from './knockLearn.js';
 import { factoryKnockThresholdV } from './knockSensor.js';
 
 /** Calibration format version, for saved calibrations. */
@@ -186,6 +187,9 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       oilCorr: curve(OIL_AXIS, () => 0),
       highDetTriggerDeg: 6,
       highDetRetard: 0,
+      // GM Gen III only (knockLearn.js), and off: the spark table is then the only one.
+      knockLearnEnabled: false,
+      lowOctaneDrop: stockLowOctaneDrop(rpmAx, mapAx),
     },
     airflow: {
       mafTrim: curve(MAF_AXIS, () => 0),
@@ -478,6 +482,10 @@ export const ECU_META = [
     help: 'The most knock control may pull.' },
   { path: 'ignition.knockPerCylinder', section: 'spark', group: 'Knock control', label: 'Per-cylinder knock control', kind: 'bool', options: onOff, pro: true,
     help: 'Retard only the cylinder that knocked, rather than all of them. Needs cylinder modelling on to make a difference.' },
+  { path: 'ignition.knockLearnEnabled', section: 'spark', group: 'High and low octane tables', label: 'Low-octane table', kind: 'bool', options: onOff, needs: 'gmKnockLearn',
+    help: 'GM Gen III computers hold two spark tables and run a blend of them. The table at the top of this page is the high-octane one. Each time knock control pulls more than about 2°, the ECU learns toward the low-octane table; running without knock brings it slowly back. The learned value is kept between pulls, so a pull can run less spark than you typed long after the knock has gone. Off, the ECU always runs the table you typed, less whatever knock control pulls at that moment.' },
+  { path: 'ignition.lowOctaneDrop', section: 'spark', group: 'High and low octane tables', label: 'Low-octane table, below main', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 20, step: 0.5, decimals: 1, needs: 'gmKnockLearn',
+    help: 'How far the low-octane table sits below your spark table. Fully learned down, the ECU runs your table less this. A real GM file holds the low-octane table as whole timing values, so there it stays put when you raise the high-octane one; here it is kept as the difference and moves with it. All zeros makes the two tables the same, which stops the blend changing anything.' },
 
   // ---- AIRFLOW ----
   { path: 'config.airModel', section: 'airflow', group: 'Load calculation', label: 'Air-mass strategy', kind: 'enum',

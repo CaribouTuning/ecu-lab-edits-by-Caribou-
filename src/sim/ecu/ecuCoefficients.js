@@ -360,6 +360,36 @@ export const ECU_COEFF = Object.freeze({
   /** How fast the lift motor moves the setting, cam degrees/s. No published figure was found: this
    * estimate crosses the whole range in about 0.3 s, as a DC motor on a ball screw does. */
   VVEL_RATE_DEG_S: 150,
+  // ---- GM's high/low-octane blend (knockLearn.js). Read from stock P01 images of OS 12212156
+  // in BoredTruckOwner/LS_Based_Engine_Repository (rev aab180f) through that repository's v6
+  // TunerPro definition, a community file kept in its "Need Testing" folder (EFILive's B-number
+  // is given for each). The window values read the same through the P59 definition for
+  // OS 12587603, except the top speed (6400 RPM on its one car image, a 2004 Corvette).
+  /** Learning needs at least this manifold pressure (B6213), kPa. */
+  KNOCK_LEARN_MIN_KPA: 50,
+  /** And an engine speed between these (B6214, B6215), RPM. */
+  KNOCK_LEARN_MIN_RPM: 300,
+  KNOCK_LEARN_MAX_RPM: 6200,
+  /** And coolant and intake air at least this warm (B6216, B6217), °C. */
+  KNOCK_LEARN_MIN_ECT_C: 55,
+  KNOCK_LEARN_MIN_IAT_C: -40,
+  /** Above this much knock retard learning stops (B6218), degrees. */
+  KNOCK_LEARN_MAX_RETARD_DEG: 15,
+  /** Knock retard has to pass this to move the blend (B6223), degrees: 9 of 11 images, 1° on the others. */
+  KNOCK_LEARN_THRESHOLD_DEG: 2,
+  /** One step toward the low-octane table (B6225), percent: the commonest of 0.98, 0.49 and 0.29. */
+  KNOCK_LEARN_DOWN_PCT: 0.488,
+  /** One step back toward the high-octane table (B6224), percent: 9 of 11 images, 0.15 on the others. */
+  KNOCK_LEARN_RECOVER_PCT: 0.293,
+  /** ASSUMPTION: how often the computer takes a step, s. No source found gives it. */
+  KNOCK_LEARN_STEP_S: 0.1,
+  // How far the low-octane table sits under the high one by load: between stock LM7, LR4, LQ4
+  // and LS6 images (B5913 minus B5914 at 0.24, 0.40, 0.56 and 0.72 g per cylinder, 2000 RPM and
+  // up: 0, 2-8, 4-11 and 5-9 degrees), rounded. One 2004 LM7 image has the two tables the same.
+  // ASSUMPTION: the grams are put on manifold pressure at 0.0075 g per kPa, a 0.71 L cylinder
+  // about 90% full of 25 °C air.
+  KNOCK_LEARN_DROP_KPA: [32, 53, 75, 96],
+  KNOCK_LEARN_DROP_DEG: [0, 3, 6, 7],
 
   // ---- Ethanol.
   /** Octane gained from E85 to pure ethanol. */

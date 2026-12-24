@@ -41,6 +41,7 @@ import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { oilPressureKpa } from './ecuHardware.js';
 import { read1, read2 } from './ecuTables.js';
+import { stepKnockLearn } from './knockLearn.js';
 import { knockDetection, knockNoiseV, knockSignalPerDegV, knockThresholdAt } from './knockSensor.js';
 import { nitrousFraction } from './nitrousControl.js';
 import { circuitCode, failingTests, makeDtcState, stepFaultCodes } from './faultCodes.js';
@@ -129,6 +130,7 @@ export const LOG_CHANNELS = [
   { id: 'railDp', label: 'Fuel ΔP', unit: 'kPa' },
   { id: 'timing', label: 'Spark (used)', unit: '°' },
   { id: 'knockRetard', label: 'Knock retard', unit: '°' },
+  { id: 'knockLearn', label: 'Knock learn (to low octane)', unit: '%' },
   { id: 'knockV', label: 'Knock signal', unit: 'V' },
   { id: 'camIn', label: 'Intake cam', unit: '°' },
   { id: 'camInTarget', label: 'Intake cam target', unit: '°' },
@@ -216,6 +218,9 @@ export function liveStepEcu(st, dt, input, cfg) {
       fills, sizeLb: bottleLb,
     };
   }
+  // GM's learned blend (knockLearn.js): the ECU's own memory, from whoever keeps it between runs.
+  const learns = !!hw.gmKnockLearn && !!cal.ignition.knockLearnEnabled;
+  if (learns) e.knockLearn = cfg.ecu.knockLearn ?? e.knockLearn ?? 0;
   s.prevRpm = st.rpm;
   s.elapsed = (s.elapsed ?? 0) + dt;
   e.rpmPrev = st.ecu?.rpmSeen ?? st.rpm;
@@ -669,7 +674,10 @@ export function liveStepEcu(st, dt, input, cfg) {
       nitrousFrac = nitrousFraction({ ncal: cal.nitrous, rpm: s.rpm, throttlePct: e.sTps, ectC: e.sEct, sinceOnS: e.nitrousOnS ?? 0 });
     }
     e.nitrousOnS = nitrousFrac > 0 ? (e.nitrousOnS ?? 0) + dt : 0;
-    const condNow = hw.nitrous ? { ...cond, nitrous: { armed, bottleK: s.bottle.tempK } } : cond;
+    const condNow = {
+      ...cond, ...(hw.nitrous ? { nitrous: { armed, bottleK: s.bottle.tempK } } : {}),
+      ...(learns ? { knockLearn: e.knockLearn } : {}),
+    };
     const res = resolveEcuPoint({
       cal, hw: hwNow, cond: condNow, tables, rpm: rpmC, mapKpa, boostPsi: s.boostPsi, veActual,
       cam: camStateOf(hw.cfg, { intakeAdvDeg: e.camIn, exhaustRetDeg: e.camEx }, liftX), empKpa: steady.empKpa, airLoadKpa,
@@ -714,6 +722,10 @@ export function liveStepEcu(st, dt, input, cfg) {
     } else {
       e.knockQuiet += dt;
       if (e.knockQuiet > cal.ignition.knockRecoveryDelayS) e.knockRetard = Math.max(0, e.knockRetard - cal.ignition.knockRecoveryDegS * dt);
+    }
+    if (learns && s.running) {
+      e.knockLearn = stepKnockLearn(e.knockLearn, { knockRetardDeg: e.knockRetard, rpm: s.rpm, mapKpa: e.sMap, ectC: e.sEct, iatC: e.sIat, dt });
+      e.learnDeg = res.sensed.learnDeg;
     }
     if (actualKnockDeg > 0) s.knockCount += actualKnockDeg * dt * E.KNOCK_COUNT_PER_DEG_S;
     e.knockV = knockV;
@@ -896,6 +908,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // clamps it where a wideband's own range ends so the trace stays readable.
     lambda: log ? Number(Math.min(2, log.lambda).toFixed(3)) : 0, lambdaTarget: log ? Number(log.lambdaTarget.toFixed(3)) : 0,
     pw: log ? log.pw : 0, injOpen: log ? log.injOpen : 0, duty: log ? log.duty : 0, portPw: log ? log.portPw : 0, portDuty: log ? log.portDuty : 0, deadTime: log ? log.deadTime : 0, railDp: log ? log.railDp : 0,
+    ...(learns ? { knockLearn: Number((e.knockLearn * 100).toFixed(1)), learnDeg: Number((e.learnDeg ?? 0).toFixed(1)) } : {}),
     timing: log ? log.timing : 0, egt: log ? log.egt : 0, misfire: log ? log.misfire : 0,
     // Share of the charge lighting in the exhaust (point.js): the pops, and their heat.
     afterfire: log ? log.afterfire : 0, pops: log ? Math.round(log.afterfire * 100) : 0, burble: e.burble ? 1 : 0,
