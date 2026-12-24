@@ -398,8 +398,11 @@ export function liftVeAt(cfg, mods, hw = {}) {
   const finish = veFinish(cfg, fuel);
   const at = {
     cyl: CYL_COUNT[cfg.configuration], mods, turboOn, turbine, pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN,
-    stoich: fuel?.stoich ?? GASOLINE_STOICH, finish,
+    // Valve float comes in within one grid step, so between steps it would start early; two-step
+    // engines take it at the speed asked, off nodes that never float.
+    stoich: fuel?.stoich ?? GASOLINE_STOICH, finish: stepped ? (ve) => finish(ve, 0) : finish,
   };
+  const floated = (rpm) => (stepped ? finish(1, rpm) / finish(1, 0) : 1);
   const geometries = new Map();
   const node = (ri, mi, pi, xi, part) => {
     const n = ri * LIFT_KEY.ri + mi + pi * LIFT_KEY.pi + xi * LIFT_KEY.xi;
@@ -432,7 +435,7 @@ export function liftVeAt(cfg, mods, hw = {}) {
   };
   /** @type {LiftVeReader} */
   const reader = {
-    veAt: (rpm, kpa, adv, x) => clamp(read(rpm, kpa, adv, x, 0), 0.5, 140),
+    veAt: (rpm, kpa, adv, x) => clamp(read(rpm, kpa, adv, x, 0) * floated(rpm), 0.5, 140),
     lossAt: (rpm, kpa, adv, x) => read(rpm, kpa, adv, x, LIFT_KEY.loss),
   };
   VE_READERS.set(key, reader);

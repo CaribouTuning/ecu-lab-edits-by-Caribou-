@@ -40,6 +40,14 @@ describe('two-step cam lobes', () => {
     expect(S.lobeTarget({ vvtCal, rpm: 4000, mapKpa: 30, now: 0 })).toBe(1);
   });
 
+  it.each(TWO_STEP)('%s: another cam on BUILD changes the full lobes and leaves the small ones', (id) => {
+    const p = S.presetById(id);
+    const ve = (patch, x) => S.veAtPhase(S.veTruthByPhaseFor({ ...p.engine, ...patch }, p.mods, { turboOn: true, peakBoostPsi: 15 }), 2000, 100, 0, x);
+    const bigger = { camDuration: p.engine.camDuration + 20 };
+    expect(ve(bigger, 1)).not.toBeCloseTo(ve({}, 1), 1);
+    expect(ve(bigger, 0)).toBeCloseTo(ve({}, 0), 6);
+  });
+
   it('only an engine with two sets of lobes has the settings', () => {
     const with2 = S.ENGINE_PRESETS.filter((p) => S.ecuHardwareOf({ engineConfig: p.engine, octaneIdx: 0 }).lobes).map((p) => p.id);
     expect(with2).toEqual(TWO_STEP);

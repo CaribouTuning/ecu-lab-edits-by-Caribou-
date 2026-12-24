@@ -65,7 +65,7 @@ export function liftSamplesOf(lift) {
  * cam card says, so the same shape converts the variable lobe. A lobe too low to pass 0.050 inch
  * is checked at a third of its own lift.
  *
- * @param {{lift?: LiftConfig, iclDeg?: number}} cfg engine config
+ * @param {any} cfg engine config
  * @param {number} x the setting
  * @returns {{x: number, liftMm: number, quotedDeg: number|null, durationDeg: number, checkLiftM: number, iclDeg: number|null,
  *   exhaustDurationDeg?: number, exhaustCentreDeg?: number, exhaustHoldDeg?: number}}
@@ -75,8 +75,19 @@ export function liftStateAt(cfg, x) {
   const { min, max } = liftRangeOf(lift);
   const at = clamp(x, min, max);
   if (lift.type === 'steps') {
-    const s = lift.steps[Math.round(at)];
-    return { x: Math.round(at), liftMm: s.liftMm, quotedDeg: null, durationDeg: s.durationDeg, checkLiftM: DURATION_CHECK_LIFT_M, iclDeg: s.iclDeg ?? cfg.iclDeg ?? null,
+    const i = Math.round(at);
+    const step = lift.steps[i];
+    // The full lobe is the cam card's, so another cam or a cam degreed on BUILD is the one it opens
+    // the valves with. The smaller lobes are the factory's own parts and stay as they are.
+    const icl = cfg.iclDeg ?? step.iclDeg;
+    const s = i < lift.steps.length - 1 ? step : {
+      ...step, durationDeg: cfg.camDuration ?? step.durationDeg, liftMm: cfg.intakeLiftMm ?? step.liftMm, iclDeg: icl,
+      ...(step.exhaustDurationDeg ? {
+        exhaustDurationDeg: cfg.exhaustCamDuration ?? step.exhaustDurationDeg,
+        exhaustCentreDeg: cfg.lsaDeg != null && icl != null ? 2 * cfg.lsaDeg - icl : step.exhaustCentreDeg,
+      } : {}),
+    };
+    return { x: i, liftMm: s.liftMm, quotedDeg: null, durationDeg: s.durationDeg, checkLiftM: DURATION_CHECK_LIFT_M, iclDeg: s.iclDeg ?? cfg.iclDeg ?? null,
       ...(s.exhaustDurationDeg ? { exhaustDurationDeg: s.exhaustDurationDeg, exhaustCentreDeg: s.exhaustCentreDeg } : {}),
       ...(s.exhaustHoldDeg != null ? { exhaustHoldDeg: s.exhaustHoldDeg } : {}) };
   }
