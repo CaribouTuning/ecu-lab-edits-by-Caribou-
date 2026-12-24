@@ -36,6 +36,16 @@ import {
  * @type {WeakMap<Function, Map<string, object>>}
  */
 const INDUCTION_MEMO = new WeakMap();
+/**
+ * The points the advice last solved on an engine, by its true airflow function: `ctx` is what
+ * every point shared (engine, fuel, parts), `points` each solve by what it was asked. An edit
+ * to one cell leaves the rest of the table asking for the same points, so only the cells it
+ * touched are solved again.
+ * @type {WeakMap<object, {ctx: unknown[], points: Map<string, any>}>}
+ */
+const POINT_MEMO = new WeakMap();
+/** Points kept for one engine before the memo starts over: a few edits' worth of a full table. */
+const POINT_MEMO_MAX = 8000;
 
 /** A cell delta below this (percent) is not worth reporting. */
 export const VE_NOTABLE_PCT = 2.5;
@@ -520,8 +530,29 @@ export function calibrationAdvice({
     return b.evapInCylinder == null ? null : { veScale: b.veScale, derived: { ...derived, evapInCylinder: b.evapInCylinder } };
   };
 
-  /** The engine at one speed and pressure, run on the player's tables. */
-  const pointAt = (rpm, mapKpa, { veVal, veActualVal, timingVal, afrCommanded }) => {
+  // Without a true airflow function the breathing is read off the player's own table, so a point
+  // depends on more than it is asked with: nothing is kept.
+  /** @type {Map<string, any>|null} */
+  let pointMemo = null;
+  if (truthAt) {
+    const ctx = [derived, camAt, portKit, JSON.stringify([
+      fuel, mods, turboOn, boostCurve, compressor ?? null, turbine ?? null, injectorCc, ecuInjectorCc,
+      mafScalar, mafErrorBase, exhaustDia, wear ?? null, !!blowerPull,
+    ])];
+    const kept = POINT_MEMO.get(truthAt);
+    if (kept && kept.points.size < POINT_MEMO_MAX && kept.ctx.every((c, i) => c === ctx[i])) pointMemo = kept.points;
+    else { pointMemo = new Map(); POINT_MEMO.set(truthAt, { ctx, points: pointMemo }); }
+  }
+
+  /** The engine at one speed and pressure, run on the player's tables: solved once per question. */
+  const pointAt = (rpm, mapKpa, asked) => {
+    if (!pointMemo) return solvePoint(rpm, mapKpa, asked);
+    const key = `${rpm}|${mapKpa}|${asked.veVal}|${asked.veActualVal}|${asked.timingVal}|${asked.afrCommanded}`;
+    let pt = pointMemo.get(key);
+    if (!pt) { pt = solvePoint(rpm, mapKpa, asked); pointMemo.set(key, pt); }
+    return pt;
+  };
+  const solvePoint = (rpm, mapKpa, { veVal, veActualVal, timingVal, afrCommanded }) => {
     // Evaluated without an ECU, so the kit's share is applied here, as point.js applies it
     // on the ECU path: to the true filling, and through `derived` to the charge cooling.
     const run = (kit) => evaluatePoint({
