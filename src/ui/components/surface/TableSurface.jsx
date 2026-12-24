@@ -134,7 +134,7 @@ export function TableSurface({ x, y, z, lo, hi, xLabel, yLabel, unit = '', decim
       ) : (
         <p className={styles.note}>
           {pull
-            ? `A dyno pull holds ${!fx ? xLabel : yLabel} steady, so it draws no path across this table. In LIVE, the dot shows where the running engine reads it.`
+            ? `A dyno pull holds ${!fx ? xLabel : yLabel} steady, so it draws no path across this table. On the engine stand, the dot shows where the running engine reads it.`
             : 'Change the build or tune and a pull is solved for this view.'}
         </p>
       )}

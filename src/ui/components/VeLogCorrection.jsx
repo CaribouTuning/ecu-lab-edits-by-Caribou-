@@ -70,7 +70,7 @@ export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, 
     <section className={styles.panel} aria-label="Correct VE from logs">
       <div className={styles.head}>Correct VE from logs</div>
       <p className={styles.summary}>
-        {pullCount} samples from the last pull, {liveCount} from the LIVE log, <b>{corr.cells}</b> {corr.cells === 1 ? 'cell' : 'cells'} with data
+        {pullCount} samples from the last pull, {liveCount} from the engine stand's log, <b>{corr.cells}</b> {corr.cells === 1 ? 'cell' : 'cells'} with data
       </p>
       {pullNote && <p className={styles.hint}>{pullNote}</p>}
       {Math.abs(mafPct) >= VE_LOG_GOOD_PCT && (
@@ -81,7 +81,7 @@ export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, 
       )}
       {corr.cells === 0 ? (
         <p className={styles.hint}>
-          No usable data yet. Run a dyno pull, or drive the LIVE engine warm at a steady throttle through the cells you want to tune. Acceleration enrichment, warm-up fuel, fuel cut, nitrous and protection enrichment are left out, as real tuning software leaves them out.
+          No usable data yet. Run a dyno pull, or run it warm on the engine stand at a steady throttle through the cells you want to tune. Acceleration enrichment, warm-up fuel, fuel cut, nitrous and protection enrichment are left out, as real tuning software leaves them out.
         </p>
       ) : (
         <>

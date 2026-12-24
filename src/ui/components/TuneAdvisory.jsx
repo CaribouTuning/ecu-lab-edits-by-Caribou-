@@ -346,7 +346,7 @@ function pullWhy(pullInfo) {
     case 'stale': return pullInfo.changed?.length
       ? `The last pull was run before you changed: ${pullInfo.changed.join(', ')}. A log only describes the tune it was taken on — run another pull.`
       : 'The last pull was run in different conditions (the day or an injected fault changed). Run another pull.';
-    case 'part-load': return 'The last pull was at part throttle, in closed loop, where the fuel trims — not the table — set the mixture. Pull at full load, or drive LIVE for part-throttle cells.';
+    case 'part-load': return 'The last pull was at part throttle, in closed loop, where the fuel trims set the mixture, not the table. Pull at full load, or run it on the engine stand for part-throttle cells.';
     case 'unused': return 'The last pull had no usable points (nitrous, injectors at their limit, protection or fuel cut).';
     default: return null;
   }
@@ -398,7 +398,7 @@ function VeAdvisory({ report }) {
       return (
         <div className={styles.prose}>
           No tuning software can see an engine&apos;s true VE; it corrects the table from logs. {why}
-          {' '}Run a pull for the full-throttle row, and drive the LIVE engine warm at a steady throttle for the rest. Then apply the correction under the table.
+          {' '}Run a pull for the full-throttle row, and run it warm on the engine stand at a steady throttle for the rest. Then apply the correction under the table.
           {formula}
         </div>
       );

@@ -52,7 +52,7 @@ export const TRAINING = [
     lesson: [
       'At idle the throttle is shut and the ECU holds speed on its own, with a bypass air valve and a little spark. It is a feedback loop: too little air and the engine sags; too much gain or too little damping and it overshoots, hunts up and down, and can stall.',
       'Idle problems are drivability problems. Customers notice them at every red light, and a car that stalls in traffic is not safe to hand back.',
-      'Test idle on LIVE: start it, let it settle, and watch the RPM trace. A healthy idle holds within a few tens of RPM of its target.',
+      'Test idle on the engine stand: start it, let it settle, and watch the RPM trace. A healthy idle holds within a few tens of RPM of its target.',
     ],
     deeper: 'Learn article 30, controllers',
   },

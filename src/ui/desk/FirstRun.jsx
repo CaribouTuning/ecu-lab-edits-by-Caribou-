@@ -15,7 +15,7 @@ const STEPS = {
     { title: '2. Start it', text: 'On the engine stand, start it and listen. Hold the throttle to rev it, and watch the sensors and the ECU work live.', spot: 'stand' },
     { title: '3. Pull it on the dyno', text: 'Run a pull. The curves show the power, and the pull log says what went wrong, in the order to fix it.', spot: 'dyno' },
     { title: '4. Fix it on the laptop', text: 'Open the laptop, change the tables the log points at, and pull again to see what your change did.', spot: 'laptop' },
-    { title: 'Experiment', text: 'Nothing adds horsepower by magic. Try a bigger cam, boost or another fuel, and see what the physics says. The bar at the top always shows the next step.' },
+    { title: 'Experiment', text: 'Nothing adds horsepower by magic. Try a bigger cam, boost or another fuel, and see what the physics says. The bar at the top always shows the next step. New to tuning? Learn, on the laptop, has Your first week: seven days to a tune file of your own.' },
   ],
   career: [
     { title: 'Ray’s shop is yours', text: 'You run a tuning shop. The dyno, the stands and the laptop are all here. Click or tap a thing to use it.' },

@@ -136,7 +136,7 @@ export function LiveEcuPanel() {
             <ResponsiveContainer width="100%" height={64}>
               <LineChart data={shown} margin={{ top: 2, right: 6, bottom: 0, left: 0 }}>
                 <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} hide />
-                <YAxis stroke="var(--ink2)" fontSize={9} width={34} domain={['auto', 'auto']} />
+                <YAxis stroke="var(--ink2)" fontSize={10} width={36} domain={['auto', 'auto']} />
                 <Tooltip contentStyle={{ background: 'var(--panel2)', border: `1px solid var(--line)`, fontSize: 11 }} labelFormatter={(t) => `${Number(t).toFixed(1)} s`} />
                 <Line dataKey={id} stroke={SERIES[i]} strokeWidth={1.5} dot={false} isAnimationActive={false} />
               </LineChart>

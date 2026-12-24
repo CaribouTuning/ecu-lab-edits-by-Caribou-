@@ -277,7 +277,7 @@ export function InductionScreen({ active, onToggle }) {
               : `At today's ${Math.round(dayK - KELVIN_OFFSET)} °C the bottle sits near ${U.fmtBoost(bottlePsi, 0)}: the jets flow about ${jetShare}% of their rated shot.`}
             {nitrous.kit === 'dry' ? ' A dry kit sprays nitrous only: the ECU adds its fuel through the injectors.' : ' A wet kit brings its own fuel through a second jet.'}
           </div>
-          <Note>Arm it from LIVE or the dyno; set where it sprays, the timing it takes out and a dry kit's fuel on TUNE › NITROUS.</Note>
+          <Note>Arm it from the engine stand or the dyno; set where it sprays, the timing it takes out and a dry kit's fuel on TUNE › NITROUS.</Note>
           <ExpandableInfo title="How nitrous makes power">
             Nitrous oxide is 36% oxygen by weight — air is 23% — so every pound of it brings the oxygen of about 1.6 pounds of air, and with fuel to match that oxygen burns. It also comes apart as it heats, releasing heat of its own, and it arrives as a liquid that boils in the intake and chills the charge. A <b className={styles.em}>100 shot</b> is a jet sized to add about 100 hp; it flows 5-6 lb of nitrous a minute, so a 10 lb bottle is a handful of passes.
             <br /><br />The bottle holds nitrous as a liquid under its own vapour pressure, and that pressure is set by temperature, not by how full it is: about 760 psi at 70 °F, 920 at 85 °F. The jets are sized for 900-950 psi, so a cold bottle flows short and a hot one long — which is why racers heat bottles, and why a wet kit, whose fuel does not follow the bottle, runs rich when cold and lean when hot.

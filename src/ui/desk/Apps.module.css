@@ -92,7 +92,7 @@
 .artLine { fill: none; stroke: var(--acc); stroke-width: 2.2; }
 .artWarn { fill: none; stroke: var(--warn); stroke-width: 2; }
 .artGrid { stroke: var(--line-hi); stroke-width: 1; stroke-dasharray: 3 3; }
-.artText { fill: var(--ink2); font-size: 9px; font-family: var(--sans); }
+.artText { fill: var(--ink2); font-size: 10px; font-family: var(--sans); }
 .artBox { fill: var(--panel); stroke: var(--ink3); stroke-width: 1.5; }
 .artBox2 { fill: var(--panel3); stroke: var(--ink3); stroke-width: 1.5; }
 .artFill { fill: var(--acc); opacity: 0.75; }

@@ -62,16 +62,16 @@ export const HOW_TO_SEE = {
   maxEgt: 'DYNO › DATA: exhaust temperature at each RPM.',
   maxDuty: 'DYNO › DATA: injector duty at each RPM.',
   untouched: 'TUNE › FUEL, set to Changes: the cells moved from how the car came in. The customer wants the cause fixed instead of these targets.',
-  idle: 'LIVE: START the engine and let it warm up, then STOP and START it again. The customer judges a warm restart and the idle after it settles.',
+  idle: 'ENGINE STAND: START the engine and let it warm up, then STOP and START it again. The customer judges a warm restart and the idle after it settles.',
   score: 'DYNO › SCORE: the Tuning Score of the last pull.',
   fuelIs: 'BUILD › FUEL SYSTEM: the fuel the customer asked for.',
   naOnly: 'BUILD › INDUCTION: no turbo, supercharger or nitrous.',
   maxRedline: 'BUILD › SHORT BLOCK: the rev limit.',
   fullLambda: 'DYNO › CURVES: the AFR chart at full throttle. On petrol, lambda is the AFR divided by 14.7.',
   cruise: 'DYNO: run a pull at 40% throttle and read the mixture it got, on DYNO › CURVES.',
-  hotDay: 'LIVE, on the ECU screen: open Conditions and set the ambient temperature to 40 °C. Pull the car on the dyno and read the log, then set it back to 25 °C.',
-  pops: 'TUNE › SPARK, Overrun burble. Then LIVE: rev it and lift off, with the Pops channel shown on the stand computer\'s ECU screen: what lights in the exhaust is what the customer hears.',
-  overrunEgt: 'LIVE: rev it and lift off, and watch the EGT channel on the stand computer\'s ECU screen while it pops. Later burble timing and a longer burble run it hotter.',
+  hotDay: 'ENGINE STAND, on the ECU screen: open Conditions and set the ambient temperature to 40 °C. Pull the car on the dyno and read the log, then set it back to 25 °C.',
+  pops: 'TUNE › SPARK, Overrun burble. Then ENGINE STAND: rev it and lift off, with the Pops channel shown on the stand computer\'s ECU screen: what lights in the exhaust is what the customer hears.',
+  overrunEgt: 'ENGINE STAND: rev it and lift off, and watch the EGT channel on the stand computer\'s ECU screen while it pops. Later burble timing and a longer burble run it hotter.',
 };
 
 /**

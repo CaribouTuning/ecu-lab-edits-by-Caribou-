@@ -41,7 +41,7 @@
 .corner {
   position: sticky; left: 0; z-index: 3; width: var(--head-w); min-width: var(--head-w);
   padding: 3px 6px; vertical-align: bottom; text-align: left;
-  font-size: 9.5px; font-weight: 600; line-height: 1.15; color: var(--ink2);
+  font-size: 10px; font-weight: 600; line-height: 1.15; color: var(--ink2);
 }
 .corner span { display: block; }
 .corner span:last-child { text-align: right; }
@@ -85,11 +85,11 @@
 .cell[data-mark] { box-shadow: inset 0 0 0 2px var(--warn); }
 .cell[data-mark][aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
 .want {
-  position: absolute; left: 0; right: 0; bottom: 2px; font-size: 9.5px; font-weight: 700; line-height: 1;
+  position: absolute; left: 0; right: 0; bottom: 2px; font-size: 10px; font-weight: 700; line-height: 1;
   color: var(--ink); opacity: 0.85; pointer-events: none;
 }
 .cell[data-mark] { padding-bottom: 8px; }
-.grid[data-dense] .want { font-size: 8.5px; bottom: 1px; }
+.grid[data-dense] .want { font-size: 10px; bottom: 1px; }
 
 /* What the colours mean: the scale, from this table's lowest cell to its highest. */
 .key {

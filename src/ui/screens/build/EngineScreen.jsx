@@ -368,7 +368,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
 
         {!veAdvice.inSync && (
           <div className={styles.callout}>
-            <b className={styles.calloutAccent}>Your VE table is now stale.</b> This hardware breathes differently than the engine your table was logged on. Log it again (a dyno pull for full throttle, a LIVE drive for the rest) and correct it from the log on <b className={styles.em}>TUNE &rsaquo; AIRFLOW</b>.
+            <b className={styles.calloutAccent}>Your VE table is now stale.</b> This hardware breathes differently than the engine your table was logged on. Log it again (a dyno pull for full throttle, the engine stand for the rest) and correct it from the log on <b className={styles.em}>TUNE &rsaquo; AIRFLOW</b>.
           </div>
         )}
         <ExpandableInfo title="Why changing hardware does not update your VE table">

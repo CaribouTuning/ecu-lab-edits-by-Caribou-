@@ -166,7 +166,7 @@ describe('LearnScreen', () => {
 describe('the Learn guide', () => {
   it('opens its maths part with the reference build\'s plain-English symbol key', () => {
     render(<LearnScreen active onToggle={() => {}} />);
-    expect(screen.getByText('Symbol key — plain-English version')).toBeTruthy();
+    expect(screen.getByText('Symbol key: plain-English version')).toBeTruthy();
   });
 
   it('explains what the dyno\'s two numbers are before its reading list', () => {

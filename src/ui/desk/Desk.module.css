@@ -221,7 +221,7 @@
   /* The count beside the bell, not over it: on a 22px menu bar a badge on the icon hid the
      bell and was cut off by the bar's top edge. */
   margin-left: 3px; min-width: 14px; height: 14px; padding: 0 4px; border-radius: 7px; box-sizing: border-box;
-  font-family: var(--sans); font-size: 9px; font-weight: 700; line-height: 11px; text-align: center;
+  font-family: var(--sans); font-size: 10px; font-weight: 700; line-height: 11px; text-align: center;
   background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-line);
 }
 .badge[data-tone='warn'] { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
@@ -317,6 +317,13 @@
 }
 .pageBody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .pageBody > * { max-width: var(--content-max); margin-left: auto; margin-right: auto; }
+/* The build bench fills what a bar over it (a challenge's, a customer's ticket) leaves: at the
+   page's full height its Back and Next hung off the bottom of the screen. */
+@media (min-width: 1100px) {
+  .pageBody:has(> [data-fill]) { display: flex; flex-direction: column; }
+  .pageBody:has(> [data-fill]) > * { flex: none; }
+  .pageBody > [data-fill] { flex: 1; min-height: 0; height: auto; margin: 0; max-width: none; }
+}
 /* A place in the shop rather than a page over it: the shop shows through, and the place's
    computer and controls sit on it (Station.jsx). */
 .page[data-scene] { background: transparent; pointer-events: none; }
@@ -528,7 +535,7 @@
 }
 
 .taskBtn span { margin-left: 2px; font-size: var(--fs-sm); }
-.taskBtn .badge { margin-left: 3px; font-size: 9px; }
+.taskBtn .badge { margin-left: 3px; font-size: 10px; }
 
 /* A phone on its side: every pixel of height is the station's. The page's bar is slimmer,
    the engine's status line steps aside (the laptop shows it), and a station's page holds

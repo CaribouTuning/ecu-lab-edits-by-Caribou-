@@ -53,7 +53,7 @@ export const PAGE_GUIDES = {
   },
   idle: {
     does: 'How the ECU holds the engine at idle by itself: air for slow drift, spark for quick dips, and extra air when the A/C or lights come on.',
-    when: 'On LIVE the idle hunts up and down, dips when the A/C switches on, or stalls.',
+    when: 'On the engine stand the idle hunts up and down, dips when the A/C switches on, or stalls.',
     leave: 'The factory idle holds 800 RPM steadily.',
   },
   protect: {
@@ -67,7 +67,7 @@ export const PAGE_GUIDES = {
     leave: 'If nothing is listed, every sensor is read correctly.',
   },
   nitrous: {
-    does: 'When the nitrous sprays — the RPM, throttle and coolant window — how much timing comes out while it does, the fuel the ECU adds or takes out while it sprays, and a progressive ramp-in.',
+    does: 'When the nitrous sprays (the RPM, throttle and coolant window), how much timing comes out while it does, the fuel the ECU adds or takes out while it sprays, and a progressive ramp-in.',
     when: 'As soon as a kit is fitted on BUILD, and whenever the Pull Log shows knock, a lean cut, or a rich or lean mixture while spraying.',
     leave: 'The starting settings suit a 100 shot on pump gas: on from 3,000 RPM, full throttle only, 4° out. Bigger shots need about 2° more for every 50 hp.',
   },
