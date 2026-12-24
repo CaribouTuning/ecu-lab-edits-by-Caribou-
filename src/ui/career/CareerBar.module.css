@@ -32,11 +32,15 @@
 .chevron { flex-shrink: 0; transition: transform 0.15s ease; }
 .head[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 
-.body { padding: 0 var(--sp-lg) var(--sp-md); }
+/* The bar is pinned, so a ticket taller than the screen hid its own end, Hand back with it,
+   until the whole page under it had been scrolled away: it scrolls inside itself instead. */
+.body { max-height: calc(var(--app-h, 100dvh) - 270px); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--sp-lg); }
+@media (max-width: 560px) { .body { max-height: calc(var(--app-h, 100dvh) - 210px); } }
+@media (max-height: 500px) { .body { max-height: calc(var(--app-h, 100dvh) - 145px); } }
 .says { margin: 0 0 var(--sp-sm); font-size: var(--fs-base); line-height: 1.55; color: var(--ink); font-style: italic; }
 .wants { margin: 0 0 var(--sp-md); font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-soft); }
 .sub { margin: var(--sp-sm) 0 4px; font-size: var(--fs-micro); font-weight: 600; color: var(--ink2); }
 .list { margin: 0; padding-left: 1.2em; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink); }
 .note { margin: var(--sp-md) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-soft); }
-.actions { margin-top: var(--sp-md); }
+.actions { position: sticky; bottom: 0; margin-top: var(--sp-sm); padding: var(--sp-sm) 0 var(--sp-md); background: var(--panel2); }
 .how { display: block; margin-bottom: 4px; font-size: var(--fs-xs); line-height: 1.45; color: var(--ink2); }
