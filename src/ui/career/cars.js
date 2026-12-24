@@ -39,6 +39,9 @@ export function customerCar(spec, mode = 'career') {
   else if (spec.preset) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(spec.preset)) });
   const build = { ...s.build, ...(spec.build ? spec.build(s.build) : {}), presetId: null };
   const tune = { ...s.tune, ...(spec.tune ? spec.tune(s.tune) : {}), tablesDirty: false, selection: null };
+  // What Changes compares with and Revert goes back to is the car as it came in. It was the
+  // factory's tables: on a car another shop had tuned, Revert handed the player the answer.
+  tune.baseline = { ve: tune.ve, timing: tune.timing, afr: tune.afr };
   return {
     ...s,
     build,
