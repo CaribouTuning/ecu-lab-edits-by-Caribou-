@@ -71,6 +71,16 @@ const IDLE_SPARK_CAP = 15;
 /** The most a pull that ran lean on boost can score, and how lean counts, AFR past the free band. */
 const LEAN_BOOST_SCORE_CAP = 70;
 const LEAN_BOOST_SEEN_AFR = 0.1;
+/**
+ * Points for power given away in the AFR target itself, on engines with no boost: how far the
+ * target may sit from best power for nothing, then points per AFR and the most it can cost.
+ * A boosted engine runs rich on purpose, to keep the exhaust and the pistons cool, and its lean
+ * side is judged below. What the engine was ASKED for is judged: missing it has its own entries.
+ */
+const TARGET_FREE_AFR = 0.7;
+const TARGET_POINTS_PER_AFR = 10;
+const TARGET_CAP = 15;
+const NO_BOOST_PSI = 1;
 /** A pull at or above this load is the one power is judged on, kPa. */
 const POWER_PULL_KPA = 95;
 
@@ -84,6 +94,18 @@ export function sparkLeftDeg(result) {
   const pts = (result.points ?? []).filter((p) => Number.isFinite(p.threshold) && Number.isFinite(p.mbtIdeal) && !((p.nitrousLbMin ?? 0) > 0));
   if (!pts.length) return 0;
   return pts.reduce((sum, p) => sum + Math.max(0, Math.min(/** @type {number} */ (p.threshold) - KNOCK_SAFETY_DEG, /** @type {number} */ (p.mbtIdeal)) - p.timing), 0) / pts.length;
+}
+
+/**
+ * How far a full-throttle pull's AFR target sat from best power with no boost: positive is
+ * lean, negative rich, on gasoline's scale. Zero where there is nothing to judge.
+ * @param {{loadKpa?: number, points?: any[]}} result
+ */
+export function targetOffAfr(result) {
+  if ((result.loadKpa ?? 0) < POWER_PULL_KPA) return 0;
+  const pts = (result.points ?? []).filter((p) => Number.isFinite(p.afrCommanded) && Number.isFinite(p.bestAfr) && !((p.nitrousLbMin ?? 0) > 0));
+  if (!pts.length || pts.some((p) => (p.boostPsi ?? 0) > NO_BOOST_PSI)) return 0;
+  return pts.reduce((sum, p) => sum + p.afrCommanded - p.bestAfr, 0) / pts.length;
 }
 
 /**
@@ -110,6 +132,12 @@ export function computeTuningScore(result, unrunKnockCells = []) {
     score -= idle;
     deductions.push(`-${idle}  Safe, with power left in it: the spark averages ${left.toFixed(0)}° less than the engine would take on this fuel. TUNE → SPARK marks where there is room; add a degree or two at a time and pull again.`);
   }
+  const off = targetOffAfr(result);
+  const mix = Math.round(clamp((Math.abs(off) - TARGET_FREE_AFR) * TARGET_POINTS_PER_AFR, 0, TARGET_CAP));
+  if (mix > 0) {
+    score -= mix;
+    deductions.push(`-${mix}  The full-throttle AFR target averages ${Math.abs(off).toFixed(1)} ${off > 0 ? 'leaner' : 'richer'} than best power: ${off > 0 ? 'the engine makes less there and runs hotter' : 'the extra fuel cools it but costs power'}. On TUNE → FUEL, bring the full-load rows toward the best-power figure.`);
+  }
   result.events.forEach((e) => {
     // A note (the engine computer's own torque limit, say) tells the player something about the
     // tune without anything being wrong: shown with the advisories, never deducted.
@@ -127,6 +155,11 @@ export function computeTuningScore(result, unrunKnockCells = []) {
   if (lean.length && score > LEAN_BOOST_SCORE_CAP) {
     const worst = lean.reduce((a, b) => (b.leanBoostBy > a.leanBoostBy ? b : a));
     deductions.push(`-${Math.round(score - LEAN_BOOST_SCORE_CAP)}  Lean on boost: ${worst.afr.toFixed(1)}:1 at ${worst.boostPsi} psi near ${worst.rpm} RPM. It may make a little more power there, and it is how pistons and valves are burnt. Fix the fuel before another pull.`);
+    score = LEAN_BOOST_SCORE_CAP;
+  }
+  // Boost the ECU took out because it saw lean hides the lean from the check above.
+  if (score > LEAN_BOOST_SCORE_CAP && (result.points ?? []).some((p) => p.leanTripLambda > 0 && (p.protect ?? []).includes('lean'))) {
+    deductions.push(`-${Math.round(score - LEAN_BOOST_SCORE_CAP)}  Lean protection stepped in: the engine ran lean enough for the ECU to cut it back. What is left is the protection's tune, not yours.`);
     score = LEAN_BOOST_SCORE_CAP;
   }
   score = clamp(Math.round(score), 0, 100);

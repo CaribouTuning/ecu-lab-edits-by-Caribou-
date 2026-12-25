@@ -566,6 +566,13 @@ Learn article 34. None of them changes the direction of any lesson.
 22. **Knock control holds the spark right at the knock limit.** A real one hunts: a step back when
    it hears knock, a slow creep forward until it hears it again, so on average it sits a little
    under. Too much timing in the table therefore costs less torque here than on a real car.
+23. **The surge line is drawn from one figure for each compressor, not from a measured map.** Boost
+   stops there, so an oversized turbo comes on late as it should, but the exact speed is an
+   estimate. The bearings are not worn for riding it.
+24. **Limp mode on the dyno only takes the boost out.** On LIVE it also holds the throttle and the
+   revs, as a real ECU does; a dyno pull that did the same would end at 3500 RPM.
+25. **Spreading the cams costs an LS1 more than it should.** Six degrees more lobe separation with
+   the intake left alone loses about 27 whp on an uncorrected tune, where a few would be expected.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
 pressure ratio ~1.8, up to 75% efficient), Whipple (W175AX 2.9 L: 18,000 rpm, peak

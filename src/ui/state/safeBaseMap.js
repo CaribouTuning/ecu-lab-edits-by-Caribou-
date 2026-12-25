@@ -14,7 +14,7 @@ import { pullInputs } from './pullInputs.js';
 /** Log entries a base map must not leave: the engine is hurt, or about to be. */
 const UNSAFE = new Set(['knock', 'unheardknock', 'knockprot', 'lean', 'leanprot', 'missedmix', 'egtprot']);
 /** Entries a map cannot fix: a part is the limit. The base map names them instead. */
-const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
+const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
 /**
  * An entry that leaves the map unsafe. A miss the pull log calls as close as the breakpoints
  * allow (`gridBound`: Correct VE from logs has nothing left there) is not one: the log says

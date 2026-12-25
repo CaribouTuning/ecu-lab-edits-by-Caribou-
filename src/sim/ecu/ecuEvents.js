@@ -13,6 +13,7 @@ import { ballisticFromMs, busiestBank } from '../point.js';
 import { ECU_META } from './calibration.js';
 
 import { setupEvents } from './fuelCauses.js';
+import { circuitCode } from './faultCodes.js';
 import { LINEAR_SCALES } from './sensors.js';
 import { hasLiftControl } from './airPath.js';
 import { hasDeac } from './deac.js';
@@ -50,9 +51,11 @@ const REPORT = Object.freeze({
  * @param {number} ctx.endRpm
  * @param {boolean} [ctx.intercooled] an intercooler is fitted: the iatprot fix cannot ask for one
  * @param {number} [ctx.volts] battery voltage the pull ran at
+ * @param {Record<string, any>} [ctx.faults] sensors failed on LIVE, still failed on the pull
+ * @param {boolean} [ctx.betterFuel] a fuel with more knock margin than this one can still be bought
  * @returns {object[]}
  */
-export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5 }) {
+export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5, faults = {}, betterFuel = true }) {
   const events = [];
   if (!points.length) return events;
   const label = (run) => (run[0].rpm === run[run.length - 1].rpm ? `${run[0].rpm} RPM` : `${run[0].rpm}–${run[run.length - 1].rpm} RPM`);
@@ -60,6 +63,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
   const imp = (base, run) => Math.max(3, Math.round(base * (0.3 + 0.7 * frac(run))));
   const span = (run) => ({ rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm });
   const has = (p, k) => (p.protect ?? []).includes(k);
+
+  events.push(...sensorEvents(points, { faults, label, imp, limp: groupRuns(points, (p) => has(p, 'limp')) }));
 
   if (hardCut < endRpm) {
     events.push({
@@ -261,7 +266,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       cause: `Hot intake air knocks sooner, so the ECU takes ${cal.protect.iatRetardPerC}° of timing out for every degree over the limit — about ${pulled.toFixed(1)}° here, whatever the SPARK table says.`,
       // An intercooler already fitted cannot be fitted again: the boost there is the lever.
       fix: intercooled
-        ? `The intercooler is already doing its work: the charge comes out of the compressor too hot for it at this boost. Lower the boost target across ${label(run)} on TUNE → BOOST (Boost target curve), or run better fuel, which takes the heat with less retard. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`
+        ? `The intercooler is already doing its work: the charge comes out of the compressor too hot for it at this boost. Lower the boost target across ${label(run)} on TUNE → BOOST (Boost target curve)${betterFuel ? ', or run better fuel, which takes the heat with less retard' : ''}. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`
         : 'Cool the charge: fit an intercooler on BUILD → INDUCTION, or lower the boost target on TUNE → BOOST. Raising the IAT limit on TUNE → PROTECT only removes the safety net.',
     });
   });
@@ -358,7 +363,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
 
   // One note for the whole pull: it is one table, and a factory plateau held by boost
   // drops in and out of the limit as the torque wanders round it, which read as three.
-  mergeNearbyRuns(groupRuns(points, (p) => has(p, 'torque')), Infinity).forEach((run) => {
+  mergeNearbyRuns(groupRuns(points, (p) => has(p, 'torque') && !has(p, 'limp')), Infinity).forEach((run) => {
     const peak = run[0];
     events.push({
       type: 'torquelimit', severity: 1, impact: imp(6, run), ...span(run),
@@ -528,6 +533,40 @@ function deacEvents(points, { cal, cyl, label, span, imp }) {
     cause: `Doing the work of eight takes them to ${Math.round(p.map)} kPa at ${p.rpm} RPM, where the ECU stops trimming and the AFR table asks for a richer mixture. That fuel eats the saving.`,
     fix: 'On TUNE → VVT, bring Most torque on four down around that speed, so the other cylinders come back first.',
   }];
+}
+
+/** What each failed sensor leaves the ECU doing on a full pull. */
+const SENSOR_LOSS = {
+  map: ['MAP sensor', 'it assumes the air outside the engine, so it no longer knows what boost is there'],
+  iat: ['Intake air temperature sensor', 'it uses 40 °C for the intake air, whatever the real figure is'],
+  ect: ['Coolant temperature sensor', 'it assumes a warm engine'],
+  wideband: ['Wideband', 'it runs on its tables alone: nothing trims the mixture, and lean protection cannot see'],
+  fuelPressure: ['Fuel pressure sensor', 'it assumes the rail holds its rated pressure, so low-pressure protection cannot see'],
+  oilPressure: ['Oil pressure sensor', 'oil pressure protection cannot work'],
+  tps: ['Throttle position sensor', 'it cannot tell how far the throttle is open'],
+};
+
+/**
+ * A sensor that has failed: named with its fault code, what the ECU used instead, and the limp
+ * mode that took the boost out. A pull on a dead sensor measures the fault, not the tune.
+ * @param {any[]} points
+ * @param {{faults: Record<string, any>, limp: any[][], label: (run: any[]) => string, imp: (base: number, run: any[]) => number}} ctx
+ * @returns {any[]}
+ */
+function sensorEvents(points, { faults, limp, label, imp }) {
+  const failed = Object.keys(SENSOR_LOSS).filter((k) => faults?.[k] === 'open' || faults?.[k] === 'short');
+  return failed.map((k) => {
+    const [name, does] = SENSOR_LOSS[k];
+    const code = circuitCode(/** @type {any} */ (k), { volts: faults[k] === 'short' ? 0 : 5, fault: true });
+    const trips = limp.length > 0 && ['map', 'iat', 'ect'].includes(k);
+    return {
+      type: 'sensor', severity: 3, impact: imp(30, points),
+      rpmStart: points[0].rpm, rpmEnd: points[points.length - 1].rpm,
+      msg: `${name} failed (${code})${trips ? `: limp mode took the boost out across ${label(limp[0])}` : ''}`,
+      cause: `The signal sits ${faults[k] === 'short' ? 'at ground' : 'at the 5 V supply'}, where a working sensor never does, so the ECU ignores it and ${does}.${trips ? ' With a sensor it needs gone, it also gives up boost to protect the engine, and that is where the power went.' : ''}`,
+      fix: `Repair the sensor before you tune: on LIVE, set it back to Healthy in the sensor faults, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
+    };
+  });
 }
 
 /**

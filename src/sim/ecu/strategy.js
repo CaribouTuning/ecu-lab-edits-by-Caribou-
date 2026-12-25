@@ -794,6 +794,7 @@ function settle({ cal, hw: whole, cond, tables, rpm, loadKpa, throttlePct, gear 
   if (hw.turboOn && hw.turbine?.sequential) pt.turbos = turbosOnline(hw.turbine, rpm);
   if (solved.cam?.lift != null && hasLobes(whole.cfg, cal.vvt)) pt.lobe = solved.cam.lift + 1;
   if (deac?.short) pt.deacShort = true;
+  if (solved.man.surgeLimited) pt.surgeLimited = true;
   return { pt, resolved, solved, trims };
 }
 
