@@ -9,6 +9,7 @@
 
 import { breathingSnapshot, seedBreathing } from '../../sim/index.js';
 import { loadBreathing, saveBreathing } from './breathingStore.js';
+import { solvedEngine, solvedIds } from './solved.js';
 // Its own file, fetched when the first worker starts (the single-file build carries it inside).
 import SimWorker from './simWorker.js?worker';
 
@@ -18,6 +19,9 @@ import SimWorker from './simWorker.js?worker';
 const front = { w: null, ready: Promise.resolve(), next: 1, pending: new Map(), waiting: new Map() };
 /** @type {Lane} work done ahead */
 const back = { w: null, ready: Promise.resolve(), next: 1, pending: new Map(), waiting: new Map() };
+
+/** The build's solved engines already handed to the page and the workers. @type {Set<string>} */
+const given = new Set();
 
 /**
  * How long a worker's first task waits for the breathing kept on this device, ms. Reading it is
@@ -102,7 +106,19 @@ function ask(lane, task, payload) {
  * @returns {Promise<any>|null}
  */
 export function warm(task, payload) {
-  return ask(front, task, payload);
+  const { id: preset, layout, state } = /** @type {{id?: string, layout?: any, state?: any}} */ (payload);
+  const id = preset ?? state?.build?.originPresetId ?? state?.build?.presetId;
+  // With no worker the caller goes straight on, so nothing is fetched for it either.
+  if (!id || !workerOf(front)) return ask(front, task, payload);
+  // A factory engine, stock or modified: what the build solved of its breathing is taken in first.
+  return solvedEngine(id).then((file) => {
+    if (file && !given.has(id)) {
+      given.add(id);
+      seedBreathing(file.snap);
+      for (const lane of [front, back]) if (lane.w) lane.w.postMessage({ id: 0, task: 'seed', payload: { snap: file.snap } });
+    }
+    return file && task === 'preset' && !layout ? file.patch : ask(front, task, payload);
+  });
 }
 
 /**
@@ -116,6 +132,15 @@ export function warmAhead(task, payload) {
   // Already asked for by the player: not solved twice.
   const asked = front.pending.get(`${task}:${JSON.stringify(payload)}`);
   return asked ?? ask(back, task, payload);
+}
+
+/**
+ * Work out the engines on a list ahead of the pick, those the build did not solve already.
+ * @param {string[]} ids
+ */
+export async function warmList(ids) {
+  const have = await solvedIds();
+  for (const id of ids) if (!have.has(id)) warmAhead('preset', { id });
 }
 
 /** Keep what this page solved itself too, when it is put away. */

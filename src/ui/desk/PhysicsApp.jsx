@@ -166,7 +166,7 @@ export function PhysicsApp({ points, derived, fuel, spec, engineId = null, ve = 
   const wantsCycle = page === 'calc' || page === 'cylinder' || page === 'breakdown';
   const cycle = useMemo(() => (wantsCycle && cycleAt && atRpm != null ? cycleAt(deferredLoad, atRpm) : null), [wantsCycle, cycleAt, deferredLoad, atRpm]);
   const fourStroke = useMemo(() => (cycle && gx?.trace ? fourStrokeTrace(cycle, gx.trace) : null), [cycle, gx]);
-  if (!p) return <div className={styles.pad}>Build an engine first: the model needs something to run.</div>;
+  if (!p) return <div className={styles.pad} role="status">Working out this engine’s pull. It takes a few seconds.</div>;
 
   // The curve at the top, in the units the player reads (units.js): power and torque
   // converted, never hp and lb-ft drawn under a kW key.

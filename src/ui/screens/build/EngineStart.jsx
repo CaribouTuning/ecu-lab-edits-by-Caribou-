@@ -11,7 +11,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { PRESET_GROUPS, applyPreset } from '../../../sim/index.js';
 import { ownEnginePatch } from '../../state/ownEngine.js';
-import { warm, warmAhead } from '../../sim/warm.js';
+import { warm, warmList } from '../../sim/warm.js';
 import { ACTIONS } from '../../state/reducer.js';
 import { useBuild } from '../../state/StoreProvider.jsx';
 
@@ -89,7 +89,7 @@ export function EngineStart({ onCancel, onDone, replacing = false } = {}) {
   // work done ahead: one the player has looked at for a moment is usually ready when they pick it.
   useEffect(() => {
     if (path !== 'factory') return;
-    for (const g of PRESET_GROUPS) for (const p of g.presets) warmAhead('preset', { id: p.id });
+    warmList(PRESET_GROUPS.flatMap((g) => g.presets.map((p) => p.id)));
   }, [path]);
   // Gone back to the shop while it loads: the engine still arrives, but the player is not pulled back here.
   const here = useRef(false);

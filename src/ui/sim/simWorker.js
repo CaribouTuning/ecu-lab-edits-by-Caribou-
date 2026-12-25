@@ -1,11 +1,11 @@
 /** The simulator off the drawing thread. */
 
 import {
-  applyPreset, breathingSnapshot, calibrationAdvice, intakeCamAt, presetById, seedBreathing, simulateSweep,
+  applyPreset, breathingSnapshot, presetById, seedBreathing,
 } from '../../sim/index.js';
-import { pullInputs } from '../state/pullInputs.js';
 import { safeBaseMap } from '../state/safeBaseMap.js';
 import * as SCENARIOS from '../tutorial/scenarios.js';
+import { solveAdvice } from './solveAdvice.js';
 
 /** The grids this task added to: only those go back. */
 function changedSince(before) {
@@ -22,16 +22,7 @@ function run({ task, payload }) {
   // working its calibration out a second time on the drawing thread.
   if (task === 'preset') return applyPreset(presetById(payload.id), payload.layout ?? null);
   if (task === 'advice') {
-    const st = payload.state;
-    const { args, veTruth, mafErrorBase } = pullInputs({ ...st, session: { ...st.session, loadKpa: 100 } });
-    const pull = simulateSweep(args);
-    calibrationAdvice({
-      ve: st.tune.ve, veTruth, timing: st.tune.timing, afr: st.tune.afr, layout: st.tune.layout, derived: args.derived,
-      octaneBonus: args.octaneBonus, fuel: args.fuel, mods: args.mods, turboOn: args.turboOn, boostCurve: args.boostCurve,
-      compressor: args.compressor, turbine: args.turbine, camAt: intakeCamAt(st.build.engineConfig, st.tune.ecu?.vvt),
-      exhaustDia: args.exhaustDia, injectorCc: args.injectorCc, ecuInjectorCc: args.ecuInjectorCc, mafScalar: args.mafScalar,
-      mafErrorBase, pull,
-    });
+    solveAdvice(payload.state);
   } else if (task === 'safemap') {
     safeBaseMap(payload.state);
   } else if (task === 'demo') {
