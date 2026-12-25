@@ -151,12 +151,14 @@ describe('the guide on a turbo VQ35DE on 550 cc injectors (a player found it stu
     const steps = (s) => guidedSteps({ build: s.build, tune: s.tune, target: m.action, samples: m.samples });
     const mix = steps(st).find((x) => x.id === 'mixture');
     expect(mix.done).toBe(false);
-    const pairs = [...mix.text.matchAll(/([0-9]+\.[0-9]) at (\d{1,2},\d{3}|\d+)/g)].map((x) => [Number(x[2].replace(/,/g, '')), Number(x[1])]);
-    expect(pairs.length).toBeGreaterThan(3);
+    // "11.8 at 1,500 to 2,500" is every column from one to the other.
+    const num = (x) => Number(x.replace(/,/g, ''));
+    const pairs = [...mix.text.matchAll(/([0-9]+\.[0-9]) at ([\d,]*\d)(?: to ([\d,]*\d))?/g)].map((x) => [num(x[2]), num(x[3] ?? x[2]), Number(x[1])]);
+    expect(pairs.length).toBeGreaterThan(1);
     const ax = S.layoutById(st.tune.layout).afr;
     const afr = st.tune.afr.map((row, ri) => row.map((v, ci) => {
-      const hit = pairs.find(([rpm]) => rpm === ax.rpm[ci]);
-      return ax.load[ri] > 101 && hit ? hit[1] : v;
+      const hit = pairs.find(([from, to]) => ax.rpm[ci] >= from && ax.rpm[ci] <= to);
+      return ax.load[ri] > 101 && hit ? hit[2] : v;
     }));
     expect(steps({ ...st, tune: { ...st.tune, afr } }).find((x) => x.id === 'mixture').done).toBe(true);
   }, 300_000);

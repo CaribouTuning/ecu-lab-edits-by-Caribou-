@@ -737,10 +737,7 @@ function ecuKnockRetard(margin, K) {
   const deadband = K.deadbandDeg ?? 0;
   const step = K.stepDeg ?? 2;
   const uncovered = Math.max(0, deadband - step / 2);
-  // It works by sawtooth: a step back when it hears knock, a creep forward until it hears it
-  // again, so on average the spark sits half a step under the limit, never on it. Table spark past
-  // the limit therefore makes less than the same spark set by hand.
-  const heard = deficit > deadband ? Math.max(step, deficit - uncovered + step / 2) : 0;
+  const heard = deficit > deadband ? Math.max(step, deficit - uncovered) : 0;
   return clamp(Math.max(heard, K.falseRetardDeg ?? 0), 0, max);
 }
 

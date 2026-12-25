@@ -78,7 +78,7 @@ describe('CAREER in the app', () => {
     fireEvent.change(screen.getByLabelText('MAF scalar'), { target: { value: '1.11' } });
 
     // Hand it back from the ticket.
-    fireEvent.click(screen.getByRole('button', { name: /^Marcus, 2006 Nissan 350Z/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Ticket: Marcus, 2006 Nissan 350Z/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Hand back the car' }));
     expect(window.location.hash).toBe('#/shop');
     // Grading runs a full dyno pull on the real simulator; under a loaded test run that
@@ -176,6 +176,6 @@ describe('CAREER in the app', () => {
     render(<EcuLab blankStart />);
     const scalar = /** @type {HTMLInputElement} */ (await screen.findByLabelText('MAF scalar', {}, { timeout: 10000 }));
     expect(scalar.value).toBe('1.11');
-    expect(screen.getByRole('button', { name: /^Marcus, 2006 Nissan 350Z/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Ticket: Marcus, 2006 Nissan 350Z/ })).toBeTruthy();
   }, 20_000);
 });

@@ -58,7 +58,7 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 294 hp / 291 lb-ft | 6000 / 5800 | 0.769 | 22.4° | 0.535 | 9.9 | 802 | 65 | 20.1 |
 | Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 23.1° | 0.479 | 10.7 | 743 | 87 | 18.9 |
 | Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 395 hp / 355 lb-ft | 5850–7000 / 6400 | 0.792 | 14.4° | 0.514 | 10.0 | 795 | 96 | 24.4 |
-| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5500 | 0.796 | 20.6° | 0.482 | 10.6 | 737 | 85 | 17.3 |
+| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5900 | 0.796 | 23.6° | 0.495 | 10.4 | 742 | 84 | 17.3 |
 | Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 519 hp / 504 lb-ft | 6800 / 6800 | 0.843 | 32.3° | 0.467 | 10.4 | 748 | 71 | 13.8 |
 | Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5600 | 0.798 | 16.6° | 0.481 | 10.6 | 752 | 92 | 22.1 |
 | Nissan RB26DETT (Skyline GT-R) | 316 hp measured (276 printed) / 289 lb-ft | 314 hp / 298 lb-ft | 6800 / 6400 | 0.764 | 27.3° | 0.511 | 10.5 | 749 | 87 | 19.7 |
@@ -563,6 +563,9 @@ Learn article 34. None of them changes the direction of any lesson.
 21. **How fast a lean mixture wears a boosted engine is set by order, not measured.** Wear starts
    0.7 AFR leaner than the mixture boost needs (or than the engine's own factory target) and
    grows with boost. That it hurts, and in which order, is well known; the rate has no source.
+22. **Knock control holds the spark right at the knock limit.** A real one hunts: a step back when
+   it hears knock, a slow creep forward until it hears it again, so on average it sits a little
+   under. Too much timing in the table therefore costs less torque here than on a real car.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
 pressure ratio ~1.8, up to 75% efficient), Whipple (W175AX 2.9 L: 18,000 rpm, peak
