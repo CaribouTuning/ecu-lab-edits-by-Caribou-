@@ -17,10 +17,11 @@
 .backdropCanvas { display: block; width: 100%; height: 100%; }
 /* Only a fill where the 3D shop would be: it must never take a click from the controls laid
    over it (on a machine without a GPU it swallowed the stand's Start engine button). */
+/* The last layer is the same picture at 32 pixels, in the page itself: there on the first frame. */
 /* With no 3D the shop is a photograph of itself: a still from the 3D room, dimmed under the list. */
 .backdropFallback {
   width: 100%; height: 100%; pointer-events: none;
-  background: linear-gradient(color-mix(in srgb, var(--bg) 45%, transparent), color-mix(in srgb, var(--bg) 45%, transparent)), var(--bg) url('./shop/shop_still.webp') center / cover no-repeat;
+  background: linear-gradient(color-mix(in srgb, var(--bg) 45%, transparent), color-mix(in srgb, var(--bg) 45%, transparent)), url('./shop/shop_still.webp') center / cover no-repeat, var(--bg) url('data:image/webp;base64,UklGRhgBAABXRUJQVlA4IAwBAAAQBgCdASogABMAPrVMn0mnJKKhMAgA4BaJYwCzgywYaxoMYKfVJHIXaXbC9bVn8ORPWQa5uPMrINAA/uycvvBL8H2gtsBIJso3mr7HL5zfYhj9mnAoOI8VrcF6ejEi8WWxIyfM6HDjtB9HxPS6wA8hqiORfrQiY2eFQu4/dXH2UHxShCagC7GkvXv1xHD4T9vKfbo27hZ3UlDvmcVYmL8S7zJNfXi10pxeP57TNLKaB/wNGrJPzKkqs4MlO9uwsurFdf0oNSTzY58gMyAsHhW+uYM6PGMKYs8j/mBqAnjHn+MZ1MmVMa5avKwX7jDsmpaIFxcVyLo85Hffo+Ak9fynRNNmP9lzpVwqqAAA') center / cover no-repeat;
 }
 /* Laid over the canvas while the 3D loads: the canvas keeps its size under it. */
 .backdropWaiting { position: absolute; inset: 0; }

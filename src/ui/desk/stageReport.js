@@ -3,6 +3,8 @@
  * `?debug3d` on the address and photograph the corner. Off, it does nothing.
  */
 
+import { world as W } from '../tokens.js';
+
 const QUIET = { say() {}, error() {}, stage() {}, dispose() {} };
 
 /**
@@ -16,7 +18,9 @@ export function stageReport(wanted) {
   const facts = {};
   const box = document.createElement('pre');
   box.dataset.debug3d = '';
-  box.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;max-width:92vw;margin:0;padding:6px;font:11px/1.35 monospace;white-space:pre-wrap;color:#fff;background:#000c;pointer-events:none';
+  box.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;max-width:92vw;margin:0;padding:6px;font:11px/1.35 monospace;white-space:pre-wrap;pointer-events:none';
+  box.style.color = W.white;
+  box.style.background = W.black;
   document.body.appendChild(box);
   const say = (what, value) => {
     facts[what] = `${value} (${((window.performance.now() - t0) / 1000).toFixed(1)}s)`;
