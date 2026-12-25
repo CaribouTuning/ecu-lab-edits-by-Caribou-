@@ -17,8 +17,7 @@ import { world as W } from '../tokens.js';
 import { THREE } from '../world/gfx.js';
 import { MIRROR, MIRROR_PARS } from './floorMirror.js';
 
-import glbUrl from './shop/shop.glb?url';
-import envUrl from './shop/shop_env.hdr?url';
+import { shopFiles } from './shopFiles.js';
 import meta from './shop/shop.json';
 
 /**
@@ -52,6 +51,7 @@ const NO_IBL_DIFFUSE = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradi
  */
 export async function loadBakedShop(onProgress) {
   try {
+    const { glbUrl, envUrl } = shopFiles();
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const [gltf, env] = await Promise.all([
       gl.loadAsync(glbUrl, (e) => { if (e.total) onProgress?.(Math.min(1, e.loaded / e.total)); }),

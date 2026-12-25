@@ -1,5 +1,6 @@
 /** Your shop, behind the laptop: the room the sandbox happens in. */
 
+import { carMeshReady } from '../world/models/carMesh.js';
 import { tokens, world as W } from '../tokens.js';
 import { THREE, box, cyl, discard, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
 import { createFloorMirror } from './floorMirror.js';
@@ -644,6 +645,9 @@ function makeEngineStand(at, run, turn) {
     },
   };
 }
+
+/** Resolved once the cars' bodies can be unpacked: wait for it before `buildShopScene`. */
+export const shopReady = carMeshReady;
 
 /**
  * @param {any} stage from createStage
