@@ -35,6 +35,8 @@ const ZACK_HEMI = 'ZackTuned, "The Ultimate Guide to Remote Tuning Modern HEMI":
 const SRT_FORUM = 'CherokeeSRT8 forum, "6.4 Hemi best Hp / TRQ AFR": 6.4 HEMI WOT reported about 11.8-12.5';
 const NASIOC_STI = 'NASIOC, "PDXTuning Tuned 2008 STI": a 2008 STI on its stock ECU with a UTEC piggyback logged about 9.9 AFR to redline';
 const IWSTI_AFR = 'IWSTI forum, "Air to fuel ratio range" and "What is the proper Air Fuel Ratio": factory STI tunes run in the 10s under boost, 10.5-12 above 3000 rpm';
+const RB26_AFR = 'hybridz.org, "Stock RB26DETT air fuel ratio" (mid to high 10s on the stock ECU, MoTeC wideband) and a stock R33 at 12 psi on 10.7-11.0 at the top';
+const JZ_AFR = 'clublexus.com and supramania.com wideband threads: a stock Supra Turbo at 12 psi reads 11-11.3 at full throttle';
 
 /**
  * Port-injected, naturally aspirated: closed loop up to the ECU's open-loop threshold
@@ -187,6 +189,20 @@ export const FACTORY_FUEL = {
     note: 'Open loop at full throttle on a modelled target, about 12.6 falling to 12.1 at the top.',
   },
   ej257: EJ257_STI,
+  rb26dett: {
+    turbo: true, enrichFromKpa: 0, enrichFullKpa: 30,
+    wot: [[1500, 0.84], [3000, 0.8], [5000, 0.77], [8000, 0.76]],
+    offBoost: EJ257_STI.offBoost,
+    confidence: 'reported', sources: [RB26_AFR],
+    note: 'Reported, not read from a stock map: owners on the stock ECU log 10.5 to 11 at the top. Held at 11.2, the rich end of what a production turbo map runs.',
+  },
+  '2jz-gte': {
+    turbo: true, enrichFromKpa: 0, enrichFullKpa: 30,
+    wot: [[1500, 0.84], [3000, 0.8], [5000, 0.77], [6800, 0.76]],
+    offBoost: EJ257_STI.offBoost,
+    confidence: 'reported', sources: [JZ_AFR],
+    note: 'Reported, not read from a stock map: 11 to 11.3 at full throttle on a stock Supra with a wideband.',
+  },
 };
 
 /** What a calibration with no engine-specific strategy runs: a player's own engine. @type {FuelStrategy} */

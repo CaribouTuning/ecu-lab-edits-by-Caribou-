@@ -168,6 +168,9 @@ export const ECU_COEFF = Object.freeze({
   /** Intake plenum and runner volume as a multiple of displacement — a typical production
    * manifold. Sets how fast manifold pressure follows the throttle. */
   PLENUM_TO_DISPLACEMENT: 1.4,
+  /** The same, behind individual throttles: only the short runners and the ports. ESTIMATED, as
+   * about 150 mm of 45 mm pipe per cylinder on the 2.6 litre RB26DETT. */
+  ITB_VOLUME_TO_DISPLACEMENT: 0.55,
   /** A/C compressor torque at the crank when the clutch is engaged, Nm. */
   AC_NM: 11,
   /** Oil pump: kPa per 1000 RPM hot, and relief pressure. */

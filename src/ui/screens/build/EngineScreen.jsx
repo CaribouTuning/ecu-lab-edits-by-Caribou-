@@ -15,7 +15,7 @@ import React, { useContext, useMemo } from 'react';
 
 import {
   BOTTOM_END_OPTS, COIL_OPTS, CONFIG_OPTS, CUSTOM_ENGINE_LIMITS, CYL_COUNT, ENGINE_PRESETS, FACTORY_SPRINGS, FOLLOWER_OPTS, FRICTION_LEVEL_OPTS, MATERIAL_OPTS, PRESET_GROUPS,
-  SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, breathingGeometry, headDefaultsOf, intakeValvesFor, layoutById, pistonMotion, springLoads,
+  SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, breathingGeometry, headDefaultsOf, intakeValvesFor, isSequential, layoutById, pistonMotion, springLoads,
 } from '../../../sim/index.js';
 import { BuildBenchMode, BuildSection } from '../../components/BuildSection.jsx';
 import { ownEnginePatch } from '../../state/ownEngine.js';
@@ -575,6 +575,8 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <SpecField label="Cam phasers">
             <Seg label="Cam phasers" variant="rule" equal options={VVT_OPTS.map((o) => ({ id: o.id, label: o.label }))} value={engineConfig.vvt ?? 'none'} onChange={(v) => setCfg({ vvt: v })} />
           </SpecField>
+          {isSequential(build) && <Note>This engine&apos;s two turbos take turns: one low down, both higher up. TUNE → BOOST sets when the second one joins.</Note>}
+          {engineConfig.throttles > 1 && <Note>This engine has {engineConfig.throttles} throttles, one for each cylinder, so it answers the pedal faster.</Note>}
           {engineConfig.deac && <Note>This engine can shut four of its cylinders at light load. TUNE → VVT sets when the ECU may do it.</Note>}
           {engineConfig.lift?.type === 'steps' && <Note>This engine switches between two sets of cam lobes. The cam figures here are the full-load lobes; the part-load ones are fixed, and TUNE → VVT sets where the ECU changes over.</Note>}
           {engineConfig.lift?.type === 'continuous' && <Note>This engine has VVEL: the intake lobe&apos;s duration and lift come from TUNE → VVT, not from the intake cam figures here. The exhaust cam is a plain one.</Note>}

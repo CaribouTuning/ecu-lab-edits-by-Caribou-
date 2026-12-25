@@ -81,7 +81,7 @@ describe('the known approximations are the size the pages say', () => {
     // Each maker publishes a flat torque plateau from a stated RPM; below 2000 RPM that is
     // the real engine's torque wherever the plateau has begun.
     const plateauFrom = { n54: 1400, 'b58-m0': 1380, 'b58-m1': 1800, 'ea888-gti': 1500, 'ea888-r': 1800,
-      '9a2-carrera': 1700, 'audi-25-tfsi': 1700, 'audi-40-tfsi': 1400, m177: 1750 };
+      '9a2-carrera': 1700, 'audi-25-tfsi': 1700, 'audi-40-tfsi': 1400, m177: 1750, rb26dett: 4400, '2jz-gte': 4000 };
     const deficits = [];
     for (const { preset, pull, boosted } of PRESETS) {
       if (!boosted) continue;
@@ -100,7 +100,10 @@ describe('the known approximations are the size the pages say', () => {
     for (const { preset, pull, boosted } of PRESETS) {
       if (!boosted) continue;
       const over = crank(pull.peakTq) / preset.factory.crankTq - 1;
-      expect(Math.abs(over), preset.id).toBeLessThanOrEqual(0.01);
+      // The two 1990s straight sixes have no torque limit: 3% and 6% over, as the page says.
+      const own = /** @type {Record<string, number>} */ ({ rb26dett: 0.03, '2jz-gte': 0.06 })[preset.id];
+      if (own != null) expect(over, preset.id).toBeCloseTo(own, 1.7);
+      else expect(Math.abs(over), preset.id).toBeLessThanOrEqual(0.01);
     }
   });
 

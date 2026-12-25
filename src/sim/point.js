@@ -303,7 +303,7 @@ export function evaluatePoint(input) {
   const empKpa = empOverride ?? exhaustManifoldKpa({
     turboOn: !!mods.turboFitted, exhaustFlowKgS, exhaustK: turbineInletK,
     turbine, wastegateRelief, ...(E?.env?.baroKpa ? { baroKpa: E.env.baroKpa } : {}),
-    pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods,
+    pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods, rpm,
   });
 
   // --- THE CYCLE ITSELF. Everything from here is read off an integrated pressure
