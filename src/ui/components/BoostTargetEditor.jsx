@@ -10,6 +10,7 @@ import { COMPRESSOR_OPTS, RPM, clamp } from '../../sim/index.js';
 import { Button } from '../primitives/Button.jsx';
 import { Note } from '../primitives/Note.jsx';
 import { Panel } from '../primitives/Panel.jsx';
+import { originPreset } from '../state/baseMap.js';
 import { ACTIONS } from '../state/reducer.js';
 import { useBuild } from '../state/StoreProvider.jsx';
 import { useUnits } from '../units.js';
@@ -107,7 +108,7 @@ export function BoostTargetEditor() {
         </div>
       </Panel>
 
-      <Note tone="warn">Stock calibrations have no real tuning above ~101 kPa. Adding boost without retarding SPARK and richening FUEL in the high-MAP rows will knock hard — run a pull and read the log.</Note>
+      {!originPreset(build)?.induction?.turboOn && <Note tone="warn">This engine left the factory without a turbo, so its stock calibration has no real tuning above ~101 kPa. Adding boost without retarding SPARK and richening FUEL in the high-MAP rows will knock hard — run a pull and read the log.</Note>}
 
       <ExpandableInfo title="Why boost costs you timing">
         Boost packs more air and fuel into the same cylinder volume before combustion starts, raising peak pressure and temperature for a given amount of spark advance. The same timing that was safe with no boost becomes knock-prone at 8-10 psi through the same head and pistons — which is why boosted tunes run less initial timing than a naturally aspirated tune, and why timing has to come out further as boost climbs. Set your target here, then dial in SPARK and FUEL to match.

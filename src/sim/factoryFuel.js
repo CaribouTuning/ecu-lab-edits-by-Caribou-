@@ -273,3 +273,21 @@ export function factoryLambda(s, rpm, kpa, turbo, baroKpa) {
   const k = t * t * (3 - 2 * t);
   return 1 + (interp1(s.wot.map((p) => p[0]), s.wot.map((p) => p[1]), rpm) - 1) * k;
 }
+
+/** How far a table cell's pressure may sit from the plan's own before it is read as leaner, kPa. */
+const PLAN_READ_SLACK_KPA = 12;
+
+/**
+ * The leanest mixture a direct-injected engine's factory calibration asks for near a pressure, on
+ * petrol's scale: its own plan's (`factoryFuelPlan`) or, without one, the usual turbo plan's. A B58
+ * runs 14.7:1 on boost because BMW built and mapped it to; being direct-injected is not enough.
+ * @param {string|null|undefined} planId
+ * @param {number} rpm
+ * @param {number} kpa manifold pressure, absolute
+ * @param {number} baroKpa
+ * @returns {number} AFR
+ */
+export function factoryLeanestAfr(planId, rpm, kpa, baroKpa) {
+  const plan = FACTORY_FUEL[planId ?? ''] ?? GENERIC_TURBO;
+  return 14.7 * factoryLambda(plan, rpm, kpa - PLAN_READ_SLACK_KPA, !!plan.turbo, baroKpa);
+}

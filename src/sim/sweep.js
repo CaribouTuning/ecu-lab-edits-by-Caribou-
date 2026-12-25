@@ -415,7 +415,7 @@ export function simulateSweep({
   const offTargets = (p) => (afr ? afrCellsOf(p) : [])
     .filter((c) => c.w >= IN_FORCE_WEIGHT && c.rowKpa <= Math.min(loadOfPoint(p) + 0.5, reachOf(afrAxesOf.rpm[c.ci]) + 1e-6) && c.rowKpa >= OPEN_LOOP_KPA
       && afrAxesOf.rpm[c.ci] > IDLE_COLUMN_MAX_RPM && !pastRedlineCol(c.ci))
-    .map((c) => ({ ...c, v: afrTargetVerdict({ value: afr[c.ri][c.ci], kpa: c.rowKpa, direct: derived.injection === 'direct' && !portBandAt(c.ri, c.ci) }) }))
+    .map((c) => ({ ...c, v: afrTargetVerdict({ value: afr[c.ri][c.ci], kpa: c.rowKpa, rpm: afrAxesOf.rpm[c.ci], plan: derived.factoryFuelPlan, direct: derived.injection === 'direct' && !portBandAt(c.ri, c.ci) }) }))
     .filter((c) => c.v.outside);
   const afrCellText = (c) => `${afrAxesOf.loadUnit === 'kPa' ? `${Math.round(afrAxesOf.load[c.ri])} kPa` : `${afrAxesOf.load[c.ri]} ${afrAxesOf.loadUnit}`} at ${afrAxesOf.rpm[c.ci].toLocaleString('en-US')} RPM from ${afr[c.ri][c.ci]} to ${c.v.suggested}`;
   /** Where the target itself is also outside the band, the entry says so and names the cells:

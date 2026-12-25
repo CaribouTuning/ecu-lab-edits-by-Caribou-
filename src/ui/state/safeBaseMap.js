@@ -23,6 +23,8 @@ const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressu
  * @param {{type: string, gridBound?: boolean}} e
  */
 const unsafe = (e) => UNSAFE.has(e.type) && !e.gridBound;
+/** The same, for the guide's pulls (tuneStart.js). @param {{type: string, gridBound?: boolean}} e */
+export const unsafeEntry = (e) => unsafe(e);
 /** Spark taken past what the advisor asks for in a cell that knocked: a tuner's margin. */
 export const SAFE_KNOCK_MARGIN_DEG = 2;
 /** Mixture a lean cell is set richer than the advisor's target by, AFR. */
@@ -409,6 +411,11 @@ export function safeBaseMap(state) {
     }
     const what = [fuelled ? 'VE corrected from the log' : null, took > 0.05 ? `up to ${took.toFixed(1)}° out where it knocked` : null].filter(Boolean).join(', ');
     const where = `Full throttle${psi != null ? ` at ${psi} psi${psi === stages[0] && ecuHardwareOf(st.build).gate?.type === 'pneumatic' ? ' (the wastegate spring)' : ''}` : ''}`;
+    // Nothing the map can fix, but lean where a part has run out: the boost stops here.
+    if (isClean(p) && p.events.some(unsafe)) {
+      steps.push(`${where}: ${what ? `${what}, and ` : ''}no knock, but a part ran out and the engine goes lean there. No map can fix that: change the part named below.${psi != null ? ` Boost raised no further${cleanAt != null ? `: the highest step it ran clean was ${cleanAt} psi` : ''}.` : ''}`);
+      break;
+    }
     if (isClean(p)) {
       cleanAt = psi;
       steps.push(`${where}: ${what ? `${what}; then clean` : 'clean, nothing to change'}.`);

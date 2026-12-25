@@ -743,7 +743,7 @@ export function liveStepEcu(st, dt, input, cfg) {
         // The first firings after a cut run a little lean while the port walls take up their
         // film again: a cycle or two in a cooled cylinder, not the sustained lean running
         // that melts a crown.
-        pt: e.cutQuiet > E.CUT_SETTLE_S ? pt : { ...pt, leanRisk: false }, dt, rpm: s.rpm, oilKpa, healthyOilKpa: oilPressureKpa(s.rpm, s.oilC, 1), coolantC: s.coolantC,
+        pt: e.cutQuiet > E.CUT_SETTLE_S ? pt : { ...pt, leanRisk: false, leanBoostBy: 0 }, dt, rpm: s.rpm, oilKpa, healthyOilKpa: oilPressureKpa(s.rpm, s.oilC, 1), coolantC: s.coolantC,
         ratedRpm: derived.bottomEnd?.ratedRpm ?? 0,
         bearingFreeBar: derived.bearingFreeBar ?? COEFF.BEARING_PRESSURE_FREE_BAR,
         bearingWearMult: derived.bearingWearMult ?? 1,

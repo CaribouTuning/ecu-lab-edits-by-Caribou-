@@ -286,7 +286,7 @@ export const ENGINE_PRESETS = [
       configuration: 'I6',
       bore: 84.0, stroke: 89.6,          // 84 x 89.6 mm
       compression: 10.2,                 // 10.2:1 — high for a turbo engine, thanks to DI
-      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', // BMW High Precision Injection: piezo, direct only
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', factoryFuelPlan: 'n54', // BMW High Precision Injection: piezo, direct only
       // DOHC, four valves; roller finger followers on hydraulic lash adjusters, as BMW's
       // later B58 (an inference for the N54, not a sourced figure).
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
@@ -338,7 +338,7 @@ export const ENGINE_PRESETS = [
       configuration: 'I6',
       bore: 82.0, stroke: 94.6,          // 82 x 94.6 mm
       compression: 11.0,                 // 11.0:1 — higher than the N54, two generations back
-      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', // solenoid direct injection, no port injectors
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', factoryFuelPlan: 'b58-m0', // solenoid direct injection, no port injectors
       // DOHC, four valves, roller finger followers ('roller drag lever', BMW part 11337640533).
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Cams: no factory figure for this engine's lobes was found, only aftermarket ones, so
@@ -410,7 +410,7 @@ export const ENGINE_PRESETS = [
       configuration: 'I6',
       bore: 82.0, stroke: 94.6,
       compression: 11.0,
-      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', // solenoid direct injection, no port injectors
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct', factoryFuelPlan: 'b58-m1', // solenoid direct injection, no port injectors
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Same short block and head as the M0.
       camDuration: 190, exhaustCamDuration: 190, springRate: 62,
@@ -484,7 +484,7 @@ export const ENGINE_PRESETS = [
       configuration: 'I4',
       bore: 82.5, stroke: 92.8,          // 82.5 x 92.8 mm
       compression: 9.6,                  // 9.6:1
-      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'direct',
+      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'direct', factoryFuelPlan: 'ea888-gti',
       // DOHC, four valves; roller finger followers (an inference: the layout VW's modern
       // four-valve heads use, not a sourced figure for the EA888.3).
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
@@ -528,7 +528,7 @@ export const ENGINE_PRESETS = [
       configuration: 'I4',
       bore: 82.5, stroke: 92.8,
       compression: 9.6,
-      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'direct',
+      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'direct', factoryFuelPlan: 'ea888-r',
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Direct injection only, as the GTI.
       camDuration: 190, exhaustCamDuration: 190, springRate: 54,
@@ -1110,9 +1110,11 @@ export const ENGINE_PRESETS = [
     engine: {
       boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
       configuration: 'V8',
-      // 84.5 x 89.0 mm, 10.5:1, 3993 cc. Audi publishes no limiter; owners report 6500.
+      // 84.5 x 89.0 mm, 3993 cc. 10.1:1 is what the specification databases agree on for this
+      // 420 hp engine (auto-data.net, thecarspec.net, automoli.com); no Audi document giving it was
+      // found. Audi publishes no limiter; owners report 6500.
       bore: 84.5, stroke: 89,
-      compression: 10.5,
+      compression: 10.1,
       blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
       // Cams: NOT PUBLISHED, both durations estimated (above).

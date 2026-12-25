@@ -77,7 +77,8 @@ function Week() {
                           <input type="checkbox" checked={r.done.includes(i)} onChange={() => change(d.id, (x) => ({ done: x.done.includes(i) ? x.done.filter((n) => n !== i) : [...x.done, i] }))} />
                           <span>{t.text}</span>
                         </label>
-                        <a className={styles.link} href={t.href}>{t.label} ›</a>
+                        <a className={styles.link} href={t.href}>{t.href === '#/shop' ? 'Opens CAREER' : t.label} ›</a>
+                        {t.href === '#/shop' && <span className={styles.leaves}>Your sandbox engine is kept. To come back, choose SANDBOX on the start screen.</span>}
                       </li>
                     ))}
                   </ul>

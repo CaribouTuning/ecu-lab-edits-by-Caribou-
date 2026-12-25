@@ -68,6 +68,9 @@ const UNRUN_KNOCK_CELL_CAP = 12;
 const IDLE_SPARK_FREE_DEG = 3;
 const IDLE_SPARK_POINTS_PER_DEG = 1.5;
 const IDLE_SPARK_CAP = 15;
+/** The most a pull that ran lean on boost can score, and how lean counts, AFR past the free band. */
+const LEAN_BOOST_SCORE_CAP = 70;
+const LEAN_BOOST_SEEN_AFR = 0.1;
 /** A pull at or above this load is the one power is judged on, kPa. */
 const POWER_PULL_KPA = 95;
 
@@ -118,6 +121,14 @@ export function computeTuningScore(result, unrunKnockCells = []) {
     score -= d;
     deductions.push(`-${d}  ${e.msg}`);
   });
+  // Lean on boost is never a good tune, whatever made it lean (a mis-scaled MAF costs its own
+  // entry only a few points, and the engine makes more power for it).
+  const lean = (result.points ?? []).filter((p) => p.leanBoostBy > LEAN_BOOST_SEEN_AFR && !((p.nitrousLbMin ?? 0) > 0));
+  if (lean.length && score > LEAN_BOOST_SCORE_CAP) {
+    const worst = lean.reduce((a, b) => (b.leanBoostBy > a.leanBoostBy ? b : a));
+    deductions.push(`-${Math.round(score - LEAN_BOOST_SCORE_CAP)}  Lean on boost: ${worst.afr.toFixed(1)}:1 at ${worst.boostPsi} psi near ${worst.rpm} RPM. It may make a little more power there, and it is how pistons and valves are burnt. Fix the fuel before another pull.`);
+    score = LEAN_BOOST_SCORE_CAP;
+  }
   score = clamp(Math.round(score), 0, 100);
   const label = score >= 90 ? 'Dialed In'
     : score >= 75 ? 'Solid'

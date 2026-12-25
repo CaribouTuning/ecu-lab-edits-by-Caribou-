@@ -272,6 +272,9 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [factoryExhaustRetardDeg] where the factory calibration holds the exhaust cam, crank degrees of retard; absent means parked
  * @property {string} [vvt] cam phasers fitted: 'none', 'intake' or 'dual'. Hardware, like
  *   the cam itself; absent means fixed cams
+ * @property {string} [factoryFuelPlan] the factory fuel plan (factoryFuel.js) of an engine whose own
+ *   calibration runs leaner under load than a port-injected engine may (a B58's 14.7:1): the
+ *   mixture advice lets it. Absent, a direct-injected engine is held to the usual boost mixture
  * @property {'port'|'direct'} [injection] where the injectors spray: into each intake port
  *   (multi-point manifold injection) or into the cylinder. Absent means port
  * @property {string} [bottomEnd] what the pistons and rods are built from: a
@@ -317,6 +320,7 @@ export function intakeValveAreaRatio(cfg) {
  *   the reference bore with one plug
  * @property {1|2} sparkPlugs spark plugs per cylinder
  * @property {number} chamberOffsetK chamber heat added to the charge by head material, K
+ * @property {string} [factoryFuelPlan] the factory fuel plan its leaner full-load mixture comes from
  * @property {'port'|'direct'} injection where the fuel is sprayed
  * @property {number} evapInCylinder share of the fuel's latent heat drawn from the charge
  * @property {number} torqueScale displacement relative to the 3.5 L baseline
@@ -475,6 +479,7 @@ export function deriveEngine(cfg) {
     cyl, displacementL, ratio, compression: cfg.compression,
     bore: cfg.bore, stroke: cfg.stroke,
     boreFlameFactor, sparkPlugs, chamberOffsetK, injection, evapInCylinder,
+    ...(cfg.factoryFuelPlan ? { factoryFuelPlan: cfg.factoryFuelPlan } : {}),
     torqueScale, bearingWearMult, bearingFreeBar, bearingEventBar, peakPressureLimitBar, character, perCylL,
     camDuration, exhaustCamDuration, intakeCentreDeg, exhaustCentreDeg, ivcAbdcDeg, evoAtdcDeg,
     springRate, overlapDeg, floatRpm, springPa, bottomEnd,

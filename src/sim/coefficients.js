@@ -777,6 +777,12 @@ export const COEFF = {
   WEAR_KNOCK_UNHEARD: 0.12,    // per degree of knock nobody corrected, per logged point
   WEAR_LEAN: 0.15,
   WEAR_VALVE_LEAN_BOOST: 0.4,
+  // Lean under boost hurts by degrees, not at one ratio: charged per AFR leaner than the mixture
+  // boost needs (best power there plus LEAN_BOOST_FREE_AFR, or the engine's own factory target),
+  // per atmosphere of boost. By ordering, since no source gives a rate: it meets
+  // WEAR_VALVE_LEAN_BOOST at LEAN_DAMAGE_AFR on 15 psi, so 13.7:1 there costs about half of that.
+  WEAR_LEAN_BOOST_PER_AFR: 0.13,
+  LEAN_BOOST_FREE_AFR: 0.7,
   // Fuel dilution washes the bore over hours of running (cold starts, a leaking
   // injector), not over seconds: at the old 0.9, injectors fitted without rescaling the
   // ECU (twice the fuel, lambda 0.42) cost 18% of the rings in one pull.

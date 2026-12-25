@@ -55,7 +55,8 @@ import { Button } from './primitives/Button.jsx';
 import { isApplePlatform } from './commands.js';
 import { TAB_NAMES } from './routing.js';
 import { buildName } from './state/baseMap.js';
-import { useBuild, useCareer, useSession } from './state/StoreProvider.jsx';
+import { useBuild, useCareer, useSession, useTune } from './state/StoreProvider.jsx';
+import { askedBoostPsi } from './state/tuneStart.js';
 import { statusTone } from './theme.js';
 
 import styles from './AppShell.module.css';
@@ -241,9 +242,10 @@ function fuelLabel(fuel, ethanolPct) {
  */
 export function StatusStrip({ onTutorial, onRepair, onSearch, onMenu, actions = true, bar = false, buildLine = true }) {
   const [build] = useBuild();
+  const [tune] = useTune();
   const [session] = useSession();
   const [career] = useCareer();
-  const { engineConfig, turboOn, boostCurve, octaneIdx, injIdx } = build;
+  const { engineConfig, turboOn, octaneIdx, injIdx } = build;
   const { health, result } = session;
   const U = useUnits();
 
@@ -266,7 +268,8 @@ export function StatusStrip({ onTutorial, onRepair, onSearch, onMenu, actions = 
     () => (blower ? Math.max(...blowerCurve(build, tankFuel(build)).map((p) => p.boostPsi)) : 0),
     [blower, build],
   );
-  const peakBoost = turboOn ? Math.max(...boostCurve) : blowerPeak;
+  // What the engine is allowed now: the target, held to the limit the dyno's gear has.
+  const peakBoost = turboOn ? askedBoostPsi(build, tune) : blowerPeak;
   const apple = isApplePlatform();
   const induction = turboOn ? 'Turbo' : blower ? 'Supercharged' : 'NA';
 
@@ -302,7 +305,7 @@ export function StatusStrip({ onTutorial, onRepair, onSearch, onMenu, actions = 
         <div className={styles.readouts}>
           <StripField label="Boost" value={noEngine ? '—' : turboOn || blower ? U.fmtBoost(peakBoost) : 'none'} />
           {noEngine ? <StripField label="Health" value="—" /> : <HealthField pct={overallHealth} />}
-          <StripField label="Last pull" value={result ? U.fmtWheel(result.peakHp) : '—'} />
+          <StripField label="Last pull" value={result && !session.running ? U.fmtWheel(result.peakHp) : '—'} />
           <EngineRunLight />
         </div>
         {/* Icon-only, so the label has to be spelled out: `title` alone leaves a

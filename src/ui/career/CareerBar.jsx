@@ -50,7 +50,7 @@ export function CareerBar({ career, onShop, onHandBack, openAsk = 0, onAsked }) 
     <section className={styles.bar} aria-label="Job ticket">
       <div className={styles.row}>
         <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          <span className={styles.title}>{job.customer.name}, {job.customer.car}</span>
+          <span className={styles.title}>Ticket: {job.customer.name}, {job.customer.car}</span>
           <ChevronDown size={15} aria-hidden="true" className={styles.chevron} />
         </button>
         <Button size="sm" variant="ghost" onClick={onShop}>Jobs</Button>

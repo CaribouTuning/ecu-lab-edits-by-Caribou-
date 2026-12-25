@@ -549,6 +549,20 @@ Learn article 34. None of them changes the direction of any lesson.
    the fuel on boost costs E85 enough charge cooling to knock on tables written for direct
    injection alone. Both decide the switch on an estimate of the fuel the ECU commands, so
    a cell sitting exactly on it can be staged differently from the running engine.
+18. **A direct-injected engine has no high-pressure pump of its own to run out.** Fuel delivery
+   is limited by the injectors and the pump in the tank. On a real one the engine-driven pump is
+   often the first limit on E85, and it is not modelled yet.
+19. **Naturally aspirated engines with cam phasing breathe too well at low speed.** The M156
+   keeps 93% of its peak volumetric efficiency at 1500 RPM, the VQ37VHR 90%, and the FA20D 97%
+   at 2000, where the GM engines read from their factory maps keep 76-81%. Some of that is what
+   phasing is for; how much is not known, and their low-speed torque reads high.
+20. **Stock pistons and rods on the older turbo engines are held to a modern engine's limit.**
+   Every factory turbo engine shares one peak-pressure limit (130 bar). Tuners put a stock EJ257
+   at about 350 whp for its ring lands (Flatirons Tuning, a parts seller's figure); the stock
+   turbo here runs out before that, so the game gives no warning of its own on that engine.
+21. **How fast a lean mixture wears a boosted engine is set by order, not measured.** Wear starts
+   0.7 AFR leaner than the mixture boost needs (or than the engine's own factory target) and
+   grows with boost. That it hurts, and in which order, is well known; the rate has no source.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
 pressure ratio ~1.8, up to 75% efficient), Whipple (W175AX 2.9 L: 18,000 rpm, peak

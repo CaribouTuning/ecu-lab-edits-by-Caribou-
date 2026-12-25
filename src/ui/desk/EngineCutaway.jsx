@@ -271,7 +271,7 @@ export function EngineCutaway({ bore, stroke, cr, point: p, trace, gx }) {
               );
             }}
           </Plot>
-          <p className={styles.panelNote}>The loop is the model&apos;s own: the closed cycle as integrated, then the gas exchange from the moment the exhaust valve leaves its seat. The step there is where the two calculations meet and disagree: the blowdown starts about a third lower than the cycle&apos;s pressure at that angle (an open item, in docs/accuracy.md).</p>
+          <p className={styles.panelNote}>The loop is the model&apos;s own: the closed cycle as integrated, then the gas exchange from the moment the exhaust valve leaves its seat. The small step there is where the two calculations meet: the blowdown starts about a third lower than the burn left it, which a real trace does not do.</p>
           <dl className={styles.liveEq}>
             <dt>Crank angle</dt><dd>{f(phi, 0)}° of 720, {f(th, 0)}° from TDC</dd>
             <dt>Piston pin</dt><dd>x = r cos θ + √(l² − r² sin² θ) = {f(xNow, 1)} mm</dd>

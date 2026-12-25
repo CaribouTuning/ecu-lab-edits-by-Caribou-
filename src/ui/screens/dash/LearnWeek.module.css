@@ -34,8 +34,13 @@
 .tasks { margin: 0; padding: 0; list-style: none; }
 .tasks li { padding: 5px 0 7px; }
 .tasks label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
-.tasks input { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--acc); }
-.tasks .link { display: inline-block; margin-left: 25px; font-size: var(--fs-sm); }
+.tasks input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--acc); }
+.tasks .link { display: inline-block; margin-left: 29px; padding: 6px 0; font-size: var(--fs-sm); }
+.leaves { display: block; margin-left: 29px; font-size: var(--fs-sm); color: var(--ink2); }
+@media (pointer: coarse) {
+  .tasks label { padding: 8px 0; }
+  .tasks .link { padding: 12px 0; }
+}
 
 .quiz { margin: 0 0 14px; }
 .dayBody .ask { margin-bottom: 6px; color: var(--ink); }

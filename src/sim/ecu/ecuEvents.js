@@ -122,6 +122,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const trips = cut.map((p) => p.leanTripKpa).filter((k) => k > 0);
     const from = trips.length ? Math.round(Math.min(...trips)) : asked;
+    const starved = cut.filter((p) => p.pumpTripped);
+    if (starved.length * 2 >= cut.length) return `It went lean because the fuel pump ran out: at about ${asked} kPa across ${label(starved)} the engine wanted more fuel than the pump can move, so the rail pressure fell. No number in the VE table can fix it, and more base pressure makes a pump move less. On BUILD → FUEL SYSTEM, fit a higher-flow fuel pump. Or ask for less boost there on TUNE → BOOST.`;
     const maxed = cut.filter((p) => p.leanTripMaxed);
     if (maxed.length * 2 >= cut.length) return `It went lean because the injectors ran out: at about ${asked} kPa across ${label(maxed)} they were held open as long as the engine speed allows and it still wanted more fuel, so no number in the VE table can fix it. On BUILD → FUEL SYSTEM, fit larger injectors, sized to run about 80–85% duty at peak, and enter their flow rate on TUNE → INJECTORS. Or ask for less boost there on TUNE → BOOST.`;
     const wanted = (cut[0].afrCommanded ?? GASOLINE_STOICH) / GASOLINE_STOICH;
@@ -365,7 +367,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         ? 'Spark retard took the torque out: the burn phases late, so less of it pushes the piston and more of it heats the exhaust.'
         : cal.torque.method === 'throttle' ? 'The throttle closed to hold torque at the limit — the cleanest way, less air and less fuel.'
           : cal.torque.method === 'boost' ? 'Boost was reduced to hold torque at the limit.' : 'Cylinders were cut to hold torque at the limit.',
-      fix: `This is the engine computer's own torque limit, not a fault: a factory turbo engine is rated as a torque plateau and its computer trims ${cal.torque.method === 'boost' ? 'boost' : 'torque'} to hold it (the hardware could make more). To go further, raise Crank torque limit by RPM on TUNE → TORQUE where the drivetrain is rated for it, then tune what the extra load needs: the boost, the mixture and the timing, a step at a time, reading this log after each pull.`,
+      fix: `This is the engine computer's own torque limit, not a fault: a factory turbo engine is rated as a torque plateau and its computer trims ${cal.torque.method === 'boost' ? 'boost' : 'torque'} to hold it (the hardware could make more). While it holds, asking for more boost changes nothing: the computer takes it back out. To go further, raise Crank torque limit by RPM on TUNE → TORQUE where the engine's own pistons and rods, and the drivetrain, can take it (the maker set it to protect all of them), then tune what the extra load needs: the boost, the mixture and the timing, a step at a time, reading this log after each pull.`,
       note: true,
     });
   });
@@ -379,15 +381,18 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     });
   });
 
-  groupRuns(points, (p) => has(p, 'fuelpressure') || p.fuelStarved).forEach((run) => {
+  groupRuns(points, (p) => has(p, 'fuelpressure') || p.fuelStarved || p.pumpTripped).forEach((run) => {
     const peak = run.reduce((a, b) => (b.railDp < a.railDp ? b : a));
+    // Out of pump at any point of the run is the cause, though a protection that then took the boost
+    // out leaves the logged point with the pump keeping up.
+    const pumpOut = run.some((p) => p.fuelStarved || p.pumpTripped);
     events.push({
       type: 'rail', severity: 2, impact: imp(12, run), ...span(run),
       msg: `Fuel rail sagging across ${label(run)} — ${peak.railDp} kPa across the injectors`,
-      cause: peak.fuelStarved
-        ? `The engine wanted more fuel than the pump could supply (${peak.pumpLph} L/h at this pressure), so rail pressure fell until the injectors flowed only what the pump delivered. Every cylinder leans together.`
+      cause: pumpOut
+        ? `The engine wanted more fuel than the pump could supply (${peak.pumpLph} L/h at this pressure), so rail pressure fell until the injectors flowed only what the pump delivered. Every cylinder leans together.${peak.fuelStarved ? '' : ' The protection then took the boost out, so the pressure logged here is after it.'}${hw.cfg?.injection === 'direct' ? ' On a direct-injected engine this is the pump in the tank, which feeds the high-pressure pump on the engine.' : ''}`
         : `The pressure across the injectors fell below ${cal.protect.fuelMinDeltaKpa} kPa. ${hw.fuelSystem?.regulator === 'returnless' ? 'On a returnless rail, boost pushes back on the injector tips: the rail is fixed above atmosphere, so every psi of boost is a psi less across the injector.' : ''}`,
-      fix: peak.fuelStarved ? 'Fit a higher-flow fuel pump on BUILD → FUEL SYSTEM.' : 'On BUILD → FUEL SYSTEM, raise base fuel pressure or fit a return-style (manifold-referenced) regulator; or turn on pressure compensation on TUNE → INJECTORS.',
+      fix: pumpOut ? 'Fit a higher-flow fuel pump on BUILD → FUEL SYSTEM.' : 'On BUILD → FUEL SYSTEM, raise base fuel pressure or fit a return-style (manifold-referenced) regulator; or turn on pressure compensation on TUNE → INJECTORS.',
     });
   });
 

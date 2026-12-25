@@ -16,6 +16,7 @@ import { mbtForCell, trappedAirGrams } from './cycle.js';
 import { exhaustManifoldKpa } from './friction.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { clamp, curveAt, groupRuns, interp1 } from './math.js';
+import { factoryLeanestAfr } from './factoryFuel.js';
 import { evaluatePoint, portKitBlend, stagedPortShare } from './point.js';
 import { wearEffects } from './damage.js';
 import { loadOfPoint, manifoldAt } from './ecu/airPath.js';
@@ -120,7 +121,7 @@ export function missedMixCause(points, { injectorCc, ecuInjectorCc } = {}) {
 /** The mixtures a production calibration actually runs at full load, as lambda. */
 const MIX_RICHEST_LAMBDA = 0.74;
 
-/** How far past stoichiometric a direct-injection cell may read before it is lean: sensor noise. */
+/** How far past its factory's own target a cell may read before it is lean: sensor noise. */
 const MIX_DI_MARGIN_AFR = 0.15;
 
 /** Full load for the lean edge: where the factory enrichment is complete (factoryFuel.js). */
@@ -306,19 +307,21 @@ function beyondReachCells(table, axes, reachAt, kpaOf, kind, advised = () => nul
  * The AFR targets (on petrol's scale) that are safe and make power at a manifold pressure: the
  * band TUNE judges a FUEL cell's target against and the pull log names a target outside of.
  * Inside it the factory's or the player's choice stands.
- * @param {{kpa: number, bestAfr: number, boostPsi: number, direct: boolean}} input `direct`:
- *   a direct-injected engine, which may run stoichiometric at full load as its factory does
+ * @param {{kpa: number, bestAfr: number, boostPsi: number, direct: boolean, factoryLeanest?: number}} input
+ *   `direct`: a direct-injected engine; `factoryLeanest`: the leanest its own factory table runs
+ *   here (factoryFuel.js), 0 where no factory plan of its own says so
  * @returns {{lean: number, rich: number}} the leanest and richest target in the band
  */
-export function mixtureBand({ kpa, bestAfr, boostPsi, direct }) {
+export function mixtureBand({ kpa, bestAfr, boostPsi, direct, factoryLeanest = 0 }) {
   const full = clamp((kpa - OPEN_LOOP_KPA) / (MIX_FULL_LOAD_KPA - OPEN_LOOP_KPA), 0, 1);
-  // The tight boost band is for port injection: a direct-injected engine's factory runs leaner
-  // under boost on its in-cylinder cooling (the B58's own sourced table sits there), and the
-  // advisor must not call a factory calibration wrong.
+  // The tight boost band is for port injection: in-cylinder cooling lets a direct-injected engine
+  // run a little leaner. Only an engine whose OWN factory table runs leaner still (the B58's and
+  // the EA888's 14.7:1) is allowed that: letting every direct-injected engine have it scored full
+  // boost at 14.7:1 as a perfect tune on engines whose makers ask for about 11.7.
   const portEdge = bestAfr + (boostPsi > 1 && !direct ? MIX_NOTABLE_BOOST_AFR : MIX_NOTABLE_AFR);
   const partEdge = GASOLINE_STOICH + MIX_NOTABLE_AFR;
   return {
-    lean: Math.max(portEdge, partEdge * (1 - full) + portEdge * full, direct ? GASOLINE_STOICH + MIX_DI_MARGIN_AFR : 0),
+    lean: Math.max(portEdge, partEdge * (1 - full) + portEdge * full, direct && factoryLeanest > 0 ? factoryLeanest + MIX_DI_MARGIN_AFR : 0),
     rich: GASOLINE_STOICH * MIX_RICHEST_LAMBDA,
   };
 }
@@ -333,11 +336,11 @@ export function mixtureBand({ kpa, bestAfr, boostPsi, direct }) {
  * opposite: an LS1 with a turbo, running rich on its old VE table, was told to type 13.8 and
  * 14.3 into its boost cells, then 12.6 once the VE was corrected.
  */
-function fuelCell(ri, ci, rpm, rowKpa, rowLoad, bracketOnly, current, pt, direct, pastRedline = false) {
+function fuelCell(ri, ci, rpm, rowKpa, rowLoad, bracketOnly, current, pt, direct, pastRedline = false, plan = null) {
   // Judged at the row's own pressure (a bracket row, which only the advice reads, where it is
   // in force).
   const kpa = bracketOnly && Number.isFinite(loadOfPoint(pt)) ? loadOfPoint(pt) : rowKpa;
-  const v = afrTargetVerdict({ value: current, kpa, direct });
+  const v = afrTargetVerdict({ value: current, kpa, direct, rpm, plan });
   // A column past the redline is never run at its own speed: the engine meets it only blended
   // into the speeds below, and its target is carried on from them.
   const outside = !pastRedline && v.outside;
@@ -769,7 +772,7 @@ export function calibrationAdvice({
       // where no spark the table holds is safe: there a factory map enriches to raise the
       // knock limit, and the pull log's knock entry asks for it. One story either way.
       const noSafeSpark = knockCeiling < SPARK_MIN_DEG;
-      if (sharedAxes) fuelAdv.push(fuelCell(ri, ci, rpm, rowKpa, rowLoad, bracketOnly, afr[ri][ci], pt, derived.injection === 'direct' && !noSafeSpark, derived.redline != null && rpm > derived.redline));
+      if (sharedAxes) fuelAdv.push(fuelCell(ri, ci, rpm, rowKpa, rowLoad, bracketOnly, afr[ri][ci], pt, derived.injection === 'direct' && !noSafeSpark, derived.redline != null && rpm > derived.redline, derived.factoryFuelPlan));
     });
   });
 
@@ -786,7 +789,7 @@ export function calibrationAdvice({
           veVal: read('ve', rpm, rowKpa), veActualVal: truthAt ? truthAt(rpm, rowKpa) : undefined,
           timingVal: read('timing', rpm, rowKpa), afrCommanded: afr[ri][ci],
         });
-        fuelAdv.push(fuelCell(ri, ci, rpm, rowKpa, rowLoad, Math.abs(gradeKpa - rowKpa) > 1e-6, afr[ri][ci], pt, derived.injection === 'direct', derived.redline != null && rpm > derived.redline));
+        fuelAdv.push(fuelCell(ri, ci, rpm, rowKpa, rowLoad, Math.abs(gradeKpa - rowKpa) > 1e-6, afr[ri][ci], pt, derived.injection === 'direct', derived.redline != null && rpm > derived.redline, derived.factoryFuelPlan));
       });
     });
   }
@@ -1211,14 +1214,15 @@ export function pullTableCells({ tables, derived, mods }, name) {
  * Whether a FUEL cell's target is outside the band for its row's own manifold pressure, and the
  * number TUNE marks under it: best power at that boost (manifold.js bestPowerAfr). It reads the
  * cell and its row and nothing else, so the pull log names exactly the targets TUNE marks.
- * @param {{value: number, kpa: number, direct: boolean}} input `direct`: a direct-injected
- *   engine where its stoichiometric choice stands
+ * @param {{value: number, kpa: number, direct: boolean, rpm?: number, plan?: string|null}} input
+ *   `direct`: a direct-injected engine where its leaner choice stands; `plan`: its own factory
+ *   fuel plan at that speed, if it has one (factoryFuel.js)
  * @returns {{outside: boolean, lean: boolean, bestAfr: number, suggested: number}}
  */
-export function afrTargetVerdict({ value, kpa, direct }) {
+export function afrTargetVerdict({ value, kpa, direct, rpm = 0, plan = null }) {
   const boostPsi = Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA);
   const bestAfr = bestPowerAfr(boostPsi);
-  const band = mixtureBand({ kpa, bestAfr, boostPsi, direct });
+  const band = mixtureBand({ kpa, bestAfr, boostPsi, direct, factoryLeanest: direct ? factoryLeanestAfr(plan, rpm, kpa, BARO_KPA) : 0 });
   const outside = value > band.lean || value < band.rich;
   return { outside, lean: value > band.lean, bestAfr, suggested: outside ? Number(bestAfr.toFixed(1)) : value };
 }

@@ -7,7 +7,7 @@ import { Button } from '../primitives/Button.jsx';
 import { warm } from '../sim/warm.js';
 import { ACTIONS } from '../state/reducer.js';
 import { safeBaseMap, turboWithoutBoost } from '../state/safeBaseMap.js';
-import { buildChanges, buildSignature, guideStepNow, guidedSteps, offersTuneStart, publishGuideStep, useTuneStartChoice, writeTuneStart } from '../state/tuneStart.js';
+import { buildChanges, buildSignature, guideStepNow, guidedSteps, offersTuneStart, publishGuideStep, useGuidePulls, useTuneStartChoice, writeTuneStart } from '../state/tuneStart.js';
 import { useBuild, useSession, useTune } from '../state/StoreProvider.jsx';
 import styles from './TuneStart.module.css';
 
@@ -189,20 +189,21 @@ function BaseMapResult({ made, onClose }) {
 function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
   const [open, setOpen] = React.useState(false);
   const [, dispatchTune] = useTune();
+  const pulls = useGuidePulls(sig);
   // Opening the steps closes the cell editor: its sheet docks over the page, and left open it
   // covered the list the player had just asked to read.
   const toggle = () => {
     if (!open) dispatchTune({ type: ACTIONS.SET_TUNE_FIELD, field: 'selection', value: null });
     setOpen(!open);
   };
-  const steps = guidedSteps({ build, tune, target: made.action, samples: made.samples, advice: advice?.overAdvanced ? advice : null });
+  const steps = guidedSteps({ build, tune, target: made.action, samples: made.samples, advice: advice?.overAdvanced ? advice : null, pulls });
   const done = steps.filter((s) => s.done).length;
   const changes = buildChanges(build);
   const now = guideStepNow(steps);
   const n = steps.indexOf(now) + 1;
   const here = now.go === page;
   React.useEffect(() => {
-    publishGuideStep({ sig, n, of: steps.length, title: now.short ?? now.title, go: now.go, checkable: now.done !== null });
+    publishGuideStep({ sig, n, of: steps.length, title: now.short ?? now.title, go: now.go, checkable: now.done !== null && !['pull', 'boost'].includes(now.id) });
   });
   return (
     <section className={styles.bar} data-testid="tune-start-guide" aria-label="Base map guide">

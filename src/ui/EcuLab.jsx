@@ -62,7 +62,7 @@ import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
 import { ACTIONS } from './state/reducer.js';
 import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
-import { buildSignature as tuneStartSignature, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
+import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
 import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
 import { TuneStart } from './components/TuneStart.jsx';
 import { redoLabel, undoLabel } from './state/history.js';
@@ -814,6 +814,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // `scores` rides along with the result it belongs to: BANK_PULL keeps the numbers
     // this pull actually measured, and `buildSignature` records the setup it measured
     // them on. Nothing recomputes them afterwards (issue #29).
+    noteGuidePull({ build, tune, loadKpa, result: r });
     const nextPulls = pullCount + 1;
     const at = Date.now();
     dispatch({
@@ -1907,7 +1908,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const stepHere = appView === 'app' && (
     step.go === 'build' ? tab === 'build'
       : step.go === 'live' ? tab === 'live'
-        : step.go === 'dyno' || step.go === 'ticket' ? tab === 'dyno'
+        : step.go === 'dyno' ? tab === 'dyno'
           : step.go.startsWith('tune:') ? tab === 'tune' && (step.id === 'start-tune' || tuneView === step.go.slice(5)) : false
   ) || (step.go === 'messages' && appView === 'messages') || (step.go === 'board' && appView === 'shop');
   const goStep = () => {
