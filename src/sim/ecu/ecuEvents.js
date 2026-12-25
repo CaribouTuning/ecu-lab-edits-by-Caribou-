@@ -13,6 +13,7 @@ import { ballisticFromMs, busiestBank } from '../point.js';
 import { ECU_META } from './calibration.js';
 
 import { setupEvents } from './fuelCauses.js';
+import { LIMP_SENSORS, deadSensors } from './sensors.js';
 import { circuitCode } from './faultCodes.js';
 import { LINEAR_SCALES } from './sensors.js';
 import { hasLiftControl } from './airPath.js';
@@ -279,7 +280,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const trip = Math.max(...cut.map((p) => p.knockTripDeg));
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const take = Math.max(2, Math.round(trip - 1));
-    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${asked} kPa across ${label(cut)}, then pull again. Better fuel or less boost there (BUILD) raises or meets the limit instead.`;
+    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${asked} kPa across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
   };
   groupRuns(points, (p) => has(p, 'knock')).forEach((run) => {
     // Point at the entry that is actually driving it: noise, the spray, or real knock.
@@ -451,6 +452,21 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     });
   });
 
+  // Reading high: its own fault. The scaling has its own words below.
+  const highRun = groupRuns(points, (p) => p.sensedMap > p.map + 6);
+  highRun.slice(0, 1).forEach((run) => {
+    const peak = run[run.length - 1];
+    const scaled = cal.sensors.map === 'auto' || cal.sensors.map === hw.sensorHw?.map;
+    events.push({
+      type: 'mapsensor', severity: 3, impact: imp(18, run), ...span(run),
+      msg: `MAP reading high across ${label(run)}: the ECU reads ${peak.sensedMap} kPa at a true ${peak.map} kPa`,
+      cause: `${scaled ? 'The scaling matches the sensor fitted, so the sensor itself (or its wiring) has drifted.' : 'The MAP scaling in the ECU does not match the sensor fitted, so every voltage is converted to the wrong pressure.'} The ECU believes there is more air than there is and gives fuel for it.`,
+      fix: scaled
+        ? 'Key on, engine off, the MAP should read the air outside, about 100 kPa at sea level. If it does not, replace the sensor: on LIVE, set it back to Healthy in the sensor faults. Do not bend the VE table around it.'
+        : 'Set the MAP scaling for the sensor fitted on TUNE → SENSORS, then pull again.',
+    });
+  });
+
   const satRun = groupRuns(points, (p) => p.sensedMap < p.map - 6);
   satRun.forEach((run) => {
     const peak = run[run.length - 1];
@@ -543,7 +559,7 @@ const SENSOR_LOSS = {
   wideband: ['Wideband', 'it runs on its tables alone: nothing trims the mixture, and lean protection cannot see'],
   fuelPressure: ['Fuel pressure sensor', 'it assumes the rail holds its rated pressure, so low-pressure protection cannot see'],
   oilPressure: ['Oil pressure sensor', 'oil pressure protection cannot work'],
-  tps: ['Throttle position sensor', 'it cannot tell how far the throttle is open'],
+  tps: ['Throttle position sensor', 'it reads the throttle as shut'],
 };
 
 /**
@@ -554,16 +570,16 @@ const SENSOR_LOSS = {
  * @returns {any[]}
  */
 function sensorEvents(points, { faults, limp, label, imp }) {
-  const failed = Object.keys(SENSOR_LOSS).filter((k) => faults?.[k] === 'open' || faults?.[k] === 'short');
+  const failed = deadSensors(faults).filter((k) => k in SENSOR_LOSS);
   return failed.map((k) => {
     const [name, does] = SENSOR_LOSS[k];
     const code = circuitCode(/** @type {any} */ (k), { volts: faults[k] === 'short' ? 0 : 5, fault: true });
-    const trips = limp.length > 0 && ['map', 'iat', 'ect'].includes(k);
+    const trips = limp.length > 0 && LIMP_SENSORS.includes(k);
     return {
       type: 'sensor', severity: 3, impact: imp(30, points),
       rpmStart: points[0].rpm, rpmEnd: points[points.length - 1].rpm,
-      msg: `${name} failed (${code})${trips ? `: limp mode took the boost out across ${label(limp[0])}` : ''}`,
-      cause: `The signal sits ${faults[k] === 'short' ? 'at ground' : 'at the 5 V supply'}, where a working sensor never does, so the ECU ignores it and ${does}.${trips ? ' With a sensor it needs gone, it also gives up boost to protect the engine, and that is where the power went.' : ''}`,
+      msg: `${name} failed (${code})${trips ? `: limp mode across ${label(limp[0])}` : ''}`,
+      cause: `The signal sits ${faults[k] === 'short' ? 'at ground' : 'at the 5 V supply'}, where a working sensor never does, so the ECU ignores it and ${does}.${trips ? ' With a sensor it needs gone, it also protects the engine: it holds the throttle part shut, gives up any boost and cuts fuel past its limp rev limit. That is where the power went.' : ''}`,
       fix: `Repair the sensor before you tune: on LIVE, set it back to Healthy in the sensor faults, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
     };
   });

@@ -97,15 +97,18 @@ export function sparkLeftDeg(result) {
 }
 
 /**
- * How far a full-throttle pull's AFR target sat from best power with no boost: positive is
- * lean, negative rich, on gasoline's scale. Zero where there is nothing to judge.
+ * How far a full-throttle pull's AFR target sat from best power with no boost, on average over
+ * the pull, whichever way each point missed (lean low down once hid rich at the top): positive
+ * where most of it is lean, negative rich, on gasoline's scale. Zero with nothing to judge.
  * @param {{loadKpa?: number, points?: any[]}} result
  */
 export function targetOffAfr(result) {
   if ((result.loadKpa ?? 0) < POWER_PULL_KPA) return 0;
   const pts = (result.points ?? []).filter((p) => Number.isFinite(p.afrCommanded) && Number.isFinite(p.bestAfr) && !((p.nitrousLbMin ?? 0) > 0));
   if (!pts.length || pts.some((p) => (p.boostPsi ?? 0) > NO_BOOST_PSI)) return 0;
-  return pts.reduce((sum, p) => sum + p.afrCommanded - p.bestAfr, 0) / pts.length;
+  const offs = pts.map((p) => p.afrCommanded - p.bestAfr);
+  const size = offs.reduce((sum, d) => sum + Math.abs(d), 0) / pts.length;
+  return offs.reduce((sum, d) => sum + d, 0) < 0 ? -size : size;
 }
 
 /**
@@ -136,7 +139,7 @@ export function computeTuningScore(result, unrunKnockCells = []) {
   const mix = Math.round(clamp((Math.abs(off) - TARGET_FREE_AFR) * TARGET_POINTS_PER_AFR, 0, TARGET_CAP));
   if (mix > 0) {
     score -= mix;
-    deductions.push(`-${mix}  The full-throttle AFR target averages ${Math.abs(off).toFixed(1)} ${off > 0 ? 'leaner' : 'richer'} than best power: ${off > 0 ? 'the engine makes less there and runs hotter' : 'the extra fuel cools it but costs power'}. On TUNE → FUEL, bring the full-load rows toward the best-power figure.`);
+    deductions.push(`-${mix}  The full-throttle AFR target averages ${Math.abs(off).toFixed(1)} ${off > 0 ? 'leaner' : 'richer'} than best power: ${off > 0 ? 'the engine runs hotter there and makes no more for it' : 'the extra fuel cools it but costs power'}. On TUNE → FUEL, bring the full-load rows toward the best-power figure.`);
   }
   result.events.forEach((e) => {
     // A note (the engine computer's own torque limit, say) tells the player something about the

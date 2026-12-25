@@ -189,6 +189,11 @@ export function readTps(throttlePct, ecuCal, fault = 'ok') {
   return { volts, value: faulted ? 0 : clamp(pct, 0, 100), fault: faulted };
 }
 
+/** The sensors the ECU cannot run the engine properly without: losing one puts it in limp mode. */
+export const LIMP_SENSORS = ['map', 'iat', 'ect', 'tps'];
+/** The sensors whose wire is broken or shorted. @param {Record<string, any>|undefined} faults @returns {string[]} */
+export const deadSensors = (faults) => Object.keys(faults ?? {}).filter((k) => faults?.[k] === 'open' || faults?.[k] === 'short');
+
 /** The throttle pot as installed on the engine: volts at the stop and wide open. */
 export const TPS_HW = { closedV: 0.62, openV: 4.38 };
 

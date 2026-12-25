@@ -47,7 +47,26 @@ describe('a failed sensor', () => {
   }, 120000);
   it('is named on an engine with no boost to give up, too', () => {
     const p = pull(faulted(preset('vq35de'), { iat: 'short' }));
-    expect(p.events.find((x) => x.type === 'sensor').msg).toBe('Intake air temperature sensor failed (P0112)');
+    expect(p.events.find((x) => x.type === 'sensor').msg).toMatch(/^Intake air temperature sensor failed \(P0112\): limp mode/);
+  }, 120000);
+  it('holds the throttle and the revs in limp mode, as LIVE does, whichever sensor it needs is gone', () => {
+    for (const sensor of ['map', 'tps']) {
+      const p = pull(faulted(preset('vq35de'), { [sensor]: 'open' }));
+      expect(p.peakHp).toBeLessThan(0.6 * pull(preset('vq35de')).peakHp);
+      expect(p.points.filter((q) => q.rpm > 3600).every((q) => q.cutPct === 100)).toBe(true);
+    }
+  }, 120000);
+  it('is the only thing to fix: no other entry asks for a new sensor, a scaling or a table', () => {
+    for (const id of ['ej257', 'ls1']) {
+      const p = pull(faulted(preset(id), { map: 'open' }));
+      expect(types(p)).toContain('sensor');
+      for (const t of ['mapsensor', 'tempsensor', 'egtprot', 'trims', 'missedmix', 'rich']) expect(types(p)).not.toContain(t);
+    }
+  }, 120000);
+  it('that reads high is named as the sensor, not its scaling', () => {
+    const e = pull(faulted(preset('ej257'), { map: 'bias' })).events.find((x) => x.type === 'mapsensor');
+    expect(e.msg).toMatch(/reading high/);
+    expect(e.fix).toMatch(/Key on, engine off/);
   }, 120000);
 });
 
@@ -61,5 +80,9 @@ describe('the full-throttle target on an engine with no boost', () => {
     expect(lean.deductions.join(' ')).toMatch(/leaner than best power/);
     expect(rich.score).toBeLessThan(95);
     expect(rich.deductions.join(' ')).toMatch(/richer than best power/);
+    // Lean low down does not hide rich at the top.
+    const ax = S.layoutById(st.tune.layout).afr;
+    const both = { ...st, tune: { ...st.tune, afr: st.tune.afr.map((r) => r.map((_, ci) => (ax.rpm[ci] < 3500 ? 14.3 : 11))) } };
+    expect(S.computeTuningScore(pull(both)).deductions.join(' ')).toMatch(/AFR target averages/);
   }, 120000);
 });

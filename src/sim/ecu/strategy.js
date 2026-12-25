@@ -46,7 +46,7 @@ import { fuelErrorsAt } from './fuelCauses.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
-import { readSensor } from './sensors.js';
+import { LIMP_SENSORS, deadSensors, readSensor } from './sensors.js';
 import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
 
 
@@ -591,7 +591,15 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     protect.add('limiter');
     mod.loadScale = clamp(1 - (rpm - (hardCut - cal.limiter.throttleCutRpm)) / cal.limiter.throttleCutRpm, E.THROTTLE_CUT_MIN, 1);
   }
-  if (soft > 0) {
+  // Limp mode, as LIVE runs it (liveEcu.js): the throttle held part shut and fuel cut past its
+  // own rev limit. The boost comes out where the point is solved, below.
+  if (cal.protect.sensorLimp && deadSensors(/** @type {any} */ (cond.faults)).some((k) => LIMP_SENSORS.includes(k))) {
+    protect.add('limp');
+    mod.loadScale = Math.min(mod.loadScale, Math.max(E.THROTTLE_CUT_MIN, Math.min(1, cal.protect.limpThrottlePct / throttlePct)));
+    if (hw.turboOn) mod.boostCutPsi = E.BOOST_CUT_ALL_PSI;
+    if (rpm > cal.protect.limpRpm) { mod.cutFrac = 1; mod.cutType = 'fuel'; }
+  }
+  if (soft > 0 && mod.cutFrac < 1) {
     protect.add('limiter');
     if (cal.limiter.mode === 'retard') mod.extraRetardDeg += E.LIMITER_RETARD_DEG * soft;
     else { mod.cutFrac = Math.max(mod.cutFrac, soft); mod.cutType = cal.limiter.mode === 'spark' ? 'spark' : 'fuel'; }

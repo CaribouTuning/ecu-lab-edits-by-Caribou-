@@ -569,9 +569,7 @@ Learn article 34. None of them changes the direction of any lesson.
 23. **The surge line is drawn from one figure for each compressor, not from a measured map.** Boost
    stops there, so an oversized turbo comes on late as it should, but the exact speed is an
    estimate. The bearings are not worn for riding it.
-24. **Limp mode on the dyno only takes the boost out.** On LIVE it also holds the throttle and the
-   revs, as a real ECU does; a dyno pull that did the same would end at 3500 RPM.
-25. **Spreading the cams costs an LS1 more than it should.** Six degrees more lobe separation with
+24. **Spreading the cams costs an LS1 more than it should.** Six degrees more lobe separation with
    the intake left alone loses about 27 whp on an uncorrected tune, where a few would be expected.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,

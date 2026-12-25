@@ -27,6 +27,7 @@ import { trappedAirGrams } from './cycle.js';
 import { loadFor, needsAirmass, readEcuTable, truthReader } from './layouts.js';
 import { CURVE_RPM, IDLE_COLUMN_MAX_RPM, LOAD, OPEN_LOOP_KPA, RPM, SPARK_MIN_DEG } from './tables.js';
 import { ecuSweepEvents } from './ecu/ecuEvents.js';
+import { LIMP_SENSORS, deadSensors } from './ecu/sensors.js';
 import { loadOfPoint } from './ecu/airPath.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { knockLearnActive, stepKnockLearn } from './ecu/knockLearn.js';
@@ -1085,6 +1086,14 @@ export function simulateSweep({
     if (events.some((e) => e.type === 'vvelfault')) {
       const about = ['trims', 'missedmix', 'rich', 'lean', 'leanprot'];
       for (let i = events.length - 1; i >= 0; i--) if (about.includes(events[i].type)) events.splice(i, 1);
+    }
+    // On a dead sensor every fuelling entry follows from it. What only describes the tables goes;
+    // what hurts the engine stays, and sends the player to the sensor.
+    const dead = deadSensors(/** @type {any} */ (ecu.cond)?.faults).filter((k) => LIMP_SENSORS.includes(k));
+    if (dead.length) {
+      const about = ['trims', 'missedmix', 'rich', 'egtprot', 'mapsensor', 'tempsensor'];
+      for (let i = events.length - 1; i >= 0; i--) if (about.includes(events[i].type)) events.splice(i, 1);
+      for (const e of events) if (['lean', 'valve', 'leanprot', 'misfire'].includes(e.type)) e.fix = 'This follows from the failed sensor in this log: repair it and pull again before you change any table.';
     }
     // One cause, one fix. Where this log already names a sensor or injector scaling error,
     // that error IS the lean the protection caught: the airflow or the fuel the ECU computes
