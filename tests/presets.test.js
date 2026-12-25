@@ -25,13 +25,14 @@ function pullFor(preset) {
 }
 
 describe('preset data integrity', () => {
-  it('ships the twenty-three engines', () => {
-    expect(S.ENGINE_PRESETS).toHaveLength(23);
+  it('ships the twenty-five engines', () => {
+    expect(S.ENGINE_PRESETS).toHaveLength(25);
     expect(S.ENGINE_PRESETS.map((p) => p.id)).toEqual([
       'vq35de-revup', 'vq35de', 'vq35hr', 'vq37vhr', 'n54', 'b58-m0', 'b58-m1', 'ea888-gti', 'ea888-r',
       'ls1', 'ls6', 'lq4', 'lm7', 'lr4', 'hemi-392',
       'fa20d', 'fa20dit', 'ej257',
       '9a2-carrera', 'audi-25-tfsi', 'audi-40-tfsi', 'm156', 'm177',
+      'rb26dett', '2jz-gte',
     ]);
   });
 
@@ -142,7 +143,7 @@ describe('presets grouped by manufacturer', () => {
   // literal catches what the derivation cannot, the derivation catches the drift a
   // frozen list would miss.
   it('orders groups and their contents by first appearance in ENGINE_PRESETS', () => {
-    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler', 'Subaru', 'Porsche', 'Audi', 'Mercedes-AMG']);
+    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler', 'Subaru', 'Porsche', 'Audi', 'Mercedes-AMG', 'Toyota']);
     const firstSeen = [];
     for (const p of S.ENGINE_PRESETS) {
       if (!firstSeen.includes(p.manufacturer)) firstSeen.push(p.manufacturer);

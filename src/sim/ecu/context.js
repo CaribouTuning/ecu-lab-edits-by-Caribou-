@@ -12,7 +12,7 @@ import { liftRangeOf } from '../lift.js';
 import { throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { airStateAtLoad, allowedAdvance, hasLiftControl } from './airPath.js';
 import { AMBIENT_C, AMBIENT_K, BARO_KPA, KELVIN_OFFSET, R_AIR } from '../constants.js';
-import { FUEL_CHOICES, INJECTOR_OPTS } from '../hardware.js';
+import { FUEL_CHOICES, INJECTOR_OPTS, isSequential } from '../hardware.js';
 import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { baroAtAltitude } from './ecuHardware.js';
@@ -96,6 +96,7 @@ export function ecuHardwareOf(build) {
     // Continuously variable intake lift, which brings its own tables (airPath.js).
     ...(build.engineConfig?.lift?.type === 'continuous' ? { vvel: true } : {}),
     ...(build.engineConfig?.deac ? { deac: true } : {}),
+    ...(isSequential(build) && build.turboOn ? { sequential: true } : {}),
     ...(build.engineConfig?.lift?.type === 'steps' ? { lobes: true } : {}),
     coil: build.coil ?? DEFAULT_ECU_HW.coil,
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,

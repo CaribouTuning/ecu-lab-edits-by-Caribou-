@@ -175,6 +175,32 @@ mounts and noise cancelling are not modelled, so the shake is only described; th
 dyno run in fourth gear, so the gear limit never acts there; the valve springs' share of friction
 is not taken off the shut cylinders.
 
+## Sequential turbos and individual throttles: the 2JZ-GTE and the RB26DETT
+
+`turbineInUse` and `compressorInUse` (`src/sim/hardware.js`) say what the exhaust and the air go
+through at a speed. Below the changeover it is one turbine and one compressor of the pair, and the
+same power balance is solved on them. Nothing adds boost or torque: the step at 4000 RPM is the
+back-pressure of one small turbine going away. An engine without `engineConfig.sequential` gets its
+own turbos back, unchanged.
+
+| What | Where it comes from |
+|---|---|
+| Four valves: wastegate, exhaust bypass, exhaust control, intake control | Toyota's 1997 Supra manual (RM502U) |
+| Bypass from about 3500 RPM, second turbo at about 4000 | Owners' and tuners' write-ups (mkivsupra.net, clublexus.com), which range from 3500 to 4500. Toyota prints no speeds |
+| The bypass adds a quarter of one turbine's area | **Estimate**, from its 26 mm hole against a 48 mm turbine outlet |
+| One turbo spins up in half the time | Half the wheels for the same exhaust |
+| RB26DETT: six 45 mm throttles | gtrusablog.com |
+| Volume between plates and valves, 0.55 of the displacement | **Estimate**: about 150 mm of 45 mm pipe a cylinder |
+
+The six throttles change part throttle and LIVE: `equivalentOpening` (`src/sim/throttle.js`) gives the
+opening of one ordinary body with the same area, and the small volume fills faster. At full throttle
+the model prices the ducts ahead of the plates, so they change nothing there.
+
+**Still different from the car:** Toyota's ECU also asks for enough throttle before the change; here
+speed alone decides. The brief dip in boost while the second wheel catches up is not modelled. Boost
+at 1500-2500 RPM is set by the boost curve on both arrangements, so a full-throttle pull shows less
+of one turbo's early spool than LIVE does. The RB26's two airflow meters are modelled as one.
+
 ## What is open
 
 - **GM truck torque**: with GM's own spark, the bench head flow and the one intake manifold the three

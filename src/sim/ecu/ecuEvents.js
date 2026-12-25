@@ -429,6 +429,18 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
   if (hasLiftControl(hw.cfg, cal.vvt)) events.push(...vvelEvents(points, { hw, label, span, imp }));
   if (hasDeac(hw.cfg, cal)) events.push(...deacEvents(points, { cal, cyl: hw.derived?.cyl ?? 8, label, span, imp }));
 
+  // Sequential turbos left on one for too long: it runs out of exhaust to work with.
+  groupRuns(points, (p) => p.turbos === 1 && p.rpm >= 3000 && p.boostTarget != null
+    && p.boostTarget - p.boostPsi > Math.max(1.5, p.boostTarget * 0.15)).forEach((run) => {
+    const last = run[run.length - 1];
+    events.push({
+      type: 'sequence', severity: 2, impact: imp(12, run), ...span(run),
+      msg: `Still on one turbo across ${label(run)}: ${last.boostPsi.toFixed(1)} of ${last.boostTarget.toFixed(1)} psi at ${last.rpm} RPM`,
+      cause: `The second turbo joins at ${cal.sequential?.changeoverRpm ?? hw.cfg.sequential.changeoverRpm} RPM. Until then all the exhaust goes through one small turbine, which holds ${Math.round(last.emp)} kPa ahead of it here, and its power goes on pushing gas out instead of making boost.`,
+      fix: `On TUNE → BOOST, bring Second turbo joins down to ${run[0].rpm} RPM or lower.`,
+    });
+  });
+
   const satRun = groupRuns(points, (p) => p.sensedMap < p.map - 6);
   satRun.forEach((run) => {
     const peak = run[run.length - 1];
