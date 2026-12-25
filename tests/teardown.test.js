@@ -65,7 +65,7 @@ describe('the firing order', () => {
   });
   it('is the order the rest of the app uses where the engine has no other', () => {
     const p = planOf(presetOf('n54'));
-    expect(p.order).toEqual(FIRING.I6.order ?? FIRING.I6);
+    expect(p.order).toEqual(FIRING.I6);
   });
 });
 

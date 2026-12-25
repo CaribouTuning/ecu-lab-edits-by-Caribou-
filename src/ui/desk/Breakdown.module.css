@@ -45,7 +45,15 @@
 .list button small { color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
 /* A phone: the parts are a page to scroll, not a box inside one, and big enough for a thumb. */
 @media (max-width: 900px) {
+  /* What was tapped is told right under the engine, before the rest of the controls. */
+  .split { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .stageCol, .side { display: contents; }
+  .stageCol > *, .side > * { order: 3; }
+  .stageCol > .view { order: 0; }
+  .stageCol > .apart { order: 1; }
+  .side > .part { order: 2; min-height: 0; }
   .list { max-height: none; }
+  .list ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 6px; }
   .list button { min-height: 40px; align-items: center; }
   .view { height: clamp(280px, 48vh, 460px); }
 }

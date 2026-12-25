@@ -32,10 +32,11 @@ export function breakdownScene(stage, live) {
   stage.scene.background = new THREE.Color(W.engine.backdrop);
   const mirror = roomReflections(stage.renderer);
   stage.scene.environment = mirror;
-  stage.scene.environmentIntensity = 0.85;
+  stage.scene.environmentIntensity = 1.05;
   stage.renderer.localClippingEnabled = true;
-  stage.hemi.intensity = 0.35;
-  stage.sun.intensity = 2.6;
+  // White light, so aluminium is the colour of aluminium.
+  stage.hemi.color.setRGB(1, 1, 1); stage.hemi.intensity = 0.3;
+  stage.sun.color.setRGB(1, 0.98, 0.95); stage.sun.intensity = 3;
   const cam = stage.camera;
   cam.near = 0.4; cam.far = 90; cam.fov = 30;
   stage.resize();
@@ -47,7 +48,7 @@ export function breakdownScene(stage, live) {
   let model = null;
   /** What was last drawn, so a frame with nothing new in it is not drawn. @type {Record<string, any>} */
   let done = {};
-  /** The space it needs at each stage of coming apart, metres. @type {{c: import('three').Vector3, r: number, h: number}[]} */
+  /** The space it needs at each stage of coming apart, metres. @type {{c: import('three').Vector3, s: import('three').Vector3}[]} */
   let room = [];
   let amount = 0; let yaw = live.current.yaw; let pitch = live.current.pitch; let zoom = live.current.zoom;
   const aim = new V3(); const seen = new V3(); let near = 0;
@@ -60,8 +61,8 @@ export function breakdownScene(stage, live) {
     const now = amount;
     room = [0, 0.25, 0.5, 0.75, 1].map((a) => {
       model?.set({ amount: a });
-      const b = /** @type {ReturnType<typeof makeTeardown>} */ (model).box(); const s = b.getSize(new V3());
-      return { c: b.getCenter(new V3()), r: Math.hypot(s.x, s.z) / 2, h: s.y / 2 };
+      const b = /** @type {ReturnType<typeof makeTeardown>} */ (model).box();
+      return { c: b.getCenter(new V3()), s: b.getSize(new V3()).multiplyScalar(0.5) };
     });
     model.set({ amount: now });
   };
@@ -102,9 +103,11 @@ export function breakdownScene(stage, live) {
       aim.copy(a.c).lerp(b.c, f);
       const spot = w.picked && zoom > 1.02 ? m.centre(w.picked) : null;
       if (spot) aim.lerp(spot, Math.min(1, (zoom - 1) * 1.6));
-      const r = a.r + (b.r - a.r) * f; const h = a.h + (b.h - a.h) * f;
-      const v = Math.tan((cam.fov / 2) * (Math.PI / 180)); const tall = h * Math.cos(pitch) + r * Math.abs(Math.sin(pitch));
-      const dist = (Math.max((tall * 1.06) / v, (r) / (v * cam.aspect)) + r * 0.55) / zoom;
+      // Its box as seen from here: half its width, height and depth.
+      const half = (/** @type {'x'|'y'|'z'} */ q) => a.s[q] + (b.s[q] - a.s[q]) * f;
+      const cy = Math.abs(Math.cos(yaw)); const sy = Math.abs(Math.sin(yaw)); const wide = half('x') * cy + half('z') * sy; const deep = half('x') * sy + half('z') * cy;
+      const v = Math.tan((cam.fov / 2) * (Math.PI / 180)); const tall = half('y') * Math.cos(pitch) + deep * Math.abs(Math.sin(pitch));
+      const dist = (Math.max(tall / v, wide / (v * cam.aspect)) * 0.96 + deep * Math.cos(pitch) * 0.35) / zoom;
       if (seen.distanceToSquared(aim) > 1e-8 || Math.abs(near - dist) > 1e-4) {
         // The first frame is where it should be; after that it follows.
         if (near === 0) { seen.copy(aim); near = dist; } else { const g = Math.min(1, dt * 10); seen.lerp(aim, g); near += (dist - near) * g; if (seen.distanceToSquared(aim) < 1e-7) seen.copy(aim); if (Math.abs(near - dist) < 3e-4) near = dist; }

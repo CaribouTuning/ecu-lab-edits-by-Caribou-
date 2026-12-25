@@ -14,10 +14,10 @@ const E = W.engine;
 /** `deep` darkens a palette colour drawn for a flat screen to the metal in a lit room, as realize.js does.
  * @type {Record<string, {color: string, deep: number, metalness: number, roughness: number, env: number, grain: keyof typeof import('../grain.js').GRAIN}>} */
 const FINISH = {
-  cast: { color: E.head, deep: 0.42, metalness: 0.72, roughness: 0.58, env: 0.95, grain: 'cast' },
+  cast: { color: E.polished, deep: 0.25, metalness: 0.7, roughness: 0.58, env: 0.95, grain: 'cast' },
   iron: { color: E.blockIron, deep: 1, metalness: 0.5, roughness: 0.62, env: 0.8, grain: 'cast' },
   machined: { color: E.polished, deep: 0.62, metalness: 0.9, roughness: 0.34, env: 1, grain: 'machined' },
-  alloy: { color: E.head, deep: 0.8, metalness: 0.75, roughness: 0.42, env: 0.95, grain: 'machined' },
+  alloy: { color: E.polished, deep: 0.4, metalness: 0.75, roughness: 0.42, env: 0.95, grain: 'machined' },
   forged: { color: E.pulleyBright, deep: 0.42, metalness: 0.8, roughness: 0.46, env: 0.95, grain: 'steel' },
   dark: { color: E.flywheel, deep: 0.75, metalness: 0.7, roughness: 0.5, env: 0.8, grain: 'steel' },
   bearing: { color: E.brass, deep: 0.5, metalness: 0.75, roughness: 0.42, env: 0.95, grain: 'machined' },
