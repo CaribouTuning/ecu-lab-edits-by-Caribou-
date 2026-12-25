@@ -462,34 +462,44 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // or the laptop's other apps shows them: computed on every BUILD slider step they froze the
   // page for seconds at a time.
   const advisorShown = (tab === 'tune' || tab === 'dyno' || tab === 'physics') && build.engineReady !== false;
-  // And only after the screen that wants it has painted: opening TUNE draws TUNE at once,
-  // then works the advice out, rather than holding the tap for a second first.
-  const [advisorPainted, setAdvisorPainted] = useState(false);
-  // The store as the advice will read it, for the simulator worker: the build, the tables and
-  // calibration, and the conditions a pull is made in.
-  const warmStateRef = useRef(null);
-  warmStateRef.current = { build, tune: { ve: tune.ve, timing: tune.timing, afr: tune.afr, layout: tune.layout, ecu: tune.ecu }, session: { env: session.env, faults: session.faults, liveAux: session.liveAux, loadKpa: 100 } };
+  // And only once worked out off this thread (sim/warm.js), pull and advice both: the last advice
+  // stays shown (useWhenWanted keeps it) until the new one is ready, so neither opening TUNE nor
+  // editing a table ever holds the page for the second it takes.
+  const ecuCal = tune.ecu;
+  const warmState = useMemo(
+    () => ({ build, tune: { ve, timing, afr, layout: tune.layout, ecu: ecuCal }, session: { env, faults, liveAux, loadKpa: 100 } }),
+    [build, ve, timing, afr, tune.layout, ecuCal, env, faults, liveAux],
+  );
+  /** What the advice is worked out from. A new object exactly when one of these changes. */
+  const adviceInputs = useMemo(() => ({ state: warmState, health: advisorHealth }), [warmState, advisorHealth]);
+  const adviceInputsRef = useRef(adviceInputs);
+  adviceInputsRef.current = adviceInputs;
+  const [adviceReady, setAdviceReady] = useState(/** @type {{inputs: object, solved: {pull: any, advice: any}|null}|null} */ (null));
+  const adviceBusy = useRef(false);
+  const workRef = useRef(/** @type {(() => void)|null} */ (null));
   useEffect(() => {
-    if (!advisorShown) { setAdvisorPainted(false); return undefined; }
-    // A new engine, or new parts, on the bench while the advice is up: the last advice stays
-    // shown (useWhenWanted keeps it) until the new breathing is solved and it is worked out again.
-    setAdvisorPainted(false);
+    if (!advisorShown) return undefined;
     let t = 0; let alive = true;
-    // The advice's first pull solves breathing this engine has not run yet, seconds of it on a
-    // new build: the worker solves it off this thread first (sim/warm.js), so the page stays
-    // live and the advice then reads it back at once. Same code, same numbers.
-    const raf = requestAnimationFrame(() => {
-      t = window.setTimeout(() => {
-        const st = warmStateRef.current;
-        const ready = warm('advice', { state: st }) ?? Promise.resolve();
-        ready.then(() => { if (alive) setAdvisorPainted(true); });
-      }, 0);
-    });
-    return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(t); };
-  }, [advisorShown, build]);
+    const work = () => {
+      // One at a time: edits made while it works are taken together once it is done.
+      if (adviceBusy.current) return;
+      const inputs = adviceInputsRef.current;
+      adviceBusy.current = true;
+      (warm('advice', inputs) ?? Promise.resolve(null)).then((solved) => {
+        adviceBusy.current = false;
+        if (adviceInputsRef.current === inputs) setAdviceReady({ inputs, solved: solved?.advice ? solved : null });
+        else workRef.current?.();
+      });
+    };
+    workRef.current = work;
+    // After the screen that wants it has painted.
+    const raf = requestAnimationFrame(() => { t = window.setTimeout(() => { if (alive) work(); }, 0); });
+    return () => { alive = false; workRef.current = null; cancelAnimationFrame(raf); window.clearTimeout(t); };
+  }, [advisorShown, adviceInputs]);
+  const adviceNow = adviceReady?.inputs === adviceInputs ? adviceReady : null;
   // Tests render synchronously and read the advice in the same act(): no frame to wait for.
-  const advisorWanted = advisorShown && (advisorPainted || IMMEDIATE_ADVISOR);
-  const advisorPullMemo = useWhenWanted(advisorWanted, () => simulateSweep({
+  const advisorWanted = advisorShown && (!!adviceNow || IMMEDIATE_ADVISOR);
+  const advisorPullMemo = useWhenWanted(advisorWanted, () => adviceNow?.solved?.pull ?? simulateSweep({
     loadKpa: 100, ve: deferredTables.ve, veTruth, timing: deferredTables.timing, afr: deferredTables.afr,
     turboOn, boostCurve, octaneBonus, octaneLabel: fuel.label, fuel, injectorCc, ecuInjectorCc,
     injectorLabel: injectorLabel(injIdx, stockInjectorIdx(build)), mods, mafScalar, derived: engineDerived,
@@ -509,7 +519,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     () => portStagingOf({ injector: kitInjector }, ecuHw.portKit),
     [kitInjector, ecuHw.portKit],
   );
-  const calAdviceMemo = useWhenWanted(advisorWanted, () => calibrationAdvice({
+  const calAdviceMemo = useWhenWanted(advisorWanted, () => adviceNow?.solved?.advice ?? calibrationAdvice({
     ve: deferredTables.ve, veTruth, timing: deferredTables.timing, afr: deferredTables.afr, layout: deferredTables.layout,
     derived: engineDerived, octaneBonus, fuel, mods, turboOn, boostCurve,
     compressor, turbine, camAt, exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia,
@@ -765,7 +775,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // here and holding the page: the same numbers either way.
   const doRun = () => {
     if (engineMissing || blown) return;
-    const ready = warm('advice', { state: warmStateRef.current });
+    const ready = warm('advice', adviceInputs);
     if (!ready) { runNow(); return; }
     dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'running', value: true });
     ready.then(runNow);

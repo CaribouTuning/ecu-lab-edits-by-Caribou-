@@ -21,9 +21,9 @@ function run({ task, payload }) {
   // The preset itself goes back too: the page puts it on the bench as it is, rather than
   // working its calibration out a second time on the drawing thread.
   if (task === 'preset') return applyPreset(presetById(payload.id), payload.layout ?? null);
-  if (task === 'advice') {
-    solveAdvice(payload.state);
-  } else if (task === 'safemap') {
+  // The pull and the advice go back too: the page shows them as they are.
+  if (task === 'advice') return solveAdvice(payload.state, payload.health);
+  if (task === 'safemap') {
     safeBaseMap(payload.state);
   } else if (task === 'demo') {
     // `veHalfPasses` takes its pass count: the four the guide shows.
