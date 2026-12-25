@@ -471,15 +471,15 @@ export function runnerLengthM(displacementL) {
  * acoustics out of the cycle's hot loop without inventing a second pressure trace.
  *
  * @param {{peakPressureBar: number, peakPressureDeg: number, compression: number,
- *          displacementL: number, cyl: number, evoAtdc?: number}} state where the exhaust
+ *          displacementL: number, cyl: number, evoAtdc?: number, rodRatio?: number}} state where the exhaust
  *          valve opens defaults to the reference cam's (cycle.js `evoAtdcDeg`)
  * @returns {number} pressure at exhaust valve opening, kPa
  */
-export function evoPressureKpa({ peakPressureBar, peakPressureDeg, compression, displacementL, cyl, evoAtdc = EVO_ATDC }) {
+export function evoPressureKpa({ peakPressureBar, peakPressureDeg, compression, displacementL, cyl, evoAtdc = EVO_ATDC, rodRatio = COEFF.ROD_RATIO }) {
   const sweptM3 = (displacementL / cyl) / 1000;
   const clearanceM3 = sweptM3 / Math.max(1.5, compression - 1);
-  const vPeak = cylinderVolumeM3(peakPressureDeg, clearanceM3, sweptM3, COEFF.ROD_RATIO);
-  const vEvo = cylinderVolumeM3(evoAtdc, clearanceM3, sweptM3, COEFF.ROD_RATIO);
+  const vPeak = cylinderVolumeM3(peakPressureDeg, clearanceM3, sweptM3, rodRatio);
+  const vEvo = cylinderVolumeM3(evoAtdc, clearanceM3, sweptM3, rodRatio);
   const expansion = Math.pow(vPeak / vEvo, COEFF.GAMMA_BURNED);
   return peakPressureBar * KPA_PER_BAR * expansion;
 }
@@ -883,11 +883,12 @@ export function circleAreaM2(d) {
  * @param {boolean} [sys.turboFitted] a turbine sits in the exhaust path
  * @param {number} [sys.evoAtdc] where this engine's exhaust valve opens, degrees after TDC
  *   firing (cycle.js `evoAtdcDeg`); the reference cam's where not given
+ * @param {number} [sys.rodRatio] rod length over crank radius
  * @returns {object} tube lengths, areas, cylinder geometry and gas state
  */
 export function exhaustGeometry({
   displacementL, cyl, bore, compression, configuration, pipeDiaIn, gasTempK,
-  headers = false, turboFitted = false, evoAtdc = EVO_ATDC,
+  headers = false, turboFitted = false, evoAtdc = EVO_ATDC, rodRatio = COEFF.ROD_RATIO,
 }) {
   const events = firingEvents(configuration);
   const banks = events.some((e) => e.bank === 1) ? 2 : 1;
@@ -943,7 +944,7 @@ export function exhaustGeometry({
     sweptM3: (displacementL / Math.max(1, cyl)) / 1000,
     clearanceM3: ((displacementL / Math.max(1, cyl)) / 1000)
       / Math.max(1.5, (compression ?? 10) - 1),
-    rodRatio: COEFF.ROD_RATIO,
+    rodRatio,
     evoDeg: evoAtdc,
     valveArea: exhaustFlowAreaM2(bore),
     valveCd: ACOUSTIC.VALVE_CD,
@@ -1204,6 +1205,7 @@ export function acousticDrive({
       peakPressureBar: point.peakPressure, peakPressureDeg: point.peakPressureDeg,
       compression, displacementL, cyl,
       evoAtdc: derived.evoAtdcDeg ?? evoAtdcDeg(derived.exhaustCamDuration ?? derived.camDuration ?? 210, derived.camDuration ?? 210),
+      rodRatio: derived.rodRatio,
     })
     : BARO_KPA;
   // A borrowed wide-open point is scaled by throttle (see `throttle` above); the floor is

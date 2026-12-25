@@ -36,18 +36,18 @@ const readSorted = (xs, ys, x) => {
  * slider-crank on the model's rod ratio), its valve events and lift (the gas exchange's), and
  * its pressure and burned share (the four-stroke record: the closed cycle as `runCycle`
  * integrated it, the open period as the gas exchange did).
- * @param {{bore: number, stroke: number, cr: number, timing: number,
+ * @param {{bore: number, stroke: number, cr: number, timing: number, rodRatio?: number,
  * trace: {phi: number[], bar: number[], burned: number[]},
  * gx: {events: {ivo: number, ivc: number, evo: number, evc: number}, trace: {deg: number[], inAreaMm2: number[], exAreaMm2: number[]}}}} e
  */
 export function cylinderModel(e) {
   const r = e.stroke / 2; // crank throw, mm
-  const l = r * COEFF.ROD_RATIO; // rod, mm: the model's rod ratio (rod over crank radius)
+  const l = r * (e.rodRatio ?? COEFF.ROD_RATIO); // rod, mm: the model's rod ratio (rod over crank radius)
   const area = (Math.PI * e.bore * e.bore) / 4; // mm²
   const swept = area * e.stroke; // mm³
   const vc = swept / Math.max(1.5, e.cr - 1); // clearance volume, mm³: the compression ratio's definition
   /** Volume above the piston, mm³ (the cycle's own slider-crank). @param {number} th crank angle, ° from TDC */
-  const vol = (th) => cylinderVolumeM3(th, vc, swept, COEFF.ROD_RATIO);
+  const vol = (th) => cylinderVolumeM3(th, vc, swept, e.rodRatio ?? COEFF.ROD_RATIO);
   /** Piston pin's distance from the crank centre, mm. */
   const x = (th) => l + r - (vol(th) - vc) / area;
   const vMax = vol(180);
@@ -77,12 +77,13 @@ export function cylinderModel(e) {
 /**
  * @param {object} props
  * @param {number} props.bore mm @param {number} props.stroke mm @param {number} props.cr compression ratio
+ * @param {number} [props.rodRatio] rod length over crank radius
  * @param {object} props.point the model's answer at the chosen RPM and load (a pull point)
  * @param {{phi: number[], bar: number[], burned: number[]}} props.trace the four strokes' pressure (`fourStrokeTrace`)
  * @param {any} props.gx the gas exchange at that speed and load (`gasExchangeTrace`)
  * @returns {React.ReactElement}
  */
-export function EngineCutaway({ bore, stroke, cr, point: p, trace, gx }) {
+export function EngineCutaway({ bore, stroke, cr, rodRatio, point: p, trace, gx }) {
   const [phi, setPhi] = useState(300);
   const [playing, setPlaying] = useState(true);
   const raf = useRef(0);
@@ -101,7 +102,7 @@ export function EngineCutaway({ bore, stroke, cr, point: p, trace, gx }) {
     return () => cancelAnimationFrame(raf.current);
   }, [playing, rpm]);
 
-  const m = useMemo(() => cylinderModel({ bore, stroke, cr, timing: p.timing ?? 20, trace, gx }), [bore, stroke, cr, p.timing, trace, gx]);
+  const m = useMemo(() => cylinderModel({ bore, stroke, cr, rodRatio, timing: p.timing ?? 20, trace, gx }), [bore, stroke, cr, rodRatio, p.timing, trace, gx]);
   const th = phi % 360; // crank angle from TDC, for the kinematics
   const strokeIdx = Math.floor(phi / 180) % 4;
   const P = m.pressure(phi);

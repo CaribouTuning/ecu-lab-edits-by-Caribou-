@@ -139,7 +139,7 @@ export function lateSparkQuench(sparkBtdc) {
   return late <= 0 ? 0 : COEFF.LATE_SPARK_QUENCH_MAX * Math.min(1, late) ** 1.5;
 }
 
-export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1 }) {
+export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1, baseDeg = COEFF.BURN_DURATION_BASE_DEG }) {
   // Mixture: fastest a little rich of stoichiometric, slower in both directions, but
   // not symmetrically. Laminar flame speed falls away far faster on the lean side, where
   // there is surplus air to heat and nothing extra burning to heat it, than on the rich
@@ -153,7 +153,7 @@ export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1
   // Dilution: residual burned gas has no oxygen and absorbs heat, so the flame crawls.
   const dilutionFactor = 1 + residualFrac * COEFF.BURN_RESIDUAL_PENALTY;
   const speedFactor = 1 + (rpm - COEFF.BURN_RPM_REF) * COEFF.BURN_PER_RPM;
-  return COEFF.BURN_DURATION_BASE_DEG * boreFlameFactor
+  return baseDeg * boreFlameFactor
     * mixtureFactor * dilutionFactor * clamp(speedFactor, 0.7, 1.6);
 }
 
@@ -172,6 +172,8 @@ export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1
  * @property {number} burnDeg burn duration, crank degrees
  * @property {number} [flameDevDeg] spark to self-sustaining flame, crank degrees. Absent,
  *   `FLAME_DEVELOPMENT_DEG`; nitrous's extra oxygen shortens it
+ * @property {number} [wallK] cylinder wall temperature; absent, `WALL_TEMP_K`
+ * @property {number} [blowbyPerBarS] ring blowby; absent, `BLOWBY_PER_BAR_S`
  * @property {number} boreM cylinder bore, metres — sets heat-transfer area
  * @property {number} strokeM stroke, metres — sets piston speed and liner area
  * @property {number} trappedMassKg total mass in the cylinder, for the gas-law temperature
@@ -218,6 +220,7 @@ export function runCycle({
   clearanceM3, sweptM3, rodRatio, ivcAbdc, burnDeg, octaneNumber,
   boreM, strokeM, trappedMassKg, evoAtdc = EVO_ATDC, exhaustManifoldPa = BARO_KPA * 1000,
   flameDevDeg = COEFF.FLAME_DEVELOPMENT_DEG, gammaBurned = COEFF.GAMMA_BURNED, products = null, trace = false,
+  wallK = COEFF.WALL_TEMP_K, blowbyPerBarS = COEFF.BLOWBY_PER_BAR_S,
 }) {
   const step = COEFF.CYCLE_STEP_DEG;
   // The pressure trace itself, when asked for (the Physics page draws it): every step's crank
@@ -326,7 +329,7 @@ export function runCycle({
       * Math.pow(p / 1000, 0.8) * Math.pow(tGas, -0.55) * Math.pow(Math.max(wGas, 0.1), 0.8);
     // Seconds per integration step: a crank turns 6 x rpm degrees per second.
     const dtS = step / (6 * Math.max(rpm, 1));
-    const dQwall = hCoeff * areaM2 * (tGas - COEFF.WALL_TEMP_K) * dtS;
+    const dQwall = hCoeff * areaM2 * (tGas - wallK) * dtS;
 
     // First law over both zones together: pressure rises with heat added, falls as the
     // volume grows, and falls again with whatever the walls took. Gas hiding in the
@@ -354,7 +357,7 @@ export function runCycle({
     // --- BLOWBY. Flow past the rings scales with the pressure ratio across them, so it
     // is a peak-pressure phenomenon: negligible at cruise, real at 70 bar. The mass is
     // gone for good, which is why a tired ring pack costs power everywhere at once.
-    blowbyFrac += COEFF.BLOWBY_PER_BAR_S * (pNext / (KPA_PER_BAR * 1000)) * dtS;
+    blowbyFrac += blowbyPerBarS * (pNext / (KPA_PER_BAR * 1000)) * dtS;
 
     // --- THE TWO ZONES.
     //
@@ -364,9 +367,9 @@ export function runCycle({
     // same Woschni coefficient against the unburned charge's own heat capacity.
     tU = trappedK * Math.pow(pNext / trappedPa, (COEFF.GAMMA_UNBURNED - 1) / COEFF.GAMMA_UNBURNED)
       - endGasCoolK;
-    endGasCoolK += (hCoeff * areaM2 * Math.max(0, tU - COEFF.WALL_TEMP_K) * dtS)
+    endGasCoolK += (hCoeff * areaM2 * Math.max(0, tU - wallK) * dtS)
       / Math.max(1e-9, chargeKg * cvU);
-    tU = Math.max(COEFF.WALL_TEMP_K, tU);
+    tU = Math.max(wallK, tU);
 
     // BURNED: an energy balance on the burned mass. Charge crosses the flame at the
     // unburned temperature with its fuel energy, then does displacement work and loses
@@ -383,7 +386,7 @@ export function runCycle({
       const flowWork = (burned * R_AIR * tB / Math.max(p, 1)) * (pNext - p);
       const enthalpyIn = dBurned * (cpU * tU - cpB * tB);
       const released = dBurned * qPerKg;
-      const qWallB = (hCoeff * areaM2 * burned * Math.max(0, tB - COEFF.WALL_TEMP_K) * dtS)
+      const qWallB = (hCoeff * areaM2 * burned * Math.max(0, tB - wallK) * dtS)
         / Math.max(1e-9, chargeKg);
       // Heat capacity rises with temperature — vibrational modes and dissociation — which
       // is what keeps flame temperature from collapsing either side of stoichiometric.
@@ -481,8 +484,8 @@ export function runCycle({
   const flowRef = Math.max(1e-9, trappedMassKg * rpm);
   const ntu = COEFF.EXHAUST_PORT_NTU
     * Math.pow(COEFF.EXHAUST_PORT_FLOW_REF / flowRef, COEFF.EXHAUST_PORT_FLOW_EXP);
-  const displacedK = COEFF.WALL_TEMP_K
-    + (blowdownK - COEFF.WALL_TEMP_K) * Math.exp(-ntu);
+  const displacedK = wallK
+    + (blowdownK - wallK) * Math.exp(-ntu);
   const portK = blowdownMassFrac * blowdownK + (1 - blowdownMassFrac) * displacedK;
 
   return {
@@ -494,7 +497,7 @@ export function runCycle({
     peakPressureDeg,
     peakEndGasK,
     peakBurnedK,
-    exhaustK: Math.max(COEFF.WALL_TEMP_K, portK),
+    exhaustK: Math.max(wallK, portK),
     blowbyFrac,
     knockIntegral,
     mfb50Deg,
@@ -683,11 +686,11 @@ export function trappedAirGrams({ veActual, mapKpa, chargeK, sweptM3 }) {
  * @param {number} n2oG nitrous oxide in the cylinder, grams
  * @returns {number}
  */
-export function flameDevelopmentDeg(airG, n2oG) {
+export function flameDevelopmentDeg(airG, n2oG, baseDeg = COEFF.FLAME_DEVELOPMENT_DEG) {
   const airMol = airG / 28.96;
   const n2oMol = n2oG / 44.013;
   const o2Pct = (100 * (0.2095 * airMol + 0.5 * n2oMol)) / Math.max(1e-9, airMol + 1.5 * n2oMol);
-  return COEFF.FLAME_DEVELOPMENT_DEG
+  return baseDeg
     * clamp(1 - COEFF.FLAME_DEV_SHARE_PER_O2_PT * Math.max(0, o2Pct - 20.95), 0.5, 1);
 }
 
@@ -734,7 +737,8 @@ export function cycleInputsFor({
   // The installed cam's closing (deriveEngine), moved earlier by an intake phaser's advance.
   // A variable-lift setting brings its own lobe's closing and overlap (lift.js `camStateOf`).
   const ivcAbdc = (cam?.ivcAbdcDeg ?? derived.ivcAbdcDeg ?? ivcAfterBdcDeg(derived.camDuration)) - intakeAdv;
-  const vIvc = cylinderVolumeM3(-180 + ivcAbdc, clearanceM3, sweptM3, COEFF.ROD_RATIO);
+  const rodRatio = derived.rodRatio ?? COEFF.ROD_RATIO;
+  const vIvc = cylinderVolumeM3(-180 + ivcAbdc, clearanceM3, sweptM3, rodRatio);
   const overlapDeg = Math.max(0, (cam?.overlapDeg ?? (derived.overlapDeg || 0)) + intakeAdv + exhaustRet);
 
   const residualFrac = residualFraction({
@@ -812,16 +816,20 @@ export function cycleInputsFor({
       : (fuelHeatG / 1000) * fuel.lhv * COEFF.COMBUSTION_COMPLETENESS,
     clearanceM3,
     sweptM3,
-    rodRatio: COEFF.ROD_RATIO,
+    rodRatio,
     ivcAbdc,
     burnDeg: burnDurationDeg({
-      rpm, lambda, residualFrac, boreFlameFactor: derived.boreFlameFactor,
+      rpm, lambda, residualFrac, boreFlameFactor: derived.boreFlameFactor, baseDeg: derived.burnBaseDeg,
     }),
+    // This engine's own chamber and rings, where it states them (partSpec.js).
+    ...(derived.chamberWallK ? { wallK: derived.chamberWallK } : {}),
+    ...(derived.blowbyPerBarS ? { blowbyPerBarS: derived.blowbyPerBarS } : {}),
+    ...(derived.flameDevDeg ? { flameDevDeg: derived.flameDevDeg } : {}),
     // Nitrous comes apart into N₂ and O₂ (2 N₂O → 2 N₂ + O₂: a third of the product
     // moles are oxygen, against air's 21%), so the oxidant the flame sees is richer in
     // O₂ and the kernel forms faster. Carried only when nitrous is in the cylinder, so
     // every other cycle's inputs are exactly what they were.
-    ...(n2oG > 0 ? { flameDevDeg: flameDevelopmentDeg(airChargeG, n2oG) } : {}),
+    ...(n2oG > 0 ? { flameDevDeg: flameDevelopmentDeg(airChargeG, n2oG, derived.flameDevDeg) } : {}),
     octaneNumber: octaneIndex(fuel, trappedK, trappedPa, rpm),
     lambda,
     // The products' own gamma at this mixture (burnedGammaShift): exactly the constant at

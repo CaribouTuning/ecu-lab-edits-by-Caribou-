@@ -105,6 +105,7 @@ function springText(cfg, d, hd, factory, stockRate) {
 
 /**
  * @typedef {object} EngineDerived
+ * @property {number} [rodRatio] rod length over crank radius, where the engine states its rod
  * @property {number} displacementL
  * @property {number} ratio
  * @property {string} character
@@ -249,7 +250,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
     ...BOTTOM_END_OPTS.map((o) => ({ id: o.id, label: o.label.split(' (')[0].replace(' pistons and rods', '') })),
   ];
   const bottomEndLimit = engineDerived.bottomEnd;
-  const pistonAtRedline = pistonMotion(engineConfig.stroke, engineDerived.redline);
+  const pistonAtRedline = pistonMotion(engineConfig.stroke, engineDerived.redline, engineDerived.rodRatio);
   const pastBottomEnd = engineDerived.redline > bottomEndLimit.ratedRpm;
   const chooseBottomEnd = (id) => setCfg(id === 'factory'
     ? { bottomEnd: undefined, bottomEndRatedRpm: factoryRatedRpm }

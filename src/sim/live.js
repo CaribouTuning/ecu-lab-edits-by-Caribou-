@@ -200,7 +200,7 @@ export function liveStep(st, dt, input, cfg) {
     ? frictionTorqueNm(Math.max(s.rpm, 0), derived.displacementL, pt ? pt.map : BARO_KPA, 0, derived)
     : 0;
   const netNm = crankNm + starterNm - crankingDrag - (s.running ? input.load : 0);
-  const alpha = netNm / ENGINE_INERTIA;
+  const alpha = netNm / (derived.crankInertiaKgm2 ?? ENGINE_INERTIA);
   s.omega = Math.max(0, s.omega + alpha * dt);
   s.rpm = s.omega * 60 / (2 * Math.PI);
   if (!s.running && !s.cranking) s.rpm = Math.max(0, s.rpm - 900 * dt);

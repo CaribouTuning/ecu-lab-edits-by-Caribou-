@@ -247,7 +247,7 @@ export const hotMix = (kpa, ref) => (kpa >= ref
  */
 export function bankGeometry({ derived, n, W, deckY, bottomY, margin = 34 }) {
   const bore = derived?.bore ?? 90; const stroke = derived?.stroke ?? 86;
-  const r = stroke / 2; const l = r * COEFF.ROD_RATIO;
+  const r = stroke / 2; const l = r * (derived?.rodRatio ?? COEFF.ROD_RATIO);
   const area = (Math.PI * bore * bore) / 4; const clear = ((area * stroke) / Math.max(1.5, (derived?.compression ?? 10) - 1)) / area;
   const comp = bore * 0.3;
   const pitch = (W - 2 * margin) / n;
@@ -275,7 +275,7 @@ export function CylinderStrip({ bank, d, R, derived, W, y0, sparkD, burnedAt, la
   const n = bank.length; const margin = 26;
   const pitch = (W - 2 * margin) / n;
   const bore = derived?.bore ?? 90; const stroke = derived?.stroke ?? 86;
-  const r = stroke / 2; const l = r * COEFF.ROD_RATIO;
+  const r = stroke / 2; const l = r * (derived?.rodRatio ?? COEFF.ROD_RATIO);
   const clear = stroke / Math.max(1.5, (derived?.compression ?? 10) - 1);
   const comp = bore * 0.3;
   const bw = Math.min(pitch * 0.5, 44); const k = bw / bore;

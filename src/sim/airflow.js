@@ -4,6 +4,7 @@ import { AMBIENT_K, BARO_KPA, GAMMA_AIR, GASOLINE_STOICH, KPA_PER_BAR, PSI_TO_KP
 import { COEFF } from './coefficients.js';
 import { CYL_COUNT, STOCK_EXHAUST_DIA_IN } from './hardware.js';
 import { CAM_BASE_DURATION, deriveEngine, intakeValveAreaRatio } from './engine.js';
+import { partFiguresOf } from './partSpec.js';
 import { clamp } from './math.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
 import { turbineBackPressureKpa } from './turbo.js';
@@ -51,7 +52,8 @@ export function computeHardwareVE(cfg, mods, hw = {}, axes = null) {
  * @returns {number} runner length, m
  */
 function tunedRunnerM(base, tuneRpm, derived = null, cyl = null) {
-  const key = `${COEFF.BREATH_VALVE_CD}|${cyl}|${base.boreM}|${base.strokeM}|${base.compression}|${base.intakeValveM}|${base.intakeValves}|${base.events.ivc}|${base.events.ivo}|${base.events.evo}|${base.events.evc}|${base.runnerAreaM2}|${base.runnerReflection}|${base.intakePortAreaM2}|${Math.round(tuneRpm)}`;
+  const key = `${COEFF.BREATH_VALVE_CD}|${cyl}|${base.boreM}|${base.strokeM}|${base.compression}|${base.intakeValveM}|${base.intakeValves}|${base.events.ivc}|${base.events.ivo}|${base.events.evo}|${base.events.evc}|${base.runnerAreaM2}|${base.runnerReflection}|${base.intakePortAreaM2}|${Math.round(tuneRpm)}`
+    + (base.parts ? `|${base.parts}` : '');
   const hit = RUNNER_CACHE.get(key);
   if (hit != null) return hit;
   // The length whose filling peaks at the speed it is tuned for, the peak found between
@@ -172,16 +174,17 @@ export function breathingGeometry(cfg, phase = {}) {
   const throat = intakeValves * (Math.PI / 4) * (COEFF.BREATH_THROAT_SHARE * intakeValveM) ** 2;
   const runnerAreaM2 = throat * COEFF.BREATH_RUNNER_AREA_SHARE;
   // The plenum's face where a runner opens into it: the side of a cube of its volume.
-  const plenumAreaM2 = (deriveEngine(cfg).displacementL * 1e-3 * COEFF.BREATH_PLENUM_VOLUME_SHARE) ** (2 / 3);
+  const own = partFiguresOf(cfg);
+  const plenumAreaM2 = (own.plenumL ? own.plenumL * 1e-3 : deriveEngine(cfg).displacementL * 1e-3 * COEFF.BREATH_PLENUM_VOLUME_SHARE) ** (2 / 3);
   const cardLsa = cfg.lsaDeg ?? (cfg.iclDeg != null ? 180 + ivcAbdc + (phase.intakeCamAdvanceDeg ?? 0) - camDuration / 2 : null);
   const base = {
-    boreM: cfg.bore / 1000, strokeM: cfg.stroke / 1000, compression: cfg.compression, rodRatio: COEFF.ROD_RATIO,
+    boreM: cfg.bore / 1000, strokeM: cfg.stroke / 1000, compression: cfg.compression, rodRatio: own.rodRatio ?? COEFF.ROD_RATIO,
     intakeValves, intakeValveM, exhaustValves, exhaustValveM, liftPerDia: COEFF.BREATH_LIFT_PER_DIA,
     runnerAreaM2, runnerLengthM: 0.35, runnerReflection: reflectionCoefficient(plenumAreaM2 / runnerAreaM2),
     // The exhaust primaries: a cast manifold's short ones, or long-tube headers' (phase.headers).
     // Headers bought to a length and a tube size carry them: the primary is an acoustic line,
     // its length the wave's round trip and its bore the wave's strength for a given flow.
-    exhaustPrimaryM: phase.headers ? (cfg.headerPrimaryMm ? cfg.headerPrimaryMm / 1000 : COEFF.EXH_PRIMARY_HEADERS_M) : COEFF.EXH_PRIMARY_MANIFOLD_M,
+    exhaustPrimaryM: phase.headers ? (cfg.headerPrimaryMm ? cfg.headerPrimaryMm / 1000 : COEFF.EXH_PRIMARY_HEADERS_M) : own.manifoldPrimaryMm ? own.manifoldPrimaryMm / 1000 : COEFF.EXH_PRIMARY_MANIFOLD_M,
     exhaustPrimaryAreaM2: phase.headers && cfg.headerPrimaryIdMm
       ? (Math.PI / 4) * (cfg.headerPrimaryIdMm / 1000) ** 2
       : exhaustValves * (Math.PI / 4) * (COEFF.BREATH_THROAT_SHARE * exhaustValveM) ** 2 * COEFF.EXH_PRIMARY_AREA_SHARE,
@@ -207,6 +210,9 @@ export function breathingGeometry(cfg, phase = {}) {
       lsaDeg: cardLsa != null ? cardLsa - (phase.intakeCamAdvanceDeg ?? 0) / 2 : null,
     }),
   };
+  if (own.chamberWallK) base.wallK = own.chamberWallK;
+  // What tells two engines' tuned runners apart when only a stated part differs.
+  if (Object.keys(own).length) base.parts = JSON.stringify(own);
   if (cfg.intakeLiftMm) base.intakeLiftM = intakeLiftM;
   if (cfg.exhaustLiftMm) base.exhaustLiftM = exhaustLiftM;
   // The exhaust port the same way as the intake's, from its own flow-bench figure.

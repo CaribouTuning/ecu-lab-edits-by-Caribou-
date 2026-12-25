@@ -11,12 +11,13 @@ const DEG = Math.PI / 180;
  * Throttle bore for an engine, m: sized, as production throttle bodies are, so the plate wide
  * open costs only a few kPa at the engine's greatest airflow (its redline at 100% VE, sea
  * level).
- * @param {{displacementL: number, redline?: number, whole?: any}} derived
+ * @param {{displacementL: number, redline?: number, throttleBoreMm?: number, whole?: any}} derived
  * @returns {number}
  */
 export function throttleBoreM(derived) {
   // With cylinders shut (deactivation.js) the body is still the whole engine's.
   if (derived.whole) return throttleBoreM(derived.whole);
+  if (derived.throttleBoreMm) return derived.throttleBoreMm / 1000;
   const rho = (BARO_KPA * 1000) / (R_AIR * 298);
   const maxFlow = (derived.displacementL / 1000) * rho * ((derived.redline ?? 7000) / 120);
   const area = maxFlow / (COEFF.THROTTLE_CD * Math.sqrt(2 * rho * COEFF.THROTTLE_SIZING_DROP_KPA * 1000));

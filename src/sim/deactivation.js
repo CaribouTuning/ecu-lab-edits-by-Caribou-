@@ -112,7 +112,7 @@ export function deacFrictionPa(rpm, firing, loadKpa) {
   const area = (Math.PI / 4) * (whole.bore / 1000) ** 2;
   const spring = gasSpringMepPa({
     rpm, boreM: whole.bore / 1000, strokeM: whole.displacementL / 1000 / whole.cyl / area,
-    compression: whole.compression, rodRatio: COEFF.ROD_RATIO,
+    compression: whole.compression, rodRatio: whole.rodRatio ?? COEFF.ROD_RATIO, wallK: whole.chamberWallK,
   });
   const rub = (kpa) => rubbingFmepPa(rpm, whole.springPa || 0, whole, kpa);
   return (share * rub(loadKpa) + (1 - share) * (rub(spring.bottomPa / 1000) + spring.mepPa)) / share;

@@ -1281,7 +1281,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
         configuration: engineConfig.configuration,
         pipeDiaIn: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia, gasTempK: drive.gasTempK,
         headers: Boolean(mods.headers), turboFitted: Boolean(turboOn),
-        evoAtdc: evoAtdcDeg(engineDerived.exhaustCamDuration, engineDerived.camDuration),
+        evoAtdc: evoAtdcDeg(engineDerived.exhaustCamDuration, engineDerived.camDuration), rodRatio: engineDerived.rodRatio,
       }), { deac: engineConfig.deac }, onLive || onDyno ? engineDerived.cyl - (point?.cylinders ?? engineDerived.cyl) : 0),
       rpm,
       configuration: engineConfig.configuration,

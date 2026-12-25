@@ -506,7 +506,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // over what the engine swallows per second: about a fifth of a second at idle, a few
     // hundredths at high speed. That lag is why an idle controller with too much gain
     // hunts, and why a tip-in reaches the cylinders a few cycles after the throttle.
-    const fillTau = E.PLENUM_TO_DISPLACEMENT * 120 / Math.max(300, s.rpm) * (derived.displacementL / D.displacementL);
+    const fillTau = (derived.plenumL ? derived.plenumL / derived.displacementL : E.PLENUM_TO_DISPLACEMENT) * 120 / Math.max(300, s.rpm) * (derived.displacementL / D.displacementL);
     e.manifold = e.manifold == null ? loadSteady : e.manifold + (loadSteady - e.manifold) * clamp(dt / fillTau, 0, 1);
     const loadKpa = e.manifold;
 
@@ -808,7 +808,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   }
 
   // ---- ROTATIONAL DYNAMICS.
-  const inertia = E.INERTIA_BASE + E.INERTIA_PER_L * derived.displacementL;
+  const inertia = derived.crankInertiaKgm2 ?? E.INERTIA_BASE + E.INERTIA_PER_L * derived.displacementL;
   const starterNm = s.cranking ? E.STARTER_STALL_NM * clamp(1 - s.rpm / E.STARTER_FREE_RPM, 0, 1) : 0;
   const crankDrag = s.cranking
     ? ((derived.displacementL / 1000) * (E.CRANKING_FMEP_PA + (pt ? (BARO_KPA - pt.map) * 1000 : 0))) / (4 * Math.PI)

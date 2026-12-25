@@ -101,6 +101,7 @@ export function valveEvents({ ivcAbdc, durationDeg, exhaustDurationDeg = duratio
  * @property {number} strokeM
  * @property {number} compression static compression ratio
  * @property {number} rodRatio rod length / crank radius
+ * @property {number} [wallK] cylinder wall temperature; absent, `WALL_TEMP_K`
  * @property {number} intakeValves per cylinder
  * @property {number} intakeValveM head diameter, m
  * @property {number} exhaustValves per cylinder
@@ -204,7 +205,7 @@ export function gasExchange(g, op) {
   const rhoPlenum = pPlenum / (R_AIR * intakeK);
   const boreArea = (Math.PI / 4) * g.boreM * g.boreM;
   const meanPistonSpeed = 2 * g.strokeM * (rpm / 60);
-  const wallK = COEFF.WALL_TEMP_K;
+  const wallK = g.wallK ?? COEFF.WALL_TEMP_K;
 
   // Start: the exhaust valve opening, the cylinder at the pressure the expansion stroke has
   // left (the cycle's own ratio to the intake pressure, turbo.js `exhaustPulsePressureKpa`)

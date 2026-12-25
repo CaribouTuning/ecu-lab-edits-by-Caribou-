@@ -1517,7 +1517,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       derived: kit ? { ...derived, evapInCylinder: kit.evapInCylinder } : derived,
       ...(small ? { cam: small.cam } : stateAt ? { cam: stateAt(rpm, kpa).cam } : camAt ? { cam: camOf(camAt, rpm, kpa) } : {}),
     });
-    return { safe: knockLimitedSpark(cyc) - FACTORY_KNOCK_MARGIN_DEG, mbt: mbtFromBurn(cyc.burnDeg) };
+    return { safe: knockLimitedSpark(cyc) - FACTORY_KNOCK_MARGIN_DEG, mbt: mbtFromBurn(cyc.burnDeg, cyc.flameDevDeg) };
   };
   // A FACTORY BOOST TARGET NEVER ASKS FOR PRESSURE ITS SPARK TABLE CANNOT PROTECT. Where
   // even the most retard the table can hold is past the knock limit at the published boost

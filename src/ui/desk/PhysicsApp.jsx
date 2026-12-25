@@ -427,7 +427,7 @@ export function PhysicsApp({ points, derived, fuel, spec, ve = null, veAxes = nu
         <section className={`${styles.physPanel} ${styles.physWide}`} aria-label="The engine running">
           <h3 className={styles.panelTitle}>The engine in action: one cylinder at {p.rpm} RPM, {f(p.map, 0)} kPa</h3>
           {fourStroke && gx
-            ? <EngineCutaway bore={bore || 90} stroke={stroke || 86} cr={derived?.compression ?? 10} point={p} trace={fourStroke} gx={gx} />
+            ? <EngineCutaway bore={bore || 90} stroke={stroke || 86} cr={derived?.compression ?? 10} rodRatio={derived?.rodRatio} point={p} trace={fourStroke} gx={gx} />
             : <p className={styles.panelNote}>Working out the cycle at {p.rpm} RPM…</p>}
         </section>
           </>

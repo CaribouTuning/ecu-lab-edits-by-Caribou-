@@ -9,6 +9,7 @@
 import { SONIC_AMBIENT_MS } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { bottomEndLimit } from './bottomEnd.js';
+import { partFiguresOf } from './partSpec.js';
 import {
   CYL_COUNT, MAIN_BEARINGS, TYPICAL_INTAKE_VALVE_SHARE, hasBalanceShafts, intakeValvesFor,
 } from './hardware.js';
@@ -294,6 +295,17 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [mainJournalMm] crankshaft main journal diameter, mm; absent means
  *   estimated from the bore (see crankGeometry in friction.js)
  * @property {number} [rodJournalMm] connecting rod journal diameter, mm
+ * @property {number} [rodLengthMm] connecting rod, centre to centre, mm. This and the parts below
+ *   (partSpec.js) run on the figure every engine shares where absent
+ * @property {number} [crankInertiaKgm2] crank, flywheel and damper inertia
+ * @property {number} [chamberWallK] cylinder wall temperature, hot, K
+ * @property {number} [blowbyPerBarS] ring blowby, share of the charge per bar per second
+ * @property {number} [burnBaseDeg] burn duration at the reference speed and bore, degrees
+ * @property {number} [flameDevDeg] spark to a self-sustaining flame, degrees
+ * @property {number} [plenumL] intake plenum volume, L
+ * @property {number} [manifoldPrimaryMm] the factory exhaust manifold's primary length, mm
+ * @property {number} [throttleBoreMm] throttle bore, mm
+ * @property {Record<string, 'published'|'measured'|'estimated'>} [partSources] where each came from
  * @property {'modern'|'older'} [frictionLevel] the engine's friction technology (see
  *   FRICTION_LEVEL_OPTS); absent means modern
  */
@@ -347,6 +359,10 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number|null} mainJournalMm main journal diameter, mm; null means the bore's typical share
  * @property {number|null} rodJournalMm rod journal diameter, mm; null means the bore's typical share
  * @property {'modern'|'older'} frictionLevel the engine's friction technology (friction.js)
+ * @property {number} [rodRatio] rod length over crank radius, where the engine states its rod
+ * @property {number} [crankInertiaKgm2] @property {number} [chamberWallK]
+ * @property {number} [blowbyPerBarS] @property {number} [burnBaseDeg] @property {number} [flameDevDeg]
+ * @property {number} [plenumL] @property {number} [manifoldPrimaryMm] @property {number} [throttleBoreMm]
  */
 
 /**
@@ -481,5 +497,7 @@ export function deriveEngine(cfg) {
     mainBearings: MAIN_BEARINGS[cfg.configuration],
     mainJournalMm: cfg.mainJournalMm ?? null, rodJournalMm: cfg.rodJournalMm ?? null,
     frictionLevel: cfg.frictionLevel === 'older' ? 'older' : 'modern',
+    // The parts this engine states its own figures for (partSpec.js): none, nothing added.
+    ...partFiguresOf(cfg),
   };
 }

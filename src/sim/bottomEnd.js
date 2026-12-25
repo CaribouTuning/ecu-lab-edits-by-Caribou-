@@ -72,10 +72,11 @@ export function bottomEndLimit(cfg) {
  *
  * @param {number} strokeMm
  * @param {number} rpm
+ * @param {number} [rodRatio] rod length over crank radius
  * @returns {{meanSpeedMs: number, peakAccelMs2: number}}
  */
-export function pistonMotion(strokeMm, rpm) {
+export function pistonMotion(strokeMm, rpm, rodRatio = COEFF.ROD_RATIO) {
   const r = strokeMm / 2000;
   const omega = (rpm * 2 * Math.PI) / 60;
-  return { meanSpeedMs: meanPistonSpeedMs(strokeMm, rpm), peakAccelMs2: r * omega * omega * (1 + 1 / COEFF.ROD_RATIO) };
+  return { meanSpeedMs: meanPistonSpeedMs(strokeMm, rpm), peakAccelMs2: r * omega * omega * (1 + 1 / rodRatio) };
 }
