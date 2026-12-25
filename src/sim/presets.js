@@ -21,6 +21,7 @@ import {
   VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineWithCount, factoryCompressorIdx,
   compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
+import { blowerCurve } from './blowerPreview.js';
 import { BARO_KPA, HP_TO_W, INJ_DEADTIME_MS, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { GAME_LAYOUT, engineLayout, fitsGameGrid, layoutById, readEcuTable, readTable } from './layouts.js';
@@ -1396,7 +1397,7 @@ function hardwareFor(preset) {
  */
 export function presetLayout(preset, depth = {}) {
   const redline = preset.engine.redline ?? 7000;
-  const peakMapKpa = peakMapKpaOf({ turboOn: preset.induction.turboOn, boostCurve: preset.induction.boost });
+  const peakMapKpa = peakMapKpaOf({ turboOn: preset.induction.turboOn, boostCurve: preset.induction.boost, blowerPeakPsi: preset.induction.blowerPeakPsi ?? 0 });
   // An engine with factory cam phasers fills by where its cam sits, which its schedule moves
   // 20-30 degrees between the game grid's load rows: the air bends between them faster than
   // the straight lines its ECU reads, and no VE on those breakpoints fits every throttle (a
@@ -1487,7 +1488,10 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // Boost actually present at a cell, read off the MAP the cell is indexed by rather than
   // off the preset's boost curve keyed by RPM: a generated table has to be a valid,
   // self-consistent surface at every pressure, whatever this curve reaches at this speed.
-  const boostAt = (kpa) => (preset.induction.turboOn && kpa > BARO_KPA ? Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA) : 0);
+  // A supercharger's boost is read the same way: `forced` is either one.
+  const blowerPsi = preset.induction.turboOn ? 0 : preset.induction.blowerPeakPsi ?? 0;
+  const forced = !!preset.induction.turboOn || blowerPsi > 0;
+  const boostAt = (kpa) => (forced && kpa > BARO_KPA ? Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA) : 0);
 
   // A turbo (or a bigger intake) changes the airflow profile across the MAF, so at a
   // scalar of 1 the ECU under-reads true air by this factor — see `mafErrorFactor` in
@@ -1543,8 +1547,8 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // The engine's own factory fuel strategy (factoryFuel.js, with its sources): lambda 1 where
   // the ECU runs closed loop, enrichment ramping in with load to a full-load target that
   // varies with speed. The fuel table below is written from it, and a port kit staged on it.
-  const fuelPlan = fuelStrategyFor(preset.fuelPlanId ?? preset.id, !!preset.induction.turboOn);
-  const fuelAfrAt = (rpm, kpa) => 14.7 * factoryLambda(fuelPlan, rpm, kpa, !!preset.induction.turboOn, BARO_KPA);
+  const fuelPlan = fuelStrategyFor(preset.fuelPlanId ?? preset.id, forced);
+  const fuelAfrAt = (rpm, kpa) => 14.7 * factoryLambda(fuelPlan, rpm, kpa, forced, BARO_KPA);
   // A port kit's share of the fuel at a cell, staged as the ECU stages it: the share this
   // calibration's table asks for, unless the pulse that makes for the fuel the cell wants
   // is under the kit's minimum opening. Then, and without a kit, null.
@@ -1696,9 +1700,9 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // the excess comes out of the cell reaching up into pressure it does not have to carry.
   // Asked at the preset's PEAK boost at every speed: a factory table has to be a valid
   // surface at every pressure, not only the ones this curve reaches at this speed.
-  const peakBoostCurve = CURVE_RPM.map(() => Math.max(0, ...preset.induction.boost));
+  const peakBoostCurve = CURVE_RPM.map(() => Math.max(0, blowerPsi, ...preset.induction.boost));
   T.rpm.forEach((rpm, ci) => {
-    const reachKpa = reachableKpa({ turboOn: preset.induction.turboOn, boostCurve: peakBoostCurve, rpm });
+    const reachKpa = reachableKpa({ turboOn: forced, boostCurve: peakBoostCurve, rpm });
     const reach = loadOf(T, rpm, reachKpa);
     for (let ri = 1; ri < T.load.length; ri += 1) {
       const span = T.load[ri - 1] - T.load[ri];
@@ -1715,7 +1719,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // A naturally aspirated factory map ends at full throttle. Its maker never ran it in boost,
   // so its cells past what the engine can reach hold its full-throttle values, which is what
   // its ECU reads there anyway: past its last breakpoint it reads that row.
-  if (!preset.induction.turboOn) {
+  if (!forced) {
     const plateau = (table, axes) => axes.rpm.forEach((rpm, ci) => {
       const reach = loadOf(axes, rpm, reachableKpa({ turboOn: false, boostCurve: peakBoostCurve, rpm }));
       const atReach = readTable(table, axes, rpm, reach);
@@ -2218,6 +2222,9 @@ export function baseMapFor(build, layout = null) {
     induction: {
       turboOn: build.turboOn, turbineIdx: build.turbineIdx, turbineCount: build.turbineCount ?? 1,
       compressorIdx: build.compressorIdx, boost: build.boostCurve,
+      // A supercharger is no turbo with a target: its boost is what the drive ratio and the
+      // engine's own airflow make. The map needs its rows, its heat and boost's fuel all the same.
+      ...(build.blowerId ? { blowerPeakPsi: Math.max(0, ...blowerCurve(/** @type {any} */ (build), tankFuel(/** @type {any} */ (build))).map((p) => p.boostPsi)) } : {}),
     },
     parts: { injectorIdx: build.injIdx, exhaustDiaIdx: build.exhaustDiaIdx, octaneIdx: build.octaneIdx },
     mods: { intake: !!build.mods?.intake, exhaust: !!build.mods?.exhaust, headers: !!build.mods?.headers, intercooler: !!build.mods?.intercooler },

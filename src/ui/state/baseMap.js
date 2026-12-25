@@ -113,7 +113,7 @@ export function ownEngineBaseMap(build, layoutChoice = null) {
   const asCreated = f
     ? { turboOn: !!f.turboOn, turbineIdx: f.turbineIdx, turbineCount: f.turbineCount ?? 1, compressorIdx: f.compressorIdx, boostCurve: f.boostCurve }
     : { turboOn: false, boostCurve: build.boostCurve.map(() => 0) };
-  const m = baseMapFor(/** @type {any} */ ({ ...build, ...asCreated }), layoutChoice && layoutChoice !== 'game' ? layoutFor(build, layoutChoice) : null);
+  const m = baseMapFor(/** @type {any} */ ({ ...build, ...asCreated, blowerId: null }), layoutChoice && layoutChoice !== 'game' ? layoutFor(build, layoutChoice) : null);
   const derived = deriveEngine(build.engineConfig);
   const gate = ecuHardwareOf(build).gate;
   return {
