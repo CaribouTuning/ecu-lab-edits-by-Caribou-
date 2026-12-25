@@ -260,6 +260,10 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [runnerMm] intake runner length, mm, where the engine sets its own
  * @property {{camDuration: number, exhaustCamDuration?: number}} [manifoldCam] the cam the intake
  *   runners were tuned with; the current cam where absent (a save from before it existed)
+ * @property {{prespoolRpm: number, changeoverRpm: number}} [sequential] twin turbos that take turns (hardware.js, `SequentialTurbos`)
+ * @property {number} [throttles] individual throttles: how many (throttle.js, `equivalentOpening`); absent, one body
+ * @property {number} [throttleMm] each one's bore, mm
+ * @property {'belt'|'chain'} [timingDrive] what turns the cams, for the pictures: no physics reads it
  * @property {{cylinders: number[], firingOrder: number[]}} [deac] cylinders its ECU can shut (deactivation.js)
  * @property {import('./lift.js').LiftConfig} [lift] variable intake valve lift (lift.js), where the engine has it
  * @property {number} [intakePhaserDeg] the intake phaser's range, crank degrees of advance
@@ -300,6 +304,8 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} DerivedEngine
+ * @property {number} [throttles] individual throttles, where the engine has them
+ * @property {number} [throttleMm] each one's bore, mm
  * @property {any} [whole] the whole engine, when some of its cylinders are shut (deactivation.js)
  * @property {number} cyl cylinder count
  * @property {number} displacementL total displacement, litres
@@ -475,6 +481,7 @@ export function deriveEngine(cfg) {
     // Only with a cam card's lift, so an engine without one derives what it always did.
     ...(camLift ? { camLift } : {}),
     ...(cfg.lift?.type === 'continuous' ? { variableLift: true } : {}),
+    ...(cfg.throttles > 1 ? { throttles: cfg.throttles, throttleMm: cfg.throttleMm } : {}),
     balanceShaftFrac, redline,
     configuration: cfg.configuration, valvetrain, valvesPerCyl, follower,
     intakeValves: valves.intakeValves, intakeValveMm: valves.intakeValveMm, valveAreaRatio: valves.ratio,

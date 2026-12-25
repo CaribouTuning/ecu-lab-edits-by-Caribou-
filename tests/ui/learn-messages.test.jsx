@@ -36,7 +36,7 @@ describe('the Learn app', () => {
       unmount();
     }
     // Every numbered article, and the symbol key.
-    expect(seen.size).toBe(48);
+    expect(seen.size).toBe(49);
   });
 
   it('turns to the next page, and the last page has no next', () => {

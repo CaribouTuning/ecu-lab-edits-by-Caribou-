@@ -31,7 +31,8 @@ import { BARO_KPA, GAMMA_EXP, PSI_TO_KPA, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { clamp } from './math.js';
 import { solveBlower } from './blower.js';
-import { throttledMapKpa } from './throttle.js';
+import { equivalentOpening, throttledMapKpa } from './throttle.js';
+import { compressorInUse, turbineInUse } from './hardware.js';
 import { exhaustSystemDropKpa } from './breathing.js';
 import { compressorMap } from './compressorMap.js';
 import { INDUCTION_REF_EXHAUST_K } from './thermo.js';
@@ -169,18 +170,21 @@ export function achievableBoostPsi({
  *   choke: boolean, mapMargin: number, blower?: ReturnType<typeof solveBlower>}}
  */
 export function solveInduction({
-  rpm, loadKpa, turboOn, boostTargetPsi, turbine, compressor,
+  rpm, loadKpa, turboOn, boostTargetPsi, turbine: turbinesFitted, compressor: compressorsFitted,
   veAt, derived, intakeKAt, lambda, exhaustK, baroKpa = BARO_KPA, targetIsFinal = false,
   blower = null, blowerRatio = 1, intakeKAtEff = null, throttle = null, exhaust = null,
 }) {
   const throttleFrac = clamp(loadKpa / BARO_KPA, 0, 1);
+  // Sequential turbos: what the exhaust and the air go through at this speed.
+  const turbine = turbineInUse(turbinesFitted, rpm);
+  const compressor = compressorInUse(compressorsFitted, rpm);
   // With the throttle body given, the opening's manifold pressure is solved from the plate's
   // flow against what the engine draws at this speed (throttle.js), upstream of any
   // compressor.
   const sweptPerCylM3 = (derived.displacementL / derived.cyl) / 1000;
   const throttledKpa = throttle
     ? throttledMapKpa({
-      throttleFrac, boreM: throttle.boreM, coldAirIntake: !!throttle.coldAirIntake, baroKpa, inletK: intakeKAt(0),
+      throttleFrac: equivalentOpening(throttleFrac, derived), boreM: throttle.boreM, coldAirIntake: !!throttle.coldAirIntake, baroKpa, inletK: intakeKAt(0),
       engineFlowAt: (m) => (veAt(m) / 100) * sweptPerCylM3 * ((m * 1000) / (R_AIR * intakeKAt(0))) * derived.cyl * (rpm / 120),
     })
     : baroKpa === BARO_KPA ? Math.min(loadKpa, BARO_KPA) : throttleFrac * baroKpa;

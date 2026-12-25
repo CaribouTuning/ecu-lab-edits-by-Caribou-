@@ -5,7 +5,7 @@
  */
 
 import {
-  COMPRESSOR_OPTS, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, compressorWithCount, blowerOf, deriveEngine, dynoConditions, ecuHardwareOf, layoutById, scheduledVeAt, tankFuel, turbineWithCount, veTruthByPhaseFor, injectorLabel, stockInjectorIdx,
+  EXHAUST_DIA_OPTS, INJECTOR_OPTS, turbosFitted, blowerOf, deriveEngine, dynoConditions, ecuHardwareOf, layoutById, scheduledVeAt, tankFuel, veTruthByPhaseFor, injectorLabel, stockInjectorIdx,
 } from '../../sim/index.js';
 
 /** @typedef {import('./initialState.js').StoreState} StoreState */
@@ -19,12 +19,12 @@ import {
 export function pullInputs(state) {
   const { build, tune, session } = state;
   const {
-    engineConfig, mods, turboOn, boostCurve, injIdx, mafScalar, turbineIdx, turbineCount,
-    compressorIdx, exhaustDiaIdx, ecuInjectorCc, blowerRatio, nitrous,
+    engineConfig, mods, turboOn, boostCurve, injIdx, mafScalar,
+    exhaustDiaIdx, ecuInjectorCc, blowerRatio, nitrous,
   } = build;
   const fuel = tankFuel(build);
   const derived = deriveEngine(engineConfig);
-  const turbine = turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount);
+  const { turbine, compressor } = turbosFitted(build, tune.ecu);
   const blower = blowerOf(build);
   const hwForVe = {
     turboOn, turbine: turboOn ? turbine : null, exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia, fuel,
@@ -42,7 +42,7 @@ export function pullInputs(state) {
     loadKpa: session.loadKpa, ve: tune.ve, veTruth, timing: tune.timing, afr: tune.afr, turboOn, boostCurve,
     octaneBonus: fuel.bonus, octaneLabel: fuel.label, fuel, injectorCc: INJECTOR_OPTS[injIdx].cc, ecuInjectorCc,
     injectorLabel: injectorLabel(injIdx, stockInjectorIdx(build)), mods, mafScalar, derived, turbine,
-    compressor: compressorWithCount(COMPRESSOR_OPTS[compressorIdx], turbineCount), ecu,
+    compressor, ecu,
     exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia,
     ...(blower ? { blower, blowerRatio } : {}), ...(nitrous ? { nitrous } : {}),
     layout: tune.layout ? layoutById(tune.layout) : null,

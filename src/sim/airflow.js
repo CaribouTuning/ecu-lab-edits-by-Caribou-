@@ -2,7 +2,7 @@
 
 import { AMBIENT_K, BARO_KPA, GAMMA_AIR, GASOLINE_STOICH, KPA_PER_BAR, PSI_TO_KPA, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
-import { CYL_COUNT, STOCK_EXHAUST_DIA_IN } from './hardware.js';
+import { CYL_COUNT, STOCK_EXHAUST_DIA_IN, turbineInUse } from './hardware.js';
 import { CAM_BASE_DURATION, deriveEngine, intakeValveAreaRatio } from './engine.js';
 import { clamp } from './math.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
@@ -253,7 +253,7 @@ export function hardwareVeAt(cfg, mods, hw = {}) {
   // The same engine's breathing is asked for by its factory calibration, its VE truth, the
   // advisor and every pull: one grid per engine, kept, so no cell is solved twice.
   const { bottomEndRatedRpm: _rated, bottomEnd: _parts, ...breathed } = cfg;
-  const key = JSON.stringify([breathed, !!mods.headers, !!mods.intercooler, turboOn, turbine?.effectiveAreaM2 ?? null,
+  const key = JSON.stringify([breathed, !!mods.headers, !!mods.intercooler, turboOn, turbine?.effectiveAreaM2 ?? null, turbine?.sequential ?? null,
     exhaustDia, fuel?.stoich ?? null, intakeCamAdvanceDeg, exhaustCamRetardDeg, COEFF.BREATH_VALVE_CD]);
   const kept = VE_READERS.get(key);
   if (kept) { VE_READERS.delete(key); VE_READERS.set(key, kept); return kept; }
@@ -360,7 +360,7 @@ function solveBreathingNode(g, { rpm, mapKpa, cyl, mods, turboOn, turbine, pipeD
     // The pipe runs cooler than the manifold: the gas has given up heat on the way.
     const system = exhaustSystemDropKpa({ flowKgS: exhKgS, exhaustK: tex - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn, mods });
     emp = turboOn && turbine
-      ? turbineBackPressureKpa(exhKgS, tex, turbine.effectiveAreaM2) + system
+      ? turbineBackPressureKpa(exhKgS, tex, turbineInUse(turbine, rpm).effectiveAreaM2) + system
       : BARO_KPA + system;
   }
   // The open period's work beyond the manifold pressures' difference, which the torque side
@@ -388,7 +388,7 @@ const LIFT_KEY = { ri: 64 * 64, pi: 64 * 64 * 64, xi: 64 * 64 * 64 * 16, loss: 2
 export function liftVeAt(cfg, mods, hw = {}) {
   const { turboOn = false, turbine = null, exhaustDia = null, fuel = null } = hw;
   const { bottomEndRatedRpm: _rated, bottomEnd: _parts, ...breathed } = cfg;
-  const key = JSON.stringify(['lift', breathed, !!mods.headers, !!mods.intercooler, !!mods.exhaust, mods.catalyst ?? null, turboOn, turbine?.effectiveAreaM2 ?? null, exhaustDia, fuel?.stoich ?? null]);
+  const key = JSON.stringify(['lift', breathed, !!mods.headers, !!mods.intercooler, !!mods.exhaust, mods.catalyst ?? null, turboOn, turbine?.effectiveAreaM2 ?? null, turbine?.sequential ?? null, exhaustDia, fuel?.stoich ?? null]);
   const kept = VE_READERS.get(key);
   if (kept) { VE_READERS.delete(key); VE_READERS.set(key, kept); return kept; }
   const cache = VE_SEEDS.get(key) ?? new Map();
@@ -575,7 +575,7 @@ export function gasExchangeTrace(cfg, mods, hw, rpm, mapKpa) {
     r = gasExchange(g, { rpm, plenumKpa: mapKpa, intakeK, exhaustKpa: emp, exhaustK: tex, runnerWaves: r?.runnerWaves, trace: i === 2 });
     exhKgS = r.freshKg * cyl * (rpm / 120) * (1 + 1 / (stoich * COEFF.VE_BACKPRESSURE_LAMBDA_REF));
     const system = exhaustSystemDropKpa({ flowKgS: exhKgS, exhaustK: tex - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn, mods });
-    emp = turboOn && turbine ? turbineBackPressureKpa(exhKgS, tex, turbine.effectiveAreaM2) + system : BARO_KPA + system;
+    emp = turboOn && turbine ? turbineBackPressureKpa(exhKgS, tex, turbineInUse(turbine, rpm).effectiveAreaM2) + system : BARO_KPA + system;
   }
   // The same loss as exhaustSystemDropKpa, part by part, at the flow just found.
   const part = (k) => exhaustSystemDropKpa({ flowKgS: exhKgS, exhaustK: tex - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn, mods: {} }) * (k / partK0);
@@ -608,7 +608,7 @@ export function gasExchangeTrace(cfg, mods, hw, rpm, mapKpa) {
       manifold: part(mods.headers ? COEFF.EXH_K_HEADERS : COEFF.EXH_K_MANIFOLD),
       catalyst: part(COEFF.EXH_K_CATALYST * catalystLossShare(mods.catalyst)),
       catback: part(mods.exhaust ? COEFF.EXH_K_CATBACK_FREE : COEFF.EXH_K_CATBACK),
-      turbine: turboOn && turbine ? turbineBackPressureKpa(exhKgS, tex, turbine.effectiveAreaM2) - BARO_KPA : 0,
+      turbine: turboOn && turbine ? turbineBackPressureKpa(exhKgS, tex, turbineInUse(turbine, rpm).effectiveAreaM2) - BARO_KPA : 0,
     },
     // The exhaust pipe's gas as that loss prices it (all of the flow, through the one pipe), and
     // the catalyst's honeycomb: the Physics page shows the working of both.

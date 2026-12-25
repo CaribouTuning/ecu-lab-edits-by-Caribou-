@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import {
-  COMPRESSOR_OPTS, DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, compressorWithCount, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbineWithCount, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, EXHAUST_DIA_OPTS, INJECTOR_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbosFitted, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -385,14 +385,12 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // The turbine as actually fitted, count included. EVERY consumer below reads this
   // rather than indexing TURBINE_OPTS directly, so a twin-turbo preset cannot be
   // simulated as a single housing.
-  const turbine = useMemo(
-    () => turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount),
-    [turbineIdx, turbineCount],
-  );
-  // One compressor per turbo: a twin-turbo engine has two, side by side.
-  const compressor = useMemo(
-    () => compressorWithCount(COMPRESSOR_OPTS[compressorIdx], turbineCount),
-    [compressorIdx, turbineCount],
+  // One compressor per turbo: a twin-turbo engine has two, side by side, or one after the other
+  // where the ECU runs them in sequence.
+  const sequence = tune.ecu?.sequential;
+  const { turbine, compressor } = useMemo(
+    () => turbosFitted({ turbineIdx, compressorIdx, turbineCount, engineConfig }, { sequential: sequence }),
+    [turbineIdx, compressorIdx, turbineCount, engineConfig, sequence],
   );
 
   // A supercharger, if one is fitted instead of a turbo, and what it will make across the
