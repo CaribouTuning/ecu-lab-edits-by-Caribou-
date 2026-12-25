@@ -70,6 +70,8 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
     live.current.damageDirty = true;
     live.current.nextDirty = true;
     let idle = 0;
+    // Pictures drawn since the shop came to rest behind a page.
+    let still = 0;
 
     // ---- the faces the page's controls are laid on ---- Each is an ordinary page element
     // laid FLAT over where its face is on screen: placed and sized from the face's projected
@@ -151,7 +153,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         const l = live.current;
         fit();
         // The next step's station shows itself: its screen a little brighter than the rest.
-        if (l.nextDirty) { l.nextDirty = false; shop.hover(l.next); shop.mark(l.next); }
+        if (l.nextDirty) { l.nextDirty = false; still = 0; shop.hover(l.next); shop.mark(l.next); }
         // Behind a page the shop is dimmed and still, and walked up to the dyno or the stand
         // nothing moves until it runs: draw it a few times a second, not sixty, so the
         // page's own numbers have the machine to themselves.
@@ -162,6 +164,11 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         // Wholly behind an app (a phone's app fills its screen): nothing of it shows, so it is
         // not drawn at all until it is uncovered (or the camera is still on its way).
         if (l.covered && !shop.moving()) return false;
+        // Behind a page or the laptop nothing in it moves: a few pictures once the camera has stopped, and
+        // then none, so the page (Physics draws engines of its own) has the graphics to itself.
+        const behind = l.mode === 'page' || l.mode === 'desk';
+        if (!behind || shop.moving() || l.specDirty || l.carsDirty || l.damageDirty) still = 0;
+        else if (still >= 3) return false;
         const busy = scene && (shop.moving() || shop.busy() || l.damageDirty || l.specDirty
           || (l.mode === 'dyno' && l.dynoRpm > 0) || (l.mode === 'stand' && l.rpm > 0));
         // While it runs, thirty frames a second is plenty for a turning engine or wheels,
@@ -172,6 +179,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
           dt = idle;
           idle = 0;
         }
+        if (behind) still += 1;
         if (l.specDirty) { l.specDirty = false; shop.setEngine(l.spec); }
         if (l.carsDirty) { l.carsDirty = false; shop.setCars(l.cars ?? { dyno: {}, lift: {} }); }
         if (l.damageDirty) {
