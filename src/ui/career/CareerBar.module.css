@@ -27,6 +27,7 @@
 }
 
 .row > .tag { margin-left: var(--sp-lg); }
+.row > .title { padding-left: var(--sp-lg); }
 
 .title { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { flex-shrink: 0; transition: transform 0.15s ease; }
