@@ -133,7 +133,8 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
 
   Check: *Road & Track* put a stock 1993 Supra Turbo on a chassis dyno at 275 hp at the wheels; the
   app's pull reads 285. The 2JZ's peak is 500 RPM late and the RB26's 400 early: both curves are flat
-  there. The 2JZ-GTE's sequential turbos and the RB26's six throttles are in [realism.md](realism.md).
+  there. Their spark at peak power, 27.3° and 26.4°, is about a degree past the 26° the other turbo
+  engines are held to; no stock spark map was found to check it against. The 2JZ-GTE's sequential turbos and the RB26's six throttles are in [realism.md](realism.md).
 - **Two-step cam lobes** (`src/sim/ecu/lobes.js`): the RS 3's short exhaust lobe and changeover come
   from Audi's programme; at a light cruise the model saves about 5% of fuel on it. The 9A2's small
   intake lobe has Porsche's 3.6 mm lift, timing from the 9A1 read second-hand, and an estimated
