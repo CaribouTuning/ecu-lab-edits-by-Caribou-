@@ -39,6 +39,27 @@ export function throttleAreaM2(frac, boreM) {
 }
 
 /**
+ * INDIVIDUAL THROTTLES (`throttles` of them, `throttleMm` across): the opening of one ordinary
+ * body for this engine that would leave the same open area. Six small plates add up to far more
+ * area than one body has, so the engine gets its air early in the pedal. Past the ordinary body's
+ * full area the ducts ahead of the plates set the flow, so it stops at wide open. An engine with
+ * one body gets its own opening back.
+ * @param {number} frac opening, 0 closed to 1 wide open
+ * @param {{displacementL: number, redline?: number, throttles?: number, throttleMm?: number}} derived
+ * @returns {number}
+ */
+export function equivalentOpening(frac, derived) {
+  const { throttles, throttleMm } = derived;
+  if (!throttles || !throttleMm || frac <= 0) return frac;
+  const ratio = (throttles * (throttleMm / 1000) ** 2) / throttleBoreM(derived) ** 2;
+  // The share of a round plate's bore open at this angle (`throttleAreaM2`), and its inverse.
+  const psi0 = COEFF.THROTTLE_CLOSED_DEG * DEG;
+  const open = 1 - Math.cos(psi0 + clamp(frac, 0, 1) * (90 * DEG - psi0)) / Math.cos(psi0);
+  const psi = Math.acos(clamp((1 - Math.min(1, open * ratio)) * Math.cos(psi0), 0, 1));
+  return clamp((psi - psi0) / (90 * DEG - psi0), 0, 1);
+}
+
+/**
  * Pressure lost in the intake duct and filter ahead of the throttle, kPa: a loss coefficient
  * on the duct's dynamic pressure, the duct taken at the throttle's bore. A cold air intake's
  * freer path has the smaller coefficient.

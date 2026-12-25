@@ -21,7 +21,7 @@ import { blowerOf } from './blower.js';
 import { defaultEcuCalibration, setCal } from './ecu/calibration.js';
 import { dynoConditions, ecuHardwareOf, intakeCamAt, scheduledVeAt, tankFuel, veTruthByPhaseFor } from './ecu/context.js';
 import { deriveEngine } from './engine.js';
-import { COMPRESSOR_OPTS, EXHAUST_DIA_OPTS, INJECTOR_OPTS, TURBINE_OPTS, injectorLabel, compressorWithCount, turbineWithCount } from './hardware.js';
+import { EXHAUST_DIA_OPTS, INJECTOR_OPTS, injectorLabel, turbosFitted } from './hardware.js';
 import { clone2D } from './math.js';
 import { applyPreset, presetById, stockInjectorIdx } from './presets.js';
 import { dutyPreviewRpm, injectorDutyPreview, mafErrorFactor, simulateSweep } from './sweep.js';
@@ -69,8 +69,10 @@ export function buildRig({ preset, build: patch = {}, cal: calPatch = {}, env, f
     ethanolPct: p?.ethanolPct ?? 0,
     ...patch,
   };
-  const turbine = turbineWithCount(TURBINE_OPTS[build.turbineIdx], build.turbineCount);
-  const compressor = compressorWithCount(COMPRESSOR_OPTS[build.compressorIdx], build.turbineCount);
+  const derived = deriveEngine(build.engineConfig);
+  let cal = p?.ecu ?? defaultEcuCalibration({ derived, gate: ecuHardwareOf(build).gate });
+  for (const [k, v] of Object.entries(calPatch)) cal = setCal(cal, k, v);
+  const { turbine, compressor } = turbosFitted(build, cal);
   const fuel = tankFuel(build);
   const hwForVe = {
     turboOn: build.turboOn, turbine: build.turboOn ? turbine : null,
@@ -78,10 +80,7 @@ export function buildRig({ preset, build: patch = {}, cal: calPatch = {}, env, f
     peakBoostPsi: build.turboOn ? Math.max(...build.boostCurve) : 0,
     supercharged: !!blowerOf(build),
   };
-  const derived = deriveEngine(build.engineConfig);
   const hw = { ...ecuHardwareOf(build), veTruthByPhase: veTruthByPhaseFor(build.engineConfig, build.mods, hwForVe) };
-  let cal = p?.ecu ?? defaultEcuCalibration({ derived, gate: hw.gate });
-  for (const [k, v] of Object.entries(calPatch)) cal = setCal(cal, k, v);
   // The engine's breathing with its cam where the calibration holds it, as the app has it.
   const veTruth = scheduledVeAt(build.engineConfig, build.mods, hwForVe, cal.vvt);
   const camAt = intakeCamAt(build.engineConfig, cal.vvt);

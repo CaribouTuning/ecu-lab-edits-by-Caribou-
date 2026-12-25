@@ -362,6 +362,17 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>Try it:</b> pick the Audi 4.0 TFSI on BUILD, start LIVE and add the Cylinders firing channel to the log. Hold a light, steady pedal for a few seconds, watch the count and the manifold pressure, and listen to the exhaust. Then switch on the fault and read the code.
       </Article>
 
+      <Article g="ecu" title="48. Two turbos that take turns, and six throttles">
+        <b className={styles.em}>In short:</b> the Supra&apos;s 2JZ-GTE uses one small turbo at low speed and two at high speed. The Skyline&apos;s RB26DETT runs both of its turbos all the time and has a throttle for each cylinder.
+        <br /><br /><b className={styles.em}>Why take turns.</b> A turbo needs exhaust to spin it. At low speed there is not much, and sharing it between two turbos makes both slow. So below about 4,000 RPM valves shut the second turbo off, and all six cylinders blow through the first. Half the spinning weight gets all the exhaust, and boost builds about twice as fast.
+        <br /><br /><b className={styles.em}>Why not stay on one.</b> One small turbine is a small hole. As the revs rise, exhaust backs up behind it and pushes against the pistons, and soon it cannot hold boost at all. Bring in the second turbo and the back-pressure drops at once, so torque steps up.
+        <br /><br /><b className={styles.em}>The change.</b> From about 3,500 RPM a small bypass valve lets some exhaust through the second turbo, so its wheel is already turning when it joins. Then the two main valves open.
+        <br /><br /><b className={styles.em}>What a tuner changes.</b> TUNE → BOOST has the speed where the second turbo joins. Too late, and the Pull Log says the engine is still on one turbo with boost falling away. Set it to 0 and both run all the time, which owners call true twin: simpler, and slower to build boost. After a change, correct the VE table from a log.
+        <br /><br /><b className={styles.em}>Six throttles.</b> The RB26 has six 45 mm plates, one just ahead of each cylinder. Together they open far more area than one throttle, so a light press lets in a lot of air. There is also little space between plate and valve to fill, so the engine answers fast. At full throttle they change almost nothing.
+        <br /><br /><b className={styles.em}>Try it:</b> pick the 2JZ-GTE, pull, and look for the torque step at 4,000 RPM. Set the second turbo to join at 5,500 and pull again. Then start LIVE, add the Turbos making boost channel to the log, and rev through the change.
+        <br /><br /><b className={styles.em}>What the app leaves out.</b> Toyota&apos;s ECU also looks at the throttle; here only engine speed decides. The short dip in boost at the change is not modelled, so the step you see is cleaner than the car&apos;s. How much the bypass valve flows is an estimate.
+      </Article>
+
       <Article g="ecu" title="31. Protections, limiters, launch and map switching">
         <b className={styles.em}>In short:</b> protections are the ECU saving the engine from a problem. When one trips, fix the problem; do not switch the protection off.
         <br /><br /><b className={styles.em}>Protections</b> watch what the ECU measures: lean mixture under boost, hot exhaust (it adds fuel to cool it), heavy knock, injectors nearly flat out, low oil or fuel pressure, overheating. The Pull Log names any that stepped in.

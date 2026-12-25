@@ -19,6 +19,7 @@
 import {
   COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS, TURBINE_OPTS,
   VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineWithCount, factoryCompressorIdx,
+  compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
 import { BARO_KPA, HP_TO_W, INJ_DEADTIME_MS, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
@@ -1213,6 +1214,111 @@ export const ENGINE_PRESETS = [
     parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
+  // ---------------------------------------------------------------------------------
+  // THE JAPANESE STRAIGHT SIXES, both 1990s: iron blocks, port injection, 8.5:1, two small turbos.
+  //
+  // Cams: both makers quote a duration with no checking height. HKS's card for its RB26 cam gives
+  // both (280 degrees advertised, 244 at 1 mm of valve lift, 10.2 mm; hks-power.co.jp, 2202-RN139),
+  // and through the model's lift curve its 280 is read at 0.2 mm. The stock figures are converted to
+  // 0.050 inch at that same height.
+  {
+    id: 'rb26dett',
+    name: 'Nissan RB26DETT (Skyline GT-R)',
+    manufacturer: 'Nissan',
+    years: '1999-2002',
+    blurb: 'The R34 Skyline GT-R\'s 2.6 litre straight six: short stroke, six throttles, two ceramic turbos side by side and an 8000 RPM redline. Nissan printed 276 hp because Japan\'s makers had agreed to print no more. Stock engines measure about 316, and that is what this one makes.',
+    factory: {
+      // THE POWER IS NOT NISSAN'S PRINTED FIGURE. Nissan rated it 280 PS (276 hp) @ 6800, the most the
+      // Japanese makers' agreement let any of them print. Late engines are put at 320 PS (316 hp) at
+      // the same speed (Wikipedia, 'Nissan RB engine'), and owners' stock cars test near 320
+      // (jalopnik.com, 'I Took My Nissan Skyline GT-R To A Dyno'). Torque was not capped: 392 N m
+      // (289 lb-ft) @ 4400 is Nissan's own R34 figure.
+      crankHp: 316, crankHpRpm: 6800,
+      crankTq: 289, crankTqRpm: 4400,
+      displacementL: 2.57,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'I6',
+      // 86.0 x 73.7 mm, 2568 cc, 8.5:1, iron block, aluminium head (Nissan).
+      bore: 86, stroke: 73.7,
+      compression: 8.5,
+      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'port',
+      // DOHC, four valves, solid buckets with the shim underneath. Standard valves 34.6 / 30.15 mm
+      // (Manley, Ferrea and Supertech all list them as standard size). No flow-bench figure for the
+      // stock head was found that states its test, so the ports are the model's usual ones.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', intakeValveMm: 34.6, exhaustValveMm: 30.15,
+      // Cams: 240 / 236 degrees, 8.58 / 8.28 mm at the cam, centred 117 / 121 degrees on the R34
+      // (Tomei's factory camshaft table). At the valve less its 0.45 / 0.38 mm clearance. 196 / 192
+      // at 0.050 inch (above). No cam phaser.
+      camDuration: 196, exhaustCamDuration: 192, intakeLiftMm: 8.13, exhaustLiftMm: 7.9,
+      iclDeg: 117, lsaDeg: 119, springRate: 60, vvt: 'none',
+      // SIX THROTTLES, 45 mm each (gtrusablog.com, 'ITB vs single throttle').
+      throttles: 6, throttleMm: 45,
+      timingDrive: 'belt', // Wikipedia, 'Nissan RB engine'
+      redline: 8000,
+    },
+    induction: {
+      // Two T28-type turbos in parallel, three cylinders each. The wastegates hold about 10 psi
+      // (Wikipedia, 'Nissan RB engine'); owners quote 0.8 to 1.0 bar. How it falls away past 5000 is
+      // not published: FITTED, to put the power at 6800 where it was measured.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('rb26'),
+      turbineCount: 2,
+      boost: [0, 2, 6, 10, 10, 9, 7.8, 6.2],
+    },
+    // 444 cc low-impedance injectors behind a resistor pack.
+    parts: { plugGapMm: 0.8, injectorIdx: 1, exhaustDiaIdx: 2, octaneIdx: 1 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: '2jz-gte',
+    name: 'Toyota 2JZ-GTE (Supra Turbo)',
+    manufacturer: 'Toyota',
+    years: '1993-1998',
+    blurb: 'The US Supra Turbo\'s 3.0 litre straight six: square, iron and famous for taking far more power than it left with. Its two turbos take turns. One feeds the whole engine low down, and the second joins at 4000 RPM. This is the US engine, without VVT-i.',
+    factory: {
+      // US: 320 hp @ 5600, 315 lb-ft @ 4000 (Toyota; motorreviewer.com, supercars.net). The Japanese
+      // engine was printed at 280 PS, with smaller cams and injectors, and took VVT-i in 1997.
+      crankHp: 320, crankHpRpm: 5600,
+      crankTq: 315, crankTqRpm: 4000,
+      displacementL: 3.0,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'I6',
+      // 86.0 x 86.0 mm, 2997 cc, 8.5:1, iron block, aluminium head (Toyota).
+      bore: 86, stroke: 86,
+      compression: 8.5,
+      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'port',
+      // DOHC, four valves, solid buckets with the shim on top. 33.5 / 29.0 mm (motorreviewer.com).
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', intakeValveMm: 33.5, exhaustValveMm: 29,
+      // The US cams: 233 / 236 degrees, 8.25 / 8.4 mm (Wikipedia, 'Toyota JZ engine'); Toyota's manual
+      // has the exhaust lobe 0.2 mm taller, which agrees. 191 / 194 at 0.050 inch (above). Where
+      // they are centred is not published: the model's own, an ESTIMATE.
+      camDuration: 191, exhaustCamDuration: 194, intakeLiftMm: 8.25, exhaustLiftMm: 8.4,
+      // Ports: the middle of six owners' flow-bench tests of stock heads, 28 inches of water at 0.4
+      // inch (supramania.com, 'Supra Head Flow'): 207-246 and 138-154 cfm.
+      intakePortCfm: 226, exhaustPortCfm: 151,
+      springRate: 60, vvt: 'none',
+      // SEQUENTIAL TURBOS. The bypass opens from about 3500 RPM and the second turbo joins at about
+      // 4000 (owners' and tuners' write-ups: mkivsupra.net, clublexus.com; they range from 3500 to
+      // 4500). Toyota's manual (RM502U) shows the four valves and does not print the speeds.
+      sequential: { prespoolRpm: 3500, changeoverRpm: 4000 },
+      timingDrive: 'belt', // Toyota RM502U
+      redline: 6800,
+    },
+    induction: {
+      // 8.8-10.8 psi past 5600 RPM (Toyota RM502U, 'Inspect turbocharging pressure'): the low end,
+      // because the model fills a little better per psi than the real engine. Below that, FITTED.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('ct12b'),
+      turbineCount: 2,
+      boost: [0, 4, 9, 9, 9, 8.8, 8.8, 8.8],
+    },
+    // The 2.5 inch pipe stands for the car's own with its catalysts, and is FITTED to the rating.
+    // 550 cc. Toyota's own bench test, 111-141 cc in 15 seconds at 2.5 bar, is 550 at 3 bar.
+    parts: { plugGapMm: 1.1, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
 ];
 
 /**
@@ -1224,7 +1330,7 @@ export const ENGINE_PRESETS = [
 export function presetTurbine(preset) {
   const { turboOn, turbineIdx, turbineCount = 1 } = preset.induction;
   if (!turboOn) return null;
-  return turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount);
+  return withSequence(turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount), sequenceOf(preset.engine, null, turbineCount));
 }
 
 /**
@@ -1235,7 +1341,7 @@ export function presetTurbine(preset) {
  */
 export function presetCompressor(preset) {
   const { compressorIdx, turbineCount = 1 } = preset.induction;
-  return compressorWithCount(COMPRESSOR_OPTS[compressorIdx], turbineCount);
+  return withSequence(compressorWithCount(COMPRESSOR_OPTS[compressorIdx], turbineCount), sequenceOf(preset.engine, null, turbineCount));
 }
 
 /**
@@ -1501,7 +1607,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const empKpa = induction ? induction.empKpa : exhaustManifoldKpa({
       turboOn: preset.induction.turboOn, exhaustFlowKgS, turbine,
       exhaustK: exhaustTempK({ chargeIndex: chargeIndexOf(veActual, mapKpa), lambda }),
-      pipeDiaIn: EXHAUST_DIA_OPTS[preset.parts.exhaustDiaIdx]?.dia ?? 3.0, mods: preset.mods,
+      pipeDiaIn: EXHAUST_DIA_OPTS[preset.parts.exhaustDiaIdx]?.dia ?? 3.0, mods: preset.mods, rpm,
     });
     // The generator asks the physics the same question the running ECU asks — how much
     // spark will this cylinder take — by solving the same cycle. Burnable mass releases
@@ -1535,7 +1641,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const mapKpa = BARO_KPA + p * PSI_TO_KPA;
     const chargeK = chargeTempK(p, preset.mods.intercooler);
     const flowKgS = (veAt(rpm, mapKpa) / 100) * (derived.displacementL / 1000) * ((mapKpa * 1000) / (R_AIR * chargeK)) * (rpm / 120);
-    return compressorMap(compressor, flowKgS, mapKpa / BARO_KPA).surge;
+    return compressorMap(compressorInUse(compressor, rpm), flowKgS, mapKpa / BARO_KPA).surge;
   };
   const boost = preset.induction.boost.map((psi, i) => {
     if (!preset.induction.turboOn || psi <= 0) return psi;
@@ -1627,6 +1733,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // took boost out, the calibration is generated again at the limited curve (once — the
   // limit is already met there), so RESET, which starts from that curve, gives it back.
   if (deacCylinders(preset.engine)) ecu.deac = deacCalibration();
+  if (preset.engine.sequential) ecu.sequential = { ...preset.engine.sequential };
   if (preset.engine.lift?.type === 'steps') {
     ecu.vvt.lobes = lobeCalibration(preset, hw, ecu.vvt, (rpm, kpa, small) => { const c = cellAt(rpm, kpa, small); return Math.min(c.safe, c.mbt); },
       (rpm, kpa) => readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa)));

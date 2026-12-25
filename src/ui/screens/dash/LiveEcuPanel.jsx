@@ -41,6 +41,7 @@ export function LiveEcuPanel() {
   const blowerFitted = !build.turboOn && !!build.blowerId;
   const portKitFitted = !!ecuHardwareOf(build).portKit;
   const vvelFitted = !!ecuHardwareOf(build).vvel;
+  const sequentialFitted = !!ecuHardwareOf(build).sequential;
   const deacFitted = !!ecuHardwareOf(build).deac;
   const lobesFitted = !!ecuHardwareOf(build).lobes;
   const live = /** @type {Record<string, any>} */ (session.live);
@@ -127,7 +128,7 @@ export function LiveEcuPanel() {
         <button type="button" className={styles.chip} onClick={exportCsv} disabled={!e?.log?.length}>Export CSV</button>
       </div>
       <div className={styles.channels} role="group" aria-label="Logged channels shown">
-        {LOG_CHANNELS.filter((c) => c.id !== 't' && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
+        {LOG_CHANNELS.filter((c) => c.id !== 't' && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (!c.sequential || sequentialFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
           <button key={c.id} type="button" className={styles.channel} aria-pressed={channels.includes(c.id)} onClick={() => toggleChannel(c.id)}>{c.label}</button>
         ))}
       </div>

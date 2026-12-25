@@ -61,6 +61,8 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 | Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5500 | 0.796 | 20.6° | 0.482 | 10.6 | 737 | 85 | 17.3 |
 | Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 519 hp / 504 lb-ft | 6800 / 6800 | 0.843 | 32.3° | 0.467 | 10.4 | 748 | 71 | 13.8 |
 | Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5600 | 0.798 | 16.6° | 0.481 | 10.6 | 752 | 92 | 22.1 |
+| Nissan RB26DETT (R34 GT-R) | 316 hp measured (276 printed) / 289 lb-ft | 314 hp / 298 lb-ft | 6800 / 6400 | 0.764 | 27.3° | 0.511 | 10.5 | 749 | 87 | 19.7 |
+| Toyota 2JZ-GTE (US Supra Turbo) | 320 hp / 315 lb-ft | 335 hp / 333 lb-ft | 5600 / 6100 | 0.770 | 26.4° | 0.516 | 10.3 | 759 | 79 | 18.9 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
@@ -115,6 +117,23 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   psi. The RS 3's exhaust cam is held 40° retarded, near the end of its published 42° range, by an
   estimated schedule. It reaches its rated torque by about 2100 RPM, where Audi rates it from 1700. The M156 is the E 63's 507 hp version: on its stock cams the model makes
   that, not the 451 hp Mercedes held the C 63 to.
+- **The Japanese straight sixes.** Neither has a factory torque limit: their computers steered boost
+  only, so the torque is the physics' own, 3% and 6% over.
+
+  | | RB26DETT (R34, 1999-2002) | 2JZ-GTE (US, 1993-1998, no VVT-i) |
+  |---|---|---|
+  | Power it is set against | 316 hp, what stock engines are reported to make. Nissan printed 276, the ceiling Japan's makers had agreed | Toyota's US rating. The Japanese engine was printed at 280 PS, on smaller cams and injectors |
+  | Cams | Tomei's table of factory cams: durations, lift and centres | Durations and lift published; centres an **estimate** |
+  | Duration at 0.050 in | **estimate**: 240° / 236° read at 0.2 mm of lift, the height at which HKS's advertised and 1 mm figures for its RB26 cam agree | **estimate**, the same way, from 233° / 236° |
+  | Ports | **estimate**: no bench figure that states its test was found | the middle of six owners' bench tests at 28 inches |
+  | Valve springs | **estimate** (the app's usual) | Toyota's manual, open load worked out from it |
+  | Compressor | 39.6 mm inducer, read second-hand | 37 mm, measured on the Japanese CT20; the US CT12B taken as the same, an **estimate** |
+  | Boost | about 10 psi published; the fall past 5000 RPM **fitted** | 8.8 psi, the bottom of Toyota's 8.8-10.8; the shape below 5600 and the exhaust pipe **fitted** |
+  | Full-throttle mixture | owners' logs, held at 11.2:1 | owners' logs, 11.0-11.3:1 |
+
+  Check: *Road & Track* put a stock 1993 Supra Turbo on a chassis dyno at 275 hp at the wheels; the
+  app's pull reads 285. The 2JZ's peak is 500 RPM late and the RB26's 400 early: both curves are flat
+  there. The 2JZ-GTE's sequential turbos and the RB26's six throttles are in [realism.md](realism.md).
 - **Two-step cam lobes** (`src/sim/ecu/lobes.js`): the RS 3's short exhaust lobe and changeover come
   from Audi's programme; at a light cruise the model saves about 5% of fuel on it. The 9A2's small
   intake lobe has Porsche's 3.6 mm lift, timing from the 9A1 read second-hand, and an estimated

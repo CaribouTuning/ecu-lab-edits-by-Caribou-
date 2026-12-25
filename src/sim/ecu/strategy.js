@@ -20,7 +20,7 @@ import { pointWear } from '../damage.js';
 import { throttleBoreM } from '../throttle.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from '../constants.js';
 import { trappedAirGrams } from '../cycle.js';
-import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount } from '../hardware.js';
+import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount, turbosOnline } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
 import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
@@ -777,6 +777,7 @@ function settle({ cal, hw: whole, cond, tables, rpm, loadKpa, throttlePct, gear 
   });
   const { pt, resolved, trims } = settledTrims(run, (p) => sensedLambdaOf(p, cal, hw, cond), cal.fuel);
   if (hasDeac(whole.cfg, cal)) pt.cylinders = hw.derived.cyl;
+  if (hw.turboOn && hw.turbine?.sequential) pt.turbos = turbosOnline(hw.turbine, rpm);
   if (solved.cam?.lift != null && hasLobes(whole.cfg, cal.vvt)) pt.lobe = solved.cam.lift + 1;
   if (deac?.short) pt.deacShort = true;
   return { pt, resolved, solved, trims };

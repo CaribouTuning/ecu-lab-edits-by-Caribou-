@@ -4,6 +4,7 @@
  */
 
 import { clamp } from './math.js';
+import { COEFF } from './coefficients.js';
 
 /**
  * Cylinder count per configuration.
@@ -286,6 +287,75 @@ export function turbineWithCount(base, count = 1) {
 }
 
 /**
+ * SEQUENTIAL TURBOS: two equal turbos that take turns (Toyota's 2JZ-GTE).
+ *
+ * Low down, valves shut the second turbo off and the whole engine's exhaust goes through one
+ * turbine. Before the change a small bypass valve lets some exhaust through the second one, so
+ * its wheel is already turning: that gas makes no boost, which is the dip a driver feels. At
+ * the changeover both valves open and the two run side by side, as any twin does.
+ *
+ * @typedef {object} SequentialTurbos
+ * @property {number} prespoolRpm where the bypass starts to open
+ * @property {number} changeoverRpm where the second turbo joins; 0 runs both from idle
+ */
+
+/**
+ * A pair of turbos with the sequence that brings the second one in, if the engine has one.
+ * @param {object} engineConfig its `sequential` is the factory sequence
+ * @param {{sequential?: SequentialTurbos}|null|undefined} cal the ECU's calibration, which sets it
+ * @param {number} count how many turbos are fitted: one alone has no sequence
+ * @returns {SequentialTurbos|null}
+ */
+export function sequenceOf(engineConfig, cal, count) {
+  if (!engineConfig?.sequential || count !== 2) return null;
+  const s = { ...engineConfig.sequential, ...(cal?.sequential ?? {}) };
+  return s.changeoverRpm > 0 ? { prespoolRpm: Math.min(s.prespoolRpm, s.changeoverRpm), changeoverRpm: s.changeoverRpm } : null;
+}
+
+/**
+ * The turbine or the compressor (both turbos counted) with the sequence it runs, so every
+ * consumer that is handed it can ask what is in use at a speed. Without one, the object itself.
+ * @template T
+ * @param {T} pair @param {SequentialTurbos|null} sequence
+ * @returns {T}
+ */
+export const withSequence = (pair, sequence) => (pair && sequence ? { ...pair, sequential: sequence } : pair);
+
+/** Whether a build has a pair of turbos and the valves to run them in sequence. @param {any} build */
+export const isSequential = (build) => !!build?.engineConfig?.sequential && (build.turbineCount ?? 1) === 2;
+
+/** Turbos making boost at a speed: 1 or 2 on a sequential pair, null on any other engine.
+ * @param {any} hw @param {number} rpm */
+export const turbosOnline = (hw, rpm) => (hw?.sequential ? (rpm < hw.sequential.changeoverRpm ? 1 : 2) : null);
+
+/**
+ * The turbine the exhaust meets at this speed. On one turbo it is half the pair's area. While
+ * the second is spun up the bypass adds area, and the first turbine keeps its share of the flow:
+ * the work the rest does goes into the second shaft, not into boost. One wheel is half the mass
+ * for the same exhaust to spin up, so LIVE's boost builds twice as fast.
+ * @template T
+ * @param {T} turbine @param {number|null} [rpm]
+ * @returns {T}
+ */
+export function turbineInUse(turbine, rpm = null) {
+  const t = /** @type {any} */ (turbine);
+  if (!t?.sequential || rpm == null || turbosOnline(t, rpm) === 2) return turbine;
+  const { prespoolRpm, changeoverRpm } = t.sequential;
+  const bypass = COEFF.SEQ_BYPASS_AREA_SHARE * clamp((rpm - prespoolRpm) / Math.max(1, changeoverRpm - prespoolRpm), 0, 1);
+  return { ...t, effectiveAreaM2: (t.effectiveAreaM2 / 2) * (1 + bypass), turbineEff: t.turbineEff / (1 + bypass), inertiaScale: t.inertiaScale / 2 };
+}
+
+/** The compressor the air goes through at this speed: one of a sequential pair, or both.
+ * @template T
+ * @param {T} compressor @param {number|null} [rpm]
+ * @returns {T} */
+export function compressorInUse(compressor, rpm = null) {
+  const c = /** @type {any} */ (compressor);
+  if (!c?.sequential || rpm == null || turbosOnline(c, rpm) === 2) return compressor;
+  return compressorWithCount(c, 0.5);
+}
+
+/**
  * `n` compressors of one size, side by side, as a twin-turbo engine has them: each turbo
  * carries its own compressor, and in parallel they pass `n` times the air at the same
  * pressure ratio. So every flow on the map scales — the island's centre, the surge line
@@ -303,6 +373,21 @@ export function compressorWithCount(base, count = 1) {
     pkFlowKgS: base.pkFlowKgS * count,
     chokeFlowKgS: base.chokeFlowKgS * count,
     surgeSlope: base.surgeSlope * count,
+  };
+}
+
+/**
+ * The turbos on a build, both counted, with the sequence its ECU runs them in: what the app, the
+ * career, the tests and the bot all solve from.
+ * @param {{turbineIdx: number, compressorIdx: number, turbineCount?: number, engineConfig: object}} build
+ * @param {any} [cal] its ECU calibration
+ */
+export function turbosFitted(build, cal = null) {
+  const count = build.turbineCount ?? 1;
+  const sequence = sequenceOf(build.engineConfig, cal, count);
+  return {
+    turbine: withSequence(turbineWithCount(TURBINE_OPTS[build.turbineIdx], count), sequence),
+    compressor: withSequence(compressorWithCount(COMPRESSOR_OPTS[build.compressorIdx], count), sequence),
   };
 }
 
@@ -405,6 +490,12 @@ export const COMPRESSOR_OPTS = [
     ['BorgWarner (991.2 Carrera, each)', '9a2', (36.5 / 35.6) ** 2, 24, 1],
     ['BorgWarner (Audi 2.5 TFSI)', 'ea855', (52.5 / 35.6) ** 2, 28, 0.87],
     ['Twin-scroll (Audi 4.0 TFSI S6, each)', 'ea824', (38.1 / 35.6) ** 2, 24, 1],
+    // The R34 Skyline GT-R's pair of ceramic T28-type Garretts: about 39.6 mm of inducer
+    // (gtrusablog.com, 'Nissan GT-R turbos'). The Supra Turbo's pair: 37 mm in, 62 mm out, measured
+    // on the Japanese CT20 (mkivsupra.net); the US CT12B's own size was not found, so the same is
+    // used, an ESTIMATE.
+    ['Garrett T28 type (RB26DETT, each)', 'rb26', (39.6 / 35.6) ** 2, 24, 1],
+    ['Toyota CT12B (2JZ-GTE, each)', 'ct12b', (37 / 35.6) ** 2, 24, 1],
   ]).map(([label, id, area, ceiling, surgeScale]) => {
     const surgeKgS = 0.034 * area * MITSUBISHI_INLET_DENSITY * surgeScale;
     const chokeKgS = 0.13 * area * MITSUBISHI_INLET_DENSITY;
@@ -536,4 +627,7 @@ export const FACTORY_SPRINGS = {
   // 204.6-235.4 N at 36.0 mm, 363.5-401.7 N at 26.7 mm: the 8.2:1 dual-AVCS engine
   // (ProDemand's specifications for the 2010 STI).
   ej257: { seatLb: 49.5, openLb: 86, travelMm: 9.3 },
+  // 186-206 N at 34.5 mm, 41.70 mm free (Toyota's 1997 Supra repair manual, RM502U): 27.2 N/mm, so
+  // 424 N at the exhaust's 8.4 mm of lift. The open load is worked out, not printed.
+  '2jz-gte': { seatLb: 44.1, openLb: 95.4, travelMm: 8.4 },
 };

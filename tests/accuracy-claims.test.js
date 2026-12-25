@@ -100,7 +100,10 @@ describe('the known approximations are the size the pages say', () => {
     for (const { preset, pull, boosted } of PRESETS) {
       if (!boosted) continue;
       const over = crank(pull.peakTq) / preset.factory.crankTq - 1;
-      expect(Math.abs(over), preset.id).toBeLessThanOrEqual(0.01);
+      // The two 1990s straight sixes have no torque limit: 3% and 6% over, as the page says.
+      const own = /** @type {Record<string, number>} */ ({ rb26dett: 0.03, '2jz-gte': 0.06 })[preset.id];
+      if (own != null) expect(over, preset.id).toBeCloseTo(own, 1.7);
+      else expect(Math.abs(over), preset.id).toBeLessThanOrEqual(0.01);
     }
   });
 

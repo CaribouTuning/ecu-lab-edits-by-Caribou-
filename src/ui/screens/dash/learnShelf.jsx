@@ -26,7 +26,7 @@ export const LEARN_PAGES = /** @type {const} */ ([
     goal: 'From cylinder pressure to wheel torque, every datalog column, and a diagnosis from the symptom.' },
   { id: 'job', name: 'A whole job', short: 'A job', icon: Wrench, articles: [13, 15, 16, 40, 42, 44, 45],
     goal: 'A tune worked start to finish, the order of work on any car, what tuning cannot fix, and what a real car adds.' },
-  { id: 'boost', name: 'Boost and adders', short: 'Boost', icon: Rocket, articles: [17, 18, 35, 36],
+  { id: 'boost', name: 'Boost and adders', short: 'Boost', icon: Rocket, articles: [17, 18, 48, 35, 36],
     goal: 'Turbos, superchargers and nitrous: what each does to the air, and what each costs.' },
   { id: 'ecu', name: 'The rest of the ECU', short: 'ECU', icon: Cpu, articles: [6, 26, 30, 31, 46, 47],
     goal: 'The whole control loop, the controllers and protections, and what you can leave alone.' },
