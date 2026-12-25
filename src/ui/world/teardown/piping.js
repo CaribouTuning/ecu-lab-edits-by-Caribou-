@@ -219,6 +219,8 @@ export function intake(p) {
       plates.push({ pos: new V3(x - 48 * S, y, 0), dir: axis, r: bodyR });
     } else plates.push({ pos: new V3(-L - 26 * S, plena[0].y, plena[0].z), dir: axis, r: bodyR });
   }
+  // The real plate where the engine gives its size.
+  if (p.cfg.throttleMm) for (const q of plates) q.r = p.cfg.throttleMm / 2;
   return { geo: join(pieces), plates, r };
 }
 

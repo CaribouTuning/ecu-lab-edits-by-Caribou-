@@ -49,7 +49,7 @@ describe('pageCommands', () => {
       'page:physics/cylinder', 'page:physics/calc', 'page:physics/wear', 'page:challenges',
     ]);
     // Tabs, their sections (LEARN's eleven pages among them), and PHYSICS's eight pages.
-    expect(list).toHaveLength(7 + 34 + 7);
+    expect(list).toHaveLength(7 + 34 + 8);
   });
 
   it('prints the tab before a section, and not before a tab', () => {
