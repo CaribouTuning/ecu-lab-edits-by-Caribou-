@@ -143,7 +143,7 @@ describe('presets grouped by manufacturer', () => {
   // literal catches what the derivation cannot, the derivation catches the drift a
   // frozen list would miss.
   it('orders groups and their contents by first appearance in ENGINE_PRESETS', () => {
-    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler', 'Subaru', 'Porsche', 'Audi', 'Mercedes-AMG']);
+    expect(S.PRESET_GROUPS.map((g) => g.manufacturer)).toEqual(['Nissan', 'BMW', 'Volkswagen', 'GM', 'Chrysler', 'Subaru', 'Porsche', 'Audi', 'Mercedes-AMG', 'Toyota']);
     const firstSeen = [];
     for (const p of S.ENGINE_PRESETS) {
       if (!firstSeen.includes(p.manufacturer)) firstSeen.push(p.manufacturer);
