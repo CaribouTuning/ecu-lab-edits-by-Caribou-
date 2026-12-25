@@ -110,4 +110,21 @@ describe('the stage governor', () => {
     }
     expect(LOOKS[LOOKS.length - 1]).toMatchObject({ mirror: false, ao: false, glow: false, shadows: false });
   });
+
+  it('keeps its resolution where the browser itself gives 30 frames a second (an iPhone in Low Power Mode)', () => {
+    const g = createGovernor();
+    // While the shop loads nothing is drawn, and the frames still come 33 ms apart.
+    for (let i = 0; i < 40; i += 1) g.frame(33.3, false);
+    for (let i = 0; i < 600; i += 1) g.frame(33.3, true);
+    expect(g.rung).toBe(0);
+    // Slower than that pace is still slow.
+    expect(feed(g, 3 * SLOW_RUN, 60)).toBeGreaterThan(0);
+  });
+
+  it('does not take a page that stutters while it loads for a slow screen', () => {
+    const g = createGovernor();
+    for (let i = 0; i < 40; i += 1) g.frame(i % 4 === 0 ? 180 : 16.7, false);
+    for (let i = 0; i <= WARMUP_FRAMES; i += 1) g.frame(16, true);
+    expect(feed(g, 2 * SLOW_RUN, 40)).toBeGreaterThan(0);
+  });
 });

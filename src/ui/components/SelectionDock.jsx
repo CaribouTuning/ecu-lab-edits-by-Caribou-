@@ -107,13 +107,14 @@ const COMMIT_KEYS = new Set([
  * @param {string} props.unit
  * @param {() => void} props.onClose
  * @param {'ve'|'timing'|'afr'} props.kind
+ * @param {Record<string, number>|null} [props.marks] cells (`row:col`) named above the table, with the number for each
  * @param {number[][]} [props.baseline] the table as loaded — what REVERT puts back and
  *   the title's "was"/"changed" compare against. Without it, neither appears
  * @param {import('../../sim/layouts.js').TableAxes} [props.axes] the table's breakpoints:
  *   the ECU Lab grid unless the tune sits on an engine computer's own
  * @returns {React.ReactElement|null}
  */
-export function SelectionDock({ data, setData, selection, min, max, decimals, unit, onClose, kind, baseline, axes = GAME_LAYOUT.ve }) {
+export function SelectionDock({ data, marks = null, setData, selection, min, max, decimals, unit, onClose, kind, baseline, axes = GAME_LAYOUT.ve }) {
   const RPM = axes.rpm;
   const lx = loadAxisText(axes.loadUnit, React.useContext(ThrottleLoadContext));
   const LOAD = axes.load.map(lx.text);
@@ -165,6 +166,9 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
   let sum = 0;
   for (let r = rect.r1; r <= rect.r2; r++) for (let c = rect.c1; c <= rect.c2; c++) sum += data[r][c];
   const current = sum / count;
+  // The cells in the selection a mark gives a number for that they do not hold yet.
+  const marked = Object.entries(marks ?? {}).map(([k, v]) => { const [r, c] = k.split(':').map(Number); return { r, c, v: Math.floor(v * 10 + 1e-6) / 10 }; })
+    .filter(({ r, c, v }) => r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2 && data[r][c] !== v);
   const changed = baseline ? changedIn(data, baseline, rect) : 0;
 
   /**
@@ -182,6 +186,12 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
   };
   const apply = (delta) => write(addRect(data, rect, delta, bounds), signed(delta));
   const scale = (pct) => write(scaleRect(data, rect, pct, bounds), `scale ${signed(pct)}%`);
+  const useMarks = () => {
+    const next = data.map((row) => [...row]);
+    for (const { r, c, v } of marked) next[r][c] = Math.min(max, Math.max(min, v));
+    setDraft(null);
+    setData(next, countLabel('marked numbers', marked.length));
+  };
   const setAbs = (v) => write(setRect(data, rect, v, bounds), `set ${Number(v.toFixed(2))}`);
   const applySet = () => {
     const v = Number(setText);
@@ -310,8 +320,9 @@ export function SelectionDock({ data, setData, selection, min, max, decimals, un
         </div>
       )}
       </div>
-      {(count > 1 || changed > 0) && (
+      {(count > 1 || changed > 0 || marked.length > 0) && (
         <div className={styles.more}>
+          {marked.length > 0 && <Button variant="ghost" size="sm" onClick={useMarks}>{marked.length === 1 ? 'Use marked number' : 'Use marked numbers'}</Button>}
           {count > 1 && <Button variant="ghost" size="sm" onClick={() => write(interpolateRect(data, rect, bounds), 'interpolate')}>Interpolate</Button>}
           {count > 1 && <Button variant="ghost" size="sm" onClick={() => write(smoothRect(data, rect, bounds), 'smooth')}>Smooth</Button>}
           {changed > 0 && <Button variant="ghost" size="sm" onClick={revert}>Revert</Button>}

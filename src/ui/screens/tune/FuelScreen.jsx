@@ -22,7 +22,8 @@ import { UndoControls } from '../../components/UndoControls.jsx';
 import { Panel } from '../../primitives/Panel.jsx';
 import { ACTIONS } from '../../state/reducer.js';
 import { useUnreached } from '../../state/reach.js';
-import { useTune } from '../../state/StoreProvider.jsx';
+import { buildSignature, useGuideStep, useTuneStartChoice } from '../../state/tuneStart.js';
+import { useBuild, useTune } from '../../state/StoreProvider.jsx';
 
 import styles from './FuelScreen.module.css';
 
@@ -38,6 +39,12 @@ import styles from './FuelScreen.module.css';
  */
 export function FuelScreen({ calAdvice, children }) {
   const [tune, dispatch] = useTune();
+  const [build] = useBuild();
+  const sig = buildSignature(build);
+  const guide = useGuideStep(sig);
+  const guiding = useTuneStartChoice(sig) === 'guided';
+  // On the guide's mixture step the table marks that step's cells, so the two never disagree.
+  const marks = advisedMarks(guiding && guide?.cells?.length ? guide.cells : calAdvice.wrongMix);
   const { afr, selection, rangeMode, baseline, diffView } = tune;
   // The breakpoints this table sits on (sim/layouts.js); see SparkScreen.jsx.
   const axes = layoutById(tune.layout).afr;
@@ -71,7 +78,7 @@ export function FuelScreen({ calAdvice, children }) {
               <SelectModeBar rangeMode={rangeMode} setRangeMode={setRangeMode} setSelection={setSelection} diffView={diffView} setDiffView={setDiffView} dims={dims} />
             </div>
             <GridOrSurface data={afr} min={10} max={18} decimals={1} unit="AFR" title="Target air-fuel ratio" commanded={{ label: 'AFR the ECU commanded', read: (p) => p.afrCommanded }} axes={axes}>
-              <TuningGrid data={afr} min={10} max={18} decimals={1} selection={selection} setSelection={setSelection} rangeMode={rangeMode} setData={setTable} baseline={baseline.afr} diffView={diffView} diffScale={1} axes={axes} untuned={tune.untuned?.afr ?? null} unreached={unreached} marks={advisedMarks(calAdvice.wrongMix)} />
+              <TuningGrid data={afr} min={10} max={18} decimals={1} selection={selection} setSelection={setSelection} rangeMode={rangeMode} setData={setTable} baseline={baseline.afr} diffView={diffView} diffScale={1} axes={axes} untuned={tune.untuned?.afr ?? null} unreached={unreached} marks={marks} />
             </GridOrSurface>
           </Panel>
           {/* The advisor reads this table: right under it, where the eye is, not after the settings. */}
@@ -89,7 +96,7 @@ export function FuelScreen({ calAdvice, children }) {
         </div>
       </div>
       <div className={styles.spacer} />
-      <SelectionDock data={afr} setData={setTable} selection={selection} min={10} max={18} decimals={1} unit=":1" onClose={() => setSelection(null)} kind="afr" baseline={baseline.afr} axes={axes} />
+      <SelectionDock data={afr} setData={setTable} selection={selection} min={10} max={18} decimals={1} unit=":1" onClose={() => setSelection(null)} kind="afr" marks={marks} baseline={baseline.afr} axes={axes} />
     </>
   );
 }

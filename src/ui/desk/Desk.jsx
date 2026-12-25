@@ -3,7 +3,7 @@
 import { read3d, write3d } from './render3d.js';
 import { Atom, Bell, BookOpen, ChevronLeft, ChevronRight, ClipboardList, Gauge, Home, MessageCircle, Search, Settings, Store, Trophy, Wrench, X } from 'lucide-react';
 import { useUnitSystem, writeUnits } from '../units.js';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { isApplePlatform } from '../commands.js';
 import { CARIBOU_FILL, CARIBOU_INK } from '../screens/caribouLogo.js';
@@ -234,6 +234,14 @@ export function Desk({
     else if (id === 'stand') onOpen('live');
     else onDesktop();
   };
+  // Another page of an app opens at its top: the window kept the last page's scroll, so a link
+  // from the week's lessons landed half-way down the next one.
+  const bodyRef = useRef(/** @type {HTMLDivElement|null} */ (null));
+  useEffect(() => {
+    const top = () => { if (bodyRef.current) bodyRef.current.scrollTop = 0; };
+    window.addEventListener('hashchange', top);
+    return () => window.removeEventListener('hashchange', top);
+  }, []);
   const open = mode === 'desktop' || mode === 'app';
   // A phone shows the station's screen full size, so the camera does not walk up to it.
   const scene = mode === 'page' && !phone ? (PAGE_SCENES[app ?? ''] ?? null) : null;
@@ -301,7 +309,7 @@ export function Desk({
             {noticesMenu}
           </header>
           {next && <NextStrip next={next} place="phone" />}
-          <div className={styles.windowBody}>{footer && <div className={styles.phoneStrip}>{footer}</div>}{children}</div>
+          <div ref={bodyRef} className={styles.windowBody}>{footer && <div className={styles.phoneStrip}>{footer}</div>}{children}</div>
         </section>
       ) : (
         <div className={styles.homeScreen}>
@@ -363,7 +371,7 @@ export function Desk({
                       </span>
                       <span className={styles.title}>{appInfo.label}</span>
                     </header>
-                    <div className={styles.windowBody}>{children}</div>
+                    <div ref={bodyRef} className={styles.windowBody}>{children}</div>
                     {footer && <footer className={styles.windowFooter}>{footer}</footer>}
                   </section>
                 ) : (

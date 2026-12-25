@@ -92,7 +92,7 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
       text: 'The game makes one for these parts and proves it on the dyno: safe, with power left for you to find.',
       onPick: () => make((m) => { dispatch(/** @type {any} */ (m.action)); choose('base'); }),
     },
-    { id: 'guided', Icon: ListChecks, name: 'Build it with the guide', text: 'The game walks you through making a safe base map; you type each cell, and each step is checked.', onPick: () => choose('guided') },
+    { id: 'guided', Icon: ListChecks, name: 'Build it with the guide', text: 'The game walks you through making a safe base map; you set the cells, and each step is checked.', onPick: () => choose('guided') },
     { id: 'advice', Icon: Wrench, name: 'Tune it yourself', text: 'Keep your tables. The pull log and the cell advisor tell you what is wrong; the rest is up to you.', onPick: () => choose('advice') },
   ];
   return (
@@ -142,16 +142,18 @@ function Entries({ items, title }) {
  * @param {{made: import('../state/safeBaseMap.js').SafeBaseMap, onClose: () => void}} props
  */
 function BaseMapResult({ made, onClose }) {
-  const [open, setOpen] = React.useState(!made.clean || !!made.noBoost);
+  const [open, setOpen] = React.useState(!made.clean || !!made.noBoost || made.parts.length > 0);
   // Safe, but at 0 psi: proven, yet it says nothing about the turbo until it has a target.
-  const tone = made.clean && !made.noBoost ? 'ok' : 'warn';
+  // Safe, but only because a part holds it back: that is not a green light to pull hard.
+  const limited = made.clean && !made.noBoost && made.parts.length > 0;
+  const tone = made.clean && !made.noBoost && !limited ? 'ok' : 'warn';
   return (
     <section className={styles.bar} data-testid="tune-start-result" data-tone={tone} aria-label="Safe base map">
       <div className={styles.barRow}>
         <span className={styles.dot} aria-hidden="true" />
         <span className={styles.barText}>
-          <b>{!made.clean ? 'Base map loaded: not safe yet' : made.noBoost ? 'Base map loaded at 0 psi of boost' : 'Safe base map loaded'}</b>
-          <span className={styles.barMeta}> · {made.peakHp} whp · {made.pulls} pulls{!made.clean ? ` · ${made.parts.length ? 'a part is the limit' : 'see why'}` : made.noBoost ? ' · set a boost target' : ''}</span>
+          <b>{!made.clean ? 'Base map loaded: not safe yet' : made.noBoost ? 'Base map loaded at 0 psi of boost' : limited ? 'Base map loaded: a part is at its limit' : 'Safe base map loaded'}</b>
+          <span className={styles.barMeta}> · {made.peakHp} whp · {made.pulls} pulls{!made.clean ? ` · ${made.parts.length ? 'a part is the limit' : 'see why'}` : made.noBoost ? ' · set a boost target' : limited ? ' · see which' : ''}</span>
         </span>
         <button type="button" className={styles.barToggle} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           Details <ChevronDown size={14} aria-hidden="true" className={styles.chev} data-open={open ? 'true' : 'false'} />
@@ -166,6 +168,7 @@ function BaseMapResult({ made, onClose }) {
             </p>
           )}
           <p className={styles.lead}>
+            {limited && <><b>Change what is listed under Parts that limit this build before pulling hard or asking for more.</b> The map ran without knock, but a part has nothing left to give. </>}
             {made.clean
               ? <>Proven on the dyno as a tuner does it, with no knock and no lean. It is a safe start, not a finished tune: the timing sits a few degrees under what the engine can take, so a hot day or a poor tank of fuel does not hurt it. The power left is yours to find: tap a SPARK cell to see the room the last pull measured there, add a degree or two at a time, and pull again. The pull log speaks up only when something is wrong.</>
               : <>As safe as a map can make it, but at what the build asks for it still {made.still}. Change what is listed before pulling hard.</>}
@@ -201,26 +204,27 @@ function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
   const changes = buildChanges(build);
   const now = guideStepNow(steps);
   const n = steps.indexOf(now) + 1;
+  const finished = done === steps.length;
   const here = now.go === page;
   React.useEffect(() => {
-    publishGuideStep({ sig, n, of: steps.length, title: now.short ?? now.title, go: now.go, checkable: now.done !== null && !['pull', 'boost'].includes(now.id) });
+    publishGuideStep({ sig, n, of: steps.length, title: now.short ?? now.title, go: now.go, finished, cells: now.id === 'mixture' ? now.cells ?? null : null, checkable: now.done !== null && !['pull', 'boost'].includes(now.id) });
   });
   return (
     <section className={styles.bar} data-testid="tune-start-guide" aria-label="Base map guide">
       <div className={styles.barRow}>
         <span className={styles.progress} aria-label={`Step ${n} of ${steps.length}, ${done} done`}>{n}/{steps.length}</span>
         <span className={styles.barText}>
-          <b>{now.short ?? now.title}</b>
-          {here && <span className={styles.barMeta}> · this page</span>}
+          <b>{finished ? 'Base map finished' : now.short ?? now.title}</b>
+          {here && !finished && <span className={styles.barMeta}> · this page</span>}
         </span>
-        {!here && <Button size="sm" variant="ghost" onClick={() => onGo(now.go)}>{now.go === 'dyno' ? 'Dyno' : 'Go'}</Button>}
+        {!here && !finished && <Button size="sm" variant="ghost" onClick={() => onGo(now.go)}>{now.go === 'dyno' ? 'Dyno' : 'Go'}</Button>}
         <button type="button" className={styles.barToggle} aria-expanded={open} onClick={toggle}>
           {open ? 'Hide' : 'All steps'} <ChevronDown size={14} aria-hidden="true" className={styles.chev} data-open={open ? 'true' : 'false'} />
         </button>
         <button type="button" className={styles.barClose} aria-label="Close the guide" onClick={onClose}><X size={14} aria-hidden="true" /></button>
       </div>
       {/* The step that matters now, in full: what to type, on the page it is typed on. */}
-      {!open && <p className={styles.barStep}><span className={styles.clamp}>{now.text}</span></p>}
+      {!open && <p className={styles.barStep}><span className={styles.clamp}>{finished ? 'Every step is done: the engine runs safe on these parts. The power left is yours to find. Tap a SPARK cell to see the room the last pull measured, add a degree or two, and pull again.' : now.brief ?? now.text}</span></p>}
       {open && (
         <div className={styles.barBody}>
           <p className={styles.lead}><b>This build: {changes.join(', ')}.</b> The steps below are what this build needs before the engine is pulled hard, in the order a tuner does them. The numbers come from a map the game checked on the dyno for this engine. You type every cell yourself; a step ticks off when your cells get there and TUNE&apos;s advisor agrees.</p>

@@ -21,7 +21,7 @@ const POSES = {
   bay: { pos: new THREE.Vector3(-0.3, 1.95, 8.3), look: new THREE.Vector3(-0.1, 1.15, -1.4), fov: 45 },
   // The same, on a screen taller than wide (a phone held upright): above the front of the
   // room, its ceiling and rafters lifted off, looking down and in at the floor.
-  bayTall: { pos: new THREE.Vector3(0, 13, 10.6), look: new THREE.Vector3(0, 0.4, 0.5), fov: 60, hfov: 33 },
+  bayTall: { pos: new THREE.Vector3(-0.3, 11.6, 11.4), look: new THREE.Vector3(-0.3, 0.4, 0.9), fov: 60, hfov: 41 },
   // Walked up to one thing: the car on the dyno with the dyno's computer cart in front of
   // it, the engine on its stand with its control cart.
   dyno: { pos: new THREE.Vector3(-1.6, 2.2, 4.4), look: new THREE.Vector3(-4.2, 0.3, -0.8), fov: 48 },
@@ -1299,7 +1299,7 @@ export function buildShopScene(stage, init) {
     /** @returns {boolean} the camera is still on its way somewhere */
     moving() { return blend < 1; },
     /** Whether smoke, debris or a flash is still moving and has to be drawn. */
-    busy() { return buildStand.busy() || runStand.busy() || dynoFx.smoke.busy() || dynoFx.debris.busy() || dynoFx.flash.busy(); },
+    busy() { return dynoBroken || shadowDue > 0 || buildStand.settling() || buildStand.busy() || runStand.busy() || dynoFx.smoke.busy() || dynoFx.debris.busy() || dynoFx.flash.busy(); },
     /**
      * The engine's condition, drawn on it, and its failure played where it happened.
      * @param {import('../world/models/engine.js').EngineDamage|null} d

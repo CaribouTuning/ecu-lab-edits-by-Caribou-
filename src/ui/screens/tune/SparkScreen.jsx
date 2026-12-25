@@ -103,7 +103,7 @@ export function SparkScreen({ calAdvice, children }) {
         </div>
       </div>
       <div className={styles.spacer} />
-      <SelectionDock data={timing} setData={setTable} selection={selection} min={SPARK_MIN_DEG} max={SPARK_MAX_DEG} decimals={0} unit="°" onClose={() => setSelection(null)} kind="timing" baseline={baseline.timing} axes={axes} />
+      <SelectionDock data={timing} setData={setTable} selection={selection} min={SPARK_MIN_DEG} max={SPARK_MAX_DEG} decimals={0} unit="°" onClose={() => setSelection(null)} kind="timing" marks={advisedMarks(calAdvice.overAdvanced)} baseline={baseline.timing} axes={axes} />
     </>
   );
 }

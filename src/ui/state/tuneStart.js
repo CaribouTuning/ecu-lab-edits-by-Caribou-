@@ -75,6 +75,8 @@ export function useTuneStartChoice(sig) {
  * @property {string} title
  * @property {string} go its TUNE page, or `dyno`
  * @property {boolean} checkable the game checks it (false: a pull, worked from its log)
+ * @property {boolean} [finished] every step is done
+ * @property {GuideCell[]|null} [cells] the FUEL cells the mixture step still needs
  */
 /** @type {Set<() => void>} */
 const guideListeners = new Set();
@@ -170,8 +172,44 @@ const DONE = ' Once that pull is clean, the base map is done: the engine runs sa
 /** How close a cell must come to the target to count, by table. */
 export const GUIDE_TOLERANCE = Object.freeze({ spark: 1, afr: 0.3, vePct: 6, maf: 0.02 });
 
+/** @typedef {{ri: number, ci: number, suggested: number}} GuideCell a table cell and the number to set */
+/** Cells marked for the player: how a band of them is set at once. */
+const BAND_HINT = 'Tap a load at the left edge to take its whole row, or use Range for a block; the editor sets them together, and Use marked numbers fills in the figures shown.';
+
+/**
+ * The cells of a table a run was read from that ask for more than the target allows: what is left
+ * to change for the step to be done, cell by cell. The target is read at the player's own
+ * breakpoints (the base map may sit on others). None where one table is on air and one on pressure.
+ * @param {{mine: number[][], want: number[][], axes: any, wantAxes: any, points: any[], slack: number}} t
+ * @returns {GuideCell[]}
+ */
+function cellsOver({ mine, want, axes, wantAxes, points, slack }) {
+  if (axes.loadUnit !== wantAxes.loadUnit) return [];
+  // The two breakpoints a value sits between (one, past the end of the axis).
+  const near = (/** @type {number[]} */ axis, /** @type {number} */ v) => {
+    const under = axis.filter((x) => x <= v); const over = axis.filter((x) => x >= v);
+    return [...new Set([under.length ? Math.max(...under) : Math.min(...axis), over.length ? Math.min(...over) : Math.max(...axis)])].map((x) => axis.indexOf(x));
+  };
+  const out = new Map();
+  for (const q of points) {
+    const load = loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge });
+    if (readTable(mine, axes, q.rpm, load) <= readTable(want, wantAxes, q.rpm, load) + slack) continue;
+    // The rows above as well: boost creeps up into them, and a table is filled past where it ran.
+    const rows = new Set([...near(axes.load, load), ...axes.load.flatMap((/** @type {number} */ l, /** @type {number} */ ri) => (l > load ? [ri] : []))]);
+    for (const ri of rows) {
+      for (const ci of near(axes.rpm, q.rpm)) {
+        const to = readTable(want, wantAxes, axes.rpm[ci], axes.load[ri]);
+        if (mine[ri][ci] > to + 0.05) out.set(`${ri}:${ci}`, { ri, ci, suggested: to });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
 /**
  * @typedef {object} GuideStep
+ * @property {string} [brief] the step in a line, where the table below marks the cells itself
+ * @property {GuideCell[]} [cells] the cells it still needs, for the table to mark
  * @property {string} id
  * @property {string} title
  * @property {string} [short] a few words for the guide's one line
@@ -269,6 +307,15 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   }
   // Mixture cells the advisor calls lean.
   const leanCells = (advice?.wrongMix ?? []).filter((c) => c.suggested < c.current);
+  // And every cell the step's own check reads that is still leaner than the base map: the table
+  // marks them, so nothing the step needs is only in its text (a reviewer cleared every mark the
+  // advisor made, and the step stayed open on numbers no cell showed).
+  const overCells = cellsOver({ mine: tune.afr, want: target.afr, axes: layoutById(tune.layout).afr, wantAxes: layoutById(target.layout).afr, points: full, slack: GUIDE_TOLERANCE.afr });
+  const mixCells = new Map(overCells.map((c) => [`${c.ri}:${c.ci}`, c]));
+  for (const c of leanCells) {
+    const had = mixCells.get(`${c.ri}:${c.ci}`);
+    if (c.ri != null && (!had || c.suggested < had.suggested)) mixCells.set(`${c.ri}:${c.ci}`, { ri: c.ri, ci: c.ci, suggested: c.suggested });
+  }
   // The MAF scaling the base map carries for the intake fitted: where the ECU reads the meter. A
   // step only where this build moved it from the factory's, or the player has since.
   const preset = originPreset(build);
@@ -357,6 +404,8 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
         return `${what} Leave the cruise cells at ${stoich.toFixed(1)}${wants ? ` and make ${wants}` : ', and keep the full-throttle cells no higher than they are'}. ${why} Richer is the safe side for a first run; leaner is how engines get hurt. This comes before the airflow, because the airflow is tuned to hit these numbers.${leanCells.length ? ` The advisor has marked ${leanCells.length === 1 ? 'a cell' : `${leanCells.length} cells`} on the table that are leaner than safe, with the number to type under each: ${leanCells.slice(0, 3).map((c) => `${sparkAx.load[c.ri] ?? c.map} kPa at ${c.rpm} RPM to ${c.suggested}`).join(', ')}.` : ''}`;
       })(),
       done: full.length > 0 && full.every((q) => mine('afr', q) <= theirs('afr', q) + GUIDE_TOLERANCE.afr) && !leanCells.length,
+      cells: [...mixCells.values()],
+      ...(mixCells.size ? { brief: `${mixCells.size === 1 ? 'One cell is' : `${mixCells.size} cells are`} too lean for this build. Each is marked with the number it needs; lower is richer. ${BAND_HINT}` } : {}),
     },
     {
       id: 'spark', title: 'Start with safe spark timing', short: 'Safe timing', go: 'spark',
@@ -381,6 +430,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
           ? `${intro} At full throttle keep the timing no higher than about ${anchors.map((q) => `${Math.round(theirs('timing', q))}° at ${Math.round(q.rpm / 100) * 100} RPM`).join(', ')}, and blend the cells between so each column rises smoothly. This starts a few degrees under what the engine can take; the rest is found later on the dyno, a degree or two at a time, watching for knock.`
           : 'Open SPARK and start the full-throttle timing a few degrees under what you expect the engine to take: too much timing causes knock, which breaks pistons.';
       })(),
+      ...(advice && hotCells.length && !hotCells.some((c) => c.cannot) ? { brief: `${hotCells.length === 1 ? 'One cell is' : `${hotCells.length} cells are`} past the knock limit. Each is marked with the timing it needs. ${BAND_HINT}` } : {}),
       done: advice ? full.length > 0 && !hotCells.length : full.length > 0 && full.every((q) => mine('timing', q) <= theirs('timing', q) + GUIDE_TOLERANCE.spark) && !hotCells.length,
     },
     {
