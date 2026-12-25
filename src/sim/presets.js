@@ -1226,7 +1226,7 @@ export const ENGINE_PRESETS = [
     name: 'Nissan RB26DETT (Skyline GT-R)',
     manufacturer: 'Nissan',
     years: '1999-2002',
-    blurb: 'The R34 Skyline GT-R\'s 2.6 litre straight six: short stroke, six throttles, two ceramic turbos side by side and an 8000 RPM redline. Nissan printed 276 hp because Japan\'s makers had agreed to print no more. Stock engines measure about 316, and that is what this one makes.',
+    blurb: 'The R34 Skyline GT-R\'s 2.6 litre straight six: short stroke, six throttles, two ceramic turbos side by side and an 8000 RPM redline. Nissan printed 276 hp because Japan\'s makers had agreed to print no more. Stock engines measure about 316, and that is what this one makes. Its ports, valve springs, fueling and boost curve are estimates.',
     factory: {
       // THE POWER IS NOT NISSAN'S PRINTED FIGURE. Nissan rated it 280 PS (276 hp) @ 6800, the most the
       // Japanese makers' agreement let any of them print. Late engines are put at 320 PS (316 hp) at
@@ -1275,7 +1275,7 @@ export const ENGINE_PRESETS = [
     name: 'Toyota 2JZ-GTE (Supra Turbo)',
     manufacturer: 'Toyota',
     years: '1993-1998',
-    blurb: 'The US Supra Turbo\'s 3.0 litre straight six: square, iron and famous for taking far more power than it left with. Its two turbos take turns. One feeds the whole engine low down, and the second joins at 4000 RPM. This is the US engine, without VVT-i.',
+    blurb: 'The US Supra Turbo\'s 3.0 litre straight six: square, iron and famous for taking far more power than it left with. Its two turbos take turns. One feeds the whole engine low down, and the second joins at 4000 RPM. This is the US engine, without VVT-i. Its cam centers, fueling, boost curve and changeover speed are estimates.',
     factory: {
       // US: 320 hp @ 5600, 315 lb-ft @ 4000 (Toyota; motorreviewer.com, supercars.net). The Japanese
       // engine was printed at 280 PS, with smaller cams and injectors, and took VVT-i in 1997.
