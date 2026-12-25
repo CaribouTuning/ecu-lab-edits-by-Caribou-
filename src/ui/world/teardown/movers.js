@@ -67,7 +67,7 @@ const bigEnd = (p) => p.journal.rod / 2 + 12 * p.S;
 export function connectingRod(p) {
   const { S, rod: l } = p; const jr = p.journal.rod / 2 + 2; const b = bigEnd(p); const T = p.rodW * 0.86; const pr = pinR(p);
   const sm = pr + 5.5 * S; const n0 = 12.5 * S; const n1 = 8.6 * S; const y0 = jr + 17 * S; const y1 = l - sm * 0.86;
-  const foot = outline([[jr, 0], [b, 0], [b, 11 * S], [b - 4 * S, 17 * S], [n0 + 1 * S, y0 + 4 * S], [-n0 - 1 * S, y0 + 4 * S], [-b + 4 * S, 17 * S], [-b, 11 * S], [-b, 0], [-jr, 0], .../** @type {P2[]} */ (arc(jr, Math.PI, 0, 18))]);
+  const foot = outline([[jr, 0], [b, 0], [b, 11 * S], [b - 4 * S, 17 * S], [n0 + S, y0 + 4 * S], [-n0 - S, y0 + 4 * S], [-b + 4 * S, 17 * S], [-b, 11 * S], [-b, 0], [-jr, 0], .../** @type {P2[]} */ (arc(jr, Math.PI, 0, 18))]);
   const edge = (/** @type {number} */ s) => outline([[s * n0, y0], [s * n1, y1], [s * (n1 - 3.6 * S), y1], [s * (n0 - 4 * S), y0]]);
   return join(
     slab(foot, 'x', -T / 2, T / 2, { edge: 1.2 }),
@@ -195,7 +195,7 @@ export function bucket(r, S, split) {
 export function finger(p) {
   const g = /** @type {any} */ (p.gear); const { S } = p; const { pivot: L, out, roll } = g; const rz = L - out; const lift = 4 * S; // the roller's centre above the pivot
   const cheek = (/** @type {number} */ x) => slab(outline([[-6 * S, -4 * S], [2 * S, -6 * S], [L - 6 * S, 0], [L + 5 * S, 3 * S], [L + 5 * S, 8 * S], [rz + 7 * S, lift + 5 * S], [rz - 6 * S, lift + 5 * S], [-6 * S, 5 * S]], 2.5 * S), 'x', x - 1.4 * S, x + 1.4 * S);
-  return join(cheek(-5.6 * S), cheek(5.6 * S), at(block(12 * S, 4 * S, 10 * S, 1.5), 0, 0.5 * S, -1 * S), at(block(12 * S, 4 * S, 9 * S, 1.5), 0, 5 * S, L),
+  return join(cheek(-5.6 * S), cheek(5.6 * S), at(block(12 * S, 4 * S, 10 * S, 1.5), 0, 0.5 * S, -S), at(block(12 * S, 4 * S, 9 * S, 1.5), 0, 5 * S, L),
     tint(at(rod(roll, 7.4 * S, { axis: 'x', seg: 24 }), 0, lift, rz), 1.6), tint(at(rod(3 * S, 13.4 * S, { axis: 'x', seg: 10 }), 0, lift, rz), 0.7));
 }
 /** The hydraulic lash adjuster under a finger's pivot. @param {number} S */
@@ -204,10 +204,10 @@ export const lashAdjuster = (S) => turn([[0, -34 * S], [5.6 * S, -34 * S], [6 * 
 /** A rocker arm about its fulcrum, from [z, y] of the end it is pushed at to the end it presses the valve with. @param {number} S @param {P2} push @param {P2} press @param {number} w @param {boolean} roller */
 export function rocker(S, push, press, w, roller) {
   const s = Math.sign(press[0]) || 1;
-  const body = outline([[push[0] - s * 5 * S, push[1] + 1 * S], [push[0] - s * 4 * S, push[1] + 8 * S], [0, 12 * S], [press[0] + s * 3 * S, press[1] + 11 * S], [press[0] + s * 5 * S, press[1] + 4 * S], [press[0] - s * 7 * S, press[1] + 3 * S], [s * 8 * S, -5 * S], [-s * 7 * S, -5 * S], [push[0] + s * 4 * S, push[1] - 1 * S]], 3 * S);
+  const body = outline([[push[0] - s * 5 * S, push[1] + S], [push[0] - s * 4 * S, push[1] + 8 * S], [0, 12 * S], [press[0] + s * 3 * S, press[1] + 11 * S], [press[0] + s * 5 * S, press[1] + 4 * S], [press[0] - s * 7 * S, press[1] + 3 * S], [s * 8 * S, -5 * S], [-s * 7 * S, -5 * S], [push[0] + s * 4 * S, push[1] - S]], 3 * S);
   return join(slab(body, 'x', -w / 2, w / 2, { edge: 1.2 }), tint(at(rod(8 * S, w + 5 * S, { axis: 'x', seg: 20 }), 0, 1.5 * S, 0), 1.3),
     tint(at(rod(5 * S, w * 0.7, { axis: 'x', seg: 18 }), 0, press[1] + 5 * S, press[0]), 1.5),
-    roller ? tint(at(rod(8.5 * S, w * 0.8, { axis: 'x', seg: 20 }), 0, push[1], push[0]), 1.6) : at(rod(5.5 * S, 6 * S, { seg: 14 }), 0, push[1] + 1 * S, push[0]));
+    roller ? tint(at(rod(8.5 * S, w * 0.8, { axis: 'x', seg: 20 }), 0, push[1], push[0]), 1.6) : at(rod(5.5 * S, 6 * S, { seg: 14 }), 0, push[1] + S, push[0]));
 }
 
 /** A toothed wheel lying along x: chain sprockets, belt pulleys, the ring gear. @param {number} r pitch radius @param {number} teeth @param {number} w @param {{bore?: number, tooth?: number, holes?: number, hub?: number}} [o] */

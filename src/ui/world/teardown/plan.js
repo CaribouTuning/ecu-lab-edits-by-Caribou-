@@ -218,7 +218,11 @@ export function teardownPlan(cfg, build = {}) {
   };
 
   // ---- the valve gear ----
-  const baseR = 16.5 * Math.sqrt(S);
+  // A flat follower needs a lobe with no hollow at its nose: the taller and shorter the lift, the
+  // bigger the base circle that takes. `sharp` is how fast the lift turns over there, mm a radian squared.
+  const flat = valvetrain === 'dohc' && follower !== 'roller';
+  const sharp = (/** @type {number} */ max, /** @type {number} */ seat, /** @type {any} */ ramp) => { const e = 0.03; return (2 * max * (1 - liftShare(0.5 + (2 * e) / RAD / seat, ramp))) / (e * e) - max; };
+  const baseR = Math.max(16.5 * Math.sqrt(S), ...(flat ? [sharp(vm.inMax, vm.inSeatDeg, vm.inRamp) + 0.6, sharp(vm.exMax, vm.exSeatDeg, vm.exRamp) + 0.6] : []));
   const rollR = 8.5 * S;
   /** How each valve is worked: where the cam is and what is between it and the stem. */
   let gear;
@@ -236,7 +240,7 @@ export function teardownPlan(cfg, build = {}) {
     const rockerOf = (v) => {
       const [tu, tw] = onStem(v, vLen);
       const f = [tu + 7 * S, tw + side * arm * ratio];
-      return { tip: [tu, tw], fulcrum: f, cup: [f[0] - 1 * S, f[1] + side * arm] };
+      return { tip: [tu, tw], fulcrum: f, cup: [f[0] - S, f[1] + side * arm] };
     };
     gear = { type: 'pushrod', camY, camZ, camU, camW, ratio, arm, side, lifterLen: 62 * S, base: baseR * 1.05, roll: 9.5 * S, in: rockerOf(valves.in), ex: rockerOf(valves.ex) };
   } else if (valvetrain === 'sohc') {
@@ -256,7 +260,7 @@ export function teardownPlan(cfg, build = {}) {
     // A roller finger: valve at one end, a hydraulic lash adjuster outboard at the other, roller between.
     const out = 13 * S; const pivot = 30 * S;
     const ratio = pivot / (pivot - out);
-    const at = (v) => ({ cam: onStem(v, vLen + 1 * S + rollR + baseR, -out), roller: onStem(v, vLen + 1 * S, -out), pivot: onStem(v, vLen - 3 * S, -pivot), tip: onStem(v, vLen) });
+    const at = (v) => ({ cam: onStem(v, vLen + S + rollR + baseR, -out), roller: onStem(v, vLen + S, -out), pivot: onStem(v, vLen - 3 * S, -pivot), tip: onStem(v, vLen) });
     gear = { type: 'finger', base: baseR, roll: rollR, out, pivot, ratio, in: at(valves.in), ex: at(valves.ex) };
   } else {
     const at = (v) => ({ cam: onStem(v, vLen + 4 * S + baseR), top: onStem(v, vLen + 4 * S) });

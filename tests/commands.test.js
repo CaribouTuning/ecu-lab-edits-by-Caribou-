@@ -45,7 +45,7 @@ describe('pageCommands', () => {
     expect(list.slice(-21)).toEqual([
       'page:learn', 'page:learn/start', 'page:learn/week', 'page:learn/air', 'page:learn/fuel', 'page:learn/spark', 'page:learn/pull',
       'page:learn/job', 'page:learn/boost', 'page:learn/ecu', 'page:learn/engine', 'page:learn/model',
-      'page:physics', 'page:physics/model', 'page:physics/intake', 'page:physics/header', 'page:physics/exhaust',
+      'page:physics', 'page:physics/model', 'page:physics/breakdown', 'page:physics/intake', 'page:physics/header', 'page:physics/exhaust',
       'page:physics/cylinder', 'page:physics/calc', 'page:physics/wear', 'page:challenges',
     ]);
     // Tabs, their sections (LEARN's eleven pages among them), and PHYSICS's seven pages.

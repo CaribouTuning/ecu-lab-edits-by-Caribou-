@@ -1,7 +1,7 @@
 /** Air, exhaust, fuel and the timing drive: the parts whose shape follows from where the heads are. In the engine's frame, millimetres. */
 
 import { THREE } from '../gfx.js';
-import { arc, holesAt, portsAt, rail } from './castings.js';
+import { arc, portsAt, rail } from './castings.js';
 import { at, block, bolt, join, loopRound, outline, rod, slab, sweep, tint, turn } from './solids.js';
 import { RAD } from './plan.js';
 
@@ -26,7 +26,7 @@ export function ends(p) {
 /** Every camshaft: which bank and side, where it runs in the engine and in its bank. @param {Plan} p */
 export function camsOf(p) {
   const g = /** @type {any} */ (p.gear);
-  if (g.type === 'pushrod') return [{ b: -1, side: 'both', z: g.camZ, y: g.camY, u: 0, w: 0 }];
+  if (g.type === 'pushrod') return [{ b: -1, side: /** @type {'in'|'ex'|'both'} */ ('both'), z: g.camZ, y: g.camY, u: 0, w: 0 }];
   return p.banks.flatMap((_, b) => (g.type === 'rocker' ? [['both', g.camU, 0]] : [['in', ...g.in.cam], ['ex', ...g.ex.cam]]).map(([side, u, w]) => {
     const at3 = new V3(0, /** @type {number} */ (u), /** @type {number} */ (w)).applyMatrix4(bankFrame(p, b));
     return { b, side: /** @type {'in'|'ex'|'both'} */ (side), z: at3.z, y: at3.y, u: /** @type {number} */ (u), w: /** @type {number} */ (w) };
@@ -109,7 +109,7 @@ export function timingCover(p, t) {
     if (p.kind !== 'V' || t.loops.length < 2) return [hull(all)];
     return t.loops.map((l) => hull([...l.wheels.flatMap((w) => ring(w.x, w.y, t.camR + m)), ...ring(0, 0, t.crankR + 24 * S + m)]));
   };
-  const x0 = t.face + t.dir * 1; const x1 = t.face + t.dir * t.depth; const lo = Math.min(x0, x1); const hi = Math.max(x0, x1);
+  const x0 = t.face + t.dir; const x1 = t.face + t.dir * t.depth; const lo = Math.min(x0, x1); const hi = Math.max(x0, x1);
   const outX = t.dir > 0 ? [hi, hi + 4 * S] : [lo - 4 * S, lo];
   const pieces = [];
   for (const h of round(13 * S)) {
@@ -146,10 +146,10 @@ export function guides(p, t) {
       const on = (/** @type {number} */ s, /** @type {number} */ o) => /** @type {P2} */ ([run.from[0] + u[0] * s + n[0] * o, run.from[1] + u[1] * s + n[1] * o]);
       const bow = (k ? 2 : 0.5) * S; const g = 5.2 * S;
       const shape = outline([on(len * 0.08, g + 4 * S), on(len * 0.12, g), on(len * 0.5, g - bow * 0.6), on(len * 0.88, g), on(len * 0.92, g + 4 * S), on(len * 0.86, g + 8 * S), on(len * 0.5, g + (k ? 13 : 9) * S), on(len * 0.14, g + 8 * S)], 3 * S);
-      out.push(slab(shape, 'x', l.x - 6 * S, l.x + 6 * S));
-      const c = on(len * 0.45, g + 19 * S);
+      out.push(slab(shape, 'x', l.x - 5 * S, l.x + 5 * S));
       // The tensioner pushes on the slack side's rail.
-      if (k) out.push(tint(at(block(16 * S, 30 * S, 18 * S, 3), l.x, c[1], c[0]), 9));
+      const c = on(len * 0.5, g + 21 * S);
+      if (k) out.push(tint(at(block(15 * S, 34 * S, 17 * S, 3).rotateX(Math.atan2(-u[0], -u[1]) + Math.PI), l.x, c[1], c[0]), 6), tint(rod(4 * S, 8 * S, { axis: 'z', seg: 12 }).rotateX(Math.atan2(u[0], u[1])).translate(l.x, on(len * 0.5, g + 12 * S)[1], on(len * 0.5, g + 12 * S)[0]), 14));
     }
   }
   return join(out);
@@ -214,7 +214,7 @@ export function intake(p) {
     if (spots) for (const c of spots) plates.push({ pos: new V3(-L - 26 * S, c.y, c.z), dir: axis, r: bodyR });
     else if (plena.length > 1) {
       // One throttle feeding both banks' plenums through a pipe across the front.
-      const x = Math.min(-L - 55 * S, e.front - 20 * S); const y = Math.max(plena[0].y, plena[1].y) + 24 * S;
+      const x = Math.min(-L - 55 * S, e.front - 20 * S); const y = Math.max(plena[0].y, plena[1].y) + 96 * S;
       pieces.push(sweep([new V3(-L + 2, plena[0].y, plena[0].z), new V3(x + 8 * S, plena[0].y, plena[0].z * 0.98), new V3(x, y, 0), new V3(x + 8 * S, plena[1].y, plena[1].z * 0.98), new V3(-L + 2, plena[1].y, plena[1].z)], 27 * S, { seg: 16, wall: 3 * S, round: 30 }));
       plates.push({ pos: new V3(x - 48 * S, y, 0), dir: axis, r: bodyR });
     } else plates.push({ pos: new V3(-L - 26 * S, plena[0].y, plena[0].z), dir: axis, r: bodyR });
@@ -275,6 +275,7 @@ export function exhaust(p) {
       const logAt = mid.clone().addScaledVector(dir, 50 * S); const x0 = Math.min(...g.map((q) => q.pos.x)); const x1 = Math.max(...g.map((q) => q.pos.x));
       for (const q of g) { flangeOf(q); const onLog = new V3(q.pos.x + (goal.x - q.pos.x) * 0.16, logAt.y, logAt.z); pieces.push(sweep([q.pos, q.pos.clone().addScaledVector(q.dir, 24 * S), onLog], r, { seg: 14, wall: 3.6 * S, round: 8 })); }
       const a = new V3(x0 + (goal.x - x0) * 0.16, logAt.y, logAt.z); const b = new V3(x1 + (goal.x - x1) * 0.16, logAt.y, logAt.z);
+      for (const q of [a, b]) pieces.push(at(rod(r * 1.17, 7 * S, { axis: 'x', seg: 18 }), q.x, q.y, q.z));
       pieces.push(sweep([a, b], r * 1.16, { seg: 16, wall: 4 * S }), sweep([new V3(goal.x, logAt.y, logAt.z), goal.clone().lerp(logAt.clone().setX(goal.x), 0.5).add(new V3(0, 6 * S, 0)), goal], r * 1.16, { seg: 16, wall: 4 * S, round: 10 }));
       return;
     }

@@ -33,6 +33,7 @@ const MM = 0.001;
  * @property {(i: number) => import('three').Vector3} out how far it comes away, engine frame, mm
  * @property {[number, number]} when the stretch of the slider it comes away over
  * @property {boolean} shellPart a casting or cover: cut and seen through
+ * @property {boolean|'side'} cut whether the section view cuts it: a casting, or something bolted to the side of one
  * @property {boolean} inner hidden inside the engine while it is whole
  * @property {string} finish @property {string} system
  */
@@ -71,18 +72,18 @@ export function makeTeardown(p, { detail = 1 } = {}) {
 
   /**
    * @param {string} id @param {string} finish @param {import('three').BufferGeometry} geo
-   * @param {{homes?: Mat[], move?: Node['move'], out?: import('three').Vector3|((i: number) => import('three').Vector3), when: [number, number], shell?: boolean, inner?: boolean}} o
+   * @param {{homes?: Mat[], move?: Node['move'], out?: import('three').Vector3|((i: number) => import('three').Vector3), when: [number, number], shell?: boolean, side?: boolean, inner?: boolean}} o
    */
-  const add = (id, finish, geo, { homes = [new M4()], move = null, out: away = new V3(), when, shell: shellPart = false, inner = false }) => {
+  const add = (id, finish, geo, { homes = [new M4()], move = null, out: away = new V3(), when, shell: shellPart = false, side = false, inner = false }) => {
     if (!systems.has(id)) throw new Error(`${id} is drawn but not in the part list`);
     if (!geo.attributes.color) tint(geo, 1);
     geo.scale(MM, MM, MM);
-    const mesh = new THREE.InstancedMesh(geo, skins.get(finish, shellPart), homes.length);
+    const mesh = new THREE.InstancedMesh(geo, skins.get(finish, side ? 'side' : shellPart), homes.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
     mesh.userData.part = id;
     group.add(mesh);
-    nodes.push({ id, mesh, home: (i) => homes[i], move, out: typeof away === 'function' ? away : () => away, when, shellPart, inner, finish, system: systems.get(id) ?? 'block' });
+    nodes.push({ id, mesh, home: (i) => homes[i], move, out: typeof away === 'function' ? away : () => away, when, shellPart, cut: side ? 'side' : shellPart, inner, finish, system: systems.get(id) ?? 'block' });
     return mesh;
   };
 
@@ -153,13 +154,13 @@ export function makeTeardown(p, { detail = 1 } = {}) {
   add('oilPump', 'cast', join(rod(45 * S, 9 * S, { axis: 'x', bore: 17.5 * S, seg: 30 }), at(wheel(31 * S, 9, 5 * S, { bore: 22 * S, tooth: 7 * S }), -6 * S, 0, 0), tint(at(wheel(22 * S, 8, 6 * S, { bore: 17 * S, tooth: 6 * S }), -6 * S, 2 * S, 0), 0.6), at(block(8 * S, 30 * S, 20 * S, 4), 0, -45 * S, 0)),
     { homes: [tr(pumpX, 0, 0)], out: out(frontDrive ? -250 : -150, H ? 0 : -60, 0), when: [0.4, 0.62], inner: true });
   const rl = rail(p); const fz = H ? rl.half * 0.4 : rl.half + 10 * S; const fy = H ? rl.y - 8 * S : rl.y + 26 * S;
-  add('filter', 'cover', turn([[0, 0], [30 * S, 0], [35 * S, 3 * S], [37 * S, 8 * S], [37 * S, 62 * S], [33 * S, 72 * S], [18 * S, 75 * S], [0, 75 * S]], 24), { homes: [H ? tr(front + 34 * S, fy, fz).multiply(rx(Math.PI)) : tr(front + 58 * S, fy, fz).multiply(rx(Math.PI * 0.6))], out: H ? out(0, -120, 40) : out(0, -90, 150), when: [0.05, 0.3] });
+  add('filter', 'cover', turn([[0, 0], [30 * S, 0], [35 * S, 3 * S], [37 * S, 8 * S], [37 * S, 62 * S], [33 * S, 72 * S], [18 * S, 75 * S], [0, 75 * S]], 24), { homes: [H ? tr(front + 34 * S, fy, fz).multiply(rx(Math.PI)) : tr(front + 58 * S, fy, fz).multiply(rx(Math.PI * 0.6))], out: H ? out(0, -120, 40) : out(0, -90, 150), side: true, when: [0.05, 0.3] });
 
   // ---- the top end ----
-  add('gasket', 'machined', headGasket(p), { homes: perBankHomes, out: bankOut(GASK), when: [0.46, 0.74] });
+  add('gasket', 'machined', headGasket(p), { homes: perBankHomes, out: bankOut(GASK), side: true, when: [0.46, 0.74] });
   add('head', p.ironHead ? 'iron' : 'cast', head(p), { homes: perBankHomes, out: bankOut(HEAD), when: [0.42, 0.7], shell: true });
   const boltLen = 128 * S; const boltU = p.deck + 46 * S;
-  add('headBolts', 'dark', join(bolt(11 * S, boltLen), rod(11 * S, 2 * S, { bore: 5 * S, seg: 14 })), { homes: frames.flatMap((f) => headBoltsAt(p).map(([x, w]) => f.clone().multiply(tr(x * 0.985, boltU, Math.sign(w) * (p.jugHalf - 6.5 * S))))), out: (i) => outBank(Math.floor(i / ((p.perBank + 1) * 2)), 0, above + 58, 0), when: [0.34, 0.6], inner: true });
+  add('headBolts', 'dark', join(bolt(11 * S, boltLen), rod(11 * S, 2 * S, { bore: 5 * S, seg: 14 })), { homes: frames.flatMap((f) => headBoltsAt(p).map(([x, w]) => f.clone().multiply(tr(x * 0.985, boltU, Math.sign(w) * (p.jugHalf - 6.5 * S))))), out: (i) => outBank(Math.floor(i / ((p.perBank + 1) * 2)), 0, above + 58, 0), side: true, when: [0.34, 0.6], inner: true });
   const coverU = above + (ohv ? 232 : g.type === 'rocker' ? 190 : 226);
   add('covers', 'cover', valveCover(p), { homes: perBankHomes, out: bankOut(coverU), when: [0.1, 0.44], shell: true });
 
@@ -206,7 +207,7 @@ export function makeTeardown(p, { detail = 1 } = {}) {
     // Intake and exhaust rods may differ in length: one tube, stretched to each.
     add('pushrods', 'forged', join(rod(4 * S, 1, { seg: 12, edge: 0.004 })), { homes: allValves.map((v) => { const c = cupOf(v); const d = [c[0] - from[0], c[1] - from[1]]; return bores[v.i].clone().multiply(tr(v.x, (c[0] + from[0]) / 2, (c[1] + from[1]) / 2)).multiply(rx(Math.atan2(d[1], d[0]))).scale(new V3(1, Math.hypot(d[0], d[1]), 1)); }), move: (i, m) => { const c = cupOf(allValves[i]); m.multiply(tr(0, up(i) / Math.hypot(c[0] - from[0], c[1] - from[1]), 0)); }, out: outV(allValves, above + 122), when: [0.3, 0.58], inner: true });
     const k = g.side;
-    add('rockers', 'alloy', rocker(S, [k * g.arm, -1 * S], [-k * g.arm * g.ratio, -7 * S], 11 * S, false), { homes: allValves.map((v) => atPoint(v, g[v.side].fulcrum)), move: (i, m) => { m.multiply(rx((k * -liftOf(allValves[i].c, allValves[i].side)) / (g.arm * g.ratio))); }, out: outV(allValves, above + 158), when: [0.24, 0.52], inner: true });
+    add('rockers', 'alloy', rocker(S, [k * g.arm, -S], [-k * g.arm * g.ratio, -7 * S], 11 * S, false), { homes: allValves.map((v) => atPoint(v, g[v.side].fulcrum)), move: (i, m) => { m.multiply(rx((k * -liftOf(allValves[i].c, allValves[i].side)) / (g.arm * g.ratio))); }, out: outV(allValves, above + 158), when: [0.24, 0.52], inner: true });
   } else {
     // One cam, a rocker to each side: a geometry a side, since they face opposite ways.
     const w = 9 * S;
@@ -314,13 +315,13 @@ export function makeTeardown(p, { detail = 1 } = {}) {
   add('timingCover', p.drive === 'belt' ? 'plastic' : 'cast', timingCover(p, t), { out: out(far * 322, 0, 0), when: [0.08, 0.36], shell: true });
   const nose = Math.min(front - (frontDrive ? t.depth + 6 * S : 16 * S), p.mainAt[0] - p.mainW / 2 - 50 * S); const dr = 74 * Math.sqrt(S);
   const grooves = (/** @type {number} */ r, /** @type {number} */ x) => /** @type {P2[]} */ (Array.from({ length: 6 }, (_, i) => /** @type {P2[]} */ ([[r, x + i * 3.6 * S], [r - 2.6 * S, x + (i + 0.5) * 3.6 * S]])).flat());
-  add('damper', 'dark', join(turn([[17 * S, 0], [dr * 0.72, 0], [dr * 0.72, 5 * S], [dr * 0.8, 5 * S], [dr * 0.8, 1 * S], [dr - 1, 1 * S], ...grooves(dr, 3 * S), [dr, 25 * S], [dr * 0.8, 26 * S], [dr * 0.8, 9 * S], [dr * 0.72, 9 * S], [dr * 0.68, 14 * S], [30 * S, 16 * S], [30 * S, 34 * S], [17 * S, 34 * S], [17 * S, 0]], 44, 'x'),
-    tint(at(rod(dr * 0.8, 20 * S, { axis: 'x', bore: dr * 0.75, seg: 40 }), 13 * S, 0, 0), 0.12), tint(at(bolt(20 * S, 10 * S).rotateZ(Math.PI / 2), 1 * S, 0, 0), 1.6)),
+  add('damper', 'dark', join(turn([[17 * S, 0], [dr * 0.72, 0], [dr * 0.72, 5 * S], [dr * 0.8, 5 * S], [dr * 0.8, S], [dr - 1, S], ...grooves(dr, 3 * S), [dr, 25 * S], [dr * 0.8, 26 * S], [dr * 0.8, 9 * S], [dr * 0.72, 9 * S], [dr * 0.68, 14 * S], [30 * S, 16 * S], [30 * S, 34 * S], [17 * S, 34 * S], [17 * S, 0]], 44, 'x'),
+    tint(at(rod(dr * 0.8, 20 * S, { axis: 'x', bore: dr * 0.75, seg: 40 }), 13 * S, 0, 0), 0.12), tint(at(bolt(20 * S, 10 * S).rotateZ(Math.PI / 2), S, 0, 0), 1.6)),
   { homes: [tr(nose - 34 * S, 0, 0)], move: turnBy(1), out: out(frontDrive ? -430 : -190, 0, 0), when: [0.02, 0.3] });
   const wpY = H ? 62 * S : ohv ? 0.7 * g.camY + 40 * S : p.deck * 0.52; const wpZ = H ? 96 * S : p.kind === 'V' ? 0 : -58 * S;
   const wpY1 = p.kind === 'V' ? Math.max(wpY, 128 * S) : wpY;
   add('waterPump', 'cast', join(turn([[0, 0], [38 * S, 0], [38 * S, 6 * S], [30 * S, 12 * S], [18 * S, 18 * S], [15 * S, 34 * S], [0, 34 * S]], 26, 'x').rotateY(Math.PI), at(sweep([new V3(-8 * S, 0, 20 * S), new V3(-10 * S, 10 * S, 48 * S), new V3(-22 * S, 16 * S, 66 * S)], 13 * S, { seg: 14, wall: 2.4 * S }), 0, 0, 0),
-    tint(at(turn([[8 * S, 0], [40 * S, 0], ...grooves(42 * S, 1 * S), [42 * S, 23 * S], [39 * S, 23 * S], [37 * S, 6 * S], [8 * S, 5 * S], [8 * S, 0]], 32, 'x'), -44 * S, 0, 0), 0.42), Array.from({ length: 4 }, (_, i) => tint(at(bolt(6 * S, 4 * S).rotateZ(Math.PI / 2), -40 * S, Math.cos(i * Math.PI / 2) * 14 * S, Math.sin(i * Math.PI / 2) * 14 * S), 1.3))),
+    tint(at(turn([[8 * S, 0], [40 * S, 0], ...grooves(42 * S, S), [42 * S, 23 * S], [39 * S, 23 * S], [37 * S, 6 * S], [8 * S, 5 * S], [8 * S, 0]], 32, 'x'), -44 * S, 0, 0), 0.42), Array.from({ length: 4 }, (_, i) => tint(at(bolt(6 * S, 4 * S).rotateZ(Math.PI / 2), -40 * S, Math.cos(i * Math.PI / 2) * 14 * S, Math.sin(i * Math.PI / 2) * 14 * S), 1.3))),
   { homes: [tr(front - (frontDrive ? t.depth + 4 * S : 1), wpY1, wpZ)], out: out(frontDrive ? -400 : -170, 0, p.kind === 'V' ? 0 : H ? 40 : -60), when: [0.03, 0.3] });
 
   // ---- fuel and spark ----
@@ -330,29 +331,37 @@ export function makeTeardown(p, { detail = 1 } = {}) {
   const plugs = p.cyls.flatMap((c, i) => plugSpots.map((s) => ({ c, i, s })));
   const plugHome = (/** @type {(typeof plugs)[0]} */ q) => bores[q.i].clone().multiply(tr(q.s.x, roofU(q.s.w), q.s.w)).multiply(rx(q.s.lean * RAD));
   // Its electrodes at the origin, inside the chamber; its terminal up +y.
-  const plug = join(turn([[0, -2.4 * S], [1.3 * S, -2.4 * S], [1.3 * S, 1 * S], [2.6 * S, 2 * S], [4.8 * S, 2 * S], [5 * S, 2.4 * S], [5 * S, 19 * S], [7 * S, 20 * S], [7 * S, 24 * S]], 16), turn([[7 * S, 24 * S], [8.8 * S, 24 * S], [8.8 * S, 33 * S], [7 * S, 34 * S], [6 * S, 35 * S]], 6),
+  const plug = join(turn([[0, -2.4 * S], [1.3 * S, -2.4 * S], [1.3 * S, S], [2.6 * S, 2 * S], [4.8 * S, 2 * S], [5 * S, 2.4 * S], [5 * S, 19 * S], [7 * S, 20 * S], [7 * S, 24 * S]], 16), turn([[7 * S, 24 * S], [8.8 * S, 24 * S], [8.8 * S, 33 * S], [7 * S, 34 * S], [6 * S, 35 * S]], 6),
     tint(turn([[6 * S, 35 * S], [5.4 * S, 38 * S], [5.2 * S, 58 * S], [3 * S, 60 * S]], 16), [2.6, 2.55, 2.4]), turn([[3 * S, 60 * S], [3 * S, 66 * S], [2 * S, 68 * S], [0, 68 * S]], 12), at(block(2.4 * S, 1.2 * S, 7 * S, 0.3), 0, -4.4 * S, -2 * S), at(block(2.4 * S, 6 * S, 1.2 * S, 0.3), 0, -1.6 * S, -5 * S));
   const plugOut = (/** @type {number} */ u) => (/** @type {number} */ i) => (ohv && p.plugs === 1 ? outBank(plugs[i].c.bank, 0, 0, -(u - coverU) * 1.2 - 40) : outBank(plugs[i].c.bank, 0, u, 0));
   add('plugs', 'machined', plug, { homes: plugs.map(plugHome), out: plugOut(coverU + 62), when: [0.06, 0.36], inner: true });
-  const reach = ohv ? 62 * S : p.headTopU - p.deck + 46 * S; // plug seat to the coil's flange, over the cover
-  const coil = ohv ? join(at(rod(9 * S, 40 * S, { seg: 14 }), 0, 74 * S, 0), at(rod(6 * S, 20 * S, { seg: 12 }), 0, 104 * S, 0), at(block(26 * S, 32 * S, 26 * S, 4), 0, 128 * S, 0))
-    : join(turn([[0, 52 * S], [8.6 * S, 52 * S], [9.4 * S, 58 * S], [9.4 * S, reach - 4 * S], [0, reach - 4 * S]], 16), at(block(30 * S, 15 * S, 40 * S, 6), 0, reach + 4 * S, 3 * S), at(block(16 * S, 9 * S, 18 * S, 3), 0, reach + 6 * S, 28 * S), tint(at(bolt(5 * S, 8 * S), 0, reach + 12 * S, 14 * S), 9));
-  add('coils', 'plastic', coil, { homes: plugs.map(plugHome), out: plugOut(coverU + 132), when: [0, 0.3] });
+  if (ohv && p.plugs === 1) {
+    // The plugs are out at the side under the manifold: a coil each on the rocker cover, and a lead down to it.
+    const top = Math.max(g.in.fulcrum[0], g.ex.fulcrum[0]) + 26 * S; const w0 = (p.headIn - p.headEx) / 2 - 22 * S;
+    const tip = (/** @type {number} */ v) => { const q = plugSpots[0]; const a = q.lean * RAD; return new V3(q.x, roofU(q.w) + Math.cos(a) * v * S, q.w + Math.sin(a) * v * S); };
+    const coil = join(at(block(30 * S, 26 * S, 40 * S, 5), 0, top + 16 * S, w0), at(block(36 * S, 4 * S, 52 * S, 3), 0, top + 3 * S, w0), tint(at(block(20 * S, 14 * S, 12 * S, 2), 0, top + 16 * S, w0 + 25 * S), 0.6),
+      sweep([tip(50), tip(74), tip(92).add(new V3(4 * S, 12 * S, 0)), new V3(8 * S, top - 24 * S, -p.headEx - 14 * S), new V3(4 * S, top + 14 * S, w0 - 34 * S), new V3(0, top + 16 * S, w0 - 18 * S)], (t) => (t < 0.22 ? 8 : 4) * S, { seg: 10, round: 26 }));
+    add('coils', 'plastic', coil, { homes: bores.map((m) => m.clone()), out: cylOut(coverU + 70), when: [0, 0.3] });
+  } else {
+    const reach = ohv ? Math.max(g.in.fulcrum[0], g.ex.fulcrum[0]) + 30 * S - p.deck - p.gasket : p.headTopU - p.deck + 46 * S; // plug seat to the coil's flange, over the cover
+    add('coils', 'plastic', join(turn([[0, 52 * S], [8.6 * S, 52 * S], [9.4 * S, 58 * S], [9.4 * S, reach - 4 * S], [0, reach - 4 * S]], 16), at(block(30 * S, 15 * S, 40 * S, 6), 0, reach + 4 * S, 3 * S), at(block(16 * S, 9 * S, 18 * S, 3), 0, reach + 6 * S, 28 * S), tint(at(bolt(5 * S, 8 * S), 0, reach + 12 * S, 14 * S), 9)),
+      { homes: plugs.map(plugHome), out: plugOut(coverU + 132), when: [0, 0.3] });
+  }
   const inPorts = mouths(p, 'in'); const pu = portsAt(p).in;
   /** Each injector's tip and the way it points back from it, in its bore's frame. */
   const aim = p.direct ? { u: roofU(p.bore * 0.4) + 1, w: p.bore * 0.41, lean: 62 } : { u: pu + 14 * S, w: p.headIn + 24 * S, lean: -16 };
   const injLen = 62 * S; const lineX = p.inLine ? p.valves.in.xs[0] * 0.8 : 0;
-  const inj = join(turn([[0, 0], [2.4 * S, 0], [2.8 * S, 1 * S], [3 * S, 16 * S], [6.4 * S, 18 * S], [6.4 * S, 26 * S]], 14), tint(turn([[6.4 * S, 26 * S], [9 * S, 27 * S], [9 * S, 45 * S], [6 * S, 47 * S]], 16), 0.3), turn([[6 * S, 47 * S], [6 * S, injLen - 4 * S], [5 * S, injLen], [0, injLen]], 14), tint(at(block(9 * S, 12 * S, 15 * S, 2), 0, 38 * S, 11 * S), 0.28));
+  const inj = join(turn([[0, 0], [2.4 * S, 0], [2.8 * S, S], [3 * S, 16 * S], [6.4 * S, 18 * S], [6.4 * S, 26 * S]], 14), tint(turn([[6.4 * S, 26 * S], [9 * S, 27 * S], [9 * S, 45 * S], [6 * S, 47 * S]], 16), 0.3), turn([[6 * S, 47 * S], [6 * S, injLen - 4 * S], [5 * S, injLen], [0, injLen]], 14), tint(at(block(9 * S, 12 * S, 15 * S, 2), 0, 38 * S, 11 * S), 0.28));
   const injHome = bores.map((m) => m.clone().multiply(tr(lineX, aim.u, aim.w)).multiply(rx(aim.lean * RAD)));
   const fuelOut = (/** @type {number} */ b, /** @type {number} */ k) => { const v = p.hotV || p.kind === 'I' ? outBank(b, 0, 60 * k, 130 * k) : H ? outBank(b, 0, 0, 170 * k) : outBank(b, 0, 60 * k, 0).add(out(0, 90 * k, 0)); return v; };
-  add('injectors', 'alloy', inj, { homes: injHome, out: (i) => fuelOut(p.cyls[i].bank, 1.1), when: [0.08, 0.36], inner: p.direct });
+  add('injectors', 'alloy', inj, { homes: injHome, out: (i) => fuelOut(p.cyls[i].bank, 1.1), side: true, when: [0.08, 0.36], inner: p.direct });
   const tipU = aim.u + Math.cos(aim.lean * RAD) * injLen; const tipW = aim.w + Math.sin(aim.lean * RAD) * injLen; const railR = 9 * S; const railL = p.span / 2 + 24 * S;
   const railAt = [tipU + Math.cos(aim.lean * RAD) * railR * 0.7, tipW + Math.sin(aim.lean * RAD) * railR * 0.7];
   add('rail', p.direct ? 'stainless' : 'alloy', join(at(rod(railR, railL * 2, { axis: 'x', seg: 18 }), lineX, 0, 0), holesAt(p).map((x) => at(rod(8.6 * S, 12 * S, { seg: 14 }), 0, -5 * S, 0).rotateX(aim.lean * RAD).translate(x + lineX, 0, 0)), tint(at(rod(5 * S, 18 * S, { axis: 'x', seg: 12 }), lineX - railL - 8 * S, 0, 0), 1.3), holesAt(p).slice(1).map((x) => at(block(12 * S, 8 * S, 24 * S, 3), x - p.pitch / 2 + lineX, 0, 0))),
-    { homes: frames.map((f) => f.clone().multiply(tr(0, railAt[0], railAt[1]))), out: (i) => fuelOut(i, 1.55), when: [0.04, 0.32] });
+    { homes: frames.map((f) => f.clone().multiply(tr(0, railAt[0], railAt[1]))), out: (i) => fuelOut(i, 1.55), side: true, when: [0.04, 0.32] });
   if (p.direct) {
     const x = p.len / 2 - 20 * S; const camW = g.type === 'pushrod' || g.type === 'rocker' ? 0 : g.in.cam[1];
-    add('hpfp', 'machined', join(turn([[0, 0], [11 * S, 0], [11 * S, 22 * S], [24 * S, 22 * S], [24 * S, 28 * S], [20 * S, 29 * S], [20 * S, 52 * S], [17 * S, 56 * S], [0, 56 * S]], 26), tint(at(block(20 * S, 14 * S, 22 * S, 3), 0, 42 * S, 26 * S), 0.35), tint(at(rod(4.6 * S, 20 * S, { axis: 'x', seg: 12 }), -26 * S, 42 * S, 0), 1.2)), { homes: [frames[0].clone().multiply(tr(p.banks[0].flip * x, p.headTopU + (g.base ?? 16) + 14 * S, camW))], out: outBank(0, 0, coverU + 78, 0), when: [0.04, 0.32] });
+    add('hpfp', 'machined', join(turn([[0, 0], [11 * S, 0], [11 * S, 22 * S], [24 * S, 22 * S], [24 * S, 28 * S], [20 * S, 29 * S], [20 * S, 52 * S], [17 * S, 56 * S], [0, 56 * S]], 26), tint(at(block(20 * S, 14 * S, 22 * S, 3), 0, 42 * S, 26 * S), 0.35), tint(at(rod(4.6 * S, 20 * S, { axis: 'x', seg: 12 }), -26 * S, 42 * S, 0), 1.2)), { homes: [frames[0].clone().multiply(tr(p.banks[0].flip * x, p.headTopU + (g.base ?? 16) + 14 * S, camW))], out: outBank(0, 0, coverU + 78, 0), side: true, when: [0.04, 0.32] });
   }
 
   // ---- air and exhaust ----
@@ -363,7 +372,7 @@ export function makeTeardown(p, { detail = 1 } = {}) {
   const plateR = air.plates[0].r; const throttleOut = p.individual ? airOut(0.55) : airOut(1).add(out(-90, 0, 0));
   if (p.hotV) throttleOut.set(-120 * S, 0, 0);
   add('throttles', 'machined', throttleBody(plateR, S), { homes: toThrottle, out: throttleOut, when: [0.04, 0.32], shell: true });
-  add('throttles', 'bearing', throttlePlate(plateR, S), { homes: toThrottle.map((m) => m.clone()), move: (_i, m) => { m.multiply(rx((8 + gate * 80) * RAD)); }, out: throttleOut, when: [0.04, 0.32], inner: true });
+  add('throttles', 'bearing', throttlePlate(plateR, S), { homes: toThrottle.map((m) => m.clone()), move: (_i, m) => { m.multiply(rx((8 + gate * 80) * RAD)); }, out: throttleOut, side: true, when: [0.04, 0.32], inner: true });
   if (p.supercharger) {
     const top = new V3(0, Math.max(...inPorts.map((q) => q.pos.y)) + (p.kind === 'V' ? 178 : 190) * S, p.kind === 'I' ? p.headIn + 142 * S : 0); const L = p.span * 0.42 + 30 * S;
     const lobes = join([-1, 1].map((k) => { const R = 34 * S; return at(slab(outline(Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; const r = R * (0.74 + 0.26 * Math.cos(3 * a + (k > 0 ? 0 : Math.PI))); return /** @type {P2} */ ([Math.cos(a) * r, Math.sin(a) * r]); })), 'x', -L * 0.94, L * 0.94), 0, 0, k * 26 * S); }));
@@ -444,7 +453,7 @@ export function makeTeardown(p, { detail = 1 } = {}) {
     const closed = amount < 0.001 && view === 'solid' && !only;
     for (const n of nodes) {
       n.mesh.visible = (!only || only.has(n.system)) && !(closed && n.inner);
-      n.mesh.material = skins.get(n.finish, n.shellPart, n.id === picked);
+      n.mesh.material = skins.get(n.finish, n.cut, n.id === picked);
     }
     skins.ghost(view === 'xray');
     for (const n of nodes) n.mesh.renderOrder = view === 'xray' && n.shellPart ? 2 : 0;
@@ -485,8 +494,6 @@ export function makeTeardown(p, { detail = 1 } = {}) {
       } else skins.cut(null);
       dress(); api.refresh();
     },
-    /** The cut follows the engine as it is turned. */
-    follow() { if (view === 'section' && skins.planes[0]) skins.planes[0].copy(cutter).applyMatrix4(group.matrixWorld); },
     /** @param {Set<string>|null} systemsShown */
     filter(systemsShown) { only = systemsShown; dress(); api.refresh(); },
     /** @param {string|null} id */
@@ -495,7 +502,7 @@ export function makeTeardown(p, { detail = 1 } = {}) {
     hit(ray) {
       for (const n of nodes) { n.mesh.boundingSphere = null; }
       const seen = ray.intersectObjects(nodes.filter((n) => n.mesh.visible && !(view === 'xray' && n.shellPart)).map((n) => n.mesh), false);
-      const first = seen.find((h) => !(view === 'section' && h.object.userData.part && nodes.find((n) => n.mesh === h.object)?.shellPart && skins.planes[0]?.distanceToPoint(h.point) < 0));
+      const first = seen.find((h) => !(view === 'section' && h.object.userData.part && nodes.find((n) => n.mesh === h.object)?.cut && skins.planes[0]?.distanceToPoint(h.point) < 0));
       if (first) return { id: first.object.userData.part, index: first.instanceId ?? 0 };
       if (view !== 'xray') return null;
       const shellHit = ray.intersectObjects(nodes.filter((n) => n.mesh.visible && n.shellPart).map((n) => n.mesh), false)[0];
@@ -510,6 +517,12 @@ export function makeTeardown(p, { detail = 1 } = {}) {
         for (let i = 0; i < n.mesh.count; i += 1) { n.mesh.getMatrixAt(i, m); b.union(one.copy(/** @type {import('three').Box3} */ (geo.boundingBox)).applyMatrix4(m)); }
       }
       return b;
+    },
+    /** The middle of a part now, metres. @param {string} id */
+    centre(id) {
+      const b = new THREE.Box3(); const one = new THREE.Box3();
+      for (const n of nodes) if (n.id === id) { const geo = n.mesh.geometry; if (!geo.boundingBox) geo.computeBoundingBox(); for (let i = 0; i < n.mesh.count; i += 1) { n.mesh.getMatrixAt(i, m); b.union(one.copy(/** @type {import('three').Box3} */ (geo.boundingBox)).applyMatrix4(m)); } }
+      return b.isEmpty() ? null : b.getCenter(new V3());
     },
     stats() {
       let draws = 0; let tris = 0;

@@ -102,8 +102,9 @@ export function rod(r, len, { bore = 0, seg = 20, axis = 'y', edge = Math.min(1,
   return turn(p, seg, axis);
 }
 
-/** A closed outline from points, its corners rounded by `r`. @param {P2[]} list @param {number} [r] */
-export function outline(list, r = 0) {
+/** A closed outline from points, its corners rounded. @param {P2[]} list @param {number} [round] its radius */
+export function outline(list, round = 0) {
+  const r = detail < 1 && round <= 3 ? 0 : round;
   const s = new THREE.Shape();
   // Arcs that meet a corner repeat its point: one is enough, and two would leave no edge between them.
   const pts = list.filter((p, i) => { const q = list[(i + 1) % list.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4; });
@@ -210,14 +211,14 @@ export function sweep(path, radius, { seg: around = 12, wall = 0, round: along =
 
 /** A coil spring standing on y = 0, its ends ground flat. @param {number} r coil radius @param {number} h @param {number} wire its radius @param {number} turns */
 export function coil(r, h, wire, turns) {
-  const n = Math.round(turns * 11);
+  const n = Math.round(turns * (detail < 1 ? 9 : 11));
   const pts = Array.from({ length: n + 1 }, (_, i) => {
     const t = i / n; const a = t * turns * Math.PI * 2;
     // The first and last turn lie closed on their neighbour.
     const e = 1 / turns; const lead = t < e ? 0.25 * t : t > 1 - e ? 1 - 0.25 * (1 - t) : 0.25 * e + ((t - e) / (1 - 2 * e)) * (1 - 0.5 * e);
     return new V3(Math.cos(a) * r, wire + lead * (h - 2 * wire), Math.sin(a) * r);
   });
-  return sweep(pts, wire, { seg: 5, round: n });
+  return sweep(pts, wire, { seg: detail < 1 ? 4 : 5, round: n });
 }
 
 /** A hexagon-headed bolt, its head's underside at the origin and its shank down -y. @param {number} d thread, mm @param {number} len */

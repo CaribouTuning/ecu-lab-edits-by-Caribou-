@@ -109,7 +109,7 @@ export function crankcase(p) {
     // The machined rail the pan bolts to, and the bell housing face at the back.
     [-1, 1].map((s) => tint(at(block(ends * 2, 9 * S, 15 * S, 2), 0, yr + 4.5 * S, s * (half + 5 * S)), 1.25)),
     slab(cut(outline([...arc(half + 13 * S, -0.35, Math.PI + 0.35, 20)], 4 * S), arc(half - 10 * S, -0.2, Math.PI + 0.2, 20)), 'x', ends - 1, ends + 9 * S),
-    [-1, 1].flatMap((s) => p.mainAt.map((x) => at(slab(rect(7 * S, Math.max(4, shoulder - yr - 6 * S), 2), 'z', -2 * S, 3 * S), x, (shoulder + yr) / 2, s * (half + 1 * S)))),
+    [-1, 1].flatMap((s) => p.mainAt.map((x) => at(slab(rect(7 * S, Math.max(4, shoulder - yr - 6 * S), 2), 'z', -2 * S, 3 * S), x, (shoulder + yr) / 2, s * (half + S)))),
   );
 }
 
@@ -147,7 +147,7 @@ export function oilPan(p) {
     slab(rect(s1 - s0, sw * 2, 12 * S, (s0 + s1) / 2, 0), 'y', sumpY - t, sumpY + 0.6, { curve: 5, edge: 1.2 }),
     fins.map((x) => at(slab(rect(2.6 * S, 50 * S, 1), 'z', -sw - 2.6 * S, sw + 2.6 * S), x, (sumpY + trayY) / 2 + 2 * S, 0)),
     tint(at(bolt(14 * S, 6 * S).rotateX(Math.PI), (s0 + s1) / 2, sumpY - t, 0), 1.3),
-    [-1, 1].flatMap((k) => Array.from({ length: n }, (_, i) => tint(at(bolt(5.5 * S, 7 * S).rotateX(Math.PI), -L + 10 * S + (i * (2 * L - 20 * S)) / (n - 1), y - 5 * S, k * (hw - 1 * S)), 1.2))),
+    [-1, 1].flatMap((k) => Array.from({ length: n }, (_, i) => tint(at(bolt(5.5 * S, 7 * S).rotateX(Math.PI), -L + 10 * S + (i * (2 * L - 20 * S)) / (n - 1), y - 5 * S, k * (hw - S)), 1.2))),
   );
 }
 /** Where the bottom of the sump is and its middle. @param {Plan} p */
@@ -209,17 +209,21 @@ export function head(p) {
     const w = intake ? hi : -he; const s = Math.sign(w);
     const pw = p.inLine || v.xs.length === 1 ? v.dia * 0.4 : (v.xs[v.xs.length - 1] - v.xs[0]) / 2 + v.dia * 0.26; const ph = v.dia * (p.inLine ? 0.5 : 0.4);
     const face = rect(len, top - u0, 5 * S, 0, (top + u0) / 2);
-    const mouths = []; const pipes = [];
-    const pad = rect(len - 16 * S, ph * 2 + 26 * S, 9 * S, 0, u);
+    const pipes = [];
+    // Where the exhaust runners are cast into the head, they meet inside it and leave by one opening.
+    const one = !intake && p.integrated ? 34 * S : null;
+    const pad = one != null ? rect(92 * S, 66 * S, 9 * S, one, u) : rect(len - 16 * S, ph * 2 + 26 * S, 9 * S, 0, u);
+    if (one != null) { const m = /** @type {P2[]} */ ([[one - 27 * S, u - 20 * S], [one + 27 * S, u - 20 * S], [one + 27 * S, u + 20 * S], [one - 27 * S, u + 20 * S]]); cut(face, m, 8 * S); cut(pad, m, 8 * S); }
     for (const x of xs) {
       const cx = x + (p.inLine ? v.xs[0] * 0.8 : 0);
       /** @type {P2[]} */
       const mouth = [[cx - pw, u - ph], [cx + pw, u - ph], [cx + pw, u + ph], [cx - pw, u + ph]];
-      cut(face, mouth, ph * 0.8); cut(pad, mouth, ph * 0.8); mouths.push(mouth);
+      if (one == null) { cut(face, mouth, ph * 0.8); cut(pad, mouth, ph * 0.8); }
       for (const vx of v.xs) {
         const seat = p.onStem(v, 5 * S); const mid = p.onStem(v, 24 * S);
         pipes.push(sweep([
-          new V3(cx + (vx + x - cx) * 0.55, u, w - s * 2 * S),
+          one == null ? new V3(cx + (vx + x - cx) * 0.55, u, w - s * 2 * S) : new V3(one + Math.sign(x - one) * 12 * S, u + (Math.abs(x) > p.pitch ? 6 : -4) * S, w - s * 3 * S),
+          ...(one == null ? [] : [new V3(one + (x - one) * 0.62, u, w - s * 15 * S)]),
           new V3(cx + (vx + x - cx) * 0.75, u + (p.valvetrain === 'ohv' ? 3 : 0) * S, w * 0.66 + mid[1] * 0.34),
           new V3(x + vx, mid[0] + 4 * S, mid[1] + s * 5 * S), new V3(x + vx, seat[0], seat[1]),
         ], (t) => v.dia * (0.36 + 0.06 * t), { seg: 14, wall: 2.6 * S, round: 9 }));
@@ -287,7 +291,7 @@ export function valveCover(p) {
     slab(closed(), 'x', -L, -L + t, { curve: 5, edge: 1.2 }), slab(closed(), 'x', L - t, L, { curve: 5, edge: 1.2 }),
     slab(lip, 'y', u, u + 5 * S, { curve: 4 }),
     // Cast ribs along the top, the filler cap and the bolts round the edge.
-    p.valvetrain === 'dohc' ? [-9, 0, 9].map((k) => at(block(len * 0.62, 2.4 * S, 3 * S, 1), -len * 0.08, peak + 0.8 * S, capW + k * S)) : [-18, 0, 18].map((k) => at(block(len * 0.8, 3 * S, 4 * S, 1), 0, peak + 1 * S, (hi - he) / 2 + k * S)),
+    p.valvetrain === 'dohc' ? [-9, 0, 9].map((k) => at(block(len * 0.62, 2.4 * S, 3 * S, 1), -len * 0.08, peak + 0.8 * S, capW + k * S)) : [-18, 0, 18].map((k) => at(block(len * 0.8, 3 * S, 4 * S, 1), 0, peak + S, (hi - he) / 2 + k * S)),
     tint(at(turn([[0, 0], [17 * S, 0], [17 * S, 9 * S], [15 * S, 12 * S], [0, 12 * S]], 12), len * 0.36, peak - 1, p.valvetrain === 'dohc' ? /** @type {any} */ (p.gear).ex.cam[1] : 0), 0.7),
     [-1, 1].flatMap((s) => Array.from({ length: n }, (_, i) => tint(at(bolt(5 * S, 4 * S), -L + 9 * S + (i * (2 * L - 18 * S)) / (n - 1), u + 5 * S, s > 0 ? hi - 4 * S : -he + 4 * S), 5))),
   );

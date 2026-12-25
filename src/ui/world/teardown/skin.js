@@ -20,9 +20,9 @@ const FINISH = {
   alloy: { color: E.head, deep: 0.8, metalness: 0.75, roughness: 0.42, env: 0.95, grain: 'machined' },
   forged: { color: E.pulleyBright, deep: 0.42, metalness: 0.8, roughness: 0.46, env: 0.95, grain: 'steel' },
   dark: { color: E.flywheel, deep: 0.75, metalness: 0.7, roughness: 0.5, env: 0.8, grain: 'steel' },
-  bearing: { color: E.brass, deep: 0.8, metalness: 0.9, roughness: 0.36, env: 0.95, grain: 'machined' },
+  bearing: { color: E.brass, deep: 0.5, metalness: 0.75, roughness: 0.42, env: 0.95, grain: 'machined' },
   hot: { color: E.pipe, deep: 0.9, metalness: 0.55, roughness: 0.68, env: 0.6, grain: 'cast' },
-  stainless: { color: E.steel, deep: 0.7, metalness: 0.9, roughness: 0.38, env: 0.9, grain: 'machined' },
+  stainless: { color: E.pulleyBright, deep: 0.62, metalness: 0.9, roughness: 0.38, env: 0.9, grain: 'machined' },
   cover: { color: E.cover, deep: 1.2, metalness: 0, roughness: 0.56, env: 0.6, grain: 'powder' },
   plastic: { color: E.plug, deep: 1.3, metalness: 0, roughness: 0.6, env: 0.5, grain: 'plastic' },
   rubber: { color: E.belt, deep: 1, metalness: 0, roughness: 0.9, env: 0.3, grain: 'rubber' },
@@ -58,23 +58,24 @@ export function makeSkins() {
   const planes = [];
   let ghosted = false;
   /** A casting as the view has it now: whole, seen through, or cut with its inside showing.
-   * @param {import('three').MeshStandardMaterial} m */
-  const dress = (m) => {
-    m.transparent = ghosted; m.opacity = ghosted ? 0.13 : 1; m.depthWrite = !ghosted;
+   * @param {import('three').MeshStandardMaterial} m @param {boolean} [side] cut, but never seen through */
+  const dress = (m, side = false) => {
     m.side = planes.length && !ghosted ? THREE.DoubleSide : THREE.FrontSide;
     m.needsUpdate = true;
+    if (side) return;
+    m.transparent = ghosted; m.opacity = ghosted ? 0.13 : 1; m.depthWrite = !ghosted;
   };
-  const again = () => { for (const [k, m] of kept) if (k.includes('|shell')) dress(m); };
+  const again = () => { for (const [k, m] of kept) { if (k.includes('|shell')) dress(m); else if (k.includes('|side')) dress(m, true); } };
   return {
     planes,
-    /** @param {string} name @param {boolean} [shell] a casting: cut and seen through @param {boolean} [lit] picked */
+    /** @param {string} name @param {boolean|'side'} [shell] a casting: cut and seen through; 'side': cut only @param {boolean} [lit] picked */
     get(name, shell = false, lit = false) {
-      const key = `${name}${shell ? '|shell' : ''}${lit ? '|lit' : ''}`;
+      const key = `${name}${shell === 'side' ? '|side' : shell ? '|shell' : ''}${lit ? '|lit' : ''}`;
       let m = kept.get(key);
       if (!m) {
-        m = make(name, shell, planes);
+        m = make(name, !!shell, planes);
         if (lit) { m.emissive = new THREE.Color(E.bottle); m.emissiveIntensity = 0.55; }
-        if (shell) dress(m);
+        if (shell) dress(m, shell === 'side');
         kept.set(key, m);
       }
       return m;

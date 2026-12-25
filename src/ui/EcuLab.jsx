@@ -1511,7 +1511,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
         {/* ---------- CHALLENGES: SANDBOX's goals; CAREER's laptop does not have it ---------- */}
         {tab === 'challenges' && !inCareer && <ChallengesApp />}
         {tab === 'physics' && !engineMissing && (!inCareer || career.working) && (
-          <PhysicsApp points={advisorPull.points} derived={engineDerived} fuel={fuel} spec={engineSpecOf(build, engineDerived)}
+          <PhysicsApp points={advisorPull.points} derived={engineDerived} fuel={fuel} spec={engineSpecOf(build, engineDerived)} engineId={build.originPresetId ?? build.presetId ?? null}
             ve={ve} veAxes={(layout ?? layoutById(tune.layout)).ve} sweepAt={physicsSweepAt} cycleAt={physicsCycleAt}
             breathing={physicsBreathing} health={health} onRepair={repairEngine}
             page={route.section ?? 'model'} onPage={(id) => goSection('physics', id)} />

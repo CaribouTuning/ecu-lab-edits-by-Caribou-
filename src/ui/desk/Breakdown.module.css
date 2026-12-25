@@ -1,0 +1,51 @@
+/* The engine breakdown: the engine and its controls, and the part chosen beside them. */
+.split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 16px 20px; align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.stageCol, .side { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.view { position: relative; height: clamp(300px, 56vh, 620px); border-radius: var(--r-md); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.canvas { width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.canvas:active { cursor: grabbing; }
+.canvas:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.canvas canvas { display: block; width: 100%; height: 100%; }
+.wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); font-size: var(--fs-sm); pointer-events: none; }
+.tag {
+  position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--ink); font-size: var(--fs-sm); font-weight: 600;
+}
+.zoom { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.zoom button {
+  width: 34px; height: 34px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-edge); color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.apart input { height: 26px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.row > div, .wrap { flex-wrap: wrap; margin-bottom: 0; }
+.speed { flex: 1; min-width: 180px; }
+.wrap { align-items: center; }
+.order { font-size: var(--fs-xs); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.split button[aria-pressed='true'] { color: var(--mac-sel-ink); background: var(--mac-selected); }
+.part { min-height: 120px; padding: 12px 14px; border-radius: var(--r-md); background: var(--glass-well); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.part h4 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.part h4 small { color: var(--ink2); font-weight: 500; }
+.part p { margin: 0 0 8px; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink2); }
+.part p:last-child { margin-bottom: 0; }
+.part b { color: var(--ink); font-weight: 600; }
+.part dl { margin: 0 0 10px; }
+.part .fine { font-size: var(--fs-xs); }
+.link { padding: 0; border: 0; background: none; color: var(--acc-ink); font: inherit; text-decoration: underline; cursor: pointer; }
+.list { max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.list h5 { margin: 10px 0 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); }
+.list > div:first-child h5 { margin-top: 0; }
+.list ul { margin: 0; padding: 0; list-style: none; }
+.list button {
+  display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 28px; padding: 5px 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font: 500 var(--fs-sm) var(--sans); text-align: left; cursor: pointer;
+}
+.list button:hover { background: var(--glass-chip); }
+.list button small { color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
+/* A phone: the parts are a page to scroll, not a box inside one, and big enough for a thumb. */
+@media (max-width: 900px) {
+  .list { max-height: none; }
+  .list button { min-height: 40px; align-items: center; }
+  .view { height: clamp(280px, 48vh, 460px); }
+}

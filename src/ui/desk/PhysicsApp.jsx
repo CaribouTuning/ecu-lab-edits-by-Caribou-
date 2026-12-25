@@ -1,13 +1,13 @@
 /** The Physics app: the engine model laid open on your own engine, in four panels, as drawn. */
 
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useDeferredValue, useMemo, useRef, useState } from 'react';
 
 import {
   KELVIN_OFFSET, KG_KWH_PER_LB_HPH, R_AIR, airDensityKgM3, brakeThermalEfficiency, fourStrokeTrace, gasExchangeTrace,
 } from '../../sim/index.js';
 import { TableSurface } from '../components/surface/TableSurface.jsx';
 
-import { Calculator, Cylinder, Flame, Gauge, Waves, Wind, Wrench } from 'lucide-react';
+import { Boxes, Calculator, Cylinder, Flame, Gauge, Waves, Wind, Wrench } from 'lucide-react';
 
 import { PageTabs } from '../components/PageTabs.jsx';
 import { Plot } from './Plot.jsx';
@@ -21,16 +21,20 @@ import { EngineCondition } from './EngineCondition.jsx';
 import { useUnits } from '../units.js';
 import { fixed as f } from '../format.js';
 
+/** Its own download, had when the page is first opened. */
+const Breakdown = lazy(() => import('./Breakdown.jsx'));
+
 const NM_PER_LBFT = 1.3558;
 
 /** @param {number} v @param {number} [d] */
 /**
  * The Physics app's pages, in the order the air goes through the engine and then the sums: the
- * engine and its curves, the intake, the header, the exhaust, one cylinder firing, the model's
+ * engine and its curves, the whole engine in pieces, the intake, the header, the exhaust, one cylinder firing, the model's
  * calculations in order, and the wear.
  */
 export const PHYSICS_PAGES = /** @type {const} */ ([
   { id: 'model', name: 'Engine overview', short: 'Overview', icon: Gauge },
+  { id: 'breakdown', name: 'Engine breakdown', short: 'Breakdown', icon: Boxes, needs: 'gx' },
   { id: 'intake', name: 'Intake manifold', short: 'Intake', icon: Wind, needs: 'gx' },
   { id: 'header', name: 'Exhaust header', short: 'Header', icon: Flame, needs: 'gx' },
   { id: 'exhaust', name: 'Exhaust system', short: 'Exhaust', icon: Waves, needs: 'gx' },
@@ -112,6 +116,7 @@ function PressureTrace({ p, trace }) {
  * @param {any} props.derived the engine's derived geometry
  * @param {{label: string, lhv?: number}} [props.fuel] the fuel, its lower heating value in J/kg
  * @param {import('../world/models/engine.js').EngineSpec} [props.spec] the engine as built, for the 3-D model
+ * @param {string|null} [props.engineId] the preset the engine started as (the breakdown knows the real ones' firing orders and drives)
  * @param {number[][]|null} [props.ve] the tune's VE table (highest load first), for the 3-D map
  * @param {{rpm: number[], load: number[], loadUnit: string}|null} [props.veAxes] its breakpoints
  * @param {((loadKpa: number) => {points: any[]})|null} [props.sweepAt] runs the model's pull at a part-throttle load
@@ -125,7 +130,7 @@ function PressureTrace({ p, trace }) {
  * @param {((id: string) => void)|null} [props.onPage] open another page
  * @returns {React.ReactElement}
  */
-export function PhysicsApp({ points, derived, fuel, spec, ve = null, veAxes = null, sweepAt = null, cycleAt = null, breathing = null, health = null, onRepair = null, page = 'model', onPage = null }) {
+export function PhysicsApp({ points, derived, fuel, spec, engineId = null, ve = null, veAxes = null, sweepAt = null, cycleAt = null, breathing = null, health = null, onRepair = null, page = 'model', onPage = null }) {
   const U = useUnits();
   // The load the model runs at: manifold pressure, set by the throttle. Full throttle is
   // the advisor's own pull; any other is solved here, once per load, and kept.
@@ -158,7 +163,7 @@ export function PhysicsApp({ points, derived, fuel, spec, ve = null, veAxes = nu
     : null), [breathing, atRpm, atMap, advance]);
   // The closed cycle at that speed and throttle, as the pull integrates it; only on the pages
   // that draw it (a point of the pull is not free).
-  const wantsCycle = page === 'calc' || page === 'cylinder';
+  const wantsCycle = page === 'calc' || page === 'cylinder' || page === 'breakdown';
   const cycle = useMemo(() => (wantsCycle && cycleAt && atRpm != null ? cycleAt(deferredLoad, atRpm) : null), [wantsCycle, cycleAt, deferredLoad, atRpm]);
   const fourStroke = useMemo(() => (cycle && gx?.trace ? fourStrokeTrace(cycle, gx.trace) : null), [cycle, gx]);
   if (!p) return <div className={styles.pad}>Build an engine first: the model needs something to run.</div>;
@@ -317,6 +322,14 @@ export function PhysicsApp({ points, derived, fuel, spec, ve = null, veAxes = nu
 
         {gx ? (
           <>
+            {open === 'breakdown' && (
+            <section className={`${styles.physPanel} ${styles.physWide}`} aria-label="The engine breakdown">
+              <h3 className={styles.panelTitle}>Your engine, part by part</h3>
+              <Suspense fallback={<p className={styles.panelNote}>Building your engine…</p>}>
+                <Breakdown engineConfig={breathing?.engineConfig} derived={derived} spec={spec} engineId={engineId} point={p} advance={advance} gx={gx} trace={fourStroke} health={health} onWear={health && onPage ? () => pick('wear') : null} />
+              </Suspense>
+            </section>
+            )}
             {open === 'intake' && (
             <section className={`${styles.physPanel} ${styles.physWide}`} aria-label="The intake manifold">
               <h3 className={styles.panelTitle}>The intake: air filter, throttle, plenum and runners</h3>
