@@ -168,7 +168,7 @@ function BaseMapResult({ made, onClose }) {
           <p className={styles.lead}>
             {made.clean
               ? <>Proven on the dyno as a tuner does it, with no knock and no lean. It is a safe start, not a finished tune: the timing sits a few degrees under what the engine can take, so a hot day or a poor tank of fuel does not hurt it. The power left is yours to find: tap a SPARK cell to see the room the last pull measured there, add a degree or two at a time, and pull again. The pull log speaks up only when something is wrong.</>
-              : <>As safe as a map can make it, but at what the build asks for it still {made.left.some((e) => /knock/.test(e.type)) ? 'knocks' : 'runs lean'}. Change what is listed before pulling hard.</>}
+              : <>As safe as a map can make it, but at what the build asks for it still {made.still}. Change what is listed before pulling hard.</>}
           </p>
           <ol className={styles.workLog} aria-label="What was done, in order">
             {made.steps.map((t, i) => <li key={i}>{t}</li>)}

@@ -260,6 +260,9 @@ function stillUnsafe(p) {
   return 'logs what the map cannot take out';
 }
 
+/** When and how hard the nitrous comes in: the player's, kept through a base map. */
+const SPRAY_WINDOW = ['nitrous.minRpm', 'nitrous.maxRpm', 'nitrous.minTpsPct', 'nitrous.startPct', 'nitrous.rampS'];
+
 /** Above this a turbo is on its boost, not spooling, RPM. */
 const ON_BOOST_RPM = 3000;
 /**
@@ -327,6 +330,7 @@ const sprayArmed = (st, on) => ({ ...st, session: { ...st.session, liveAux: { ..
  * @property {string[]} steps what the tuner did, in order: the workflow, for the player to read
  * @property {number|null} cleanAt a turbo's highest boost step that ran clean, psi (null: naturally aspirated, or none)
  * @property {boolean} clean whether the last pull ran with no knock and no lean the map could fix
+ * @property {string|null} still what it still does when it is not clean, in words
  * @property {{type: string, msg: string, fix: string}[]} parts the parts that limit the build, as the log names them
  * @property {{type: string, msg: string, fix: string}[]} left what the last pull still logged that a map could not take out (knock with the spark at its minimum: the boost or the fuel)
  * @property {{rpm: number, map: number, airCharge: number}[]} samples where the checking pull ran: what a guided player is graded at
@@ -363,6 +367,13 @@ export function safeBaseMap(state) {
     build: { ...state.build, mafScalar: base.mafScalar ?? state.build.mafScalar, ecuInjectorCc: fittedCc },
     tune: { ...state.tune, ve: base.ve, timing: base.timing, afr: base.afr, ...(base.ecu ? { ecu: base.ecu } : {}), layout: base.layout ?? null },
   };
+  // When the spray runs is the player's plan for the kit, not part of the map: it stays as set, so
+  // the check is of the spray they will use (and starting it later is a way to a safe map).
+  if (state.build.nitrous && base.ecu) {
+    let e = st.tune.ecu;
+    for (const path of SPRAY_WINDOW) { const v = getCal(state.tune.ecu, path); if (v != null) e = setCal(e, path, v); }
+    st = { ...st, tune: { ...st.tune, ecu: e } };
+  }
   /** @type {string[]} what the tuner did, in order, for the player to read */
   const steps = [];
   let pulls = 0;
@@ -458,16 +469,12 @@ export function safeBaseMap(state) {
       took = Math.max(took, ...before.flatMap((row, ri) => row.map((v, ci) => v - tune.timing[ri][ci])));
       st = restore({ ...r, tune });
     }
-    steps.push(`Nitrous armed: ${took > 0.05 ? `up to ${took.toFixed(1)}° out where it knocked` : 'checked'}${(getCal(st.tune.ecu, 'nitrous.fuelTrimPct') ?? 0) ? `, spray fuel correction ${getCal(st.tune.ecu, 'nitrous.fuelTrimPct')}%` : ''}.`);
+    steps.push(`Nitrous armed: ${took > 0.05 ? `up to ${took.toFixed(1)}° out where it knocked` : 'checked'}${(getCal(st.tune.ecu, 'nitrous.fuelTrimPct') ?? 0) ? `, spray fuel correction ${getCal(st.tune.ecu, 'nitrous.fuelTrimPct')}%` : ''}${isClean(p) ? '' : `, and it still ${stillUnsafe(p)}`}.${!isClean(p) && sparkPastTdc(p) ? ' With the shot, the simplest of those is to start the spray later, once the engine is past its torque peak (TUNE → NITROUS), or a smaller shot.' : ''}`);
   }
 
   // The proof: the build as asked for, boost at its target and the nitrous armed as the player has it.
   st = restore(st);
   p = pullOf(st); pulls += 1;
-  // Clean means the log shows no knock and no lean at all. A lean the injectors or the pump
-  // cannot answer is not the map's to fix (the check stops there), but the card must not
-  // call it safe: it says so and names the part.
-  const clean = isClean(p) && !p.events.some(unsafe);
   const entry = (e) => ({ type: e.type, msg: String(e.msg), fix: String(e.fix ?? '') });
   // The engine computer's torque limit. The base map is checked with none (the default curve,
   // past anything an engine here makes); where the factory left one holding the engine to its
@@ -484,7 +491,13 @@ export function safeBaseMap(state) {
     const limitNm = Math.ceil((peakNm * TORQUE_LIMIT_HEADROOM) / 10) * 10;
     ecu = setCal(ecu, 'torque.limitByRpm', { ...free, z: free.z.map(() => limitNm) });
     steps.push(`Torque limit: the engine computer held this engine to its factory rating. Raised to ${limitNm} Nm at every speed, a tenth above the ${Math.round(peakNm)} Nm this build makes at the crank.`);
+    // The verdict is of the map handed over, so it is proven once more with its limit in.
+    p = pullOf({ ...st, tune: { ...st.tune, ecu } }); pulls += 1;
   }
+  // Clean means the log shows no knock and no lean at all. A lean the injectors or the pump
+  // cannot answer is not the map's to fix (the check stops there), but the card must not
+  // call it safe: it says so and names the part.
+  const clean = isClean(p) && !p.events.some(unsafe);
   return {
     action: { ...base, ecuInjectorCc: fittedCc, ve: st.tune.ve, timing: st.tune.timing, afr: st.tune.afr, ecu },
     peakHp: p.peakHp,
@@ -492,6 +505,7 @@ export function safeBaseMap(state) {
     steps,
     cleanAt,
     clean,
+    still: clean ? null : stillUnsafe(p),
     left: p.events.filter(unsafe).map(entry),
     parts: p.events.filter((e) => PARTS.has(e.type)).map(entry),
     samples: p.points.map((q) => ({ rpm: q.rpm, map: loadOfPoint(q), airCharge: q.airCharge ?? 0 })),
