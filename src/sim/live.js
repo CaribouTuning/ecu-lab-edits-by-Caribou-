@@ -14,6 +14,7 @@ import { BARO_KPA, DRIVETRAIN_EFF, PSI_TO_KPA } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { frictionTorqueNm } from './friction.js';
 import { clamp, curveAt } from './math.js';
+import { turbineInUse } from './hardware.js';
 import { solveInduction } from './turbo.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
 import { evaluatePoint } from './point.js';
@@ -146,7 +147,7 @@ export function liveStep(st, dt, input, cfg) {
     const spooling = steady.boostPsi > s.boostPsi;
     const flowFrac = clamp(rpmClamped / Math.max(1, derived.redline) * aFrac, 0.02, 1);
     const tau = spooling
-      ? COEFF.TURBO_SPOOL_TAU_S / Math.max(0.05, flowFrac) * turbine.inertiaScale
+      ? COEFF.TURBO_SPOOL_TAU_S / Math.max(0.05, flowFrac) * turbineInUse(turbine, rpmClamped).inertiaScale
       : COEFF.TURBO_DECAY_TAU_S;
     const boostPsi = turboOn
       ? s.boostPsi + (steady.boostPsi - s.boostPsi) * clamp(dt / Math.max(dt, tau), 0, 1)

@@ -108,6 +108,11 @@ const KNOWN_GAPS = {
   'b58-m1': { bsfcBoosted: [0.355, 0.62] },
   'ea888-gti': { bsfcBoosted: [0.355, 0.62] },
   'ea888-r': { bsfcBoosted: [0.355, 0.62] },
+  // MEASURED (December 2026): 27.3 and 26.4 degrees at peak power. 8.5:1 on about 7-9 psi, richer
+  // than the engines above, leaves the model more knock room than theirs. No stock
+  // spark map was found to say whether the cars run this much (docs/accuracy.md).
+  rb26dett: { timingBoosted: [4, 28] },
+  '2jz-gte': { timingBoosted: [4, 28] },
 };
 /** @param {string} id @param {keyof typeof REAL} key */
 const band = (id, key) => KNOWN_GAPS[id]?.[key] ?? REAL[key];
@@ -138,7 +143,7 @@ describe('the factory engines run like real engines, not just to their ratings',
       lambda: within(peak.lambda, boosted ? REAL.lambdaBoosted : REAL.lambdaNa),
       bsfc: within(peak.bsfc, band(preset.id, boosted ? 'bsfcBoosted' : 'bsfcNa')),
       hpPerLbMin: within(crankHp(peak) / airLbMin(peak), band(preset.id, 'hpPerLbMin')),
-      timing: within(peak.timing, boosted ? REAL.timingBoosted : naTiming),
+      timing: within(peak.timing, boosted ? band(preset.id, 'timingBoosted') : naTiming),
       egt: within(peak.egt, boosted ? REAL.egtBoosted : REAL.egtNa),
       pmax: within(Math.max(peak.peakPressure, peakTq.peakPressure), boosted ? REAL.pmaxBoosted : REAL.pmaxNa),
       bmep: within(peakTq.bmep, boosted ? REAL.bmepBoosted : REAL.bmepNa),

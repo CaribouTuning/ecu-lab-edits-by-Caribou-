@@ -24,7 +24,7 @@ import { setupCause } from './ecu/fuelCauses.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
 import { veCorrections, veSamplesFromPull } from './veLearn.js';
-import { throttleBoreM, throttledMapKpa } from './throttle.js';
+import { equivalentOpening, throttleBoreM, throttledMapKpa } from './throttle.js';
 import {
   GAME_LAYOUT, kpaForLoad, layoutById, loadForKpa, needsAirmass, readEcuTable, sameAxes, truthReader,
 } from './layouts.js';
@@ -140,7 +140,7 @@ export function alphaNFillAt(veAt, derived, mods = {}) {
   const sweptM3 = derived.displacementL / 1000;
   return (rpm, loadKpa) => {
     const engineFlowAt = (m) => (veAt(rpm, m) / 100) * sweptM3 * ((m * 1000) / (R_AIR * 298)) * (rpm / 120);
-    const map = throttledMapKpa({ throttleFrac: clamp(loadKpa / BARO_KPA, 0, 1), engineFlowAt, boreM, coldAirIntake: !!mods.intake });
+    const map = throttledMapKpa({ throttleFrac: equivalentOpening(clamp(loadKpa / BARO_KPA, 0, 1), derived), engineFlowAt, boreM, coldAirIntake: !!mods.intake });
     return (veAt(rpm, map) * map) / BARO_KPA;
   };
 }
@@ -241,7 +241,7 @@ function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, 
       turboOn, turbine: turboOn ? turbine : null,
       exhaustFlowKgS: ((airG + burnedFuelG) / 1000) * derived.cyl * (rpm / 2) / 60,
       exhaustK: exhaustTempK({ chargeIndex: chargeIndexOf(veCell, mapKpa), lambda }),
-      pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods,
+      pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods, rpm,
     }),
   });
 }

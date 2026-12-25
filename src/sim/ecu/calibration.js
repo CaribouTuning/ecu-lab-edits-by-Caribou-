@@ -525,6 +525,11 @@ export const ECU_META = [
     help: 'What the ECU does about it.' },
   { path: 'boost.overboostDelayS', section: 'boost', group: 'Overboost', label: 'Delay', kind: 'number', unit: 's', min: 0, max: 2, step: 0.05, decimals: 2, pro: true,
     help: 'How long the overboost must last before it counts.' },
+  // Only a pair of turbos with the valves to take turns has these (`cal.sequential`, hardware.js).
+  { path: 'sequential.changeoverRpm', section: 'boost', group: 'Sequential turbos', label: 'Second turbo joins', kind: 'number', unit: 'RPM', min: 0, max: 9000, step: 50, needs: 'sequential',
+    help: 'Below this speed one turbo gets all the exhaust, so it spools early. Above it both run. Too early and boost falls when the second one joins; too late and one small turbo chokes the engine. 0 runs both from idle, which owners call true twin.' },
+  { path: 'sequential.prespoolRpm', section: 'boost', group: 'Sequential turbos', label: 'Start spinning it up', kind: 'number', unit: 'RPM', min: 0, max: 9000, step: 50, needs: 'sequential', pro: true,
+    help: 'From here a small bypass valve lets some exhaust through the second turbo, so it is already turning when it joins. That exhaust makes no boost until then.' },
 
   // ---- VVT ----
   { path: 'vvt.intakeTarget', section: 'vvt', group: 'Targets', label: 'Intake cam advance', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 50, step: 1,

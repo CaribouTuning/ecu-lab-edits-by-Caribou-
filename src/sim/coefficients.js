@@ -593,6 +593,11 @@ export const COEFF = {
   N2O_HEATER_W: 250,
   // Backpressure a wastegate relieves while bleeding exhaust around the turbine. This is
   // why a larger turbine is worth power at the same boost: it spends more life gated.
+  // SEQUENTIAL TURBOS (hardware.js turbineInUse): how much flow area the bypass valve adds, wide
+  // open, as a share of one turbine's. ESTIMATED: Toyota does not publish the valve's flow. The
+  // factory hole is 26 mm (a wastegate hole of the same casting, measured on mkivsupra.net), a
+  // quarter of the area of the 48 mm turbine outlet it feeds.
+  SEQ_BYPASS_AREA_SHARE: 0.25,
   // Scales the share of turbine capability above the target (see solveInduction), so the
   // gate opens on surplus rather than shortfall. Fitted to the turbo presets' published
   // ratings: at 0.2 every one lands within 5% of its rated power, with exhaust

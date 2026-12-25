@@ -27,7 +27,7 @@ function appPull(presetId, change = {}) {
     exhaustDiaIdx: p.exhaustDiaIdx, ethanolPct: 0,
   };
   const fuel = S.tankFuel(build);
-  const turbine = S.turbineWithCount(S.TURBINE_OPTS[build.turbineIdx], build.turbineCount);
+  const { turbine, compressor } = S.turbosFitted(build, p.ecu);
   const blower = S.blowerOf(build);
   const hwForVe = {
     turboOn: build.turboOn,
@@ -47,7 +47,7 @@ function appPull(presetId, change = {}) {
     fuel, injectorCc: S.INJECTOR_OPTS[build.injIdx].cc, ecuInjectorCc: build.ecuInjectorCc,
     injectorLabel: S.INJECTOR_OPTS[build.injIdx].label, mods: build.mods, mafScalar: p.mafScalar ?? 1,
     derived: S.deriveEngine(build.engineConfig),
-    turbine, compressor: S.compressorWithCount(S.COMPRESSOR_OPTS[build.compressorIdx], build.turbineCount),
+    turbine, compressor,
     ecu: ecuBundle, layout: p.layout ?? null, exhaustDia: hwForVe.exhaustDia,
   });
 }

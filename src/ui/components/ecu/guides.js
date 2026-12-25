@@ -152,6 +152,8 @@ export const FIELD_TIPS = {
   'boost.overboostAction': 'What overboost protection does: open the wastegate, or cut fuel.',
   // VVT
   'vvt.intakeTarget': 'How far the intake cam is advanced. Advance at low RPM for low-down torque; less at high RPM.',
+  'sequential.changeoverRpm': 'The speed where the second turbo starts to feed the engine. 0 runs both all the time.',
+  'sequential.prespoolRpm': 'The speed where the second turbo starts to spin up.',
   'deac.enabled': 'Lets the ECU shut four cylinders at light load.',
   'deac.maxNm': 'The most torque four cylinders are asked for.',
   'deac.hystNm': 'Keeps the cylinders from shutting and coming back over and over.',

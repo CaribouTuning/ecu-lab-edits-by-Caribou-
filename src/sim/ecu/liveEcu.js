@@ -16,11 +16,11 @@
  * ran, unchanged.
  */
 
-import { STOCK_EXHAUST_DIA_IN } from '../hardware.js';
+import { STOCK_EXHAUST_DIA_IN, turbineInUse, turbosOnline } from '../hardware.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
 import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
-import { throttleBoreM, throttledMapKpa } from '../throttle.js';
+import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
 import { needsAirmass, readEcuTable, truthReader } from '../layouts.js';
 import { clamp } from '../math.js';
@@ -135,6 +135,7 @@ export const LOG_CHANNELS = [
   // Only an engine with variable valve lift logs these (its `lift`).
   { id: 'vvel', label: 'VVEL duration', unit: '°cam', lift: true },
   { id: 'cylinders', label: 'Cylinders firing', unit: '', deac: true },
+  { id: 'turbos', label: 'Turbos making boost', unit: '', sequential: true },
   { id: 'lobe', label: 'Cam lobes (1 small, 2 full)', unit: '', lobes: true },
   { id: 'vvelTarget', label: 'VVEL target', unit: '°cam', lift: true },
   { id: 'vvelLift', label: 'Intake valve lift', unit: 'mm', lift: true },
@@ -419,7 +420,10 @@ export function liveStepEcu(st, dt, input, cfg) {
   let log = null;
   if ((s.running || s.cranking) && s.rpm > 100) {
     const rpmC = clamp(s.rpm, 700, redline);
-    let aFrac = effThrottle / 100;
+    // Individual throttles open far more area early in the pedal; the idle air has its own valve.
+    let aFrac = derived.throttles
+      ? Math.max(Math.min(idleAir, effThrottle) / 100, equivalentOpening(Math.min(e.throttle, effThrottle) / 100, derived))
+      : effThrottle / 100;
     // At cranking speed the engine barely pumps, so the manifold sits close to
     // atmospheric whatever the throttle is doing. Running, the opening's manifold pressure
     // is where the plate's flow meets what the engine draws at this speed, on its breathing
@@ -501,7 +505,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // over what the engine swallows per second: about a fifth of a second at idle, a few
     // hundredths at high speed. That lag is why an idle controller with too much gain
     // hunts, and why a tip-in reaches the cylinders a few cycles after the throttle.
-    const fillTau = E.PLENUM_TO_DISPLACEMENT * 120 / Math.max(300, s.rpm) * (derived.displacementL / D.displacementL);
+    const fillTau = (derived.throttles ? E.ITB_VOLUME_TO_DISPLACEMENT : E.PLENUM_TO_DISPLACEMENT) * 120 / Math.max(300, s.rpm) * (derived.displacementL / D.displacementL);
     e.manifold = e.manifold == null ? loadSteady : e.manifold + (loadSteady - e.manifold) * clamp(dt / fillTau, 0, 1);
     const loadKpa = e.manifold;
 
@@ -570,7 +574,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     const spooling = steady.boostPsi > s.boostPsi;
     const flowFrac = clamp(rpmC / Math.max(1, redline) * aFrac, 0.02, 1);
     const tau = spooling
-      ? COEFF.TURBO_SPOOL_TAU_S / Math.max(0.05, flowFrac) * (turbine?.inertiaScale ?? 1)
+      ? COEFF.TURBO_SPOOL_TAU_S / Math.max(0.05, flowFrac) * (turbineInUse(turbine, rpmC)?.inertiaScale ?? 1)
       : COEFF.TURBO_DECAY_TAU_S;
     // A supercharger is belted to the crank: no wheel to spool, its boost is there the
     // moment the throttle and the bypass let it through.
@@ -688,6 +692,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     });
     pt = evaluatePoint(/** @type {any} */ (res.input));
     if (e.deac) pt.cylinders = D.cyl;
+    if (turboOn && turbine?.sequential) pt.turbos = turbosOnline(turbine, rpmC);
     e.egtK += (pt.egt + 273.15 - e.egtK) * clamp(dt / E.EGT_FILTER_S, 0, 1);
     // Cranking: the engine turns at a few hundred RPM, not the 700 the cycle is solved
     // at, so friction and pumping are the starter's to overcome; only the combustion
@@ -883,6 +888,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       vvel: Number(e.vvel.toFixed(1)), vvelTarget: Number((e.vvelTarget ?? 0).toFixed(1)), vvelLift: Number(liftStateAt(hw.cfg, e.vvel).liftMm.toFixed(2)),
       ...(log ? { airLoad: Number(log.airLoad.toFixed(1)), ecuLoad: log.ecuLoad, blade: Number(log.blade.toFixed(1)) } : {}),
     } : {}),
+    ...(turboOn && turbine?.sequential ? { turbos: turbosOnline(turbine, s.rpm) } : {}),
     ...(e.deac ? { cylinders: (derived.cyl - e.deac.shut), blade: Number(((e.deac.blade ?? 0) * 100).toFixed(1)) } : {}),
     ...(e.lobe != null ? { lobe: e.lobe + 1, ...(hw.cfg.lift.steps[0].liftMm !== hw.cfg.lift.steps[1].liftMm ? { vvelLift: hw.cfg.lift.steps[e.lobe].liftMm } : {}) } : {}),
     stft: Number(s.stft.toFixed(1)), ltft: Number(s.ltft.toFixed(1)),

@@ -21,7 +21,7 @@ export const FIX_STEPS = [
   { id: 'setup', label: 'Setup', types: ['pastTable', 'injscale', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'vvelfault', 'vvel', 'deac', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
   { id: 'fuel', label: 'Fuel', types: ['missedmix', 'trims', 'rich', 'lean', 'valve', 'fuel', 'rail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
   { id: 'spark', label: 'Spark', types: ['knock', 'unheardknock', 'falseknock', 'knockprot', 'iatprot', 'egtprot', 'timing'] },
-  { id: 'boost', label: 'Boost', types: ['underboost', 'backpressure', 'overboost', 'boostctl', 'compressor', 'blower'] },
+  { id: 'boost', label: 'Boost', types: ['sequence', 'underboost', 'backpressure', 'overboost', 'boostctl', 'compressor', 'blower'] },
   { id: 'nitrous', label: 'Nitrous', types: ['nitrouslean', 'nitrousknock', 'bottle', 'nitrouswindow'] },
   { id: 'hardware', label: 'Hardware', types: ['pressure', 'bearing', 'float', 'cam', 'limiter', 'torquelimit', 'oilprot', 'failure'] },
 ];
@@ -93,6 +93,8 @@ const CAUSED_BY = {
   misfire: ['missedmix', 'lean', 'rich'],
   missedmix: ['vvel'],
   trims: ['vvel'],
+  underboost: ['sequence'],
+  backpressure: ['sequence'],
   knock: ['missedmix', 'pastTable', 'lean', ...SETUP, 'fueltype'],
   unheardknock: ['pastTable', 'lean', 'knock'],
   knockprot: ['knock', 'unheardknock', 'pastTable', 'lean'],
