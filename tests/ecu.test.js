@@ -79,7 +79,13 @@ describe('the default calibration is the original model', () => {
     // Nor does it have a fuel pump: past its factory torque limit an M177 makes 560 hp, and the
     // stock pump's rail sags by a kPa at its peak.
     const ecuOnly = Object.keys(uncapped(id)).length ? ['iatprot', 'rail'] : ['iatprot'];
-    expect(types(b).filter((t) => !ecuOnly.includes(t))).toEqual(types(a));
+    // Both hold the same boost at the compressor's surge line, but the target it is measured against
+    // is read off the ECU's throttle table (0.3 psi apart, as above), so one log can call a shortfall
+    // of about 1 psi and the other not. What must agree is where the line holds the boost.
+    const held = (r) => r.points.filter((p) => p.surgeLimited).map((p) => [p.rpm, p.boostPsi]);
+    expect(held(b)).toEqual(held(a));
+    const log = (r) => types(r).filter((t) => t !== 'surge');
+    expect(log(b).filter((t) => !ecuOnly.includes(t))).toEqual(log(a));
   });
 
   it.each(S.ENGINE_PRESETS.filter((p) => (p.engine.vvt ?? 'none') !== 'none').map((p) => [p.id]))('moves the %s preset\'s cam phaser for torque, never against it', (id) => {
