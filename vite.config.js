@@ -19,6 +19,8 @@ export default defineConfig({
         // a 3D view first draws (desk/useStage.js), in chunks of its own.
         manualChunks(id) {
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+          // What the start screen shares with the app, or it would fetch the whole app for its icons.
+          if (/node_modules\/lucide-react\/|\/src\/(ui\/(tokens|theme|routing)|sim\/(math|tables))\.js/.test(id)) return 'base';
           if (/node_modules\/(recharts|d3-[a-z-]+|victory-vendor|react-smooth|recharts-scale|decimal\.js-light|lodash|eventemitter3|tiny-invariant|clsx|react-is|prop-types|fast-equals|internmap)\//.test(id)) return 'charts';
           if (/\/src\/sim\//.test(id)) return 'sim';
           if (/node_modules\/three\//.test(id)) return 'three';

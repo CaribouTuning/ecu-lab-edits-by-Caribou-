@@ -6,7 +6,8 @@
  * was stated here for a long time and quietly broken 58 times.
  */
 
-import { clamp } from '../sim/index.js';
+// Not the whole simulator (sim/index.js): the start screen reads these colours before it is fetched.
+import { clamp } from '../sim/math.js';
 
 import { accAlpha, shadowAlpha, tokens } from './tokens.js';
 
