@@ -129,13 +129,16 @@ export function computeTuningScore(result, unrunKnockCells = []) {
     deductions.push(`-${d}  TUNE flags ${unrunKnockCells.length} spark cell${unrunKnockCells.length === 1 ? '' : 's'} past the knock limit that this pull did not run. Pull at those loads to see it, then pull the timing back.`);
   }
   // Not while something is wrong: a knock or a lean is answered first, and its fix takes spark out.
-  const left = result.events.some((e) => !HARDWARE_EVENT_TYPES.has(e.type ?? '') && !e.note) ? 0 : sparkLeftDeg(result);
+  // Nor on a dead sensor: limp mode runs other cells than full throttle asks for, so the pull says
+  // nothing about the tune.
+  const dead = result.events.some((e) => e.type === 'sensor');
+  const left = result.events.some((e) => !HARDWARE_EVENT_TYPES.has(e.type ?? '') && !e.note) || dead ? 0 : sparkLeftDeg(result);
   const idle = Math.round(clamp((left - IDLE_SPARK_FREE_DEG) * IDLE_SPARK_POINTS_PER_DEG, 0, IDLE_SPARK_CAP));
   if (idle > 0) {
     score -= idle;
     deductions.push(`-${idle}  Safe, with power left in it: the spark averages ${left.toFixed(0)}° less than the engine would take on this fuel. TUNE → SPARK marks where there is room; add a degree or two at a time and pull again.`);
   }
-  const off = targetOffAfr(result);
+  const off = dead ? 0 : targetOffAfr(result);
   const mix = Math.round(clamp((Math.abs(off) - TARGET_FREE_AFR) * TARGET_POINTS_PER_AFR, 0, TARGET_CAP));
   if (mix > 0) {
     score -= mix;

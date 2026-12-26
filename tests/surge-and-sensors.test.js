@@ -63,6 +63,13 @@ describe('a failed sensor', () => {
       for (const t of ['mapsensor', 'tempsensor', 'egtprot', 'trims', 'missedmix', 'rich']) expect(types(p)).not.toContain(t);
     }
   }, 120000);
+  it('costs points for the sensor, never for the fuel or spark table', () => {
+    for (const id of ['ej257', 'ls1', 'vq35de']) for (const sensor of ['ect', 'tps', 'iat']) {
+      const { deductions } = S.computeTuningScore(pull(faulted(preset(id), { [sensor]: 'open' })));
+      expect(deductions.join(' '), `${id} ${sensor}`).toMatch(/sensor failed/);
+      expect(deductions.join(' '), `${id} ${sensor}`).not.toMatch(/TUNE → (FUEL|SPARK)/);
+    }
+  }, 120000);
   it('that reads high is named as the sensor, not its scaling', () => {
     const e = pull(faulted(preset('ej257'), { map: 'bias' })).events.find((x) => x.type === 'mapsensor');
     expect(e.msg).toMatch(/reading high/);
