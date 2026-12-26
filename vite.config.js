@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+import { packAssets } from './scripts/pack-assets.js';
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), packAssets()],
   // Relative base so a production build works when served from a subdirectory
   // (GitHub Pages project sites, for example) as well as from a domain root.
   base: './',
