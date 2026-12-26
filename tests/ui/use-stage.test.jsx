@@ -150,6 +150,24 @@ describe('never a black shop', () => {
   });
 });
 
+describe('a shop at rest', () => {
+  it.each(/** @type {const} */ (['bay', 'dyno', 'stand', 'build']))('%s is not drawn again until something happens', async (mode) => {
+    const at = (/** @type {number} */ rpm) => <ShopBackdrop mode={mode} engineSpec={{}} rpm={rpm} onPick={() => {}} onLook={() => {}} />;
+    let now = 1000;
+    const run = async (/** @type {number} */ s) => { for (let i = 0; i < s * 20; i += 1) { now += 50; const f = frames; frames = []; await act(async () => { f.forEach((fn) => fn(now)); }); } };
+    const { rerender } = render(at(0));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await run(3);
+    const drawn = stages[0].render.mock.calls.length;
+    expect(drawn).toBeGreaterThan(1);
+    await run(5);
+    expect(stages[0].render).toHaveBeenCalledTimes(drawn);
+    rerender(at(900));
+    await run(1);
+    expect(stages[0].render.mock.calls.length).toBeGreaterThan(drawn);
+  });
+});
+
 describe('a picture the phone took away', () => {
   it('comes back with the engine\'s damage and the next step still marked', async () => {
     const damage = { piston: 0.5, bearing: 0, valve: 0, failed: /** @type {const} */ ('piston'), where: /** @type {const} */ ('stand'), key: 'k' };

@@ -17,7 +17,7 @@ const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.
 /** Waiting longer than this (ms) for the 3D, the shop's places show as a list meanwhile. */
 const LONG_WAIT_MS = 4000;
 
-/** The shop floor is drawn for this long (s) after the last thing in it changed, then rests. */
+/** The shop is drawn for this long (s) after the last thing in it changed, then rests. */
 const SETTLE_S = 1.5;
 /** A tap this near (px) a place's marker is a tap on it: a finger covers more than a cart does. */
 const NEAR_PX = 72;
@@ -183,8 +183,8 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         // The next step's station shows itself: its screen a little brighter than the rest.
         if (l.nextDirty) { l.nextDirty = false; still = 0; rested = 0; shop.hover(l.next); shop.mark(l.next); }
         // Behind a page the shop is dimmed and still, and walked up to the dyno or the stand
-        // nothing moves until it runs: draw it a few times a second, not sixty, so the
-        // page's own numbers have the machine to themselves.
+        // nothing moves until it runs: while it comes to rest draw it a few times a second, not
+        // sixty, so the page's own numbers have the machine to themselves.
         const station = l.mode === 'dyno' || l.mode === 'stand' || l.mode === 'build';
         const scene = station;
         if (scene) measureFrame();
@@ -197,9 +197,10 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         const behind = l.mode === 'page' || l.mode === 'desk';
         if (!behind || shop.moving() || l.specDirty || l.carsDirty || l.damageDirty) still = 0;
         else if (still >= 3) return false;
-        // The open shop floor is a still room: once nothing in it moves it is not drawn again
-        // until something does, which leaves the battery alone and the picture sharp.
-        if (l.mode !== 'bay' || shop.moving() || shop.busy() || l.specDirty || l.carsDirty || l.damageDirty || l.rpm > 0 || l.dynoRpm > 0) rested = 0;
+        // The shop floor, and a station with nothing running, is a still room: once nothing in it
+        // moves it is not drawn again until something does, which leaves the battery alone and
+        // the picture sharp.
+        if (behind || shop.moving() || shop.busy() || l.specDirty || l.carsDirty || l.damageDirty || l.rpm > 0 || l.dynoRpm > 0) rested = 0;
         else if (rested >= SETTLE_S) return false;
         else rested += dt;
         const busy = scene && (shop.moving() || shop.busy() || l.damageDirty || l.specDirty
