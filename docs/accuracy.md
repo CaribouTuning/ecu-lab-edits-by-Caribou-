@@ -569,7 +569,12 @@ Learn article 34. None of them changes the direction of any lesson.
 23. **The surge line is drawn from one figure for each compressor, not from a measured map.** Boost
    stops there, so an oversized turbo comes on late as it should, but the exact speed is an
    estimate. The bearings are not worn for riding it.
-24. **Spreading the cams costs an LS1 more than it should.** Six degrees more lobe separation with
+24. **Big single turbos may come on early.** Our own review put the large singles on
+   the 2JZ-GTE and RB26DETT 500 to 1000 RPM early. That is an estimate: a dyno sheet with the
+   turbo's size on it would settle it.
+25. **The Tuning Score forgives a mixture a little off.** A target within 0.7 AFR of best power on
+   average costs nothing, and a boosted engine's rich side is not scored.
+26. **Spreading the cams costs an LS1 more than it should.** Six degrees more lobe separation with
    the intake left alone loses about 27 whp on an uncorrected tune, where a few would be expected.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
