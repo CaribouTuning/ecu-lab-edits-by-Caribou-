@@ -31,9 +31,10 @@ import styles from './LearnScreen.module.css';
  * @param {(section: string) => void} props.onToggle opens or closes a HOME section
  * @param {string|null} [props.shelf] show only this page's articles (the Learn app's pages, learnShelf.jsx)
  * @param {boolean} [props.bare] the articles alone, without the collapsible section around them
+ * @param {() => void} [props.onSandbox] puts SANDBOX's own car back on the bench
  * @returns {React.ReactElement}
  */
-function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
+function LearnScreenInner({ active, onToggle, shelf = null, bare = false, onSandbox }) {
   const body = (
     <LearnShelf.Provider value={shelf}>
     <div className={shelf ? styles.shelved : undefined}>
@@ -439,7 +440,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>What to do:</b> fit a kit on BUILD › INDUCTION with the heater on, check the window and retard on TUNE › NITROUS, arm it, and pull. Watch the mixture while it sprays: a lean nitrous mixture melts a piston in seconds, which is what the lean cut is for.
       </Article>
       <LearnDeep />
-      <LearnWeek />
+      <LearnWeek onSandbox={onSandbox} />
     </div>
     </LearnShelf.Provider>
   );

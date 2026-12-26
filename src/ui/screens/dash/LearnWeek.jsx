@@ -38,7 +38,8 @@ function Quiz({ q, pick, onPick }) {
   );
 }
 
-function Week() {
+/** @param {{onSandbox?: () => void}} props */
+function Week({ onSandbox }) {
   const [p, setP] = useState(load);
   const firstOpen = FIRST_WEEK.findIndex((d) => !dayDone(d, p));
   const [open, setOpen] = useState(firstOpen === -1 ? 0 : firstOpen);
@@ -77,8 +78,8 @@ function Week() {
                           <input type="checkbox" checked={r.done.includes(i)} onChange={() => change(d.id, (x) => ({ done: x.done.includes(i) ? x.done.filter((n) => n !== i) : [...x.done, i] }))} />
                           <span>{t.text}</span>
                         </label>
-                        <a className={styles.link} href={t.href}>{t.href === '#/shop' ? 'Opens CAREER' : t.label} ›</a>
-                        {t.href === '#/shop' && <span className={styles.leaves}>Your sandbox engine is kept. To come back, choose SANDBOX on the start screen.</span>}
+                        <a className={styles.link} href={t.href} onClick={t.href === '#/shop' ? undefined : onSandbox}>{t.href === '#/shop' ? 'Opens CAREER' : t.label} ›</a>
+                        {t.href === '#/shop' && <span className={styles.leaves}>Your sandbox engine is kept. The next link here to BUILD, TUNE or DYNO brings it back.</span>}
                       </li>
                     ))}
                   </ul>
@@ -128,13 +129,13 @@ function RealCar() {
   );
 }
 
-/** @returns {React.ReactElement} */
-export function LearnWeek() {
+/** @param {{onSandbox?: () => void}} props @returns {React.ReactElement} */
+export function LearnWeek({ onSandbox }) {
   return (
     <>
       <div className={text.part}>Part 6: Your first tune file</div>
       <div className={text.partGoal}>After this part you can build a tune from a start-up file, and you know what a real car adds.</div>
-      <Article lazy title="43. Your first week, day by day"><Week /></Article>
+      <Article lazy title="43. Your first week, day by day"><Week onSandbox={onSandbox} /></Article>
       <Article title="44. Steady cells, ramp runs, and saving your work"><SteadyAndRamp /></Article>
       <Article title="45. Your first file on a real car"><RealCar /></Article>
     </>
