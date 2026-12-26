@@ -100,9 +100,11 @@ function Band({ band, onSelectRpm, x, y, width, height, focusable = true }) {
 /* The dyno charts' shared drawing: gridlines across only (values are read across), speed
    along the bottom in thousands, quiet axes, and a tooltip that names its units. */
 const GRID = { stroke: 'var(--line)', vertical: false };
+/** One formatter, kept: `toLocaleString` with options makes a new one for every tick of every frame of a pull. */
+const THOUSANDS = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const RPM_AXIS = {
   dataKey: 'rpm', type: /** @type {const} */ ('number'), stroke: 'var(--line-hi)', tickLine: false,
-  tick: { fill: 'var(--ink2)', fontSize: 11 }, tickFormatter: (v) => `${(Number(v) / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}k`,
+  tick: { fill: 'var(--ink2)', fontSize: 11 }, tickFormatter: (v) => `${THOUSANDS.format(Number(v) / 1000)}k`,
 };
 /** Ticks every 1000 rpm across the chart, as a dyno sheet marks them. */
 const rpmTicks = (hi) => { const t = []; for (let r = 2000; r <= hi; r += 1000) t.push(r); return t; };
