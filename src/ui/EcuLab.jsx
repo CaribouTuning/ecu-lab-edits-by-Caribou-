@@ -594,6 +594,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // `appView`). SANDBOX comes back exactly as it was left: ENTER_SANDBOX puts the shop's car back
   // on its lift and SANDBOX's own car back on the bench, then into the shop, stood looking at it.
   const startCareer = () => navigate({ view: 'shop', tab: null, section: null });
+  // The first week's engine work is SANDBOX's: its links leave a customer's car on its lift.
+  const backToSandbox = useCallback(() => dispatch({ type: ACTIONS.ENTER_SANDBOX }), [dispatch]);
   const startSandbox = () => {
     dispatch({ type: ACTIONS.ENTER_SANDBOX });
     navigate({ view: 'bay', tab: null, section: null });
@@ -1515,7 +1517,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
         })()}
         {/* ---------- LEARN and PHYSICS: the reading apps (PHYSICS reads the car on the bay) ---------- */}
         {tab === 'learn' && (
-          <LearnApp shelf={route.section} onShelf={(id) => goSection('learn', id)} />
+          <LearnApp shelf={route.section} onShelf={(id) => goSection('learn', id)} onSandbox={backToSandbox} />
         )}
         {/* ---------- CHALLENGES: SANDBOX's goals; CAREER's laptop does not have it ---------- */}
         {tab === 'challenges' && !inCareer && <ChallengesApp />}

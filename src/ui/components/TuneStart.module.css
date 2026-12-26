@@ -116,3 +116,8 @@
 .clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .barBody { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .step[data-now='true'] .stepName { color: var(--acc); }
+
+/* On a phone the title takes a second line rather than losing its end. */
+@media (max-width: 700px) {
+  .barText { white-space: normal; }
+}

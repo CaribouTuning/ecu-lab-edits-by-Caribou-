@@ -429,7 +429,7 @@ export function safeBaseMap(state) {
     }
     if (isClean(p)) {
       cleanAt = psi;
-      steps.push(`${where}: ${what ? `${what}; then clean` : 'clean, nothing to change'}.`);
+      steps.push(`${where}: ${what ? `${what}; then clean` : p.events.some((e) => e.type === 'lean') ? 'no knock; a little lean between two of the table’s columns, too little to chase' : 'clean, nothing to change'}.`);
       continue;
     }
     // Still knocking (or lean) with nothing left a map can take out: a tuner stops raising the

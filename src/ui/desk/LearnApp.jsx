@@ -11,19 +11,20 @@ import { warm } from '../sim/warm.js';
 import styles from './Apps.module.css';
 
 /**
- * @param {object} props
- * @param {string|null} props.shelf the page open (a LEARN section), or null for the first
- * @param {(id: string) => void} props.onShelf
- * @returns {React.ReactElement}
- */
-/**
  * The articles whose worked examples are the game's own engine, built and pulled when they
  * open (LearnDeep.jsx), and the scenarios they build (tutorial/scenarios.js).
  */
 const DEMO_ARTICLES = [37, 38, 40, 41];
 const DEMOS = ['stock', 'intakeFitted', 'intakeMafOnly', 'intakeRetuned', 'veHalfPasses'];
 
-export function LearnApp({ shelf, onShelf }) {
+/**
+ * @param {object} props
+ * @param {string|null} props.shelf the page open (a LEARN section), or null for the first
+ * @param {(id: string) => void} props.onShelf
+ * @param {() => void} [props.onSandbox] puts SANDBOX's own car on the bench, before a week's link opens its page
+ * @returns {React.ReactElement}
+ */
+export function LearnApp({ shelf, onShelf, onSandbox }) {
   const at = Math.max(0, LEARN_PAGES.findIndex((pg) => pg.id === shelf));
   const page = LEARN_PAGES[at];
   // A page with a worked example builds its demo engines off the drawing thread first
@@ -67,7 +68,7 @@ export function LearnApp({ shelf, onShelf }) {
         <h2>{page.name}</h2>
         <p>{page.goal}</p>
       </header>
-      {shown ? <LearnScreen active onToggle={noop} shelf={page.id} bare />
+      {shown ? <LearnScreen active onToggle={noop} shelf={page.id} bare onSandbox={onSandbox} />
         : <p className={styles.learnWorking} role="status">Working out this page&apos;s worked examples on the game&apos;s own engine…</p>}
       <nav className={styles.learnTurn} aria-label="Turn the page" data-plain="">
         {prev ? <button type="button" onClick={() => go(prev.id)}><ChevronLeft size={16} aria-hidden="true" /><span><small>Previous</small>{prev.name}</span></button> : <span />}

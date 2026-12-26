@@ -170,7 +170,7 @@ function BaseMapResult({ made, onClose }) {
           <p className={styles.lead}>
             {limited && <><b>Change what is listed under Parts that limit this build before pulling hard or asking for more.</b> The map ran without knock, but a part has nothing left to give. </>}
             {made.clean
-              ? <>Proven on the dyno as a tuner does it, with no knock and no lean. It is a safe start, not a finished tune: the timing sits a few degrees under what the engine can take, so a hot day or a poor tank of fuel does not hurt it. The power left is yours to find: tap a SPARK cell to see the room the last pull measured there, add a degree or two at a time, and pull again. The pull log speaks up only when something is wrong.</>
+              ? <>{limited || made.left.length > 0 ? 'Proven on the dyno with no knock.' : 'Proven on the dyno as a tuner does it, with no knock and nothing left lean that the map can fix.'} It is a safe start, not a finished tune: the timing sits a few degrees under what the engine can take, so a hot day or a poor tank of fuel does not hurt it. The power left is yours to find: tap a SPARK cell to see the room the last pull measured there, add a degree or two at a time, and pull again. The pull log speaks up only when something is wrong.</>
               : <>As safe as a map can make it, but at what the build asks for it still {made.still}. Change what is listed before pulling hard.</>}
           </p>
           <ol className={styles.workLog} aria-label="What was done, in order">

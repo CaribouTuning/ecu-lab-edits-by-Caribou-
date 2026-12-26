@@ -3,7 +3,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LearnApp } from '../../src/ui/desk/LearnApp.jsx';
 import { FIRST_WEEK } from '../../src/ui/tutorial/firstWeek.js';
@@ -39,4 +39,14 @@ describe('the first week', () => {
     expect(screen.getByText('1 of 7 days done')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Day 2/ }).getAttribute('aria-expanded')).toBe('true');
   });
+});
+
+it('puts SANDBOX\'s engine back on the bench for its own work, and leaves CAREER\'s link alone', () => {
+  const onSandbox = vi.fn();
+  const { container } = render(<LearnApp shelf="week" onShelf={() => {}} onSandbox={onSandbox} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Day 2\./ }));
+  fireEvent.click(container.querySelector('a[href="#/shop"]'));
+  expect(onSandbox).not.toHaveBeenCalled();
+  fireEvent.click(container.querySelector('a[href^="#/build"]'));
+  expect(onSandbox).toHaveBeenCalledTimes(1);
 });
