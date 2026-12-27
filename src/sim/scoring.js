@@ -72,6 +72,16 @@ const IDLE_SPARK_CAP = 15;
 const LEAN_BOOST_SCORE_CAP = 70;
 const LEAN_BOOST_SEEN_AFR = 0.1;
 /**
+ * The most a pull can score with knock nothing retarded (knock control off, or its threshold set
+ * too high to hear it): the cap where it starts to matter, what each further degree past the
+ * limit takes off, and how little is worth a word. The same spark with knock control on is
+ * marked down a degree at a time and does a few percent of the damage, so silencing the knock
+ * can never be the better score.
+ */
+const UNHEARD_KNOCK_SCORE_CAP = 55;
+const UNHEARD_KNOCK_POINTS_PER_DEG = 5;
+const UNHEARD_KNOCK_SEEN_DEG = 1;
+/**
  * Points for power given away in the AFR target itself, on engines with no boost: how far the
  * target may sit from best power for nothing, then points per AFR and the most it can cost.
  * A boosted engine runs rich on purpose, to keep the exhaust and the pistons cool, and its lean
@@ -167,6 +177,14 @@ export function computeTuningScore(result, unrunKnockCells = []) {
   if (score > LEAN_BOOST_SCORE_CAP && (result.points ?? []).some((p) => p.leanTripLambda > 0 && (p.protect ?? []).includes('lean'))) {
     deductions.push(`-${Math.round(score - LEAN_BOOST_SCORE_CAP)}  Lean protection stepped in: the engine ran lean enough for the ECU to cut it back. What is left is the protection's tune, not yours.`);
     score = LEAN_BOOST_SCORE_CAP;
+  }
+  const loud = (result.points ?? []).reduce((a, p) => ((p.knockUnheard ?? 0) > (a?.knockUnheard ?? 0) ? p : a), null);
+  if (loud && loud.knockUnheard > UNHEARD_KNOCK_SEEN_DEG) {
+    const cap = Math.max(0, Math.round(UNHEARD_KNOCK_SCORE_CAP - UNHEARD_KNOCK_POINTS_PER_DEG * (loud.knockUnheard - UNHEARD_KNOCK_SEEN_DEG)));
+    if (score > cap) {
+      deductions.push(`-${Math.round(score - cap)}  The engine knocked and nothing pulled the timing: up to ${loud.knockUnheard.toFixed(1)}° past the limit near ${loud.rpm} RPM. That is how pistons are broken, whatever power it made. Take the spark out before another pull.`);
+      score = cap;
+    }
   }
   score = clamp(Math.round(score), 0, 100);
   const label = score >= 90 ? 'Dialed In'
