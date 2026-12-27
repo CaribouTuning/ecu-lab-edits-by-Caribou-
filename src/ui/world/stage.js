@@ -19,8 +19,10 @@ const REAL_PIXELS = 3.2e6;
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{quality?: keyof typeof PIXEL_ROWS, shadows?: boolean, preserve?: boolean, sketch?: boolean, hatch?: boolean, maxDpr?: number, real?: boolean, hardwareOnly?: boolean}} [opts]
+ * @param {{quality?: keyof typeof PIXEL_ROWS, shadows?: boolean, preserve?: boolean, sketch?: boolean, hatch?: boolean, maxDpr?: number, real?: boolean, light?: boolean, hardwareOnly?: boolean}} [opts]
  *   `maxDpr` caps how many drawn pixels a sketch spends per screen pixel (default 2).
+ *   `light` (with `real`): a phone's copy, which holds under half the graphics memory: edges
+ *   smoothed from two samples, not four, no second smoothing of the canvas itself, no glow.
  *   `hatch: false` (a sketch only) leaves out the hatching and grain: clean, crisp ink
  *   outlines on the model's own colours, for a close-up such as the Build engine.
  *   `sketch` draws the scene as if doodled by hand instead of pixel art: full resolution,
@@ -31,7 +33,7 @@ const REAL_PIXELS = 3.2e6;
 export function createStage(canvas, opts = {}) {
   // `real`: a room lit as one (the shop): smoothed edges, soft shadows, film-like tone
   // response, and no drawn outline over it.
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!opts.real, powerPreference: opts.real ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: !!opts.hardwareOnly, alpha: false, preserveDrawingBuffer: !!opts.preserve });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !!opts.real && !opts.light, powerPreference: opts.real ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: !!opts.hardwareOnly, alpha: false, preserveDrawingBuffer: !!opts.preserve });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = opts.shadows !== false;
   renderer.shadowMap.type = opts.real ? THREE.PCFShadowMap : THREE.BasicShadowMap;
@@ -70,7 +72,7 @@ export function createStage(canvas, opts = {}) {
   /** @param {boolean} plain every feature a driver might not have left out */
   const makeTarget = (plain) => {
     const t = new THREE.WebGLRenderTarget(8, 8, opts.real
-      ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat && !plain ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: plain ? 0 : Math.min(4, renderer.capabilities.maxSamples) }
+      ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat && !plain ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: plain ? 0 : Math.min(opts.light ? 2 : 4, renderer.capabilities.maxSamples) }
       : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
     t.depthTexture = new THREE.DepthTexture(8, 8);
     t.depthTexture.minFilter = THREE.NearestFilter;
@@ -79,7 +81,7 @@ export function createStage(canvas, opts = {}) {
     return t;
   };
   let target = makeTarget(false);
-  const glow = opts.real ? createGlow(renderer) : null;
+  const glow = opts.real && !opts.light ? createGlow(renderer) : null;
   /** How the picture is made: 'full', 'plain' (no smoothing or float), or 'direct' (straight to the screen). */
   let path = /** @type {'full'|'plain'|'direct'} */ ('full');
   const post = new THREE.ShaderMaterial({
@@ -94,7 +96,7 @@ export function createStage(canvas, opts = {}) {
     },
     // The shop on a desktop: contact shading where things meet (see `ao` in the shader).
     // A phone or tablet goes without; its frame rate matters more.
-    defines: { ...(opts.real ? { GLOW: 1 } : {}), ...(opts.real && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) ? { AO: 1 } : {}) },
+    defines: { ...(glow ? { GLOW: 1 } : {}), ...(opts.real && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) ? { AO: 1 } : {}) },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel; uniform float near; uniform float far; uniform float strength; uniform float thresh; uniform float inkNear; uniform float inkFar;

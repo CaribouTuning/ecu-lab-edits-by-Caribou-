@@ -7,7 +7,7 @@
  * fetched then, so the start screen, the laptop and every table come up without them.
  */
 
-import { hasHardwareGl, read3d, write3d } from './render3d.js';
+import { hasHardwareGl, isTouch, mark3d, read3d, write3d } from './render3d.js';
 import { useEffect, useRef, useState } from 'react';
 
 import { createGovernor } from './stageGovernor.js';
@@ -87,7 +87,7 @@ export function useStage(setup, opts = {}) {
         // Hatching only where a scene asks for it: over the shop it read as diagonal stripes.
         // A software renderer (hardware acceleration off) would draw the shop at a crawl or
         // black: ask for no context at all rather than a bad one, and the flat shop shows.
-        stage = createStage(canvas, { shadows: opts.shadows ?? false, sketch: true, hatch: opts.hatch ?? false, real: !!opts.real, hardwareOnly: !!opts.real && choice !== 'force' });
+        stage = createStage(canvas, { shadows: opts.shadows ?? false, sketch: true, hatch: opts.hatch ?? false, real: !!opts.real, light: !!opts.real && isTouch(), hardwareOnly: !!opts.real && choice !== 'force' });
       } catch (e) {
         report.error('start', e);
         setFailed(true);
@@ -105,7 +105,9 @@ export function useStage(setup, opts = {}) {
       };
       const giveUp = () => {
         report.say('lost', canvasKey + 1);
-        if (canvasKey >= MAX_REVIVES) { setFailed(true); return; }
+        // A phone that takes it away while the player is looking at it has no room for it:
+        // drawn afresh it would be taken again, or the whole page would.
+        if (canvasKey >= MAX_REVIVES || (opts.real && isTouch() && document.visibilityState === 'visible')) { setFailed(true); return; }
         document.addEventListener('visibilitychange', revive);
         revive();
       };
@@ -113,6 +115,13 @@ export function useStage(setup, opts = {}) {
       canvas.addEventListener('webglcontextlost', giveUp);
       if (opts.real) stage.renderer.debug.onShaderError = shaderFailed;
       stageRef.current = stage;
+      const inView = () => mark3d(document.visibilityState === 'visible');
+      const leaving = () => mark3d(false);
+      if (opts.real) {
+        inView();
+        document.addEventListener('visibilitychange', inView);
+        window.addEventListener('pagehide', leaving);
+      }
       let raf = 0;
       let repaint = () => {};
       let ro = /** @type {ResizeObserver|null} */ (null);
@@ -124,6 +133,11 @@ export function useStage(setup, opts = {}) {
         canvas.removeEventListener('webglcontextlost', giveUp);
         document.removeEventListener('visibilitychange', revive);
         document.removeEventListener('visibilitychange', repaint);
+        if (opts.real) {
+          document.removeEventListener('visibilitychange', inView);
+          window.removeEventListener('pagehide', leaving);
+          mark3d(false);
+        }
         ro?.disconnect();
         report.dispose();
         scene.dispose?.();

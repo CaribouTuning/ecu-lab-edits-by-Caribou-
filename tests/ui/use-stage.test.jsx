@@ -8,9 +8,10 @@ const stages = [];
 const shops = [];
 const slow = { hopeless: false };
 /** How much there is in the picture on each way of drawing it. */
+const phone = { is: false, up: false };
 const seen = { full: 200, plain: 200, direct: 200 };
 
-vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn() }));
+vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), isTouch: () => phone.is, mark3d: (up) => { phone.up = up; } }));
 vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
   createGovernor: () => ({ rung: 0, look: {}, frame: () => false, get hopeless() { return slow.hopeless; } }),
 }));
@@ -48,6 +49,7 @@ const tick = async () => { const f = frames; frames = []; await act(async () => 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => { setTimeout(r, 0); }); });
 
 beforeEach(() => {
+  phone.is = false; phone.up = false;
   stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false; load.never = false; Object.assign(seen, { full: 200, plain: 200, direct: 200 });
   vi.stubGlobal('WebGLRenderingContext', class {});
   vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
@@ -95,6 +97,28 @@ describe('a 3D view that gives up', () => {
     await tick();
     unmount();
     expect(stages[0].dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('on a phone', () => {
+  it('a picture taken away while it is being looked at is not drawn afresh: the flat shop shows', async () => {
+    phone.is = true;
+    const { container, findByText } = render(<View />);
+    await settle();
+    await act(async () => { container.querySelector('canvas').dispatchEvent(new window.Event('webglcontextlost')); });
+    await findByText('flat');
+    expect(stages).toHaveLength(1);
+  });
+
+  it('notes that the 3D is up, and takes the note back as the page or the shop goes', async () => {
+    const { unmount } = render(<View />);
+    await settle();
+    expect(phone.up).toBe(true);
+    window.dispatchEvent(new window.Event('pagehide'));
+    expect(phone.up).toBe(false);
+    phone.up = true;
+    unmount();
+    expect(phone.up).toBe(false);
   });
 });
 

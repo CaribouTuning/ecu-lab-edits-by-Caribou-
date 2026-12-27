@@ -31,7 +31,10 @@ export function createGlow(renderer) {
       uniform sampler2D tFrom; uniform vec2 px; uniform float first; varying vec2 vUv;
       vec3 at(vec2 o){
         vec3 c = texture2D(tFrom, vUv + o * px).rgb;
-        return first > 0.5 ? clamp(c, 0.0, ${MOST.toFixed(1)}) : c * c * ${MOST.toFixed(1)};
+        if (first < 0.5) return c * c * ${MOST.toFixed(1)};
+        // A pixel that is not a number at all is dropped: averaged in, each one blacked out a
+        // block of the picture 32 pixels wide (Safari).
+        return vec3(c.r > 0.0 ? min(c.r, ${MOST.toFixed(1)}) : 0.0, c.g > 0.0 ? min(c.g, ${MOST.toFixed(1)}) : 0.0, c.b > 0.0 ? min(c.b, ${MOST.toFixed(1)}) : 0.0);
       }
       void main(){
         // The first copy is a quarter the size: four taps, each the middle of four pixels.

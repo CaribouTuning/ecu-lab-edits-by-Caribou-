@@ -33,7 +33,9 @@ vec4 mirrorAt( vec3 at ) {
   for ( int i = 0; i < 8; i ++ ) {
     float a = float( i ) * 2.39996;
     float r = sqrt( ( float( i ) + 0.5 ) / 8.0 ) * 2.5;
-    c += textureLod( tMirror, uv + vec2( cos( a ), sin( a ) ) * r * px, 0.0 );
+    vec4 s = textureLod( tMirror, uv + vec2( cos( a ), sin( a ) ) * r * px, 0.0 );
+    // A tap that is not a number is left out: one of them blacked out the floor round it (Safari).
+    if ( s.r >= 0.0 && s.g >= 0.0 && s.b >= 0.0 && s.a >= 0.0 && s.r < 1e4 && s.g < 1e4 && s.b < 1e4 ) c += s;
   }
   return c / 8.0;
 }`;

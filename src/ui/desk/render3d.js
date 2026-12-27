@@ -1,10 +1,39 @@
 /** Whether the 3D shop is drawn at all. */
 
 const KEY = 'ecu-lab:3d';
+/** Set while the lit shop is up and in view: still set on the next visit, the page died drawing it. */
+const TRYING = 'ecu-lab:3d-up';
+
+/** A phone or tablet: less memory for a page, and a browser that closes it without a word. */
+export const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
+/**
+ * Safari on a phone kills a page that holds too much and loads it again, straight back into what
+ * killed it. So a phone notes that the 3D is up, and takes the note back whenever the page goes
+ * away in the ordinary way.
+ * @param {boolean} up
+ */
+export function mark3d(up) {
+  try {
+    if (up && isTouch()) window.localStorage.setItem(TRYING, '1');
+    else window.localStorage.removeItem(TRYING);
+  } catch { /* private window: nothing to go by */ }
+}
+
+/** Once a page load, before the 3D starts: the last visit died in it, so this one is flat until the player turns it on. */
+let looked = false;
+function diedLastTime() {
+  if (looked) return;
+  looked = true;
+  if (!window.localStorage.getItem(TRYING)) return;
+  window.localStorage.removeItem(TRYING);
+  window.localStorage.setItem(KEY, 'off');
+}
 
 /** @returns {'on'|'off'|'force'} what the player or a failed start chose; 'force' skips the software-renderer check */
 export function read3d() {
   try {
+    diedLastTime();
     const v = window.localStorage.getItem(KEY);
     return v === 'off' || v === 'force' ? v : 'on';
   } catch { return 'on'; }

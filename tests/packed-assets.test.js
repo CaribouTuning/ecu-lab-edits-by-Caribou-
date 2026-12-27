@@ -17,9 +17,30 @@ const same = (/** @type {ArrayBufferView} */ a, /** @type {ArrayBufferView} */ b
   Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
 /** What the download may weigh, bytes: about a twentieth over what it does now. */
-const BUDGET = { 'shop.glb': 6.35e6, 'shop_lite.glb': 2.9e6, 'shop_env.hdr': 0.83e6, 'shop_env_lite.hdr': 0.23e6 };
+const BUDGET = { 'shop.glb': 6.35e6, 'shop_lite.glb': 2.4e6, 'shop_env.hdr': 0.83e6, 'shop_env_lite.hdr': 0.23e6 };
+
+/** Graphics memory the phone's textures take, unpacked, with their smaller copies. Past it Safari closes the page. */
+const PHONE_TEXTURES = 45e6;
 
 describe('the packed shop', () => {
+  it('fits a phone once its textures are unpacked', async () => {
+    const glb = Buffer.from(file('shop_lite.glb'));
+    const n = glb.readUInt32LE(12);
+    const g = JSON.parse(glb.subarray(20, 20 + n).toString());
+    let bytes = 0;
+    for (const im of g.images) {
+      const v = g.bufferViews[im.bufferView];
+      const at = 28 + n + (v.byteOffset ?? 0);
+      const kind = glb.toString('latin1', at + 12, at + 16);
+      const [w, h] = kind === 'VP8 ' ? [glb.readUInt16LE(at + 26) & 0x3fff, glb.readUInt16LE(at + 28) & 0x3fff]
+        : kind === 'VP8L' ? [(glb.readUInt32LE(at + 21) & 0x3fff) + 1, ((glb.readUInt32LE(at + 21) >> 14) & 0x3fff) + 1]
+          : [glb.readUIntLE(at + 24, 3) + 1, glb.readUIntLE(at + 27, 3) + 1];
+      bytes += (w * h * 4 * 4) / 3;
+    }
+    expect(bytes).toBeGreaterThan(10e6);
+    expect(bytes).toBeLessThan(PHONE_TEXTURES);
+  });
+
   it.each(['shop.glb', 'shop_lite.glb'])('%s comes back as it was, within its budget', async (name) => {
     const was = file(name);
     const packed = pack(name, was);
