@@ -48,6 +48,17 @@ export function onSurfaces(fn) {
   return () => waiting.delete(fn);
 }
 
+/** A phone holds the scan at half size, a quarter of the memory. @param {THREE.Texture} t @returns {THREE.Texture} */
+function halved(t) {
+  const im = /** @type {HTMLImageElement} */ (t.image);
+  const c = document.createElement('canvas');
+  c.width = im.width / 2; c.height = im.height / 2;
+  const g = c.getContext('2d');
+  if (!g) return t;
+  g.drawImage(im, 0, 0, c.width, c.height);
+  return new THREE.CanvasTexture(c);
+}
+
 /** @param {string} kind */
 function scanOf(kind) {
   let u = scans.get(kind);
@@ -56,7 +67,8 @@ function scanOf(kind) {
   scans.set(kind, u);
   const slot = u;
   if (typeof Image !== 'undefined') {
-    new THREE.TextureLoader().load(GRAIN[kind].url, (t) => {
+    new THREE.TextureLoader().load(GRAIN[kind].url, (full) => {
+      const t = ONE_SIDE ? halved(full) : full;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = THREE.NoColorSpace;
       t.anisotropy = 4;

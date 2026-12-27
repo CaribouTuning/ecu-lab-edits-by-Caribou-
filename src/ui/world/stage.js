@@ -16,6 +16,10 @@ const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
 /** The most pixels the lit shop draws, whatever the screen: about 2200 x 1450. */
 const REAL_PIXELS = 3.2e6;
+/** The same on a phone, where each costs 28 bytes: 1.6 a screen point on the largest, 2 on most. */
+const LIGHT_PIXELS = 1.0e6;
+/** And on one that can only draw the wide kind of float, which costs 48. */
+const LIGHT_PIXELS_WIDE = 0.8e6;
 
 /**
  * @param {HTMLCanvasElement} canvas
@@ -69,14 +73,20 @@ export function createStage(canvas, opts = {}) {
   // No mipmaps on it: some graphics chips will not build them for a float picture and say
   // nothing, and every pixel then reads black (Safari on a phone and a laptop). The glow makes
   // its own smaller copies (glow.js).
+  // A phone's copy keeps its light in 4 bytes a pixel, not 8: it has no use for an alpha.
+  const packed = !!opts.light && renderer.extensions.has('EXT_color_buffer_float');
   /** @param {boolean} plain every feature a driver might not have left out */
   const makeTarget = (plain) => {
     const t = new THREE.WebGLRenderTarget(8, 8, opts.real
       ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat && !plain ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: plain ? 0 : Math.min(opts.light ? 2 : 4, renderer.capabilities.maxSamples) }
       : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
-    t.depthTexture = new THREE.DepthTexture(8, 8);
-    t.depthTexture.minFilter = THREE.NearestFilter;
-    t.depthTexture.magFilter = THREE.NearestFilter;
+    if (packed && !plain) { t.texture.format = THREE.RGBFormat; t.texture.internalFormat = 'R11F_G11F_B10F'; }
+    // Nothing reads the depth afterwards in a phone's copy: no outline, no contact shading.
+    if (!opts.light) {
+      t.depthTexture = new THREE.DepthTexture(8, 8);
+      t.depthTexture.minFilter = THREE.NearestFilter;
+      t.depthTexture.magFilter = THREE.NearestFilter;
+    }
     t.texture.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
@@ -221,6 +231,8 @@ export function createStage(canvas, opts = {}) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   let maxDpr = opts.maxDpr ?? 2;
+  /** Given back its picture's memory; see `park`. */
+  let parked = false;
   /** Draw `before` (the floor's live reflections) at all. */
   let mirrored = true;
   let quality = opts.quality ?? 'normal';
@@ -240,6 +252,7 @@ export function createStage(canvas, opts = {}) {
       // The layout size, not the box on screen: a world turned sideways on a phone held
       // upright still draws its picture the long way round.
       const box = canvas.parentElement;
+      if (parked) return;
       cssW = w ?? Math.max(2, Math.floor(box?.clientWidth || canvas.clientWidth || 800));
       cssH = h ?? Math.max(2, Math.floor(box?.clientHeight || canvas.clientHeight || 450));
       // A sketch is drawn at full resolution: pen lines, not pixels.
@@ -247,7 +260,8 @@ export function createStage(canvas, opts = {}) {
       // lines, not pixels, and sharp on a phone.
       // The lit shop also stops at a pixel budget: past it a big screen on a laptop's own
       // graphics pays for pixels its smoothed edges already hide.
-      const most = opts.real ? Math.max(1, Math.sqrt(REAL_PIXELS / (cssW * cssH))) : Infinity;
+      const budget = !opts.light ? REAL_PIXELS : packed ? LIGHT_PIXELS : LIGHT_PIXELS_WIDE;
+      const most = opts.real ? Math.max(1, Math.sqrt(budget / (cssW * cssH))) : Infinity;
       factor = opts.sketch ? 1 / Math.min(maxDpr, most, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
       const { w: iw, h: ih } = stage.size;
       renderer.setSize(iw, ih, false);
@@ -262,6 +276,20 @@ export function createStage(canvas, opts = {}) {
       camera.updateProjectionMatrix();
       post.uniforms.near.value = camera.near;
       post.uniforms.far.value = camera.far;
+    },
+
+    /**
+     * Not seen for now: the picture's memory is given back (a third of what the shop holds on a
+     * phone) and the scene is kept, so it is drawn again in the frame that asks for it.
+     * @param {boolean} on
+     */
+    park(on) {
+      if (on === parked) return;
+      parked = on;
+      if (!on) { stage.resize(); return; }
+      renderer.setSize(1, 1, false);
+      target.setSize(1, 1);
+      glow?.resize(1, 1);
     },
 
     /** @param {keyof typeof PIXEL_ROWS} q */

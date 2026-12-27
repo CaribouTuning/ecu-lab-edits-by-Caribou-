@@ -686,7 +686,7 @@ export function buildShopScene(stage, init) {
       sun.target.position.set(0, 1, 0);
       sun.position.copy(sun.target.position).addScaledVector(dir, -14);
       sun.castShadow = true;
-      sun.shadow.mapSize.setScalar(window.matchMedia?.('(pointer: coarse)').matches ? 1024 : 2048);
+      sun.shadow.mapSize.setScalar(window.matchMedia?.('(pointer: coarse)').matches ? 768 : 2048);
       Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 1, far: 30 });
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.normalBias = 0.07;
@@ -771,10 +771,11 @@ export function buildShopScene(stage, init) {
       key.target.position.set(tx, 0, tz);
       key.castShadow = true;
       const fine = !window.matchMedia?.('(pointer: coarse)').matches;
-      key.shadow.mapSize.setScalar(fine ? 2048 : 1024);
+      // 8 bytes each: three lamps at 1024 were 25 MB, for shadows this soft.
+      key.shadow.mapSize.setScalar(fine ? 2048 : 512);
       key.shadow.bias = -0.0001;
       key.shadow.normalBias = 0.025;
-      key.shadow.radius = 8;
+      key.shadow.radius = fine ? 8 : 2.5;
       key.shadow.camera.near = 1.5;
       key.shadow.camera.far = 6.5;
       scene.add(key, key.target);

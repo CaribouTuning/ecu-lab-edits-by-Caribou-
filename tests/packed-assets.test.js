@@ -17,10 +17,10 @@ const same = (/** @type {ArrayBufferView} */ a, /** @type {ArrayBufferView} */ b
   Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
 /** What the download may weigh, bytes: about a twentieth over what it does now. */
-const BUDGET = { 'shop.glb': 6.35e6, 'shop_lite.glb': 2.4e6, 'shop_env.hdr': 0.83e6, 'shop_env_lite.hdr': 0.23e6 };
+const BUDGET = { 'shop.glb': 6.35e6, 'shop_lite.glb': 2.1e6, 'shop_env.hdr': 0.83e6, 'shop_env_lite.hdr': 0.23e6 };
 
-/** Graphics memory the phone's textures take, unpacked, with their smaller copies. Past it Safari closes the page. */
-const PHONE_TEXTURES = 45e6;
+/** Graphics memory the phone's textures take, unpacked, with their smaller copies. The whole shop is held under 115 MB there (stage.js, LIGHT_PIXELS). */
+const PHONE_TEXTURES = 33e6;
 
 describe('the packed shop', () => {
   it('fits a phone once its textures are unpacked', async () => {

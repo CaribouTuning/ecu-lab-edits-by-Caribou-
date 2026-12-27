@@ -55,6 +55,8 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   const live = useRef({ mode, rpm, dynoRpm, spec: engineSpec, specDirty: false, cars, carsDirty: false, damage, damageDirty: true, onSurfaces, onPick, covered, moving: false, next: nextSpot, nextDirty: true });
   live.current.mode = mode;
   live.current.covered = covered;
+  // A finger has no pointer to show it what can be tapped, so the places are a bar as well.
+  const [touch] = useState(() => phone || !!window.matchMedia?.('(pointer: coarse)').matches);
   live.current.onSurfaces = onSurfaces;
   live.current.onPick = onPick;
   if (live.current.next !== nextSpot) { live.current.next = nextSpot; live.current.nextDirty = true; }
@@ -191,7 +193,12 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         shop.setPose(l.mode === 'page' ? 'desk' : l.mode);
         // Wholly behind an app (a phone's app fills its screen): nothing of it shows, so it is
         // not drawn at all until it is uncovered (or the camera is still on its way).
-        if (l.covered && !shop.moving()) return false;
+        if (l.covered && !shop.moving()) {
+          // Its picture's memory goes back too: the app over it may be drawing in 3D itself.
+          if (touch) stage.park?.(true);
+          return false;
+        }
+        stage.park?.(false);
         // Behind a page or the laptop nothing in it moves: a few pictures once the camera has stopped, and
         // then none, so the page (Physics draws engines of its own) has the graphics to itself.
         const behind = l.mode === 'page' || l.mode === 'desk';
@@ -277,8 +284,6 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
   // Settings offers to turn the 3D back on once it has fallen back to the flat shop.
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
-  // A finger has no pointer to show it what can be tapped, so the places are a bar as well.
-  const [touch] = useState(() => phone || !!window.matchMedia?.('(pointer: coarse)').matches);
   const waiting = !failed && !ready;
   const [longWait, setLongWait] = useState(false);
   useEffect(() => {
