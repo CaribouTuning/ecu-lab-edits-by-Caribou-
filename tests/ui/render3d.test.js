@@ -13,8 +13,33 @@ const load = async (touch = true) => {
 describe('the visit after a crash in the 3D', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('is flat, and stays so until the player turns the 3D on', async () => {
+  it('draws less after one death', async () => {
     (await load()).mark3d(true);
+    const next = await load();
+    expect(next.read3d()).toBe('on');
+    expect(next.careful3d()).toBe(true);
+  });
+
+  it('is never held to the old name, which a failed build also wrote', async () => {
+    window.localStorage.setItem('ecu-lab:3d', 'off');
+    expect((await load()).read3d()).toBe('on');
+  });
+
+  it('is not held to another build\'s trouble, nor to yesterday\'s', async () => {
+    window.localStorage.setItem('ecu-lab:3d-trouble', `2|${Date.now()}|https://x/other-build.js`);
+    expect((await load()).read3d()).toBe('on');
+    (await load()).rule3dOut();
+    expect((await load()).read3d()).toBe('off');
+    const [n, at, build] = String(window.localStorage.getItem('ecu-lab:3d-trouble')).split('|');
+    window.localStorage.setItem('ecu-lab:3d-trouble', `${n}|${Number(at) - 25 * 3600 * 1000}|${build}`);
+    expect((await load()).read3d()).toBe('on');
+  });
+
+  it('is flat after two, and stays so until the player turns the 3D on', async () => {
+    (await load()).mark3d(true);
+    const second = await load();
+    second.read3d();
+    second.mark3d(true);
     expect((await load()).read3d()).toBe('off');
     const next = await load();
     expect(next.read3d()).toBe('off');

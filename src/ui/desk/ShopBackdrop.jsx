@@ -48,10 +48,11 @@ const SPOT_ICONS = { dyno: Gauge, build: Wrench, stand: Activity, laptop: Laptop
  * @param {string|null} [props.nextSpot] the hotspot the game's next step is at: its marker is lit
  * @param {(id: string) => void} props.onPick a hotspot was chosen
  * @param {() => void} props.onLook the backdrop was clicked with the laptop open: look up at the shop
+ * @param {() => void} [props.on3d] the player asks for the 3D shop back
  * @param {() => void} [props.onFlat] the 3D could not draw and the flat shop is showing instead
  * @returns {React.ReactElement}
  */
-export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec, rpm, dynoRpm = 0, cars, damage = null, nextSpot = null, onSurfaces, onPick, onLook, onFlat }) {
+export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec, rpm, dynoRpm = 0, cars, damage = null, nextSpot = null, onSurfaces, onPick, onLook, onFlat, on3d }) {
   const live = useRef({ mode, rpm, dynoRpm, spec: engineSpec, specDirty: false, cars, carsDirty: false, damage, damageDirty: true, onSurfaces, onPick, covered, moving: false, next: nextSpot, nextDirty: true });
   live.current.mode = mode;
   live.current.covered = covered;
@@ -305,6 +306,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
       {mode === 'bay' && (
         <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined} aria-hidden={bar || undefined}>
           {flat && <h2 className={styles.spotRowHead}>The shop</h2>}
+          {failed && on3d && <button type="button" className={styles.spot} onClick={on3d}><span className={`${styles.spotLabel} ink-frame`}>Show the 3D shop</span></button>}
           {HOTSPOTS.map((h) => (
             <button
               key={h.id}

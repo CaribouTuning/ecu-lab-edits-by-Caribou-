@@ -11,9 +11,9 @@ const slow = { hopeless: false };
 const phone = { is: false, up: false };
 const seen = { full: 200, plain: 200, direct: 200 };
 
-vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), isTouch: () => phone.is, mark3d: (up) => { phone.up = up; } }));
+vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), rule3dOut: vi.fn(), careful3d: () => false, isTouch: () => phone.is, mark3d: (up) => { phone.up = up; } }));
 vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
-  createGovernor: () => ({ rung: 0, look: {}, frame: () => false, get hopeless() { return slow.hopeless; } }),
+  createGovernor: (start) => ({ rung: 0, look: { start }, frame: () => false, get hopeless() { return slow.hopeless; } }),
 }));
 vi.mock('../../src/ui/world/stage.js', () => ({
   createStage: (canvas) => {
@@ -101,13 +101,19 @@ describe('a 3D view that gives up', () => {
 });
 
 describe('on a phone', () => {
-  it('a picture taken away while it is being looked at is not drawn afresh: the flat shop shows', async () => {
+  it('a picture taken away while it is being looked at is drawn once more with less, then the flat shop shows', async () => {
     phone.is = true;
     const { container, findByText } = render(<View />);
     await settle();
-    await act(async () => { container.querySelector('canvas').dispatchEvent(new window.Event('webglcontextlost')); });
+    const lose = () => act(async () => { container.querySelector('canvas').dispatchEvent(new window.Event('webglcontextlost')); });
+    await lose();
+    await waitFor(() => expect(stages).toHaveLength(2));
+    await settle();
+    expect(stages[0].setLook.mock.calls[0][0].start).toBe(0);
+    expect(stages[1].setLook.mock.calls[0][0].start).toBe(3);
+    await lose();
     await findByText('flat');
-    expect(stages).toHaveLength(1);
+    expect(stages).toHaveLength(2);
   });
 
   it('notes that the 3D is up, and takes the note back as the page or the shop goes', async () => {
