@@ -48,7 +48,7 @@ for (const id of ids) for (const [name, mod] of Object.entries(MODS)) {
   const path = []; const cannot = new Set();
   for (let i = 0; i < 20; i++) { const r = G.round(st); r.cannot.forEach((c) => cannot.add(c)); if (!r.did.length) break; st = r.st; path.push(r.did.join(', ')); }
   const p = G.pull(st); const a = G.advice(st, p);
-  const left = p.events.filter((e) => FAULTS.includes(e.type));
+  const left = p.events.filter((e) => FAULTS.includes(e.type) && !e.note);
   const cells = a.overAdvanced.length + a.pastMbt.length + a.underAdvanced.length + a.wrongMix.length;
   const gain = (p.peakHp / stockHp - 1) * 100;
   const ok = !left.length && !cells;

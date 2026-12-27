@@ -86,7 +86,7 @@ export const PAGE_GUIDES = {
  */
 export const FIELD_TIPS = {
   // FUEL
-  'config.stoichMode': 'Which fuel the ECU fuels for. "Matches tank" follows the pump fuel on BUILD; a flex tank also needs the ethanol sensor, below.',
+  'config.stoichMode': 'Which fuel the ECU fuels for. "Matches tank" follows the pump fuel on BUILD, which no real ECU does by itself: on a car, changing fuel means changing this; a flex tank also needs the ethanol sensor, below.',
   'config.flexEnabled': 'Lets the ECU read the ethanol sensor and fuel for the real blend. Turn on with a flex-fuel tank and sensor fitted.',
   'fuel.closedLoop': 'Uses the wideband to hold the mixture on target at part throttle. Leave on.',
   'fuel.openLoopKpa': 'Above this load the ECU stops correcting and follows your FUEL table exactly, so it can run rich for power.',

@@ -168,6 +168,13 @@ describe('InductionScreen', () => {
 });
 
 describe('FuelSystemScreen', () => {
+  it('says what E85 needs on a real car, where no ECU follows the tank by itself', () => {
+    mount(<FuelSystemScreen active onToggle={noop} />);
+    expect(screen.queryByText(/the ECU does not know you filled up with E85/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'E85' }));
+    expect(screen.getByText(/the ECU does not know you filled up with E85/)).toBeTruthy();
+  });
+
   it('sets the fuel octane on the build slice', () => {
     mount(<FuelSystemScreen active onToggle={noop} />);
     fireEvent.click(screen.getByRole('button', { name: '100' }));

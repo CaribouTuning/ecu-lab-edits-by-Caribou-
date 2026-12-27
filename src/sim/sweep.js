@@ -50,6 +50,8 @@ const BOOST_CUT_BY = ['lean', 'knock', 'overboost', 'duty', 'limp'];
 /** How much leaner than best power a target may sit under load before the log names it, AFR points:
  *  a production engine's full-throttle targets stay inside it (tests/lean-truth.test.js). */
 const LEAN_TARGET_AFR = 1.0;
+/** A mixture miss the table's own spacing leaves, as a share of the target, that a finished tune may have. */
+const GRID_BOUND_FREE = 0.03;
 
 /** Lowest engine speed of a dyno pull, RPM. */
 export const SWEEP_START_RPM = 1500;
@@ -788,6 +790,8 @@ export function simulateSweep({
         impact: grid ? 1 : Math.max(2, Math.round((Math.abs(miss / peak.afrCommanded) > 0.06 ? 8 : 4) * (0.3 + 0.7 * rangeFrac(run)))),
         rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
         ...(grid ? { gridBound: true } : {}),
+        // As close as a wideband can tell, and nothing left to change: said, not marked down.
+        ...(grid && Math.abs(miss / peak.afrCommanded) <= GRID_BOUND_FREE ? { note: true, impact: 0 } : {}),
         msg: `Mixture ${lean ? 'leaner' : 'richer'} than the AFR table asks for across ${rangeLabel(run)}: ${peak.afr.toFixed(1)}:1 where it asks for ${peak.afrCommanded.toFixed(1)}:1`,
         cause: `The AFR table asks for ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(loadOfPoint(peak))} kPa and the engine got ${peak.afr.toFixed(1)}:1. What reaches the cylinder is not what the ECU meant to give it, so the fuelling is what to fix.${targetNote(peak)} ${lean ? `Lean under load runs hotter${leanKnocksSooner(peak.afr, peak.afrCommanded) ? ' and knocks sooner' : ''}.` : 'Rich past best power costs torque and washes the bores.'}`,
         fix: afterFloat(run, peak) ? floatMixFix() : deliveryFix(peak, run, miss).replace(/^Fuel first: (.)/, (m, c) => c.toUpperCase()),

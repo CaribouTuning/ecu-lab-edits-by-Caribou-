@@ -9,6 +9,9 @@
 import { describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
+import { makeInitialState } from '../src/ui/state/initialState.js';
+import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
+import { pull as run, setCal } from './guidedPlayer.js';
 
 const ev = (type, impact, msg = `${type} event`) => ({ type, impact, severity: 2, msg });
 
@@ -455,4 +458,24 @@ describe('computeEngineerScore compression headroom vs boost level', () => {
     expect(at(25, 13.0).deductions.find((x) => /static compression/.test(x)))
       .toMatch(/less boost than 25 psi/);
   });
+});
+
+describe('knock nothing retards', () => {
+  // Found by a tuning audit: ten degrees too much spark scored 48 with knock control on and 76
+  // with it switched off, where the same pull took 39% of the pistons.
+  const car = (/** @type {string} */ id, /** @type {number} */ add, on = true) => {
+    const st = reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) });
+    const hot = { ...st, tune: { ...st.tune, timing: st.tune.timing.map((/** @type {number[]} */ r) => r.map((v) => v + add)) } };
+    return run(on ? hot : setCal(hot, 'ignition.knockEnabled', false));
+  };
+  it.each(['vq35de-revup', 'ls6', 'b58-m0', 'ej257'])('%s: switching knock control off never raises the score', (id) => {
+    for (const add of [4, 10]) {
+      const heard = S.computeTuningScore(car(id, add));
+      const silenced = car(id, add, false);
+      const deaf = S.computeTuningScore(silenced);
+      expect(deaf.score, `${id} +${add}`).toBeLessThan(heard.score);
+      expect(silenced.wear.piston).toBeGreaterThan(car(id, add).wear.piston);
+      if (add === 10) expect(deaf.label).toBe('Dangerous');
+    }
+  }, 60_000);
 });
