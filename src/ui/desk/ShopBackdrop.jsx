@@ -3,6 +3,7 @@
  * shut: the dyno, the build bench, the engine stand and the laptop itself.
  */
 
+import { Activity, Gauge, Laptop, Smartphone, Wrench } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { useStage } from './useStage.js';
@@ -16,13 +17,20 @@ const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.
 /** Waiting longer than this (ms) for the 3D, the shop's places show as a list meanwhile. */
 const LONG_WAIT_MS = 4000;
 
-/** The shop's three hotspots: what each is called and what it opens. */
+/** The shop floor is drawn for this long (s) after the last thing in it changed, then rests. */
+const SETTLE_S = 1.5;
+/** A tap this near (px) a place's marker is a tap on it: a finger covers more than a cart does. */
+const NEAR_PX = 72;
+
+/** The shop's hotspots: what each is called and what it opens. */
 export const HOTSPOTS = [
   { id: 'dyno', label: 'Dyno', hint: 'Make a pull on the dyno' },
   { id: 'build', label: 'Build bench', hint: 'Build the engine, a part at a time' },
   { id: 'stand', label: 'Engine stand', hint: 'Start the engine and run it on the stand' },
   { id: 'laptop', label: 'Open the laptop', hint: 'Back to the desktop' },
 ];
+
+const SPOT_ICONS = { dyno: Gauge, build: Wrench, stand: Activity, laptop: Laptop };
 
 /**
  * @param {object} props
@@ -72,6 +80,8 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
     let idle = 0;
     // Pictures drawn since the shop came to rest behind a page.
     let still = 0;
+    // Seconds the open shop floor has had nothing to show that it did not show already.
+    let rested = 0;
 
     // ---- the faces the page's controls are laid on ---- Each is an ordinary page element
     // laid FLAT over where its face is on screen: placed and sized from the face's projected
@@ -91,15 +101,31 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
       if (id === hovered) return;
       hovered = id;
       shop.hover(id ?? live.current.next);
+      rested = 0;
       stage.canvas.style.cursor = id ? 'pointer' : '';
       for (const [k, el] of Object.entries(spots.current)) el?.toggleAttribute('data-hover', k === id);
+    };
+    /** The place whose marker is nearest a tap, if one is near enough. */
+    const nearest = (/** @type {PointerEvent} */ e) => {
+      const r = stage.canvas.getBoundingClientRect();
+      let best = null; let least = NEAR_PX;
+      for (const { id } of HOTSPOTS) {
+        const m = spots.current[id]?.style;
+        if (!m) continue;
+        const d = Math.hypot(r.left + parseFloat(m.left) - e.clientX, r.top + parseFloat(m.top) - e.clientY);
+        if (d < least) { least = d; best = id; }
+      }
+      return best;
     };
     let down = null;
     const onDown = (/** @type {PointerEvent} */ e) => { down = [e.clientX, e.clientY]; };
     const onUp = (/** @type {PointerEvent} */ e) => {
       // A tap or a click, not the end of a drag.
-      if (live.current.mode !== 'bay' || live.current.moving || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
-      const id = shop.pickAt(...ndc(e));
+      // A tap counts while the camera is still settling (on a slow phone that is seconds of taps
+      // doing nothing), and a finger rolls further than a mouse button does.
+      const touched = e.pointerType === 'touch';
+      if (live.current.mode !== 'bay' || (live.current.moving && !touched) || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > (touched ? 18 : 8)) return;
+      const id = shop.pickAt(...ndc(e)) ?? (touched ? nearest(e) : null);
       if (id) live.current.onPick?.(id);
     };
     stage.canvas.addEventListener('pointermove', onMove);
@@ -125,8 +151,9 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
     });
     let sizeW = 0; let sizeH = 0;
     const fit = () => {
-      sizeW = host?.clientWidth ?? 0;
-      sizeH = host?.clientHeight ?? 0;
+      const w = host?.clientWidth ?? 0; const h = host?.clientHeight ?? 0;
+      if (w !== sizeW || h !== sizeH) rested = 0;
+      sizeW = w; sizeH = h;
     };
     fit();
     live.current.onSurfaces?.(Object.fromEntries(faces.map((f) => [f.name, f.el])));
@@ -141,6 +168,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
     };
 
     return {
+      sharpen: () => !live.current.covered && (live.current.mode === 'bay' || live.current.mode === 'desk'),
       dispose() {
         shop.dispose();
         live.current.onSurfaces?.(null);
@@ -153,7 +181,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         const l = live.current;
         fit();
         // The next step's station shows itself: its screen a little brighter than the rest.
-        if (l.nextDirty) { l.nextDirty = false; still = 0; shop.hover(l.next); shop.mark(l.next); }
+        if (l.nextDirty) { l.nextDirty = false; still = 0; rested = 0; shop.hover(l.next); shop.mark(l.next); }
         // Behind a page the shop is dimmed and still, and walked up to the dyno or the stand
         // nothing moves until it runs: draw it a few times a second, not sixty, so the
         // page's own numbers have the machine to themselves.
@@ -169,6 +197,11 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         const behind = l.mode === 'page' || l.mode === 'desk';
         if (!behind || shop.moving() || l.specDirty || l.carsDirty || l.damageDirty) still = 0;
         else if (still >= 3) return false;
+        // The open shop floor is a still room: once nothing in it moves it is not drawn again
+        // until something does, which leaves the battery alone and the picture sharp.
+        if (l.mode !== 'bay' || shop.moving() || shop.busy() || l.specDirty || l.carsDirty || l.damageDirty || l.rpm > 0 || l.dynoRpm > 0) rested = 0;
+        else if (rested >= SETTLE_S) return false;
+        else rested += dt;
         const busy = scene && (shop.moving() || shop.busy() || l.damageDirty || l.specDirty
           || (l.mode === 'dyno' && l.dynoRpm > 0) || (l.mode === 'stand' && l.rpm > 0));
         // While it runs, thirty frames a second is plenty for a turning engine or wheels,
@@ -243,6 +276,8 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
   // Settings offers to turn the 3D back on once it has fallen back to the flat shop.
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
+  // A finger has no pointer to show it what can be tapped, so the places are a bar as well.
+  const [touch] = useState(() => phone || !!window.matchMedia?.('(pointer: coarse)').matches);
   const waiting = !failed && !ready;
   const [longWait, setLongWait] = useState(false);
   useEffect(() => {
@@ -251,6 +286,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
     return () => clearTimeout(t);
   }, [waiting]);
   const flat = failed || (waiting && longWait);
+  const bar = mode === 'bay' && touch && !flat;
   return (
     <div className={styles.backdrop} data-mode={mode}>
       {/* Until there is a picture the still stands in for it, never a black canvas. */}
@@ -261,7 +297,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         <button type="button" className={styles.lookUp} onClick={onLook} aria-label="Look up at the shop" />
       )}
       {mode === 'bay' && (
-        <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined}>
+        <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined} aria-hidden={bar || undefined}>
           {flat && <h2 className={styles.spotRowHead}>The shop</h2>}
           {HOTSPOTS.map((h) => (
             <button
@@ -269,9 +305,10 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
               ref={(el) => { spots.current[h.id] = el; }}
               type="button"
               className={styles.spot}
+              tabIndex={bar ? -1 : undefined}
               data-spot={h.id}
               data-next={h.id === nextSpot ? 'true' : undefined}
-              onClick={(e) => { if (!live.current.moving || e.detail === 0) onPick(h.id); }}
+              onClick={(e) => { if (touch || !live.current.moving || e.detail === 0) onPick(h.id); }}
               title={h.hint}
             >
               <span className={`${styles.spotLabel} ink-frame`}>{h.id === 'laptop' && phone ? 'Pick up the phone' : h.label}</span>
@@ -280,6 +317,19 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
             </button>
           ))}
         </div>
+      )}
+      {bar && (
+        <nav className={styles.spotBar} aria-label="The shop">
+          {HOTSPOTS.map((h) => {
+            const Icon = h.id === 'laptop' && phone ? Smartphone : SPOT_ICONS[/** @type {keyof typeof SPOT_ICONS} */ (h.id)];
+            return (
+              <button key={h.id} type="button" className={styles.spotTab} data-next={h.id === nextSpot ? 'true' : undefined} onClick={() => onPick(h.id)}>
+                <Icon size={22} strokeWidth={1.9} aria-hidden="true" />
+                <span>{h.id === 'laptop' ? (phone ? 'Phone' : 'Laptop') : h.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       )}
     </div>
   );

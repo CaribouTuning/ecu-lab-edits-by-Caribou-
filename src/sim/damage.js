@@ -4,7 +4,7 @@
  */
 
 import { COEFF } from './coefficients.js';
-import { BARO_KPA } from './constants.js';
+import { BARO_KPA, PSI_TO_KPA } from './constants.js';
 import { clamp } from './math.js';
 
 /** @typedef {{piston: number, bearing: number, valve: number}} Health */
@@ -119,6 +119,8 @@ export function pointWear(p) {
     if (p.valveRisk) valve += COEFF.WEAR_VALVE_LEAN_BOOST;
     else piston += COEFF.WEAR_LEAN;
   }
+  // Leaner than boost needs, short of that line: the same heat, by degrees.
+  if (p.leanBoostBy > 0 && !p.valveRisk) valve += Math.min(COEFF.WEAR_VALVE_LEAN_BOOST, p.leanBoostBy * ((p.boostPsi * PSI_TO_KPA) / BARO_KPA) * COEFF.WEAR_LEAN_BOOST_PER_AFR);
   // Bore wash: unburnt fuel stripping the cylinder film is a ring/bore wear mode.
   if (p.richRisk) piston += (COEFF.RICH_DAMAGE_LAMBDA - p.lambda) * COEFF.WEAR_RICH_BORE_WASH;
   // Mechanical overload: past a certain peak cylinder pressure the piston crown, the ring

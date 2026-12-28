@@ -38,8 +38,12 @@ describe('SANDBOX, step by step', () => {
     const six = { n: 6, of: 7, title: 'First pull', go: 'boost', checkable: false };
     expect(sandbox({ guide: six, heard: true, pulled: true, fresh: true, peakHp: 297 })).toMatchObject({ id: 'guide', go: 'tune:boost' });
     expect(sandbox({ guide: six, heard: true, pulled: true, fresh: true, peakHp: 297 }).text).toMatch(/A clean pull, 297 whp\. Base map guide, step 6 of 7/);
-    // On its last step, a clean pull is the end of the guide: the bar moves on.
-    expect(sandbox({ guide: boost, heard: true, pulled: true, fresh: true, peakHp: 297 }).id).toBe('more');
+    // Its last step takes several pulls (the boost, a step at a time): a clean one part-way up is
+    // not the end. Once every step is done the bar says so and moves on.
+    expect(sandbox({ guide: boost, heard: true, pulled: true, fresh: true, peakHp: 297 }).id).toBe('guide');
+    const over = sandbox({ guide: { ...boost, finished: true }, heard: true, pulled: true, fresh: true, peakHp: 297 });
+    expect(over.id).toBe('more');
+    expect(over.text).toMatch(/^The base map is finished\. A clean pull/);
   });
 
   it('does not send a player at the dyno back to the stand to hear it first', () => {

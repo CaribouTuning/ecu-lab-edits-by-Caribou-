@@ -12,11 +12,12 @@
 
 import { deacFrictionPa } from './deactivation.js';
 import { STOCK_EXHAUST_DIA_IN } from './hardware.js';
-import { DRIVETRAIN_EFF, INJ_DEADTIME_MS, KELVIN_OFFSET, MIXTURE_TOLERANCE_PCT } from './constants.js';
+import { BARO_KPA, DRIVETRAIN_EFF, INJ_DEADTIME_MS, KELVIN_OFFSET, MIXTURE_TOLERANCE_PCT } from './constants.js';
 import { COEFF } from './coefficients.js';
 import {
   cycleInputsFor, cylinderVolumeM3, knockLimitedSpark, lateSparkQuench, mbtFromBurn, paToBar, runCycle, trappedAirGrams,
 } from './cycle.js';
+import { factoryLeanestAfr } from './factoryFuel.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { exhaustManifoldKpa, rubbingFmepPa, pumpingFmepPa } from './friction.js';
 import { chargeIndexOf } from './knock.js';
@@ -25,6 +26,9 @@ import { clamp } from './math.js';
 import { OPEN_LOOP_KPA, effectiveMafFactor } from './tables.js';
 import { N2O, N2O_AIR_EQUIV, chargeWithNitrousK, perCylinderEvent } from './nitrous.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
+
+/** How far past its factory's own boost mixture an engine may run before it counts as lean, AFR. */
+const LEAN_FACTORY_SLACK_AFR = 0.3;
 
 /**
  * @typedef {object} PointInput
@@ -433,6 +437,9 @@ export function evaluatePoint(input) {
   // oil film off the bores, fouls plugs and costs power. Slower than knock, still damage.
   const richRisk = lambdaActual < COEFF.RICH_DAMAGE_LAMBDA && loadKpa >= 55;
   const valveRisk = leanRisk && boostPsi > 3;
+  // Leaner than boost wants, short of that line: heat and wear by degrees (damage.js).
+  const leanFrom = Math.max(bestAfr + COEFF.LEAN_BOOST_FREE_AFR, derived.injection === 'direct' ? factoryLeanestAfr(derived.factoryFuelPlan, rpm, mapKpa, BARO_KPA) + LEAN_FACTORY_SLACK_AFR : 0);
+  const leanBoostBy = boostPsi > 3 && loadKpa >= 85 ? Math.max(0, actualAfr - leanFrom) : 0;
   // A MAF reading the air wrong by more than a professional's tolerance
   // (MIXTURE_TOLERANCE_PCT) fuels the engine that far off.
   const mafFlag = Math.abs(trimPct) > MIXTURE_TOLERANCE_PCT && (mods.intake || mods.turboFitted);
@@ -520,6 +527,7 @@ export function evaluatePoint(input) {
     endGasK: Math.round(cycle.peakEndGasK),
     knock: knockPull > 0, knockPull, fuelLimited, leanRisk, richRisk, valveRisk,
     egtRisk, pressureRisk, ...(pressureRisk ? { pressureLimitBar } : {}), mafFlag, compressorOver, injMismatch,
+    ...(leanBoostBy > 0 ? { leanBoostBy: Number(leanBoostBy.toFixed(2)) } : {}),
     ...ecuFields,
     // Nitrous, only while it flows: what the jets are passing, what cooled the charge,
     // and the bottle behind them.

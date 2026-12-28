@@ -166,7 +166,7 @@ export function achievableBoostPsi({
  *   driver's request into a wastegate ceiling, so the stock throttle² scaling below must
  *   not be applied a second time
  * @returns {{mapKpa: number, boostPsi: number, empKpa: number, throttleFrac: number,
- *   spool: number, boostShortfallPsi: number, compressorEff: number, surge: boolean,
+ *   spool: number, boostShortfallPsi: number, compressorEff: number, surge: boolean, surgeLimited?: boolean,
  *   choke: boolean, mapMargin: number, blower?: ReturnType<typeof solveBlower>}}
  */
 export function solveInduction({
@@ -264,7 +264,10 @@ export function solveInduction({
     const chokeCap = flowKgS > compressor.chokeFlowKgS
       ? boostPsi * (compressor.chokeFlowKgS / flowKgS)
       : Infinity;
-    return { mapKpa, empKpa, canMake: Math.min(solved.boostPsi, chokeCap), map: solved.map };
+    // SURGE IS A LIMIT TOO, on the other side. Past the line the flow breaks away and runs
+    // back out of the wheel, so the pressure that needed it is not held: boost stops there,
+    // however much power the turbine has to spare.
+    return { mapKpa, empKpa, canMake: solved.map.surge ? 0 : Math.min(solved.boostPsi, chokeCap), map: solved.map };
   };
 
   // THE TURBO SPOOLS UP FROM BELOW. Boost builds from nothing, and it keeps building for
@@ -281,6 +284,7 @@ export function solveInduction({
   // psi where asking for 5 gave 4.2). Marching from below is monotone by construction:
   // asking for more never gives less.
   let boostPsi = 0;
+  let surgeLimited = false;
   if (target > 0) {
     const step = COEFF.INDUCTION_SPOOL_STEP_PSI;
     let failed = null;
@@ -301,6 +305,7 @@ export function solveInduction({
         if (stateAt(mid).canMake >= mid) lo = mid; else hi = mid;
       }
       boostPsi = lo;
+      surgeLimited = !!stateAt(hi).map.surge;
     }
   }
   const settled = stateAt(boostPsi);
@@ -336,6 +341,8 @@ export function solveInduction({
     // not a single `boostCeiling` standing in for both.
     compressorEff: mapState.eff,
     surge: mapState.surge,
+    // Boost stopped at the surge line, short of what was asked for.
+    surgeLimited,
     choke: mapState.choke,
     mapMargin: mapState.margin,
   };

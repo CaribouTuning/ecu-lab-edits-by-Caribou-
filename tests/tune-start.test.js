@@ -151,14 +151,35 @@ describe('the guide on a turbo VQ35DE on 550 cc injectors (a player found it stu
     const steps = (s) => guidedSteps({ build: s.build, tune: s.tune, target: m.action, samples: m.samples });
     const mix = steps(st).find((x) => x.id === 'mixture');
     expect(mix.done).toBe(false);
-    const pairs = [...mix.text.matchAll(/([0-9]+\.[0-9]) at (\d{1,2},\d{3}|\d+)/g)].map((x) => [Number(x[2].replace(/,/g, '')), Number(x[1])]);
-    expect(pairs.length).toBeGreaterThan(3);
+    // "11.8 at 1,500 to 2,500" is every column from one to the other.
+    const num = (x) => Number(x.replace(/,/g, ''));
+    const pairs = [...mix.text.matchAll(/([0-9]+\.[0-9]) at ([\d,]*\d)(?: to ([\d,]*\d))?/g)].map((x) => [num(x[2]), num(x[3] ?? x[2]), Number(x[1])]);
+    expect(pairs.length).toBeGreaterThan(1);
     const ax = S.layoutById(st.tune.layout).afr;
     const afr = st.tune.afr.map((row, ri) => row.map((v, ci) => {
-      const hit = pairs.find(([rpm]) => rpm === ax.rpm[ci]);
-      return ax.load[ri] > 101 && hit ? hit[1] : v;
+      const hit = pairs.find(([from, to]) => ax.rpm[ci] >= from && ax.rpm[ci] <= to);
+      return ax.load[ri] > 101 && hit ? hit[2] : v;
     }));
     expect(steps({ ...st, tune: { ...st.tune, afr } }).find((x) => x.id === 'mixture').done).toBe(true);
+  }, 300_000);
+
+  it('marks every cell the fuel step still needs: setting the marked numbers, and nothing else, ticks it', () => {
+    // A reviewer cleared every cell the advisor marked and the step stayed open: the rest of its
+    // numbers were only in its text. The course's Day 6 build.
+    let st = preset('vq35de-revup');
+    st = set(set(st, 'turboOn', true), 'boostCurve', st.build.boostCurve.map((b, i) => (i >= 2 ? 6 : b)));
+    st = set(st, 'mods', { ...st.build.mods, intake: true, intercooler: true });
+    st = set(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === 440));
+    const m = safeBaseMap(st);
+    const mixOf = (s) => guidedSteps({ build: s.build, tune: s.tune, target: m.action, samples: m.samples, advice: advice(s, pull(s)) }).find((x) => x.id === 'mixture');
+    const mix = mixOf(st);
+    expect(mix.done).toBe(false);
+    expect(mix.brief).toContain(`${mix.cells.length} cells are too lean`);
+    const afr = st.tune.afr.map((row) => [...row]);
+    for (const c of mix.cells) { expect(c.suggested).toBeLessThan(afr[c.ri][c.ci]); afr[c.ri][c.ci] = Math.floor(c.suggested * 10 + 1e-6) / 10; }
+    const after = mixOf({ ...st, tune: { ...st.tune, afr } });
+    expect(after.cells).toEqual([]);
+    expect(after.done).toBe(true);
   }, 300_000);
 });
 

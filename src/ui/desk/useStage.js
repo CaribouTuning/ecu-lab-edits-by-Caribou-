@@ -21,10 +21,15 @@ const WARM_MS = 6000;
 const MAX_REVIVES = 3;
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
 // (every frame, under a full-screen app) kept the lowest resolution for two weeks, and the
-// shop came back blurry.
-const RUNG_KEY = 'ecu-lab-stage-rung-3';
-/** A remembered rung is trusted for this long (ms): a phone changes, an update changes the scene. */
-const RUNG_TTL_MS = 14 * 24 * 3600 * 1000;
+// shop came back blurry. Then a phone in Low Power Mode, which draws 30 frames a second
+// whatever is asked of it, was taken for a slow one.
+const RUNG_KEY = 'ecu-lab-stage-rung-4';
+/** A remembered rung is trusted for this long (ms): a phone cools, charges and gets updated. */
+const RUNG_TTL_MS = 24 * 3600 * 1000;
+/** A picture that has not moved for this long (ms) is drawn once more at full sharpness. */
+const REST_MS = 400;
+/** Drawn pixels per screen pixel for that one: a still costs a frame, however slow the device. */
+const REST_DPR = 2;
 
 /** The rung a previous visit settled on, so a slow device does not relearn it every time. */
 function savedRung() {
@@ -41,7 +46,7 @@ function saveRung(n) {
 
 /**
  * @template [M=null]
- * @param {(stage: ReturnType<typeof import('../world/stage.js').createStage>, mods: M) => {update?: (dt: number) => (boolean|void), dispose?: () => void}} setup
+ * @param {(stage: ReturnType<typeof import('../world/stage.js').createStage>, mods: M) => {update?: (dt: number) => (boolean|void), sharpen?: () => boolean, dispose?: () => void}} setup
  * @param {{shadows?: boolean, hatch?: boolean, real?: boolean, load?: (onProgress: (share: number) => void) => Promise<M>}} [opts] `load`: the
  *   modules `setup` draws with, fetched with the stage and handed to it
  * @returns {{canvasRef: React.MutableRefObject<HTMLCanvasElement|null>, failed: boolean, stageRef: React.MutableRefObject<any>, canvasKey: number, ready: boolean, loaded: number}}
@@ -109,14 +114,16 @@ export function useStage(setup, opts = {}) {
       if (opts.real) stage.renderer.debug.onShaderError = shaderFailed;
       stageRef.current = stage;
       let raf = 0;
+      let repaint = () => {};
       let ro = /** @type {ResizeObserver|null} */ (null);
-      let scene = /** @type {{update?: (dt: number) => (boolean|void), dispose?: () => void}} */ ({});
+      let scene = /** @type {{update?: (dt: number) => (boolean|void), sharpen?: () => boolean, dispose?: () => void}} */ ({});
       // Set before the scene is built: a scene that throws half way still gives the stage back.
       teardown.current = () => {
         teardown.current = () => {};
         cancelAnimationFrame(raf);
         canvas.removeEventListener('webglcontextlost', giveUp);
         document.removeEventListener('visibilitychange', revive);
+        document.removeEventListener('visibilitychange', repaint);
         ro?.disconnect();
         report.dispose();
         scene.dispose?.();
@@ -129,8 +136,11 @@ export function useStage(setup, opts = {}) {
       scene = setupRef.current(stage, /** @type {any} */ (mods)) ?? {};
       // A resize clears the canvas, so the next frame is drawn whatever update says.
       let dirty = true;
+      repaint = () => { dirty = true; };
       ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { stage.resize(); dirty = true; }) : null;
       if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
+      // Back from another tab or app: a still picture is drawn afresh, in case it was dropped.
+      document.addEventListener('visibilitychange', repaint);
       let last = 0;
       // The lit shop's picture is looked at when it is new and after each change to how it is
       // drawn: a graphics chip that cannot do a step draws black and reports nothing.
@@ -150,11 +160,22 @@ export function useStage(setup, opts = {}) {
         if (!shown) { shown = true; setReady(true); }
         return true;
       };
+      // At rest the picture is a still, so it is drawn at full sharpness however few frames a
+      // second the device manages; moving again, it goes back to what keeps up.
+      let quiet = 0;
+      let sharp = false;
       const step = (now) => {
         const ms = last ? now - last : 0;
         const dt = last ? Math.min(0.1, ms / 1000) : 0;
         last = now;
         const draw = scene.update?.(dt) !== false || dirty;
+        quiet = draw ? 0 : quiet + ms;
+        if (draw && sharp) { sharp = false; stage.setMaxDpr(governor.dpr); }
+        else if (!draw && !sharp && quiet > REST_MS && governor.dpr < REST_DPR && scene.sharpen?.()) {
+          sharp = true;
+          stage.setMaxDpr(REST_DPR);
+          stage.render();
+        }
         if (draw) {
           stage.render();
           dirty = false;
@@ -178,6 +199,14 @@ export function useStage(setup, opts = {}) {
       const begin = () => { if (!gone && stageRef.current === stage) raf = requestAnimationFrame(frame); };
       if (!opts.real || !stage.warm) { begin(); return; }
       let begun = false;
+      // Nothing is drawn while the shaders build: the frames then tell the browser's own pace.
+      const listen = (/** @type {number} */ now) => {
+        if (begun || gone || stageRef.current !== stage) return;
+        governor.frame(last ? now - last : 0, false);
+        last = now;
+        raf = requestAnimationFrame(listen);
+      };
+      raf = requestAnimationFrame(listen);
       const once = () => { if (!begun) { begun = true; report.say('shaders', 'built'); begin(); } };
       stage.warm().then(once, once);
       setTimeout(once, WARM_MS);

@@ -13,6 +13,8 @@ import { ballisticFromMs, busiestBank } from '../point.js';
 import { ECU_META } from './calibration.js';
 
 import { setupEvents } from './fuelCauses.js';
+import { LIMP_SENSORS, deadSensors } from './sensors.js';
+import { circuitCode } from './faultCodes.js';
 import { LINEAR_SCALES } from './sensors.js';
 import { hasLiftControl } from './airPath.js';
 import { hasDeac } from './deac.js';
@@ -50,9 +52,11 @@ const REPORT = Object.freeze({
  * @param {number} ctx.endRpm
  * @param {boolean} [ctx.intercooled] an intercooler is fitted: the iatprot fix cannot ask for one
  * @param {number} [ctx.volts] battery voltage the pull ran at
+ * @param {Record<string, any>} [ctx.faults] sensors failed on LIVE, still failed on the pull
+ * @param {boolean} [ctx.betterFuel] a fuel with more knock margin than this one can still be bought
  * @returns {object[]}
  */
-export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5 }) {
+export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5, faults = {}, betterFuel = true }) {
   const events = [];
   if (!points.length) return events;
   const label = (run) => (run[0].rpm === run[run.length - 1].rpm ? `${run[0].rpm} RPM` : `${run[0].rpm}–${run[run.length - 1].rpm} RPM`);
@@ -60,6 +64,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
   const imp = (base, run) => Math.max(3, Math.round(base * (0.3 + 0.7 * frac(run))));
   const span = (run) => ({ rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm });
   const has = (p, k) => (p.protect ?? []).includes(k);
+
+  events.push(...sensorEvents(points, { faults, label, imp, limp: groupRuns(points, (p) => has(p, 'limp')) }));
 
   if (hardCut < endRpm) {
     events.push({
@@ -122,6 +128,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const trips = cut.map((p) => p.leanTripKpa).filter((k) => k > 0);
     const from = trips.length ? Math.round(Math.min(...trips)) : asked;
+    const starved = cut.filter((p) => p.pumpTripped);
+    if (starved.length * 2 >= cut.length) return `It went lean because the fuel pump ran out: at about ${asked} kPa across ${label(starved)} the engine wanted more fuel than the pump can move, so the rail pressure fell. No number in the VE table can fix it, and more base pressure makes a pump move less. On BUILD → FUEL SYSTEM, fit a higher-flow fuel pump. Or ask for less boost there on TUNE → BOOST.`;
     const maxed = cut.filter((p) => p.leanTripMaxed);
     if (maxed.length * 2 >= cut.length) return `It went lean because the injectors ran out: at about ${asked} kPa across ${label(maxed)} they were held open as long as the engine speed allows and it still wanted more fuel, so no number in the VE table can fix it. On BUILD → FUEL SYSTEM, fit larger injectors, sized to run about 80–85% duty at peak, and enter their flow rate on TUNE → INJECTORS. Or ask for less boost there on TUNE → BOOST.`;
     const wanted = (cut[0].afrCommanded ?? GASOLINE_STOICH) / GASOLINE_STOICH;
@@ -259,7 +267,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       cause: `Hot intake air knocks sooner, so the ECU takes ${cal.protect.iatRetardPerC}° of timing out for every degree over the limit — about ${pulled.toFixed(1)}° here, whatever the SPARK table says.`,
       // An intercooler already fitted cannot be fitted again: the boost there is the lever.
       fix: intercooled
-        ? `The intercooler is already doing its work: the charge comes out of the compressor too hot for it at this boost. Lower the boost target across ${label(run)} on TUNE → BOOST (Boost target curve), or run better fuel, which takes the heat with less retard. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`
+        ? `The intercooler is already doing its work: the charge comes out of the compressor too hot for it at this boost. Lower the boost target across ${label(run)} on TUNE → BOOST (Boost target curve)${betterFuel ? ', or run better fuel, which takes the heat with less retard' : ''}. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`
         : 'Cool the charge: fit an intercooler on BUILD → INDUCTION, or lower the boost target on TUNE → BOOST. Raising the IAT limit on TUNE → PROTECT only removes the safety net.',
     });
   });
@@ -272,7 +280,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const trip = Math.max(...cut.map((p) => p.knockTripDeg));
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const take = Math.max(2, Math.round(trip - 1));
-    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${asked} kPa across ${label(cut)}, then pull again. Better fuel or less boost there (BUILD) raises or meets the limit instead.`;
+    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${asked} kPa across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
   };
   groupRuns(points, (p) => has(p, 'knock')).forEach((run) => {
     // Point at the entry that is actually driving it: noise, the spray, or real knock.
@@ -356,7 +364,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
 
   // One note for the whole pull: it is one table, and a factory plateau held by boost
   // drops in and out of the limit as the torque wanders round it, which read as three.
-  mergeNearbyRuns(groupRuns(points, (p) => has(p, 'torque')), Infinity).forEach((run) => {
+  mergeNearbyRuns(groupRuns(points, (p) => has(p, 'torque') && !has(p, 'limp')), Infinity).forEach((run) => {
     const peak = run[0];
     events.push({
       type: 'torquelimit', severity: 1, impact: imp(6, run), ...span(run),
@@ -365,7 +373,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         ? 'Spark retard took the torque out: the burn phases late, so less of it pushes the piston and more of it heats the exhaust.'
         : cal.torque.method === 'throttle' ? 'The throttle closed to hold torque at the limit — the cleanest way, less air and less fuel.'
           : cal.torque.method === 'boost' ? 'Boost was reduced to hold torque at the limit.' : 'Cylinders were cut to hold torque at the limit.',
-      fix: `This is the engine computer's own torque limit, not a fault: a factory turbo engine is rated as a torque plateau and its computer trims ${cal.torque.method === 'boost' ? 'boost' : 'torque'} to hold it (the hardware could make more). To go further, raise Crank torque limit by RPM on TUNE → TORQUE where the drivetrain is rated for it, then tune what the extra load needs: the boost, the mixture and the timing, a step at a time, reading this log after each pull.`,
+      fix: `This is the engine computer's own torque limit, not a fault: a factory turbo engine is rated as a torque plateau and its computer trims ${cal.torque.method === 'boost' ? 'boost' : 'torque'} to hold it (the hardware could make more). While it holds, asking for more boost changes nothing: the computer takes it back out. To go further, raise Crank torque limit by RPM on TUNE → TORQUE where the engine's own pistons and rods, and the drivetrain, can take it (the maker set it to protect all of them), then tune what the extra load needs: the boost, the mixture and the timing, a step at a time, reading this log after each pull.`,
       note: true,
     });
   });
@@ -379,15 +387,18 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     });
   });
 
-  groupRuns(points, (p) => has(p, 'fuelpressure') || p.fuelStarved).forEach((run) => {
+  groupRuns(points, (p) => has(p, 'fuelpressure') || p.fuelStarved || p.pumpTripped).forEach((run) => {
     const peak = run.reduce((a, b) => (b.railDp < a.railDp ? b : a));
+    // Out of pump at any point of the run is the cause, though a protection that then took the boost
+    // out leaves the logged point with the pump keeping up.
+    const pumpOut = run.some((p) => p.fuelStarved || p.pumpTripped);
     events.push({
       type: 'rail', severity: 2, impact: imp(12, run), ...span(run),
       msg: `Fuel rail sagging across ${label(run)} — ${peak.railDp} kPa across the injectors`,
-      cause: peak.fuelStarved
-        ? `The engine wanted more fuel than the pump could supply (${peak.pumpLph} L/h at this pressure), so rail pressure fell until the injectors flowed only what the pump delivered. Every cylinder leans together.`
+      cause: pumpOut
+        ? `The engine wanted more fuel than the pump could supply (${peak.pumpLph} L/h at this pressure), so rail pressure fell until the injectors flowed only what the pump delivered. Every cylinder leans together.${peak.fuelStarved ? '' : ' The protection then took the boost out, so the pressure logged here is after it.'}${hw.cfg?.injection === 'direct' ? ' On a direct-injected engine this is the pump in the tank, which feeds the high-pressure pump on the engine.' : ''}`
         : `The pressure across the injectors fell below ${cal.protect.fuelMinDeltaKpa} kPa. ${hw.fuelSystem?.regulator === 'returnless' ? 'On a returnless rail, boost pushes back on the injector tips: the rail is fixed above atmosphere, so every psi of boost is a psi less across the injector.' : ''}`,
-      fix: peak.fuelStarved ? 'Fit a higher-flow fuel pump on BUILD → FUEL SYSTEM.' : 'On BUILD → FUEL SYSTEM, raise base fuel pressure or fit a return-style (manifold-referenced) regulator; or turn on pressure compensation on TUNE → INJECTORS.',
+      fix: pumpOut ? 'Fit a higher-flow fuel pump on BUILD → FUEL SYSTEM.' : 'On BUILD → FUEL SYSTEM, raise base fuel pressure or fit a return-style (manifold-referenced) regulator; or turn on pressure compensation on TUNE → INJECTORS.',
     });
   });
 
@@ -438,6 +449,21 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       msg: `Still on one turbo across ${label(run)}: ${last.boostPsi.toFixed(1)} of ${last.boostTarget.toFixed(1)} psi at ${last.rpm} RPM`,
       cause: `The second turbo joins at ${cal.sequential?.changeoverRpm ?? hw.cfg.sequential.changeoverRpm} RPM. Until then all the exhaust goes through one small turbine, which holds ${Math.round(last.emp)} kPa ahead of it here, and its power goes on pushing gas out instead of making boost.`,
       fix: `On TUNE → BOOST, bring Second turbo joins down to ${run[0].rpm} RPM or lower.`,
+    });
+  });
+
+  // Reading high: its own fault. The scaling has its own words below.
+  const highRun = groupRuns(points, (p) => p.sensedMap > p.map + 6);
+  highRun.slice(0, 1).forEach((run) => {
+    const peak = run[run.length - 1];
+    const scaled = cal.sensors.map === 'auto' || cal.sensors.map === hw.sensorHw?.map;
+    events.push({
+      type: 'mapsensor', severity: 3, impact: imp(18, run), ...span(run),
+      msg: `MAP reading high across ${label(run)}: the ECU reads ${peak.sensedMap} kPa at a true ${peak.map} kPa`,
+      cause: `${scaled ? 'The scaling matches the sensor fitted, so the sensor itself (or its wiring) has drifted.' : 'The MAP scaling in the ECU does not match the sensor fitted, so every voltage is converted to the wrong pressure.'} The ECU believes there is more air than there is and gives fuel for it.`,
+      fix: scaled
+        ? 'Key on, engine off, the MAP should read the air outside, about 100 kPa at sea level. If it does not, replace the sensor: on LIVE, set it back to Healthy in the sensor faults. Do not bend the VE table around it.'
+        : 'Set the MAP scaling for the sensor fitted on TUNE → SENSORS, then pull again.',
     });
   });
 
@@ -523,6 +549,40 @@ function deacEvents(points, { cal, cyl, label, span, imp }) {
     cause: `Doing the work of eight takes them to ${Math.round(p.map)} kPa at ${p.rpm} RPM, where the ECU stops trimming and the AFR table asks for a richer mixture. That fuel eats the saving.`,
     fix: 'On TUNE → VVT, bring Most torque on four down around that speed, so the other cylinders come back first.',
   }];
+}
+
+/** What each failed sensor leaves the ECU doing on a full pull. */
+const SENSOR_LOSS = {
+  map: ['MAP sensor', 'it assumes the air outside the engine, so it no longer knows what boost is there'],
+  iat: ['Intake air temperature sensor', 'it uses 40 °C for the intake air, whatever the real figure is'],
+  ect: ['Coolant temperature sensor', 'it assumes a warm engine'],
+  wideband: ['Wideband', 'it runs on its tables alone: nothing trims the mixture, and lean protection cannot see'],
+  fuelPressure: ['Fuel pressure sensor', 'it assumes the rail holds its rated pressure, so low-pressure protection cannot see'],
+  oilPressure: ['Oil pressure sensor', 'oil pressure protection cannot work'],
+  tps: ['Throttle position sensor', 'it reads the throttle as shut'],
+};
+
+/**
+ * A sensor that has failed: named with its fault code, what the ECU used instead, and the limp
+ * mode that took the boost out. A pull on a dead sensor measures the fault, not the tune.
+ * @param {any[]} points
+ * @param {{faults: Record<string, any>, limp: any[][], label: (run: any[]) => string, imp: (base: number, run: any[]) => number}} ctx
+ * @returns {any[]}
+ */
+function sensorEvents(points, { faults, limp, label, imp }) {
+  const failed = deadSensors(faults).filter((k) => k in SENSOR_LOSS);
+  return failed.map((k) => {
+    const [name, does] = SENSOR_LOSS[k];
+    const code = circuitCode(/** @type {any} */ (k), { volts: faults[k] === 'short' ? 0 : 5, fault: true });
+    const trips = limp.length > 0 && LIMP_SENSORS.includes(k);
+    return {
+      type: 'sensor', severity: 3, impact: imp(30, points),
+      rpmStart: points[0].rpm, rpmEnd: points[points.length - 1].rpm,
+      msg: `${name} failed (${code})${trips ? `: limp mode across ${label(limp[0])}` : ''}`,
+      cause: `The signal sits ${faults[k] === 'short' ? 'at ground' : 'at the 5 V supply'}, where a working sensor never does, so the ECU ignores it and ${does}.${trips ? ' With a sensor it needs gone, it also protects the engine: it holds the throttle part shut, gives up any boost and cuts fuel past its limp rev limit. That is where the power went.' : ''}`,
+      fix: `Repair the sensor before you tune: on LIVE, set it back to Healthy in the sensor faults, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
+    };
+  });
 }
 
 /**

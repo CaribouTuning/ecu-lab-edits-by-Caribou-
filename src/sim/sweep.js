@@ -7,7 +7,7 @@
  * that only says something is wrong teaches nothing.
  */
 
-import { STOCK_EXHAUST_DIA_IN } from './hardware.js';
+import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN } from './hardware.js';
 import { BARO_KPA, MIXTURE_TOLERANCE_PCT } from './constants.js';
 import { throttleBoreM } from './throttle.js';
 import { COEFF } from './coefficients.js';
@@ -27,6 +27,7 @@ import { trappedAirGrams } from './cycle.js';
 import { loadFor, needsAirmass, readEcuTable, truthReader } from './layouts.js';
 import { CURVE_RPM, IDLE_COLUMN_MAX_RPM, LOAD, OPEN_LOOP_KPA, RPM, SPARK_MIN_DEG } from './tables.js';
 import { ecuSweepEvents } from './ecu/ecuEvents.js';
+import { LIMP_SENSORS, deadSensors } from './ecu/sensors.js';
 import { loadOfPoint } from './ecu/airPath.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { knockLearnActive, stepKnockLearn } from './ecu/knockLearn.js';
@@ -41,11 +42,16 @@ const WEAR_WORTH_SAYING_PCT = 3;
 /** A part at or over this health was not already on its way out when the pull broke it. */
 const FRESH_HEALTH_PCT = 80;
 /** The protections that act by taking boost out (strategy.js). */
+/** Boost held back by surge worth reporting, psi. */
+const SURGE_REPORT_PSI = 1;
+/** Which protections take boost out. */
 const BOOST_CUT_BY = ['lean', 'knock', 'overboost', 'duty', 'limp'];
 
 /** How much leaner than best power a target may sit under load before the log names it, AFR points:
  *  a production engine's full-throttle targets stay inside it (tests/lean-truth.test.js). */
 const LEAN_TARGET_AFR = 1.0;
+/** A mixture miss the table's own spacing leaves, as a share of the target, that a finished tune may have. */
+const GRID_BOUND_FREE = 0.03;
 
 /** Lowest engine speed of a dyno pull, RPM. */
 export const SWEEP_START_RPM = 1500;
@@ -340,6 +346,7 @@ export function simulateSweep({
         ...(wearFx ? { wear: wearFx } : {}),
       }),
       ...(turboOn ? { boostTarget: Number(boostTarget.toFixed(1)) } : {}),
+      ...(man.surgeLimited ? { surgeLimited: true } : {}),
     });
   }
 
@@ -415,7 +422,7 @@ export function simulateSweep({
   const offTargets = (p) => (afr ? afrCellsOf(p) : [])
     .filter((c) => c.w >= IN_FORCE_WEIGHT && c.rowKpa <= Math.min(loadOfPoint(p) + 0.5, reachOf(afrAxesOf.rpm[c.ci]) + 1e-6) && c.rowKpa >= OPEN_LOOP_KPA
       && afrAxesOf.rpm[c.ci] > IDLE_COLUMN_MAX_RPM && !pastRedlineCol(c.ci))
-    .map((c) => ({ ...c, v: afrTargetVerdict({ value: afr[c.ri][c.ci], kpa: c.rowKpa, direct: derived.injection === 'direct' && !portBandAt(c.ri, c.ci) }) }))
+    .map((c) => ({ ...c, v: afrTargetVerdict({ value: afr[c.ri][c.ci], kpa: c.rowKpa, rpm: afrAxesOf.rpm[c.ci], plan: derived.factoryFuelPlan, direct: derived.injection === 'direct' && !portBandAt(c.ri, c.ci) }) }))
     .filter((c) => c.v.outside);
   const afrCellText = (c) => `${afrAxesOf.loadUnit === 'kPa' ? `${Math.round(afrAxesOf.load[c.ri])} kPa` : `${afrAxesOf.load[c.ri]} ${afrAxesOf.loadUnit}`} at ${afrAxesOf.rpm[c.ci].toLocaleString('en-US')} RPM from ${afr[c.ri][c.ci]} to ${c.v.suggested}`;
   /** Where the target itself is also outside the band, the entry says so and names the cells:
@@ -783,6 +790,8 @@ export function simulateSweep({
         impact: grid ? 1 : Math.max(2, Math.round((Math.abs(miss / peak.afrCommanded) > 0.06 ? 8 : 4) * (0.3 + 0.7 * rangeFrac(run)))),
         rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
         ...(grid ? { gridBound: true } : {}),
+        // As close as a wideband can tell, and nothing left to change: said, not marked down.
+        ...(grid && Math.abs(miss / peak.afrCommanded) <= GRID_BOUND_FREE ? { note: true, impact: 0 } : {}),
         msg: `Mixture ${lean ? 'leaner' : 'richer'} than the AFR table asks for across ${rangeLabel(run)}: ${peak.afr.toFixed(1)}:1 where it asks for ${peak.afrCommanded.toFixed(1)}:1`,
         cause: `The AFR table asks for ${peak.afrCommanded.toFixed(1)}:1 at ${peak.rpm} RPM and ${Math.round(loadOfPoint(peak))} kPa and the engine got ${peak.afr.toFixed(1)}:1. What reaches the cylinder is not what the ECU meant to give it, so the fuelling is what to fix.${targetNote(peak)} ${lean ? `Lean under load runs hotter${leanKnocksSooner(peak.afr, peak.afrCommanded) ? ' and knocks sooner' : ''}.` : 'Rich past best power costs torque and washes the bores.'}`,
         fix: afterFloat(run, peak) ? floatMixFix() : deliveryFix(peak, run, miss).replace(/^Fuel first: (.)/, (m, c) => c.toUpperCase()),
@@ -822,7 +831,7 @@ export function simulateSweep({
       // The target only where the target is the fault: an engine that misses a right target is
       // fixed in its fuelling, never by asking a richer number to make up for it.
       fix: peak.fuelLimited
-        ? `On BUILD → FUEL SYSTEM, fit larger injectors (and set TUNE → INJECTORS to match), or lower the boost in this range on TUNE → BOOST so demand fits the injectors you have.`
+        ? `On BUILD → FUEL SYSTEM, fit larger injectors (and set TUNE → INJECTORS to match), or ${blower ? 'fit a larger blower pulley on BUILD → INDUCTION' : 'lower the boost in this range on TUNE → BOOST'} so demand fits the injectors you have.`
         : missedTarget(peak)
           ? `${deliveryFix(peak, run, peak.afr - peak.afrCommanded)}${targetNote(peak)}`
           : `The engine is getting the mixture its table asks for, so the target is too lean for this boost.${targetNote(peak) || ` On TUNE → FUEL, richen the boost AFR target in this range to about ${bestPowerAfr(peak.boostPsi).toFixed(1)}:1 on gasoline's scale: it asks for ${peak.afrCommanded.toFixed(1)}:1.`}${!mods.intercooler && peak.boostPsi > 3 ? ' An intercooler on BUILD → INDUCTION also takes heat out of the charge.' : ''}`,
@@ -925,7 +934,7 @@ export function simulateSweep({
   // logged this before: asking a small turbo for 12 psi quietly made 5, and more boost
   // on the same hardware looked like it made less power.
   if (turboOn) {
-    groupRuns(points, (p) => p.rpm >= 4000 && p.boostTarget != null
+    groupRuns(points, (p) => p.rpm >= 4000 && !p.surgeLimited && p.boostTarget != null
       && p.boostTarget - p.boostPsi > Math.max(1.5, p.boostTarget * 0.15)).forEach((run) => {
       const worst = run.reduce((a, b) => ((b.boostTarget - b.boostPsi) > (a.boostTarget - a.boostPsi) ? b : a));
       const impact = Math.round(10 * (0.3 + 0.7 * rangeFrac(run)));
@@ -935,6 +944,21 @@ export function simulateSweep({
         msg: `Boost falls short of target across ${rangeLabel(run)} (${worst.boostPsi.toFixed(1)} of ${worst.boostTarget.toFixed(1)} psi at ${worst.rpm} RPM)`,
         cause: `The turbo cannot make this much boost here. With the wastegate shut, boost settles where the turbine's power meets what the compressor needs: a compressor too small runs out of flow, and a turbine too small chokes the exhaust and cannot drive it. Asking for more does not help — it only makes the target further away.`,
         fix: `On BUILD → INDUCTION, fit a larger compressor, a larger turbine or twin turbos — the airflow line under the Turbos picker shows what this engine needs against what the turbo flows. Or lower the boost target up top on TUNE → BOOST to what this turbo holds (about ${worst.boostPsi.toFixed(0)} psi at ${worst.rpm} RPM).`,
+      });
+    });
+  }
+
+  // SURGE: the compressor is too big for the air this engine moves at this speed, so boost
+  // stops at its surge line. Only where it holds back boost that was asked for.
+  if (turboOn) {
+    groupRuns(points, (p) => p.surgeLimited && p.boostTarget != null && p.boostTarget - p.boostPsi > SURGE_REPORT_PSI).forEach((run) => {
+      const worst = run.reduce((a, b) => ((b.boostTarget - b.boostPsi) > (a.boostTarget - a.boostPsi) ? b : a));
+      events.push({
+        type: 'surge', severity: 2, impact: Math.round(8 * (0.3 + 0.7 * rangeFrac(run))),
+        rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
+        msg: `The compressor is at its surge line across ${rangeLabel(run)}: ${worst.boostPsi.toFixed(1)} of the ${worst.boostTarget.toFixed(1)} psi asked for at ${worst.rpm} RPM`,
+        cause: 'This compressor is too big for the little air the engine moves at this speed. Push it past the surge line and the air breaks away from the wheel and runs back out, so the boost is not held and the shaft and its bearings take a beating. On a car you hear it as a flutter as the boost comes up.',
+        fix: `On TUNE → BOOST, bring the target down across ${rangeLabel(run)} to what the compressor holds (about ${Math.max(0, Math.floor(worst.boostPsi))} psi at ${worst.rpm} RPM) and let it climb with the revs. To have the boost this early, fit a smaller compressor on BUILD → INDUCTION and give up some power at the top.`,
       });
     });
   }
@@ -1061,11 +1085,19 @@ export function simulateSweep({
   }
 
   if (ecu) {
-    events.push(...ecuSweepEvents(points, { cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts }));
+    events.push(...ecuSweepEvents(points, { cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts, faults: /** @type {any} */ (ecu.cond)?.faults, betterFuel: !!fuel && OCTANE_OPTS.some((f) => f.bonus > (fuel.bonus ?? 0)) }));
     // On the VVEL fail-safe the engine is not running its tables, so no fuelling entry is true of them.
     if (events.some((e) => e.type === 'vvelfault')) {
       const about = ['trims', 'missedmix', 'rich', 'lean', 'leanprot'];
       for (let i = events.length - 1; i >= 0; i--) if (about.includes(events[i].type)) events.splice(i, 1);
+    }
+    // On a dead sensor every fuelling entry follows from it. What only describes the tables goes;
+    // what hurts the engine stays, and sends the player to the sensor.
+    const dead = deadSensors(/** @type {any} */ (ecu.cond)?.faults).filter((k) => LIMP_SENSORS.includes(k));
+    if (dead.length) {
+      const about = ['trims', 'missedmix', 'rich', 'egtprot', 'mapsensor', 'tempsensor'];
+      for (let i = events.length - 1; i >= 0; i--) if (about.includes(events[i].type)) events.splice(i, 1);
+      for (const e of events) if (['lean', 'valve', 'leanprot', 'misfire'].includes(e.type)) e.fix = 'This follows from the failed sensor in this log: repair it and pull again before you change any table.';
     }
     // One cause, one fix. Where this log already names a sensor or injector scaling error,
     // that error IS the lean the protection caught: the airflow or the fuel the ECU computes

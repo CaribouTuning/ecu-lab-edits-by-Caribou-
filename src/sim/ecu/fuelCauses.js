@@ -111,6 +111,8 @@ export function setupCause(points) {
 /** How a lean or rich entry sends the player to the constant that caused it. */
 export function setupFixText(id) {
   const c = SETUP_CAUSES[id];
+  // The scaling or the sensor itself: its entry says which.
+  if (id === 'map') return 'The MAP sensor reads the wrong pressure, so the ECU fuels for air that is not there or misses air that is. Fix that first (its own entry in this log), then pull again before touching the VE or AFR tables.';
   return `${c.name.charAt(0).toUpperCase()}${c.name.slice(1)} does not match the parts fitted, so every pulse is wrong by it, whatever the tables say. Fix that first on ${c.page} (its own entry in this log), then pull again before touching the VE or AFR tables.`;
 }
 

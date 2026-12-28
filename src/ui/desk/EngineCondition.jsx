@@ -128,7 +128,7 @@ export function EngineCondition({ health, point: p, pointsPerPull, derived, onRe
     bearing: [
       bearingPerPull > 0 && `peak pressure ${f(p.peakPressure, 0)} bar, over the ${f(bearingFree, 0)} bar the bottom end carries free`,
     ].filter(Boolean),
-    valve: [p?.valveRisk && p?.leanRisk && `lean under boost: ${f(p.afr, 1)}:1 at ${f(p.boostPsi, 1)} psi`].filter(Boolean),
+    valve: [((p?.valveRisk && p?.leanRisk) || p?.leanBoostBy > 0) && `lean under boost: ${f(p.afr, 1)}:1 at ${f(p.boostPsi, 1)} psi`].filter(Boolean),
   };
   const parts = [
     {

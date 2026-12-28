@@ -20,6 +20,17 @@ export const LOOKS = [
 export const DPR_LADDER = LOOKS.map((l) => l.dpr);
 /** A drawn frame slower than this (ms) is slow: under about 40 frames a second. */
 export const SLOW_FRAME_MS = 25;
+/**
+ * Where the browser itself hands out fewer frames, a frame is slow only past this many of its
+ * own: an iPhone in Low Power Mode gives every page 30 a second, however little it draws, and
+ * judged against 60 the shop fell to its lowest resolution on a phone that was keeping up.
+ */
+export const SLOW_TICKS = 1.5;
+/** The slowest a browser's own pace is taken to be (ms): slower is a busy page, not a pace. */
+const SLOWEST_TICK_MS = 34;
+/** Undrawn frames that tell the pace, and how many of the latest are kept. */
+const TICKS_MIN = 8;
+const TICKS_KEPT = 21;
 /** Slow frames, net, before a step down. A fast frame pays back two. */
 export const SLOW_RUN = 40;
 /** A frame this slow (ms) counts three times: under 15 a second nobody should wait to be helped. */
@@ -52,6 +63,16 @@ export function createGovernor(start = 0) {
   let drawn = 0;
   let warm = 0;
   let hopelessRun = 0;
+  /** @type {number[]} gaps between frames in which nothing was drawn: the browser's own pace */
+  const ticks = [];
+  let slowMs = SLOW_FRAME_MS;
+  const pace = (/** @type {number} */ ms) => {
+    ticks.push(ms);
+    if (ticks.length > TICKS_KEPT) ticks.shift();
+    if (ticks.length < TICKS_MIN) return;
+    const tick = [...ticks].sort((a, b) => a - b)[ticks.length >> 1];
+    slowMs = Math.max(SLOW_FRAME_MS, Math.min(tick, SLOWEST_TICK_MS) * SLOW_TICKS);
+  };
   return {
     get rung() { return rung; },
     get dpr() { return DPR_LADDER[rung]; },
@@ -62,6 +83,7 @@ export function createGovernor(start = 0) {
       // Judged across frames drawn back to back: an idle picture draws nothing, and the gaps
       // between its redraws say nothing about how fast it can draw.
       const judged = drew && lastDrew && ms > 0 && ms < STALL_MS;
+      if (!drew && !lastDrew && ms > 0 && ms < STALL_MS) pace(ms);
       lastDrew = drew;
       if (!drew) { slow = 0; return false; }
       drawn += 1;
@@ -69,7 +91,7 @@ export function createGovernor(start = 0) {
       if (drawn <= WARMUP_FRAMES && warm < WARMUP_MS) { warm += ms; return false; }
       const last = DPR_LADDER.length - 1;
       hopelessRun = rung === last && ms > HOPELESS_FRAME_MS ? hopelessRun + 1 : 0;
-      slow = ms > SLOW_FRAME_MS ? slow + (ms > CRAWL_FRAME_MS ? 3 : 1) : Math.max(0, slow - 2);
+      slow = ms > slowMs ? slow + (ms > CRAWL_FRAME_MS ? 3 : 1) : Math.max(0, slow - 2);
       if (slow >= SLOW_RUN && rung < last) {
         // At a crawl one rung is not enough, and each wait for the next is seconds long.
         rung = Math.min(last, rung + (ms > CRAWL_FRAME_MS ? 2 : 1));

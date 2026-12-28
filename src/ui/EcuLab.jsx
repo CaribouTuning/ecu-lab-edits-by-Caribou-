@@ -62,7 +62,7 @@ import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
 import { ACTIONS } from './state/reducer.js';
 import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
-import { buildSignature as tuneStartSignature, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
+import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
 import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
 import { TuneStart } from './components/TuneStart.jsx';
 import { redoLabel, undoLabel } from './state/history.js';
@@ -594,6 +594,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // `appView`). SANDBOX comes back exactly as it was left: ENTER_SANDBOX puts the shop's car back
   // on its lift and SANDBOX's own car back on the bench, then into the shop, stood looking at it.
   const startCareer = () => navigate({ view: 'shop', tab: null, section: null });
+  // The first week's engine work is SANDBOX's: its links leave a customer's car on its lift.
+  const backToSandbox = useCallback(() => dispatch({ type: ACTIONS.ENTER_SANDBOX }), [dispatch]);
   const startSandbox = () => {
     dispatch({ type: ACTIONS.ENTER_SANDBOX });
     navigate({ view: 'bay', tab: null, section: null });
@@ -814,6 +816,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // `scores` rides along with the result it belongs to: BANK_PULL keeps the numbers
     // this pull actually measured, and `buildSignature` records the setup it measured
     // them on. Nothing recomputes them afterwards (issue #29).
+    noteGuidePull({ build, tune, loadKpa, result: r });
     const nextPulls = pullCount + 1;
     const at = Date.now();
     dispatch({
@@ -1514,7 +1517,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
         })()}
         {/* ---------- LEARN and PHYSICS: the reading apps (PHYSICS reads the car on the bay) ---------- */}
         {tab === 'learn' && (
-          <LearnApp shelf={route.section} onShelf={(id) => goSection('learn', id)} />
+          <LearnApp shelf={route.section} onShelf={(id) => goSection('learn', id)} onSandbox={backToSandbox} />
         )}
         {/* ---------- CHALLENGES: SANDBOX's goals; CAREER's laptop does not have it ---------- */}
         {tab === 'challenges' && !inCareer && <ChallengesApp />}
@@ -1907,7 +1910,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const stepHere = appView === 'app' && (
     step.go === 'build' ? tab === 'build'
       : step.go === 'live' ? tab === 'live'
-        : step.go === 'dyno' || step.go === 'ticket' ? tab === 'dyno'
+        : step.go === 'dyno' ? tab === 'dyno'
           : step.go.startsWith('tune:') ? tab === 'tune' && (step.id === 'start-tune' || tuneView === step.go.slice(5)) : false
   ) || (step.go === 'messages' && appView === 'messages') || (step.go === 'board' && appView === 'shop');
   const goStep = () => {

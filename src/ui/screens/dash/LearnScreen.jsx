@@ -31,9 +31,10 @@ import styles from './LearnScreen.module.css';
  * @param {(section: string) => void} props.onToggle opens or closes a HOME section
  * @param {string|null} [props.shelf] show only this page's articles (the Learn app's pages, learnShelf.jsx)
  * @param {boolean} [props.bare] the articles alone, without the collapsible section around them
+ * @param {() => void} [props.onSandbox] puts SANDBOX's own car back on the bench
  * @returns {React.ReactElement}
  */
-function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
+function LearnScreenInner({ active, onToggle, shelf = null, bare = false, onSandbox }) {
   const body = (
     <LearnShelf.Provider value={shelf}>
     <div className={shelf ? styles.shelved : undefined}>
@@ -101,7 +102,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><span className={styles.formula}>V<sub>cyl</sub></span>: swept volume of ONE cylinder in m³ (displacement ÷ cylinders). <span className={styles.formula}>Vd</span>: the whole engine's displacement in m³: a 3.5 L engine is 0.0035 m³.
         <br /><br /><b className={styles.em}>Fuel side</b>
         <br /><span className={styles.formula}>Stoich</span> (stoichiometric ratio): the air:fuel mass ratio at which fuel and oxygen exactly consume each other. <i>A chemical property of the fuel, not a choice:</i> 14.7:1 for gasoline, 9.8:1 for E85.
-        <br /><br /><span className={styles.formula}>λ</span> (lambda): measured AFR ÷ that fuel's stoich. <i>How rich or lean you are, expressed so it means the same thing on any fuel.</i> 1.00 is exactly balanced, 0.85 is 15% more fuel than strictly needed (rich, and where power lives), and 1.10 is lean.
+        <br /><br /><span className={styles.formula}>λ</span> (lambda): measured AFR ÷ that fuel's stoich. <i>How rich or lean you are, expressed so it means the same thing on any fuel.</i> 1.00 is exactly balanced, 0.85 is about 18% more fuel than strictly needed (1 ÷ 0.85) (rich, and where power lives), and 1.10 is lean.
         <br /><br /><span className={styles.formula}>LHV</span>: lower heating value, J/kg. <i>How much energy is in a kilogram of the fuel.</i> Gasoline about 44 MJ/kg, E85 about 29.2 MJ/kg. E85 has less energy per kilogram but you burn far more kilograms, which is why the power comes out similar.
         <br /><br /><span className={styles.formula}>PW</span>: injector pulse width, milliseconds. <i>How long the injector is held open.</i> The ECU does not command fuel; it commands time.
         <br /><br /><b className={styles.em}>Output side</b>
@@ -439,7 +440,7 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false }) {
         <br /><br /><b className={styles.em}>What to do:</b> fit a kit on BUILD › INDUCTION with the heater on, check the window and retard on TUNE › NITROUS, arm it, and pull. Watch the mixture while it sprays: a lean nitrous mixture melts a piston in seconds, which is what the lean cut is for.
       </Article>
       <LearnDeep />
-      <LearnWeek />
+      <LearnWeek onSandbox={onSandbox} />
     </div>
     </LearnShelf.Provider>
   );

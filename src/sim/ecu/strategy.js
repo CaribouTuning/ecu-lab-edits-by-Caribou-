@@ -46,7 +46,7 @@ import { fuelErrorsAt } from './fuelCauses.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
-import { readSensor } from './sensors.js';
+import { LIMP_SENSORS, deadSensors, readSensor } from './sensors.js';
 import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
 
 
@@ -557,6 +557,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   let leanTripKpa = 0;
   // Whether the injectors had nothing left when it tripped: then no table can add the fuel.
   let leanTripMaxed = false;
+  // Whether the pump had run out when a lean or fuel-pressure protection tripped: once boost is
+  // out it keeps up again, so the logged point does not show it.
+  let pumpTripped = false;
   // The exhaust temperature that tripped the EGT enrichment: the logged point is after it
   // acted, cooler than the limit it crossed (as `leanTripLambda` is for the lean protection).
   let egtTripC = 0;
@@ -588,7 +591,15 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     protect.add('limiter');
     mod.loadScale = clamp(1 - (rpm - (hardCut - cal.limiter.throttleCutRpm)) / cal.limiter.throttleCutRpm, E.THROTTLE_CUT_MIN, 1);
   }
-  if (soft > 0) {
+  // Limp mode, as LIVE runs it (liveEcu.js): the throttle held part shut and fuel cut past its
+  // own rev limit. The boost comes out where the point is solved, below.
+  if (cal.protect.sensorLimp && deadSensors(/** @type {any} */ (cond.faults)).some((k) => LIMP_SENSORS.includes(k))) {
+    protect.add('limp');
+    mod.loadScale = Math.min(mod.loadScale, Math.max(E.THROTTLE_CUT_MIN, Math.min(1, cal.protect.limpThrottlePct / throttlePct)));
+    if (hw.turboOn) mod.boostCutPsi = E.BOOST_CUT_ALL_PSI;
+    if (rpm > cal.protect.limpRpm) { mod.cutFrac = 1; mod.cutType = 'fuel'; }
+  }
+  if (soft > 0 && mod.cutFrac < 1) {
     protect.add('limiter');
     if (cal.limiter.mode === 'retard') mod.extraRetardDeg += E.LIMITER_RETARD_DEG * soft;
     else { mod.cutFrac = Math.max(mod.cutFrac, soft); mod.cutType = cal.limiter.mode === 'spark' ? 'spark' : 'fuel'; }
@@ -622,6 +633,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     }
     if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.loadKpa > P.leanMinKpa && mod.cutFrac < 1) {
       protect.add('lean');
+      if (resolved.sensed.rail.starved) pumpTripped = true;
       if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       changed = applyAction(P.leanAction, mod, P.boostCutPsi, hw.turboOn) || changed;
@@ -642,6 +654,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     }
     if (P.fuelPressEnabled && resolved.sensed.rail.deltaKpa < P.fuelMinDeltaKpa && mod.cutFrac < 1) {
       protect.add('fuelpressure');
+      if (resolved.sensed.rail.starved) pumpTripped = true;
       if (hw.turboOn && mod.boostCutPsi < E.BOOST_CUT_ALL_PSI) { mod.boostCutPsi = E.BOOST_CUT_ALL_PSI; changed = true; }
     }
     if (P.sensorLimp && resolved.sensed.fault && hw.turboOn && mod.boostCutPsi < E.BOOST_CUT_ALL_PSI) {
@@ -693,6 +706,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ...(tripped && tripped.piston + tripped.valve > 0 ? { tripWear: tripped } : {}),
     ...(knockLearnActive(cal, hw, cond) ? { knockLearn: Number((cond.knockLearn * 100).toFixed(1)), learnDeg: Number(resolved.sensed.learnDeg.toFixed(1)) } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
+    ...(pumpTripped ? { pumpTripped } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
     breakdown: { ...resolved.breakdown, boost: solved.steps },
@@ -788,6 +802,7 @@ function settle({ cal, hw: whole, cond, tables, rpm, loadKpa, throttlePct, gear 
   if (hw.turboOn && hw.turbine?.sequential) pt.turbos = turbosOnline(hw.turbine, rpm);
   if (solved.cam?.lift != null && hasLobes(whole.cfg, cal.vvt)) pt.lobe = solved.cam.lift + 1;
   if (deac?.short) pt.deacShort = true;
+  if (solved.man.surgeLimited) pt.surgeLimited = true;
   return { pt, resolved, solved, trims };
 }
 

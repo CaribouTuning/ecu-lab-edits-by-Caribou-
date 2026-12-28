@@ -18,6 +18,8 @@ import styles from './Breakdown.module.css';
 
 const loadScene = () => import('../world/teardown/scene.js');
 
+/** Parts in sight on the whole engine: choosing any other looks through the castings to it. */
+const OUTSIDE = new Set(['block', 'head', 'covers', 'pan', 'timingCover', 'intake', 'throttles', 'exhaustManifold', 'turbine', 'compressor', 'chra', 'wastegate', 'blower', 'coils', 'damper', 'flywheel', 'filter', 'rail', 'hpfp', 'waterPump', 'vvelControl']);
 const VIEWS = /** @type {const} */ ([['solid', 'Whole'], ['xray', 'X-ray'], ['section', 'Section']]);
 /** Where to stand: yaw and pitch, radians. The engine's front is towards -x. */
 const STANDS = /** @type {const} */ ([['Three-quarter', -0.62, 0.3], ['Front', -Math.PI / 2, 0.08], ['Intake side', 0, 0.12], ['Exhaust side', Math.PI, 0.12], ['Above', -0.35, 1.15]]);
@@ -249,7 +251,7 @@ export function Breakdown({ engineConfig, derived, spec, engineId = null, point,
               <h5>{s.name}</h5>
               <ul>
                 {shown.filter((q) => q.system === s.id).map((q) => (
-                  <li key={q.id}><button type="button" aria-pressed={picked === q.id} onClick={() => setPicked(picked === q.id ? null : q.id)}><span>{q.name}</span>{q.qty > 1 ? <small>{q.qty}</small> : null}</button></li>
+                  <li key={q.id}><button type="button" aria-pressed={picked === q.id} onClick={() => { const on = picked !== q.id; setPicked(on ? q.id : null); if (on && !OUTSIDE.has(q.id) && view === 'solid' && amount < 0.3) setView('xray'); }}><span>{q.name}</span>{q.qty > 1 ? <small>{q.qty}</small> : null}</button></li>
                 ))}
               </ul>
             </div>

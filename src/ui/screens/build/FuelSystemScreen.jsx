@@ -24,6 +24,7 @@ import { BuildSection } from '../../components/BuildSection.jsx';
 import { SetupNote } from '../../components/ecu/SetupNote.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
 import { PickList } from '../../components/PickList.jsx';
+import { Note } from '../../primitives/Note.jsx';
 import { Seg } from '../../primitives/Seg.jsx';
 import { ACTIONS } from '../../state/reducer.js';
 import { useBuild } from '../../state/StoreProvider.jsx';
@@ -59,6 +60,9 @@ export function FuelSystemScreen({ active, onToggle }) {
       <div className={styles.label}>Fuel octane</div>
       <Seg variant="rule" equal label="Fuel octane" options={FUEL_ORDER.map((i) => ({ label: FUEL_CHOICES[i].label, id: FUEL_CHOICES[i].label }))} value={FUEL_CHOICES[octaneIdx].label} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'octaneIdx', value: FUEL_CHOICES.findIndex((o) => o.label === v) })} />
       <SetupNote paths={['config.stoichMode']} />
+      {!flexTank && FUEL_CHOICES[octaneIdx].label === 'E85' && (
+        <Note tone="warn">On your own car the ECU does not know you filled up with E85. Left on its gasoline setting it gives the engine about a third less fuel than it needs, and under load that can melt a piston. Here the setting follows the tank for you: TUNE › FUEL, Fuel the ECU assumes, Matches tank. On a real car, change it before the first drive.</Note>
+      )}
       <ExpandableInfo title="What Fuel octane actually does, and what E85 costs you">
         Octane measures a fuel's resistance to auto-igniting under heat and pressure before the spark fires it — not energy content or "power." Higher octane tolerates more cylinder pressure and temperature before knock, letting a tuner run more advance or more boost safely. It does not add power on its own; it raises the ceiling for how much timing/boost you can use before knock becomes the limit. The number on the pump is the average of two lab tests, (RON + MON) ÷ 2; how your engine weighs them depends on how hot its charge runs for its pressure (Learn article 5), which is why boosted, direct-injected engines get more from a high-octane fuel than its pump number suggests.
         <br /><br /><b className={styles.em}>E85 is not a free upgrade.</b> Its stoichiometric point is about 9.8:1, not gasoline's 14.7:1 — so hitting the same lambda takes roughly <b className={styles.emAcc}>1.43× the fuel volume</b>. Switch to E85 without upsizing injectors and you will run out of duty cycle long before you cash in that knock margin. Watch the duty preview on <b className={styles.em}>TUNE &rsaquo; Injectors</b> change the moment you select it.
