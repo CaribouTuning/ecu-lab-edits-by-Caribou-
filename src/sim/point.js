@@ -109,6 +109,8 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   `alphan` reads VE by throttle opening and runs the air sum on barometric pressure
  * @property {number} [ecuLoadKpa] the load the ECU read its tables by, when it is not the
  *   MAP sensor (alpha-N: the throttle opening as a share of 101.3 kPa)
+ * @property {number} [veLoadKpa] the pressure it read the VE table by, where that is not the MAP
+ *   sensor's: at altitude, manifold pressure over the day's outside air
  * @property {number} [airSumKpa] the pressure the ECU's air sum runs on, when it is not
  *   the MAP sensor (alpha-N: the barometric pressure)
  * @property {number} [mafNetFactor] the MAF's total reading error after the ECU's own
@@ -449,7 +451,7 @@ export function evaluatePoint(input) {
   // it is not, so an ECU-less evaluation is the same record it always was, field for field.
   const ecuFields = E ? {
     sensedMap: Number((E.sensedMapKpa ?? mapKpa).toFixed(1)),
-    ...(E.ecuLoadKpa != null ? { ecuLoad: Number(E.ecuLoadKpa.toFixed(1)) } : {}),
+    ...((E.ecuLoadKpa ?? E.veLoadKpa) != null ? { ecuLoad: Number((E.ecuLoadKpa ?? E.veLoadKpa).toFixed(1)) } : {}),
     sensedIat: Number(((E.sensedIatK ?? chargeK) - KELVIN_OFFSET).toFixed(0)),
     fuelMass: Number((deliveredFuelG * 1000).toFixed(2)),
     fuelCmd: Number((fuelMassG * 1000).toFixed(2)),

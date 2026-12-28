@@ -254,10 +254,15 @@ export function resolveEcuPoint({
     : byAir && cal.config.airModel !== 'sd'
       ? (veActual * mapKpa) / (airStateAtLoad({ cfg: hw.cfg, breathing: hw.veTruthByPhase, vvtCal: cal.vvt, body: { boreM: throttleBoreM(hw.derived), displacementL: hw.derived.displacementL, coldAirIntake: !!hw.mods.intake, boosted: airLoadKpa > BARO_KPA + 1 } }, rpm, airLoadKpa).ve * ambientVeScale(env) * (dyn.chargeHeat ?? 1))
       : sMap;
-  const veBase = readEcuTable(tables, 've', rpm, { mapKpa: ecuLoadKpa });
+  // Filling follows the manifold pressure over the day's outside air (`ambientNormalized`), so the
+  // VE table is read by it, like the fuel table below: read at raw pressure, every stock turbo
+  // engine ran lean on boost at altitude, 4% at 1600 m on a B58. The spark table stays on raw
+  // pressure, which is what knock follows.
+  const veLoadKpa = alphaN || byAir ? ecuLoadKpa : ambientNormalized(sMap, env.baroKpa).mapKpa;
+  const veBase = readEcuTable(tables, 've', rpm, { mapKpa: veLoadKpa });
   const camVe = read2(cal.airflow.camVeCorr, rpm, cam.intakeAdvDeg);
   // The table is built on the 25 °C day; the ECU's charge-temperature model carries it to today's.
-  const lobeCorr = lobeCorrection(hw.cfg, cal.vvt, cam.lift, rpm, sMap);
+  const lobeCorr = lobeCorrection(hw.cfg, cal.vvt, cam.lift, rpm, veLoadKpa);
   const veVal = veBase * (1 + camVe / 100) * (1 + lobeCorr.vePct / 100) * ambientVeScale(env) * (dyn.chargeHeat ?? 1);
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
@@ -409,6 +414,7 @@ export function resolveEcuPoint({
     ...(nitrous?.injFuelKgS ? { extraFuelG: (nitrous.injFuelKgS * 1000) / (hw.derived.cyl * (rpm / 2) / 60) } : {}),
     sensedMapKpa: sMap,
     ...(alphaN || byAir ? { ecuLoadKpa, airSumKpa } : {}),
+    ...(veLoadKpa !== sMap ? { veLoadKpa } : {}),
     ...(airLoadKpa != null ? { airLoadKpa } : {}),
     sensedIatK: sIatC + KELVIN_OFFSET,
     airModel: cal.config.airModel,
@@ -937,9 +943,11 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
       intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
     });
-    let next = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: man.mapKpa });
+    // The cam tables are read as the VE table is: by the pressure over the day's outside air.
+    const camKpa = ambientNormalized(man.mapKpa, env.baroKpa).mapKpa;
+    let next = camTargets({ cal: cal.vvt, vvt: hw.vvt, cfg: hw.cfg, rpm, mapKpa: camKpa });
     if (lobes) {
-      const want = lobeTarget({ vvtCal: cal.vvt, rpm, mapKpa: man.mapKpa, now: lobe });
+      const want = lobeTarget({ vvtCal: cal.vvt, rpm, mapKpa: camKpa, now: lobe });
       next = onLobe(hw.cfg, next, want);
       if (want !== lobe && pass < 3) { lobe = want; cam = next; continue; }
       next = onLobe(hw.cfg, next, lobe);
