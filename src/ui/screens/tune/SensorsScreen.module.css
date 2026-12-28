@@ -43,11 +43,11 @@
 .scalarSlider { flex: 1; accent-color: var(--acc); }
 
 .scalarValue {
-  width: 52px;
+  width: 44px;
   font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-weight: 600;
   font-size: 15px;
-  text-align: right;
+  text-align: center;
   color: var(--ink);
 }
 

@@ -8,6 +8,10 @@
 import { describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
+import { makeInitialState } from '../src/ui/state/initialState.js';
+import { pullInputs } from '../src/ui/state/pullInputs.js';
+import { reducer } from '../src/ui/state/reducer.js';
+
 import { makeEngine, runLive } from './ecuHarness.js';
 import { seedRandomPerTest } from './seededRandom.js';
 
@@ -119,5 +123,27 @@ describe('correcting VE from the LIVE datalog', () => {
     const eng = offBy(0.9);
     const { rows } = runLive(eng, { seconds: 8, pedal: (t) => (t > 3 ? 15 : 0), coolantC: 20, holdRpm: 3000 });
     expect(S.veSamplesFromLive(rows, eng.tables.ve)).toEqual([]);
+  });
+
+  it('the engine stand\'s own log, as the app keeps it, reaches Correct VE and moves every cell the right way', () => {
+    // Through the reducer, not a hand-made row: the app's rows once lacked `running`, and none counted.
+    let st = reducer(makeInitialState({ blank: true }), { type: 'APPLY_PRESET', preset: S.applyPreset(S.presetById('vq35de-revup')) });
+    const factory = st.tune.ve;
+    st = { ...st, tune: { ...st.tune, ve: factory.map((r) => r.map((v) => v * 0.93)) } };
+    const { args, mafErrorBase } = pullInputs(st);
+    const cfg = { ...args, mafErrorBase, exhaustDiaError: 0, ecu: { ...args.ecu, aux: { ...(st.session.liveAux ?? {}), ac: false } } };
+    st = { ...st, session: { ...st.session, live: { ...S.makeLiveState(), cranking: true, coolantC: 88, oilC: 88, ecu: { ...S.makeEcuLiveState(), sEct: 88 } } } };
+    for (let i = 0; i < 460; i += 1) st = reducer(st, { type: 'LIVE_STEP', dt: 0.05, input: i < 60 ? { throttle: 0, load: 0 } : { throttle: 15, load: 60 }, cfg });
+    const axes = S.layoutById(st.tune.layout).ve;
+    const samples = S.veSamplesFromLive(st.session.live.ecu.log, st.tune.ve, axes);
+    expect(samples.length).toBeGreaterThan(200);
+    const ve = S.applyVeCorrections(st.tune.ve, S.veCorrections(samples, axes).ratio, 1);
+    let moved = 0;
+    ve.forEach((r, ri) => r.forEach((v, ci) => {
+      if (v === st.tune.ve[ri][ci]) return;
+      moved += 1;
+      expect(Math.abs(v / factory[ri][ci] - 1), `${axes.load[ri]} kPa at ${axes.rpm[ci]}`).toBeLessThan(0.07);
+    }));
+    expect(moved).toBeGreaterThan(3);
   });
 });

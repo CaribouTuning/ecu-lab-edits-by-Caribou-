@@ -186,6 +186,9 @@ export function liveStepEcu(st, dt, input, cfg) {
   const faults = cond.faults ?? {};
   const env = cond.env;
   const baro = env.baroKpa;
+  // The pressure over the day's outside air, which the VE, fuel and cam tables are read by
+  // (strategy.js); at sea level, the pressure itself.
+  const dayKpa = (kpa) => ambientNormalized(kpa, baro).mapKpa;
   const { derived, mods, turboOn, boostCurve, turbine, compressor } = cfg;
   // The engine's condition (damage.js): what its worn parts do, and whether one has failed.
   const health = cfg.health ?? null;
@@ -496,7 +499,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       }
     } else e.vvel = null;
     // Two sets of cam lobes (lobes.js): the ECU picks one by speed and the pressure it reads.
-    e.lobe = hasLobes(hw.cfg, cal.vvt) ? (s.running ? lobeTarget({ vvtCal: cal.vvt, rpm: rpmC, mapKpa: e.sMap, now: e.lobe ?? 1 }) : 1) : null;
+    e.lobe = hasLobes(hw.cfg, cal.vvt) ? (s.running ? lobeTarget({ vvtCal: cal.vvt, rpm: rpmC, mapKpa: dayKpa(e.sMap), now: e.lobe ?? 1 }) : 1) : null;
     const liftX = e.vvel ?? e.lobe;
     const loadSteady = air?.mapKpa ?? (s.cranking
       ? BARO_KPA * clamp(E.CRANKING_MAP_FRAC - (s.rpm / 1000) * E.CRANKING_MAP_FALL_PER_KRPM, E.CRANKING_MAP_MIN_FRAC, E.CRANKING_MAP_MAX_FRAC)
@@ -542,8 +545,8 @@ export function liveStepEcu(st, dt, input, cfg) {
     // locked on its pin until the oil is warm enough to move it predictably.
     const vvt = VVT_OPTS.find((o) => o.id === hw.vvt) ?? VVT_OPTS[0];
     const range = phaserRangeOf(hw.cfg);
-    const inT = air ? air.want.intakeAdvDeg : vvt.intake ? clamp(read2(cal.vvt.intakeTarget, rpmC, e.sMap), 0, range.intake) : 0;
-    const exWant = vvt.exhaust ? clamp(read2(cal.vvt.exhaustTarget, rpmC, e.sMap), 0, range.exhaust) : 0;
+    const inT = air ? air.want.intakeAdvDeg : vvt.intake ? clamp(read2(cal.vvt.intakeTarget, rpmC, dayKpa(e.sMap)), 0, range.intake) : 0;
+    const exWant = vvt.exhaust ? clamp(read2(cal.vvt.exhaustTarget, rpmC, dayKpa(e.sMap)), 0, range.exhaust) : 0;
     const exT = e.lobe != null ? onLobe(hw.cfg, { intakeAdvDeg: 0, exhaustRetDeg: exWant }, e.lobe).exhaustRetDeg : exWant;
     // Worn bearings bleed oil through their opened clearances: the pump's pressure below
     // its relief valve divides by how much more freely the system leaks.
@@ -661,7 +664,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     const afrTable = readEcuTable(tables, 'afr', rpmC, {
       mapKpa: afrLoad.mapKpa,
       airmassG: needsAirmass(tables.layout)
-        ? afrLoad.scale * trappedAirGrams({ veActual: readEcuTable(tables, 've', rpmC, { mapKpa: e.sMap }), mapKpa: e.sMap, chargeK: e.sIat + KELVIN_OFFSET, sweptM3: (derived.displacementL / derived.cyl) / 1000 })
+        ? afrLoad.scale * trappedAirGrams({ veActual: readEcuTable(tables, 've', rpmC, { mapKpa: dayKpa(e.sMap) }), mapKpa: e.sMap, chargeK: e.sIat + KELVIN_OFFSET, sweptM3: (derived.displacementL / derived.cyl) / 1000 })
         : 0,
     });
     if (e.afrTargetF == null || cal.fuel.targetDelayS <= 0 || afrTable > e.afrTargetF) e.afrTargetF = afrTable;
@@ -770,8 +773,9 @@ export function liveStepEcu(st, dt, input, cfg) {
       else e.boostCutPsi = Math.max(e.boostCutPsi, P.boostCutPsi);
     }
     // The lean cut judges the mixture the nitrous makes, so it waits for the wideband to read
-    // the spray and then for the reading to hold, as the lean protection does.
-    if (nitrousFrac > 0 && cal.nitrous.leanCutEnabled && e.sLambda > cal.nitrous.leanCutLambda) e.nitrousLeanT = (e.nitrousLeanT ?? 0) + dt;
+    // the spray and then for the reading to hold, and stands down in a fuel cut, as the lean
+    // protection does.
+    if (nitrousFrac > 0 && cal.nitrous.leanCutEnabled && cutFrac === 0 && e.cutQuiet > E.CUT_SETTLE_S && e.sLambda > cal.nitrous.leanCutLambda) e.nitrousLeanT = (e.nitrousLeanT ?? 0) + dt;
     else e.nitrousLeanT = 0;
     if (e.nitrousLeanT > E.LEAN_CONFIRM_S) {
       prot.push('nitrous lean');
@@ -893,9 +897,14 @@ export function liveStepEcu(st, dt, input, cfg) {
 
   // ---- LOG.
   const row = {
+    // What Correct VE from logs sorts a row by: it learns nothing from a dead engine or a protection.
+    running: s.running, protect: e.protect,
     t: Number(s.elapsed.toFixed(2)), rpm: Math.round(s.rpm), pedal: Math.round(pedal), throttle: Number(e.throttle.toFixed(1)),
     tps: Number(e.sTps.toFixed(1)), sMap: Math.round(e.sMap),
-    ...(cal.config.airModel === 'alphan' ? { ecuLoad: Number((clamp(e.sTps, 0, 100) / 100 * BARO_KPA).toFixed(1)) } : {}),
+    ...(cal.config.airModel === 'alphan' ? { ecuLoad: Number((clamp(e.sTps, 0, 100) / 100 * BARO_KPA).toFixed(1)) }
+      // At altitude the VE table is read by another pressure than the sensor's: Correct VE from
+      // logs has to sort the row by it, or the correction lands in the wrong cells.
+      : e.vvel == null && baro < BARO_KPA ? { ecuLoad: Number(dayKpa(e.sMap).toFixed(1)) } : {}),
     ...(e.vvel != null ? {
       vvel: Number(e.vvel.toFixed(1)), vvelTarget: Number((e.vvelTarget ?? 0).toFixed(1)), vvelLift: Number(liftStateAt(hw.cfg, e.vvel).liftMm.toFixed(2)),
       ...(log ? { airLoad: Number(log.airLoad.toFixed(1)), ecuLoad: log.ecuLoad, blade: Number(log.blade.toFixed(1)) } : {}),

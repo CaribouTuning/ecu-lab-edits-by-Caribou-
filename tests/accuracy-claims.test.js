@@ -231,6 +231,41 @@ describe('the known approximations are the size the pages say', () => {
     expect(S.COEFF.PEAK_PRESSURE_LIMIT_BAR).toBe(105);
   });
 
+  it('low-speed torque: the M156 makes about 30% too much at 2000 RPM, and is right at 5200', () => {
+    const { pull } = PRESETS.find((x) => x.preset.id === 'm156');
+    const at = (rpm) => pull.points.find((p) => p.rpm === rpm).torque / S.DRIVETRAIN_EFF;
+    expect(Math.abs(at(2000) - 479)).toBeLessThan(5);
+    expect(Math.abs(at(5200) - 481)).toBeLessThan(5);
+  });
+
+  it('the EJ257\'s stock ring lands: silent on its own tune, a warning near 360 whp on E85, and gone with forged parts', () => {
+    const stock = S.applyPreset(S.presetById('ej257'));
+    const limit = S.getCal(stock.ecu, 'torque.limitByRpm');
+    // A big turbo at 18 psi on E85, with the spark the fuel takes.
+    const built = (bottomEnd) => {
+      const eng = S.buildRig({
+        preset: 'ej257', cal: { 'torque.limitByRpm': { ...limit, z: limit.z.map(() => 900) } },
+        build: { compressorIdx: 2, turbineIdx: 2, octaneIdx: 3, injIdx: S.INJECTOR_OPTS.length - 1, ecuInjectorCc: S.INJECTOR_OPTS.at(-1).cc,
+          boostCurve: stock.boostCurve.map((b) => (b ? 18 : 0)), fuelSystem: { pumpIdx: 3 }, engineConfig: { ...stock.engineConfig, ...(bottomEnd ? { bottomEnd } : {}) } },
+      });
+      eng.tables.timing = eng.tables.timing.map((row) => row.map((v) => v + 6));
+      return eng.pull(100);
+    };
+    const named = (p) => p.events.some((e) => e.type === 'pressure');
+    const own = PRESETS.find((x) => x.preset.id === 'ej257').pull;
+    expect(named(own)).toBe(false);
+    expect(Math.max(...own.points.map((p) => p.peakPressure))).toBeLessThan(70);
+    const e85 = built();
+    expect(e85.peakHp).toBeGreaterThan(350);
+    expect(e85.peakHp).toBeLessThan(385);
+    expect(named(e85)).toBe(true);
+    // A warning, not a cliff.
+    expect(e85.wear.piston).toBeGreaterThan(0);
+    expect(e85.wear.piston).toBeLessThan(1);
+    expect(named(built('forged'))).toBe(false);
+    expect(S.deriveEngine(S.applyPreset(S.presetById('rb26dett')).engineConfig).peakPressureLimitBar).toBe(130);
+  });
+
   it('compressor heat: a turbo heats the charge at its map efficiency, hotter off the island', () => {
     // The same boost at a worse efficiency makes a hotter charge (Heywood eq. 6.33).
     expect(S.chargeTempK(14.7, false, undefined, 0.6)).toBeGreaterThan(S.chargeTempK(14.7, false, undefined, 0.76));

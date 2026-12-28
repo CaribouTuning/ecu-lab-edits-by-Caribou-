@@ -244,6 +244,8 @@ export function createStage(canvas, opts = {}) {
     renderer, scene, camera, sun, hemi, canvas,
     get factor() { return factor; },
     get quality() { return quality; },
+    /** Its picture's memory is given back for now; see `park`. */
+    get parked() { return parked; },
     /** Whole-pixel size of the picture: width, height of the drawn (small) canvas. */
     get size() { return { w: Math.max(1, Math.floor(cssW / factor)), h: Math.max(1, Math.floor(cssH / factor)) }; },
 
@@ -481,6 +483,10 @@ export function createStage(canvas, opts = {}) {
       glow?.dispose();
       post.dispose();
       renderer.dispose();
+      // Then all the rest at once (the reflections, the shadows, the canvas's own picture). None of
+      // it goes with the lines above: it waited for the browser to throw the canvas away, while the
+      // next 3D view asked for its own.
+      renderer.forceContextLoss();
     },
   };
   function drawOutlined() {

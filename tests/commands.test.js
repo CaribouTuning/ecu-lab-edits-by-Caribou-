@@ -68,8 +68,9 @@ describe('pageCommands', () => {
     const list = pages({ ...ALL, career: true }, go);
     expect(list[0]).toMatchObject({ id: 'page:shop', label: 'SHOP' });
     expect(ids(list).some((id) => id.startsWith('page:dash') || id.startsWith('page:drag'))).toBe(false);
-    // LEARN, PHYSICS and CHALLENGES are SANDBOX's laptop apps.
-    expect(ids(list).some((id) => id.startsWith('page:learn') || id.startsWith('page:physics') || id.startsWith('page:challenges'))).toBe(false);
+    // Its laptop has LEARN and PHYSICS (the courses name Learn's articles); CHALLENGES is SANDBOX's.
+    expect(ids(list)).toEqual(expect.arrayContaining(['page:learn', 'page:learn/job', 'page:physics']));
+    expect(ids(list).some((id) => id.startsWith('page:challenges'))).toBe(false);
     expect(ids(list)).toContain('page:tune/spark');
     list[0].run();
     expect(go).toHaveBeenCalledWith('shop', null);

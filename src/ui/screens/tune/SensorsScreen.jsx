@@ -11,6 +11,7 @@ import React from 'react';
 import { Zap } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import { Button } from '../../primitives/Button.jsx';
 import { Eyebrow } from '../../primitives/Eyebrow.jsx';
 import { Panel } from '../../primitives/Panel.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
@@ -19,6 +20,10 @@ import { useBuild } from '../../state/StoreProvider.jsx';
 import { T } from '../../theme.js';
 
 import styles from './SensorsScreen.module.css';
+
+/** The range the MAF scalar can be set over. */
+const SCALAR_MIN = 0.75;
+const SCALAR_MAX = 1.25;
 
 /**
  * @param {object} props
@@ -33,6 +38,7 @@ import styles from './SensorsScreen.module.css';
 export function SensorsScreen({ needsMafRecal, chartData, result, children }) {
   const [build, dispatch] = useBuild();
   const { turboOn, mods, mafScalar } = build;
+  const setScalar = (/** @type {number} */ v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'mafScalar', value: Math.round(Math.min(SCALAR_MAX, Math.max(SCALAR_MIN, v)) * 100) / 100 });
 
   return (
     <div className={styles.wrap}>
@@ -50,8 +56,11 @@ export function SensorsScreen({ needsMafRecal, chartData, result, children }) {
       </Panel>
       <div className={styles.scalarLabel}>MAF scalar</div>
       <div className={styles.scalarRow}>
-        <input type="range" aria-label="MAF scalar" data-tour="sensors-scalar" min={0.75} max={1.25} step={0.01} value={mafScalar} onChange={(e) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'mafScalar', value: Number(e.target.value) })} className={styles.scalarSlider} />
+        <input type="range" aria-label="MAF scalar" data-tour="sensors-scalar" min={SCALAR_MIN} max={SCALAR_MAX} step={0.01} value={mafScalar} onChange={(e) => setScalar(Number(e.target.value))} className={styles.scalarSlider} />
+        {/* The guide and the log give the figure to a hundredth, finer than a finger on the slider. */}
+        <Button size="sm" variant="ghost" aria-label="Decrease MAF scalar" onClick={() => setScalar(mafScalar - 0.01)}>−</Button>
         <div className={styles.scalarValue}>{mafScalar.toFixed(2)}</div>
+        <Button size="sm" variant="ghost" aria-label="Increase MAF scalar" onClick={() => setScalar(mafScalar + 0.01)}>+</Button>
       </div>
       <ExpandableInfo quiet title="VE tuning vs. MAF tuning: platforms differ">
         This sandbox exposes a VE table because that is the clearest way to teach airflow. Real platforms split into two camps.

@@ -77,7 +77,7 @@ not published). Every pull above is the app's own: the hardware's breathing from
 the truth and the ECU in the loop (`src/sim/rig.js`). Every power peak lands within 500 RPM of
 its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets.test.js`):
 
-- **Rated power is within 5% on 24 of the 25** (the VQ35HR 2% under, the LS1 5% over). The LR4 4.8
+- **Rated power is within 5% on 24 of the 25** (the VQ35HR 3.5% under, the LS1 5% over). The LR4 4.8
   makes 309 hp against 285, 9% over.
 - **Rated torque is within 10% on 23 of the 25.** The LR4 reads 15% over its 295 lb-ft on GM's own
   full-load spark; the 5.3 with the same heads, cam and intake manifold reads 9%. Measured engines
@@ -147,8 +147,7 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
 - **Left out: the Porsche 9A1 3.8.** On its cam card the model makes the rated 385 hp and 310 lb-ft
   within 2%, but peaks at the 7500 limiter where Porsche says 6500, and only an unreal intake runner
   brings that down.
-- **The VQ35DE Rev-Up makes 5% under its 300 hp** (285) on its published cams; it read 4.7%
-  under before the blowdown began from the seat's pressure.
+- **The VQ35DE Rev-Up makes 2% under its 300 hp** (294) on its published cams.
 
 The twin-plug HEMI runs about 22° of spark at peak power where one-plug engines run 26–31°:
 two flames burn the charge faster (engine.js), so best torque needs less advance.
@@ -551,15 +550,29 @@ Learn article 34. None of them changes the direction of any lesson.
    a cell sitting exactly on it can be staged differently from the running engine.
 18. **A direct-injected engine has no high-pressure pump of its own to run out.** Fuel delivery
    is limited by the injectors and the pump in the tank. On a real one the engine-driven pump is
-   often the first limit on E85, and it is not modelled yet.
+   often the first limit on E85, and it is not modelled yet. The gap is large on the B58: with a
+   bigger turbo at 20 psi on E85 the M0 makes 559 whp here with its fuel clean, and at that power it
+   wants about 1.5 times what its stock pump can move (0.95 cc per turn of the cam, from the makers
+   of its replacements, Spool and Nostrum, at the 75% they assume of it). Tuners put the stock pump
+   at 450-500 whp on pump gas and 400-425 on E30 (bmwtuning.co). It is small on the Golf R's EA888
+   and the FA20DIT, whose same builds sit at about 98% of theirs. For the other direct-injected
+   engines no pump size was found.
 19. **Naturally aspirated engines with cam phasing breathe too well at low speed.** The M156
    keeps 93% of its peak volumetric efficiency at 1500 RPM, the VQ37VHR 90%, and the FA20D 97%
    at 2000, where the GM engines read from their factory maps keep 76-81%. Some of that is what
-   phasing is for; how much is not known, and their low-speed torque reads high.
-20. **Stock pistons and rods on the older turbo engines are held to a modern engine's limit.**
-   Every factory turbo engine shares one peak-pressure limit (130 bar). Tuners put a stock EJ257
-   at about 350 whp for its ring lands (Flatirons Tuning, a parts seller's figure); the stock
-   turbo here runs out before that, so the game gives no warning of its own on that engine.
+   phasing is for; how much is not known, and their low-speed torque reads high. Where a maker's
+   figure exists it is a long way out: the M156 makes 479 lb-ft at 2000 RPM against the 369
+   (500 Nm) Mercedes gave, 30% over, while at 5200 it is 3% over (481 against 465).
+20. **What a stock bottom end carries is one figure for almost every factory turbo engine.** They
+   share a modern engine's peak-pressure limit (130 bar). The EJ257 has its own, 95 bar, and it is
+   an estimate: tuners put its stock ring lands at about 350 whp
+   ([Flatirons Tuning](https://wholesale.flatironstuning.com/blog/what-are-the-limits-of-a-stock-ej257),
+   a parts seller) and its stock short block at 400-450
+   ([DSPORT](https://dsportmag.com/the-tech/test-n-tune/test-tune-2017-subaru-wrx-sti-part3-closer-to-the-ej257s-limits/)),
+   and 95 is the pressure this model reads at 350-360 whp on E85. Its stock tune peaks at 66. On
+   pump gas the same power peaks lower (87 bar at 364 whp on 93), so there the game still gives no
+   warning but knock's. Forged pistons and rods lift the limit to 160 as on any engine. No maker's
+   figure was found for the others: the RB26 and 2JZ keep 130.
 21. **How fast a lean mixture wears a boosted engine is set by order, not measured.** Wear starts
    0.7 AFR leaner than the mixture boost needs (or than the engine's own factory target) and
    grows with boost. That it hurts, and in which order, is well known; the rate has no source.
@@ -569,13 +582,25 @@ Learn article 34. None of them changes the direction of any lesson.
 23. **The surge line is drawn from one figure for each compressor, not from a measured map.** Boost
    stops there, so an oversized turbo comes on late as it should, but the exact speed is an
    estimate. The bearings are not worn for riding it.
-24. **Big single turbos may come on early.** Our own review put the large singles on
-   the 2JZ-GTE and RB26DETT 500 to 1000 RPM early. That is an estimate: a dyno sheet with the
-   turbo's size on it would settle it.
+24. **Big single turbos come on early, and the turbine's size hardly changes when.** A 2JZ-GTE asked
+   for 18 psi from one Large compressor is there by 3200 RPM on the Small turbine and 3100 on the
+   Medium and the Large; an LS1 asked for 10 is there by 1500 on all three. Only the VQ37VHR waits
+   longer for the Large, by 300 to 600 RPM. Owners of single-turbo 2JZs report full boost at about
+   3200 RPM on a 60 mm turbo, 3800 on a 6466 and 4000 to 4500 on a T67
+   ([mkivsupra.net](https://mkivsupra.net/topic/243469-when-do-you-see-full-boost)). So the Large
+   turbine's power comes at almost no cost here, and on a real car it is paid for in lag. Two causes
+   are known: the turbine's back-pressure rises in a straight line with flow, where a nozzle's goes
+   with its square, so a big housing holds too much at low flow; and a dyno pull is worked out
+   speed by speed as if each were held, so the turbo's weight delays nothing (LIVE counts it).
 25. **The Tuning Score forgives a mixture a little off.** A target within 0.7 AFR of best power on
    average costs nothing, and a boosted engine's rich side is not scored.
-26. **Spreading the cams costs an LS1 more than it should.** Six degrees more lobe separation with
-   the intake left alone loses about 27 whp on an uncorrected tune, where a few would be expected.
+26. **Lobe separation is asked for one cam at a time.** Raise it alone on BUILD and the intake lobe
+   stays where it is, so the exhaust lobe takes all of it: six degrees more opens an LS1's exhaust
+   twelve crank degrees sooner and costs it 7% (288 whp against 311). A cam grinder spreads both
+   lobes; with the intake centreline moved six degrees as well it costs 3% (301). On a cam 24° longer
+   it costs 1% at the peak and 2% on average, close to a 406 small-block test's 0.7% and 2.2% for
+   107° to 113° ([Corvette Forum](https://www.corvetteforum.com/forums/c3-tech-performance/2273819-head-to-head-cam-lsa-comparison.html)).
+   On the stock cam the 3% still reads a little high.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
 pressure ratio ~1.8, up to 75% efficient), Whipple (W175AX 2.9 L: 18,000 rpm, peak

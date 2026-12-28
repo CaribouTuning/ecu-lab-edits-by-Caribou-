@@ -87,7 +87,7 @@ export const CHALLENGES = [
       { type: 'fuelIs', kind: 'request', octaneIdx: 3, label: 'Runs on E85' },
       { type: 'maxDuty', kind: 'request', max: 85, label: 'Injectors under 85% duty' },
     ],
-    teaches: 'E85 resists knock far better than pump gas, so it takes more boost and more spark, but it needs about a third more fuel for the same air. The injectors and their scaling come first.',
+    teaches: 'E85 resists knock far better than pump gas, so it takes more boost and more spark, but it needs about 40% more fuel by volume for the same air. The injectors and their scaling come first.',
   },
   {
     id: 'mile-high',

@@ -26,7 +26,10 @@ export function storageBackend() {
       localStorage.removeItem(probe);
       return 'local';
     }
-  } catch { /* fall through to memory */ }
+  } catch {
+    // Refused because it is full, not because it is private: what is saved there is still read.
+    try { if (localStorage.length > 0) return 'local'; } catch { /* fall through to memory */ }
+  }
   return 'memory';
 }
 
@@ -65,7 +68,7 @@ export async function loadCareer() {
       pulls: Number(parsed.pulls) || 0,
       // A save written before run history existed has neither key. Both coerce to the
       // empty case rather than to `undefined`, which the UI would call .find() on.
-      runs: Array.isArray(parsed.runs) ? parsed.runs : [],
+      runs: Array.isArray(parsed.runs) ? parsed.runs.filter((/** @type {unknown} */ r) => r && typeof r === 'object') : [],
       pinnedRunId: typeof parsed.pinnedRunId === 'string' ? parsed.pinnedRunId : null,
     };
   } catch {
@@ -217,6 +220,37 @@ export async function saveSandbox({ build, tune, challenge = null }) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Puts SANDBOX's save aside under a key of its own, so the next visit opens on an empty bench:
+ * the way out when what is saved stops the game. One copy, the latest; the career is not touched.
+ * @returns {Promise<void>}
+ */
+export async function setSandboxAside() {
+  const aside = `${SANDBOX_KEY}-backup`;
+  try {
+    switch (storageBackend()) {
+      case 'artifact': {
+        const raw = (await window.storage.get(SANDBOX_KEY))?.value;
+        if (raw) await window.storage.set(aside, raw);
+        await window.storage.set(SANDBOX_KEY, '');
+        break;
+      }
+      case 'local': {
+        const raw = localStorage.getItem(SANDBOX_KEY);
+        // Taken out first: full storage has no room for both.
+        localStorage.removeItem(SANDBOX_KEY);
+        if (raw) localStorage.setItem(aside, raw);
+        break;
+      }
+      default: {
+        const raw = memory.get(SANDBOX_KEY);
+        if (raw) memory.set(aside, raw);
+        memory.delete(SANDBOX_KEY);
+      }
+    }
+  } catch { /* best-effort */ }
 }
 
 /** SANDBOX's challenges passed, kept apart from the career's saves. */

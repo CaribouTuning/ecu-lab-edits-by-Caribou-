@@ -7,7 +7,6 @@
 
 import React from 'react';
 
-import { AppShell } from '../AppShell.jsx';
 import { TuningGrid } from '../components/TuningGrid.jsx';
 import { LogScreen } from '../screens/dyno/LogScreen.jsx';
 import { ACTIONS } from '../state/reducer.js';
@@ -35,25 +34,14 @@ function AirPump() {
 function FindYourWay() {
   return (
     <>
-      <P>The tabs run in a tuner&apos;s working order, left to right: build it, tune it, measure it.</P>
-      <ScreenSnippet
-        where="Every screen"
-        demo={stock()}
-        height={300}
-        callouts={[
-          { at: '[data-tour="nav-build"]', text: <><K>BUILD</K>: the hardware. Every part changes the real engine.</> },
-          { at: '[data-tour="nav-tune"]', text: <><K>TUNE</K>: the three tables, then the ECU&apos;s own settings.</> },
-          { at: '[data-tour="nav-dyno"]', text: <><K>DYNO</K>: measures it. Nothing is known until you pull.</> },
-          { at: '[data-tour="strip-last-pull"]', text: 'Your last pull’s peak power, always in view.' },
-        ]}
-        caption="The real frame around every screen. The engine stand runs the engine in real time; the LEARN app teaches tuning a page at a time; in CAREER you run a tuning shop of your own."
-      >
-        <div style={{ height: 290, display: 'flex', flexDirection: 'column' }}>
-          <AppShell route={{ view: 'app', tab: 'tune', section: 'airflow' }} onNavigate={() => {}} onTutorial={() => {}} onRepair={() => {}}>
-            <div style={{ padding: 16, color: 'var(--ink-soft)', fontSize: 13 }}>The screen for the tab you pick opens here.</div>
-          </AppShell>
-        </div>
-      </ScreenSnippet>
+      <P>There is no menu of screens. You stand in your own shop, and each thing in it does its job:</P>
+      <List items={[
+        <><b>Build bench</b>: the hardware. Every part changes the real engine. The game&apos;s advice calls it <K>BUILD</K>.</>,
+        <><b>Engine stand</b>: start the engine and run it by hand, with every sensor live.</>,
+        <><b>Dyno</b>: measures it. Nothing is known until you pull.</>,
+        <><b>The laptop</b> on the desk (your phone, if you play on one): <K>TUNE</K> has the three tables and the ECU&apos;s own settings, and <K>LEARN</K> teaches tuning a page at a time.</>,
+      ]} />
+      <P>Work in a tuner&apos;s order: build it, tune it, measure it. The bar marked <b>Next</b> always says what comes next, and its button takes you there. In CAREER the shop has customers: you run a tuning shop of your own.</P>
     </>
   );
 }
@@ -114,7 +102,7 @@ function PullAndRead() {
           { at: '[data-tour="log-why"]', text: 'Why: the cause, in plain words.' },
           { at: '[data-tour="log-try"]', text: 'Try: the change that fixes it. The link below it opens that screen.' },
         ]}
-        caption={`The real Pull Log. That extra spark made ${d.result.peakHp} whp, less than stock: the ECU pulled timing back out wherever it heard knock.`}
+        caption={`The real Pull Log. That extra spark made ${d.result.peakHp} whp, against ${stock().result.peakHp} stock: no gain, because the ECU pulled timing back out wherever it heard knock.`}
       >
         <LogScreen />
       </ScreenSnippet>

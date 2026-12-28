@@ -19,7 +19,7 @@
 
 import { INJECTOR_OPTS, MIXTURE_TOLERANCE_PCT, OCTANE_OPTS, presetById } from '../../sim/index.js';
 
-import { IDLES, SAFE, withMods } from './criteria.js';
+import { IDLES, SAFE, knockSetForCam, withMods } from './criteria.js';
 
 /** @typedef {import('./jobs.js').Job} Job */
 /** @typedef {import('./jobs.js').Criterion} Criterion */
@@ -117,9 +117,9 @@ const FAULTS = {
       { type: 'mixture', kind: 'complaint', pct: mixPct(level), label: 'Full-throttle mixture where it should be' },
     ],
     symptom: (r) => r.pick([
-      'New intake, and now it hesitates and I’m filling up more often.',
-      'Fitted a cold air intake. It sounds great, but it feels flat up top.',
-      'Since the intake went on it stumbles when I floor it.',
+      'New intake, and now my gauge goes lean whenever I floor it.',
+      'Fitted a cold air intake. It sounds great, but the wideband reads lean at full throttle.',
+      'Since the intake went on it runs lean when I get on it.',
     ]),
   },
   injectors: {
@@ -149,7 +149,7 @@ const FAULTS = {
     ],
     symptom: (r) => r.pick([
       'Headers and a cat-back went on. My gauge says it goes lean under load.',
-      'Full exhaust, headers back. It pulls, but the wideband reads lean near the top.',
+      'Full exhaust, headers back. It pulls, but the wideband reads lean when I roll into it.',
     ]),
   },
 };
@@ -218,7 +218,7 @@ const TEMPLATES = /** @type {Template[]} */ ([
       work: ['Headers and exhaust already fitted', 'Pull it, read the log and correct'],
       carBuild: FAULTS.headers.build({}), params: {},
       checks: [...FAULTS.headers.checks(level), ...SAFE, idleAt(level)],
-      hint: 'Better through the middle, but right at the top it still goes lean on my gauge.',
+      hint: 'Better, but my gauge still shows it a little lean when I roll into it.',
       teaches: 'More exhaust flow makes the VE table out of date. Correct it from the log, and extend the trend by hand where no log can reach.',
     }),
   },
@@ -229,10 +229,10 @@ const TEMPLATES = /** @type {Template[]} */ ([
       const springs = cam >= 256 ? 78 : 72;
       return {
         tier: 2, pay: payAt(800, level, r), rep: 8,
-        says: `A shop put a ${cam}° cam in. It sounds mean but it bogs, runs rough and pops up top. They said it “just needs a tune”.`,
+        says: `A shop put a ${cam}° cam in. It sounds mean but it bogs, runs rough and pops up top. They set the knock sensor up for it and said the rest “just needs a tune”.`,
         wants: 'Make it run right with the cam. I know it’ll idle lumpy.',
         work: ['Cam and springs already fitted', 'Re-map for the new cam'],
-        carBuild: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: cam, springRate: springs } }), params: { cam, springs },
+        carBuild: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: cam, springRate: springs } }), carTune: { knockForCam: true }, params: { cam, springs },
         checks: [
           { type: 'events', kind: 'complaint', types: ['lean', 'rich'], label: 'No longer lean or rich' },
           { type: 'mixture', kind: 'complaint', pct: mixPct(level) + 1, label: 'Full-throttle mixture where it should be' },
@@ -436,9 +436,10 @@ export function generatedJob(id) {
   };
 }
 
-/** Calibration faults, as tune patches. @param {{idleDamp?: number, idleGainMult?: number, retard?: {deg: number, rows: number}}} f */
+/** Calibration faults, as tune patches. @param {{idleDamp?: number, idleGainMult?: number, retard?: {deg: number, rows: number}, knockForCam?: boolean}} f */
 function tuneFor(f) {
   return (t) => ({
+    ...(f.knockForCam ? knockSetForCam(t) : {}),
     ...(f.idleDamp != null ? {
       ecu: {
         ...t.ecu,

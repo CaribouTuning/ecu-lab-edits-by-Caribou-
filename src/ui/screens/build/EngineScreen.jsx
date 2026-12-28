@@ -339,7 +339,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
             ]} />
             <p className={styles.blurb}>{factory.blurb}</p>
             <ExpandableInfo title="Crank power against wheel power">
-              Factory figures are at the crank; the dyno here reads at the wheels, so expect roughly 15% less. The factory calibration is deliberately conservative — beating it is the exercise.
+              Factory figures are at the crank; the dyno here reads at the wheels, so expect roughly 15% less. The factory calibration is close to what the parts can do: on an engine with no turbo, tuning alone finds a percent or two. More power comes from parts, and the tune is what lets the engine use them.
             </ExpandableInfo>
           </>
         )}
@@ -519,7 +519,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           </ExpandableInfo>
           <ExpandableInfo title="What camshaft duration actually does">
           Duration is how long, in crank degrees, a valve stays open. Hold the intake valve open longer and at <b className={styles.em}>low RPM</b> some charge gets pushed back out during compression — you lose bottom end. But at <b className={styles.em}>high RPM</b> there is barely time to fill the cylinder at all, and that extra open time is exactly what keeps it breathing.
-          <br /><br />So a bigger cam does not add power everywhere — it <i>moves</i> the power. Watch the VE table and the dyno curve: the peak slides up the RPM range and the low-RPM cells drop. The simulator gets this from the gas exchange itself: it opens and closes each valve on its lobe, crank degree by crank degree, and the filling falls out.
+          <br /><br />So a bigger cam does not add power everywhere — it <i>moves</i> the power. Watch the dyno curve: the peak slides up the RPM range and the low end drops. Your VE table stays as it was until you correct it from a log. The simulator gets this from the gas exchange itself: it opens and closes each valve on its lobe, crank degree by crank degree, and the filling falls out.
           <br /><br />The two lobes are separate, as on a real cam: factory exhaust lobes usually run a few degrees longer than the intake. A longer exhaust lobe opens the valve earlier, giving up a little expansion work to empty the cylinder better at high RPM.
           <br /><br /><b className={styles.em}>Overlap</b> is the window where both valves are open together. It grows with duration, and it is why cammed engines idle lumpy, pull weak manifold vacuum, and sound the way they do.
         </ExpandableInfo>

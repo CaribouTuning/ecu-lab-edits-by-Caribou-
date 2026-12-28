@@ -8,6 +8,7 @@
 
 import React from 'react';
 
+import { setSandboxAside } from '../storage.js';
 import { T } from './theme.js';
 import { BUILD_VERSION } from '../version.js';
 
@@ -73,6 +74,20 @@ export class ErrorBoundary extends React.Component {
           >
             Reload
           </button>
+          <button
+            type="button"
+            onClick={() => { setSandboxAside().then(() => window.location.reload()); }}
+            style={{
+              padding: '13px 22px', borderRadius: 11, border: `1px solid ${T.line}`,
+              background: T.panel2, color: T.inkSoft, fontWeight: 700, fontSize: 13.5,
+            }}
+          >
+            Start with an empty bench
+          </button>
+        </div>
+        <div style={{ fontSize: 12, color: T.ink2, lineHeight: 1.6, maxWidth: 520 }}>
+          If it keeps happening after a reload, start with an empty bench. SANDBOX&apos;s engine
+          and tables are put aside in this browser, not deleted, and your career is not touched.
         </div>
         <div style={{ fontSize: 10.5, color: T.ink2, fontFamily: T.mono }}>{BUILD_VERSION}</div>
       </div>

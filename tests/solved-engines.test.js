@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { applyPreset, breathingSnapshot, presetById } from '../src/sim/index.js';
@@ -29,5 +31,11 @@ describe('an engine solved at build time', () => {
       } else expect(['string', 'boolean', 'undefined', 'object'], at).toContain(typeof v);
     };
     walk(file.patch, 'patch');
+  });
+
+  it('is in the desktop app too: it is packaged from the same build as the website', () => {
+    const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    expect(scripts.build).toContain('solve-engines.js');
+    for (const k of ['desktop:dev', 'desktop:dist']) expect(scripts[k], k).toMatch(/^npm run build && /);
   });
 });

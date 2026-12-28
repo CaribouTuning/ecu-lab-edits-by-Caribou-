@@ -514,7 +514,8 @@ export function mergeStatic(root) {
     doomed.push(o);
   };
   visit(root);
-  for (const o of doomed) o.removeFromParent();
+  // Drawn one by one before now, their shapes are on the graphics card: given back.
+  for (const o of doomed) { o.removeFromParent(); /** @type {THREE.Mesh} */ (o).geometry.dispose(); }
   let merged = 0;
   for (const g of groups.values()) {
     // Every geometry in a merge must carry the same attributes, so keep only what they all share.

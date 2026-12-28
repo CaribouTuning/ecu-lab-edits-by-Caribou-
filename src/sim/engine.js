@@ -283,6 +283,9 @@ export function intakeValveAreaRatio(cfg) {
  *   this speed, its own factory limiter; set when the preset is loaded
  * @property {boolean} [boostRatedBottomEnd] a factory turbo engine's bottom end, designed
  *   for boosted cylinder pressure; absent on a naturally aspirated one
+ * @property {number} [peakPressureLimitBar] the peak cylinder pressure this engine's own pistons
+ *   and rods carry, bar, where it is known to differ from its class (the EJ257). Forged or race
+ *   parts replace it. Absent, the class figure (coefficients.js PEAK_PRESSURE_LIMIT_BAR)
  * @property {boolean} [highCompressionBottomEnd] a factory naturally aspirated engine's
  *   bottom end, designed for the cylinder pressure its own high compression makes: a
  *   12.5:1 direct-injected engine averages past what a 10:1 engine's bottom end is built
@@ -413,9 +416,10 @@ export function deriveEngine(cfg) {
   const bearingFreeBar = pressureRated ? COEFF.BEARING_PRESSURE_FREE_BAR_BOOST_RATED : COEFF.BEARING_PRESSURE_FREE_BAR;
   const bearingEventBar = pressureRated ? COEFF.BEARING_EVENT_BAR_BOOST_RATED : COEFF.BEARING_EVENT_BAR;
   // The peak cylinder pressure the pistons and rods are built for: forged and race assemblies
-  // carry the most, a factory turbo engine's own more than a naturally aspirated one's.
+  // carry the most, a factory turbo engine's own more than a naturally aspirated one's. An
+  // engine known to be weaker than its class carries its own figure (`cfg.peakPressureLimitBar`).
   const peakPressureLimitBar = ['forged', 'race'].includes(cfg.bottomEnd) ? COEFF.PEAK_PRESSURE_LIMIT_BAR_FORGED
-    : cfg.boostRatedBottomEnd ? COEFF.PEAK_PRESSURE_LIMIT_BAR_BOOST_RATED : COEFF.PEAK_PRESSURE_LIMIT_BAR;
+    : cfg.peakPressureLimitBar ?? (cfg.boostRatedBottomEnd ? COEFF.PEAK_PRESSURE_LIMIT_BAR_BOOST_RATED : COEFF.PEAK_PRESSURE_LIMIT_BAR);
   // Architecture friction. Main bearings are counted in the friction model itself
   // (friction.js: an inline six pays for its seven mains); balance shafts are a share on
   // top of it.

@@ -9,10 +9,10 @@
  * pass).
  */
 
-import React, { createContext, useContext, useReducer } from 'react';
+import React, { createContext, useContext, useReducer, useRef } from 'react';
 
 import { makeInitialState } from './initialState.js';
-import { reducer } from './reducer.js';
+import { shopReducer } from './shopReducer.js';
 
 /** @typedef {import('./initialState.js').StoreState} StoreState */
 /** @typedef {import('./initialState.js').BuildState} BuildState */
@@ -25,6 +25,8 @@ import { reducer } from './reducer.js';
 
 /** @type {React.Context<StoreContextValue|null>} */
 const StoreContext = createContext(null);
+/** The store as it is now, for work that finishes later: see `useStoreNow`. @type {React.Context<{current: StoreState}|null>} */
+const NowContext = createContext(null);
 
 /**
  * Wraps its children in the store. Mount once, at the app root.
@@ -41,13 +43,17 @@ const StoreContext = createContext(null);
 export function StoreProvider({ children, init, blank = false }) {
   // The third argument makes this LAZY init: makeInitialState() runs once, on
   // mount, rather than being recomputed (and thrown away) on every render.
-  const [state, dispatch] = useReducer(reducer, init, (seed) => (seed ? seed(makeInitialState({ blank })) : makeInitialState({ blank })));
+  const [state, dispatch] = useReducer(shopReducer, init, (seed) => (seed ? seed(makeInitialState({ blank })) : makeInitialState({ blank })));
   /** @type {StoreContextValue} */
   const value = [state, dispatch];
+  const now = useRef(state);
+  now.current = state;
   return (
-    <StoreContext.Provider value={value}>
-      {children}
-    </StoreContext.Provider>
+    <NowContext.Provider value={now}>
+      <StoreContext.Provider value={value}>
+        {children}
+      </StoreContext.Provider>
+    </NowContext.Provider>
   );
 }
 
@@ -65,6 +71,17 @@ function useStore() {
     );
   }
   return ctx;
+}
+
+/**
+ * The store as it is when asked, not as it was when a component last drew: work that waits on the
+ * simulator worker reads it when the answer comes, even if its own screen has gone by then.
+ * @returns {() => StoreState}
+ */
+export function useStoreNow() {
+  const now = useContext(NowContext);
+  if (now === null) throw new Error('useStoreNow must be called from inside <StoreProvider>.');
+  return () => now.current;
 }
 
 /**

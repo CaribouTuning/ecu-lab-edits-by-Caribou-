@@ -55,6 +55,21 @@ export function fixLinks(text) {
 }
 
 /**
+ * The first screen a pull's log sends the player to: the first cause that names one, and the first
+ * it names, whether that is a table or a part. `tuneAttention` counts TUNE's pages only.
+ *
+ * @param {{type: string, fix?: string, rpmStart?: number, rpmEnd?: number, note?: boolean}[]} events
+ * @returns {{tab: string, section: string, label: string}|null}
+ */
+export function firstFix(events) {
+  for (const { root: e } of groupByCause(events ?? [])) {
+    const [link] = fixLinks(e.fix);
+    if (link) return link;
+  }
+  return null;
+}
+
+/**
  * How many of a pull's causes send the player to each TUNE page.
  *
  * @param {{type: string, fix?: string, rpmStart?: number, rpmEnd?: number, note?: boolean}[]} events

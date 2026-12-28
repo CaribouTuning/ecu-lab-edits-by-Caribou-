@@ -142,7 +142,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     // with boost out it reads richer than the limit it crossed.
     const tripped = (p) => p.leanTripLambda ?? p.sensedLambda;
     const peak = run.reduce((a, b) => (tripped(b) > tripped(a) ? b : a));
-    const misread = Math.abs(peak.sensedLambda - (peak.lambdaExhaust ?? peak.lambda)) > REPORT.WIDEBAND_MISREAD_LAMBDA;
+    // Not where the ECU has since cut fuel: a cut cylinder's air is in that reading.
+    const misread = !(peak.cutPct > 0) && Math.abs(peak.sensedLambda - (peak.lambdaExhaust ?? peak.lambda)) > REPORT.WIDEBAND_MISREAD_LAMBDA;
     events.push({
       type: 'leanprot', severity: 2, impact: imp(12, run), ...span(run),
       msg: `Lean protection intervened across ${label(run)} (wideband read λ ${tripped(peak).toFixed(2)} against a λ ${cal.protect.leanLambda} limit)`,
@@ -179,8 +180,11 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const n = cal.nitrous;
     const spraying = (p) => (p.nitrousLbMin ?? 0) > 0;
     groupRuns(points, (p) => has(p, 'nitrous lean')).forEach((run) => {
-      const inj = run.some((p) => p.fuelLimited);
-      const pump = run.some((p) => p.fuelStarved);
+      // The points log the engine after the spray went off, so what caused it is read where it tripped.
+      const inj = run.some((p) => p.fuelLimited || p.nitrousTrip?.maxed);
+      const pump = run.some((p) => p.fuelStarved || p.nitrousTrip?.starved);
+      const psi = Math.max(0, ...run.map((p) => p.nitrousTrip?.psi ?? 0));
+      const hot = psi > COEFF.N2O_REF_BOTTLE_PSI;
       // The base tune under-fuelling shows up first on the spray, where the lean-cut
       // limit is tighter: a VE table reading well under what the engine fills starves
       // it of fuel whether the nitrous flows or not. More kit fuel would only paper over
@@ -188,7 +192,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       const worst = run.reduce((a, b) => (b.sensedLambda > a.sensedLambda ? b : a));
       const baseLean = worst.ve > 0 && worst.veTable / worst.ve - 1 < -0.08;
       const baseCause = `The base fuelling is short, not the kit: the VE table says ${worst.veTable}% here where the engine actually fills ${worst.ve}%, so the ECU fuels for less air than it gets, spraying or not.`;
-      const baseFix = 'Correct VE on TUNE → AIRFLOW in this range first (log a pull and accept the suggestions), then check the spray mixture again. Leave the nitrous fuel alone until then.';
+      const baseFix = 'Correct VE on TUNE → AIRFLOW in this range first (Correct VE from logs, then Apply all), then check the spray mixture again. Leave the nitrous fuel alone until then.';
       events.push({
         type: 'nitrouslean', severity: 3, impact: imp(18, run), ...span(run),
         msg: `Lean cut shut the nitrous off across ${label(run)} — the wideband read leaner than λ ${n.leanCutLambda.toFixed(2)} while spraying`,
@@ -198,20 +202,24 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
             ? `A dry kit's fuel goes through the injectors, and on top of what the engine already needs they ran out of time: the nitrous got its oxygen and not its fuel.`
             : n.dryFuelPct < 100
               ? `This is a dry kit, so the ECU adds its fuel — and it is set to ${n.dryFuelPct}% of what a ${kit.shotHp} shot needs. The nitrous's oxygen had too little to burn with.`
-              : `The dry-kit fuel is set for the rated shot, but the nitrous flowed more than rated here (a hot bottle pushes more through the jet), so the mixture went lean.`
+              : hot
+                ? `The dry-kit fuel is set for the rated shot, but the bottle was at ${psi} psi and the jets are rated at ${COEFF.N2O_REF_BOTTLE_PSI}, so more nitrous flowed than the fuel was set for.`
+                : `The dry-kit fuel is set for the rated shot, and at ${psi} psi the bottle flowed no more than that. The mixture was already close to the lean cut's limit, and the spray took it past.`
           : pump
             ? `A wet kit's fuel jet runs off the same pump as the injectors. With the nitrous on, the pump could not hold rail pressure for both, and the kit's fuel fell with it while the nitrous did not.`
-            : `A wet kit meters its fuel at a fixed fuel pressure, so it does not follow the bottle: more bottle pressure pushes more nitrous through the same fuel. The fuel pressure held here, so the bottle is the suspect — or the lean-cut limit is set tighter than the mixture the kit is jetted for.`,
+            : hot
+              ? `A wet kit meters its fuel at a fixed fuel pressure, so it does not follow the bottle: at ${psi} psi, over the ${COEFF.N2O_REF_BOTTLE_PSI} the jets are rated at, more nitrous flowed through the same fuel.`
+              : `The fuel pressure held, and at ${psi} psi the bottle flowed no more than the kit is jetted for. The mixture was already close to the lean cut's limit, or the limit is set tighter than the mixture the kit makes.`,
         fix: baseLean && !inj && !pump ? baseFix
           : kit.kit === 'dry'
           ? inj
             ? 'On BUILD → FUEL SYSTEM, fit larger injectors (then set TUNE → INJECTORS to match), or spray a smaller shot.'
             : n.dryFuelPct < 100
               ? 'On TUNE → NITROUS, raise the dry kit fuel to at least 100% for this shot.'
-              : `On TUNE → NITROUS, raise Fuel correction while spraying a few points at a time, or bring the bottle to 85 °F with the heater on BUILD → INDUCTION so it flows what the kit is rated for, not more. Check the lean-cut limit too (λ ${n.leanCutLambda.toFixed(2)} now).`
+              : `On TUNE → NITROUS, raise Fuel correction while spraying a few points at a time${hot ? ', or let the bottle cool to 85 °F so it flows what the kit is rated for, not more' : ''}. Check the lean-cut limit too (λ ${n.leanCutLambda.toFixed(2)} now).`
           : pump
             ? 'Fit a bigger fuel pump on BUILD → FUEL SYSTEM: it has to feed the engine and the kit together.'
-            : `Bring the bottle to 85 °F (about 920 psi) with the heater on BUILD → INDUCTION, check the lean-cut limit on TUNE → NITROUS (λ ${n.leanCutLambda.toFixed(2)} now), or raise Fuel correction while spraying there.`,
+            : `${hot ? 'Let the bottle cool to 85 °F (about 920 psi), or raise' : 'Raise'} Fuel correction while spraying on TUNE → NITROUS a few points at a time. Check the lean-cut limit there too (λ ${n.leanCutLambda.toFixed(2)} now).`,
       });
     });
     // Real knock only — commanded timing past the knock limit, as the base knock entry
@@ -462,7 +470,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       msg: `MAP reading high across ${label(run)}: the ECU reads ${peak.sensedMap} kPa at a true ${peak.map} kPa`,
       cause: `${scaled ? 'The scaling matches the sensor fitted, so the sensor itself (or its wiring) has drifted.' : 'The MAP scaling in the ECU does not match the sensor fitted, so every voltage is converted to the wrong pressure.'} The ECU believes there is more air than there is and gives fuel for it.`,
       fix: scaled
-        ? 'Key on, engine off, the MAP should read the air outside, about 100 kPa at sea level. If it does not, replace the sensor: on LIVE, set it back to Healthy in the sensor faults. Do not bend the VE table around it.'
+        ? 'Key on, engine off, the MAP should read the air outside, about 100 kPa at sea level. If it does not, replace the sensor: on the ECU page of the engine stand, set it back to Healthy under Conditions & fault injection. Do not bend the VE table around it.'
         : 'Set the MAP scaling for the sensor fitted on TUNE → SENSORS, then pull again.',
     });
   });
@@ -580,7 +588,7 @@ function sensorEvents(points, { faults, limp, label, imp }) {
       rpmStart: points[0].rpm, rpmEnd: points[points.length - 1].rpm,
       msg: `${name} failed (${code})${trips ? `: limp mode across ${label(limp[0])}` : ''}`,
       cause: `The signal sits ${faults[k] === 'short' ? 'at ground' : 'at the 5 V supply'}, where a working sensor never does, so the ECU ignores it and ${does}.${trips ? ' With a sensor it needs gone, it also protects the engine: it holds the throttle part shut, gives up any boost and cuts fuel past its limp rev limit. That is where the power went.' : ''}`,
-      fix: `Repair the sensor before you tune: on LIVE, set it back to Healthy in the sensor faults, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
+      fix: `Repair the sensor before you tune: on the ECU page of the engine stand, set it back to Healthy under Conditions & fault injection, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
     };
   });
 }

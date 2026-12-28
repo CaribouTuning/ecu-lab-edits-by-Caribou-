@@ -88,7 +88,8 @@ export async function loadBakedShop(onProgress) {
       stations: { carts: groups.carts, desk: groups.desk, lift: groups.lift, dyno: groups.dyno },
       sun: m.sun ?? null, windows: m.windows ?? [], winH: m.winH ?? 1,
     };
-  } catch {
+  } catch (e) {
+    console.error(e);
     return null;
   }
 }
@@ -117,6 +118,9 @@ function letGo(t) {
   t.onUpdate = () => { /** @type {Partial<ImageBitmap>} */ (t.image)?.close?.(); };
 }
 
+/** Materials already set up: several things share one (the crates), and its light is moved over once. */
+const done = new WeakSet();
+
 /**
  * @param {THREE.Mesh} mesh @param {string} group
  * @param {number} scale the lightmap's bright end, in Blender's units
@@ -138,10 +142,15 @@ function setUp(mesh, group, scale) {
       const c = src.emissive.clone();
       return new THREE.MeshBasicMaterial({ color: c.multiplyScalar(src.name.startsWith('glow_roof') ? 2.2 : 3), toneMapped: true });
     }
+    if (done.has(src)) return src;
+    done.add(src);
+    // Its pictures did not load (a page that may not open them): nothing else lights this room,
+    // so the shop is drawn as it was before the bake.
+    if (!src.emissiveMap) throw new Error(`lightmap missing: ${src.name}`);
     // shop.py writes each lightmap as the emissive texture on the second UV set (glTF keeps
     // a second set only for a texture that uses it): it is the light map, not a glow.
     const lightMap = src.emissiveMap;
-    if (lightMap) lightMap.anisotropy = 4;
+    lightMap.anisotropy = 4;
     for (const t of new Set([src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap, lightMap])) if (t) letGo(t);
     src.lightMap = lightMap;
     src.emissiveMap = null;

@@ -16,7 +16,7 @@ import { Article } from './learnShelf.jsx';
 import { AirflowScreen } from '../tune/AirflowScreen.jsx';
 import { veCellMaths } from '../../tutorial/demoEngine.js';
 import {
-  INTAKE_MAF_SCALAR, intakeFitted, lessonCol, lessonRow, intakeMafOnly, intakeRetuned, pointAt, stock, veHalfPasses,
+  INTAKE_MAF_SCALAR, boltOnsFitted, intakeFitted, lessonCol, lessonRow, intakeMafOnly, intakeRetuned, pointAt, stock, veHalfPasses,
 } from '../../tutorial/scenarios.js';
 import { ScreenSnippet } from '../../tutorial/ScreenSnippet.jsx';
 
@@ -39,10 +39,13 @@ function Table({ head, rows }) {
   );
 }
 
+/** A change in whole horsepower, in words: "9 whp more", "3 whp less", "no more". @param {number} d */
+const moreOrLess = (d) => (d === 0 ? 'no more' : `${Math.abs(d)} whp ${d > 0 ? 'more' : 'less'}`);
+
 function VeFromLogs() {
-  const d = intakeFitted();
+  const d = boltOnsFitted();
   const row = lessonRow(100);
-  const col = lessonCol(5500);
+  const col = lessonCol(3500);
   const m = veCellMaths(d, row, col);
   const table = d.state.tune.ve[row][col];
   const passes = veHalfPasses(4);
@@ -64,22 +67,22 @@ function VeFromLogs() {
           { at: '[data-tour="velog-maf"]', text: 'The MAF error, reported and taken out.' },
           { at: 'table[aria-label="Logged VE error by cell, percent"]', text: 'Each logged cell’s correction, in percent.' },
         ]}
-        caption="The real correction panel after one pull with a cold air intake on the stock tune."
+        caption="The real correction panel after one pull with a cold air intake, headers and a cat-back on the stock tune."
       >
         <AirflowScreen veLog={d.veLog} />
       </ScreenSnippet>
       {m && (
         <>
-          <b className={styles.em}>One cell, by hand (5500 RPM, 100 kPa):</b> table {table.toFixed(1)}% × wideband {m.lambdaRatio.toFixed(3)} × MAF {m.maf.toFixed(3)} = {(table * m.ratio).toFixed(1)}%. The wideband alone read {((m.lambdaRatio - 1) * 100).toFixed(0)}% lean; only {((m.ratio - 1) * 100).toFixed(1)}% of that was the table.
+          <b className={styles.em}>One cell, by hand (3500 RPM, 100 kPa):</b> table {table.toFixed(1)}% × wideband {m.lambdaRatio.toFixed(3)} × MAF {m.maf.toFixed(3)} = {(table * m.ratio).toFixed(1)}%. The wideband alone read {((m.lambdaRatio - 1) * 100).toFixed(0)}% lean; only {((m.ratio - 1) * 100).toFixed(1)}% of that was the table. The rest was the MAF.
           <br /><br />
         </>
       )}
-      <b className={styles.em}>Why half at a time.</b> The mixture moves a little as cells change, and a point shared among four cells over-corrects the ones it barely touched. Here is the loop run for real on that engine, with the MAF rescaled first, applying half each time:
+      <b className={styles.em}>Why half at a time.</b> The mixture moves a little as cells change, and a point shared among four cells over-corrects the ones it barely touched. Here is the loop run for real on that engine, with the MAF rescaled first (article 38), applying half each time:
       <Table
         head={['Pull', 'Worst logged cell', 'Peak']}
         rows={passes.map((p) => [p.pass, `${p.worstPct >= 0 ? '+' : ''}${p.worstPct.toFixed(1)}%`, `${p.peakHp} whp`])}
       />
-      The error halves every pass, and by pull {passes.find((p) => Math.abs(p.worstPct) < 2)?.pass ?? passes.length} every cell is inside the 2% a wideband and fuel trims can resolve. That is the whole method: log, apply half, log again.
+      The error roughly halves every pass, and by pull {passes.find((p) => Math.abs(p.worstPct) < 2)?.pass ?? passes.length} every cell is inside the 2% a wideband and fuel trims can resolve. That is the whole method: log, apply half, log again.
       <br /><br /><TryIt href="#/tune/airflow">TUNE › AIRFLOW</TryIt>
     </>
   );
@@ -148,9 +151,9 @@ function WorkedSession() {
           ['VE corrected from the log', `${r.result.peakHp} whp`, entries(r)],
         ]}
       />
-      <b className={styles.em}>What each step did.</b> Fitting the part added {f.result.peakHp - s.result.peakHp} whp on its own, and brought two entries: the MAF reading low, and a lean top end. Rescaling the MAF fixed the mixture: {m.result.peakHp} whp, {m.result.peakHp - f.result.peakHp} more than the untuned part. Correcting VE from the log then changed peak power by {r.result.peakHp - m.result.peakHp} whp, and that is expected: its job is to put the table back in step with the hardware, so the ECU&apos;s air estimate is right from its own tables everywhere the engine runs, not only where a trim happened to catch it.
-      <br /><br /><b className={styles.em}>What was not done.</b> Nobody touched the FUEL table, because the target was never wrong. Nobody added spark to &ldquo;use&rdquo; the new air, because a clean log gives no reason to, and the five-minute tutorial showed what too much spark does on this fuel. The part was worth {r.result.peakHp - s.result.peakHp} whp, fitted and tuned.
-      <br /><br /><TryIt href="#/build/induction">BUILD › INDUCTION</TryIt>
+      <b className={styles.em}>What each step did.</b> Fitted and not tuned, the engine made {moreOrLess(f.result.peakHp - s.result.peakHp)} than stock, and the log had {f.result.events.length === 1 ? 'one entry' : `${f.result.events.length} entries`}: the bigger housing makes the MAF read about 10% low. Rescaling the MAF put the mixture back on the FUEL table&apos;s target: {m.result.peakHp} whp, {moreOrLess(m.result.peakHp - f.result.peakHp)} than before.{m.result.peakHp < f.result.peakHp && ' That is not a loss to chase. The factory target is richer than best power, to keep the engine cool, and the low reading had been leaning it out: a little power, paid for with heat and with the margin against knock.'} Correcting VE from the log then changed peak power by {Math.abs(r.result.peakHp - m.result.peakHp)} whp, and that is expected: an intake alone barely changes how the cylinders fill (headers and a cam do more, article 37), and the job of this step is to put the table back in step with the hardware, so the ECU&apos;s air estimate is right from its own tables everywhere the engine runs, not only where a trim happened to catch it.
+      <br /><br /><b className={styles.em}>What was not done.</b> Nobody touched the FUEL table, because the target was never wrong. Nobody added spark to &ldquo;use&rdquo; the new air, because a clean log gives no reason to, and the five-minute tutorial showed what too much spark does on this fuel. Fitted and tuned, the engine makes {moreOrLess(r.result.peakHp - s.result.peakHp)} than stock.
+      <br /><br /><TryIt href="#/build/boltons">BUILD › BOLT-ONS</TryIt>
     </>
   );
 }
@@ -160,7 +163,7 @@ function HowItRuns() {
   return (
     <>
       A simulation moves in steps. It works out the state of things at one moment, uses the laws of physics to work out the next, and repeats. Physics engines separate that step from the screen: the simulation keeps its own clock, whatever the display is doing. This one works the same way, at three scales.
-      <br /><br /><b className={styles.em}>Inside one engine cycle: every {COEFF.CYCLE_STEP_DEG} crank degrees.</b> The pressure, temperature and burned fraction in one cylinder are followed through intake, compression, burn and exhaust, {COEFF.CYCLE_STEP_DEG}° at a time: {720 / COEFF.CYCLE_STEP_DEG} steps per four-stroke cycle. At 4500 RPM on the stock engine the burn takes about {p.burnDeg}°, so it is followed over roughly {Math.round(p.burnDeg / COEFF.CYCLE_STEP_DEG)} steps. Work on the piston is added up step by step, and that sum, less friction and pumping, is the torque (article 21).
+      <br /><br /><b className={styles.em}>Inside one engine cycle: every {COEFF.CYCLE_STEP_DEG} crank degrees.</b> The pressure, temperature and burned fraction in one cylinder are followed through intake, compression, burn and exhaust, {COEFF.CYCLE_STEP_DEG}° at a time: {720 / COEFF.CYCLE_STEP_DEG} steps per four-stroke cycle. At 4500 RPM on the stock engine the burn takes about {p.burnDeg}°, so it is followed over roughly {Math.round(p.burnDeg / COEFF.CYCLE_STEP_DEG)} steps. Work on the piston is added up step by step, and that sum, less friction and pumping, is the torque (article 11).
       <br /><br /><b className={styles.em}>Across the dyno pull: every 100 RPM.</b> A pull is the cycle above solved at each speed from 1500 RPM to the redline, with the ECU deciding each point&apos;s fuel and spark from your tables. Each point is steady running at that speed; the dyno&apos;s sweep animation is drawn from them afterwards.
       <br /><br /><b className={styles.em}>On the engine stand: every 50 milliseconds.</b> The engine advances in fixed 50 ms steps, 20 a second, and the screen shows the latest one. Throttle, idle control, fuel trims, warm-up and the protections all run on that clock.
       <br /><br /><b className={styles.em}>Why fixed steps.</b> The same inputs always give the same answer, to the last digit. That is what lets the game check itself: a test re-runs a large set of engines and compares every number with a stored fingerprint, so a change to the physics can never slip in unnoticed. Smaller steps cost more time for a result that has stopped changing; bigger ones start to miss the fast parts of the burn.

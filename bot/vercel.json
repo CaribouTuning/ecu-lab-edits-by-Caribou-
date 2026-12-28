@@ -4,7 +4,7 @@
   "fluid": false,
   "functions": {
     "api/interactions.js": {
-      "maxDuration": 15,
+      "maxDuration": 60,
       "includeFiles": "fonts/**"
     }
   }

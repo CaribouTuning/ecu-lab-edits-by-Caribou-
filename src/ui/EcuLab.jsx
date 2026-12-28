@@ -28,7 +28,7 @@ import {
 } from './audio/engineAudio.js';
 import { T } from './theme.js';
 import { BUILD_VERSION } from '../version.js';
-import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop } from '../storage.js';
+import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop, setSandboxAside } from '../storage.js';
 import { StatusStrip } from './AppShell.jsx';
 import { saveSoon } from './state/saveSoon.js';
 import deskApps from './desk/Apps.module.css';
@@ -56,11 +56,12 @@ import { useUnits } from './units.js';
 import { StartScreen } from './screens/StartScreen.jsx';
 import { TutorialScreen } from './screens/TutorialScreen.jsx';
 import { warm } from './sim/warm.js';
-import { StoreProvider, useBuild, useCareer, useChallenges, useHistory, useSandboxStash, useSession, useTune } from './state/StoreProvider.jsx';
+import { StoreProvider, useBuild, useCareer, useChallenges, useHistory, useSandboxStash, useSession, useStoreNow, useTune } from './state/StoreProvider.jsx';
 import { PullTraceContext } from './components/surface/TableSurface.jsx';
 import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
-import { ACTIONS } from './state/reducer.js';
+import { ACTIONS, benchOf } from './state/reducer.js';
+import { openSandboxSave } from './state/savedBench.js';
 import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
 import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
 import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
@@ -77,7 +78,7 @@ import { LiveBars, LivePhysics, VeCurve } from './desk/BenchScreens.jsx';
 import { TableSurface } from './components/surface/TableSurface.jsx';
 import { eventBands } from './components/eventBands.js';
 import { problemsOf } from './components/fixOrder.js';
-import { tuneAttention } from './components/fixLinks.js';
+import { firstFix, tuneAttention } from './components/fixLinks.js';
 import { isApplePlatform, pageCommands, sectionAvailable } from './commands.js';
 import { CommandPalette } from './components/CommandPalette.jsx';
 import { EngineScreen } from './screens/build/EngineScreen.jsx';
@@ -106,11 +107,12 @@ import { ScoreScreen } from './screens/dyno/ScoreScreen.jsx';
 const MODE_KEY = 'ecu-lab-mode';
 const lastMode = () => { try { return window.sessionStorage.getItem(MODE_KEY); } catch { return null; } };
 
-/** The career's save, or a new shop. A save this build cannot read is set aside, not written over. */
+/** The career's save, or a new shop. A save this build cannot read, or not all of, is copied aside, not written over. */
 async function openCareer() {
   const saved = await loadShop();
-  if (saved && !canReadCareer(saved)) backupShop(saved);
-  return reviveCareer(saved);
+  const shop = reviveCareer(saved);
+  if (saved && (!canReadCareer(saved) || shop.lifts.length < (/** @type {any} */ (saved).lifts?.length ?? 0))) backupShop(saved);
+  return shop;
 }
 
 /** The tabs that need an engine; the laptop's reading apps do not. */
@@ -316,6 +318,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const jobOnBay = inCareer && career.working ? jobById(career.working) : null;
   const buildOpen = !!jobOnBay?.build;
   const sandboxStash = useSandboxStash();
+  const storeNow = useStoreNow();
   // One `route.section` serves all four tabs, narrowed per tab so every call site below
   // keeps reading the name it always read — and so a later task can move a tab's markup
   // into a screen file without renaming anything. The narrowing is not decorative:
@@ -773,12 +776,22 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // A pull asked for before this engine's breathing is solved waits for the simulator worker
   // to solve it (sim/warm.js), the button already showing the sweep, rather than solving it
   // here and holding the page: the same numbers either way.
+  // An answer that comes once another car is on the bench is dropped (reducer.js `benchOf`): a
+  // SANDBOX pull was once banked as the customer's car's.
+  const pullAsked = useRef(0);
   const doRun = () => {
     if (engineMissing || blown) return;
+    pullAsked.current += 1;
+    const asked = pullAsked.current;
+    const bench = benchOf(storeNow());
     const ready = warm('advice', adviceInputs);
     if (!ready) { runNow(); return; }
     dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'running', value: true });
-    ready.then(runNow);
+    ready.then(() => {
+      if (benchOf(storeNow()) === bench) runNow();
+      // Dropped: RUN is free again, unless a newer pull has it.
+      else if (asked === pullAsked.current) setSession('running', false);
+    });
   };
   const runNow = () => {
     // No engine chosen: there is nothing to pull, and the placeholder figures behind the gate are nobody's.
@@ -820,7 +833,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     const nextPulls = pullCount + 1;
     const at = Date.now();
     dispatch({
-      type: ACTIONS.BANK_PULL, result: r, pullScore: pull,
+      type: ACTIONS.BANK_PULL, bench: benchOf({ session, career }), result: r, pullScore: pull,
       scores: { tuning: ts, engineer: es, signature: buildSignature },
       // `id` pairs the clock with the career ordinal so two records can never collide,
       // and `at`/`id` are read HERE because the reducer must call no clock of its own.
@@ -851,6 +864,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // Every value below is derived from the interval's OWN clock, never from a read of
     // `revealCount` or `dynoRpm`, so there is no stale-closure hazard in carrying them
     // on the actions.
+    if (revealTimer.current) clearInterval(revealTimer.current);
     revealTimer.current = setInterval(() => {
       const el = Date.now() - t0;
       if (el < SETTLE_MS) {
@@ -996,7 +1010,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     (async () => {
       const s = await loadSandbox();
       if (cancelled) return;
-      if (s) {
+      if (s && !openSandboxSave(s)) await setSandboxAside();
+      else if (s) {
         // A challenge that was running goes on, in its own conditions (a mile up, its fuel).
         const c = s.challenge ? challengeById(s.challenge) : undefined;
         const its = c && customerCar(c.car, 'sandbox').session;
@@ -1894,6 +1909,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     peakHp: result?.peakHp,
     units: U.system,
     attention: attentionList,
+    fix: !inCareer && result && !scoresStale && !running ? firstFix(result.events) : null,
     working: inCareer && !!career.working,
     short: jobShort,
     throttle: loadKpa,
@@ -1903,12 +1919,14 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     failed: blown ? FAILURE_MODES[blown].title.toLowerCase() : null,
     running,
     startTune: tuneStartOpen,
+    guideWaits: tuneStartChoice === 'guided' && !guideNow && offersTuneStart({ mode: session.mode, build }) && /** @type {any} */ (import.meta).env?.MODE !== 'test',
     noBoost: !inCareer && turboWithoutBoost(build),
     guide: tuneStartChoice === 'guided' && offersTuneStart({ mode: session.mode, build }) ? guideNow : null,
   });
   // Already where the step happens: it is only said, with nothing to press.
   const stepHere = appView === 'app' && (
     step.go === 'build' ? tab === 'build'
+      : step.go.startsWith('build:') ? tab === 'build' && buildSection === step.go.slice(6)
       : step.go === 'live' ? tab === 'live'
         : step.go === 'dyno' ? tab === 'dyno'
           : step.go.startsWith('tune:') ? tab === 'tune' && (step.id === 'start-tune' || tuneView === step.go.slice(5)) : false
@@ -1916,6 +1934,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const goStep = () => {
     const g = step.go;
     if (g === 'build') changeTab('build');
+    else if (g.startsWith('build:')) goSection('build', g.slice(6));
     else if (g === 'live') { setStandScreen('bars'); goTab('live'); }
     else if (g === 'dyno') goTab('dyno');
     else if (g === 'board') changeTab('shop');

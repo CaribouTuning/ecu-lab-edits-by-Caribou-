@@ -1,6 +1,6 @@
 /** The chrome both modes work in: a laptop on your desk, in your shop. */
 
-import { read3d, write3d } from './render3d.js';
+import { insist3d, read3d, write3d } from './render3d.js';
 import { Atom, Bell, BookOpen, ChevronLeft, ChevronRight, ClipboardList, Gauge, Home, MessageCircle, Search, Settings, Store, Trophy, Wrench, X } from 'lucide-react';
 import { useUnitSystem, writeUnits } from '../units.js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -225,7 +225,8 @@ export function Desk({
   // A new shop only when the player turns the 3D on or off: a fallback to the flat shop
   // (onFlat) just updates the menu, or the remount would try the 3D straight again.
   const [stageKey, setStageKey] = useState(0);
-  const toggle3d = () => { write3d(threeD ? 'off' : 'force'); setThreeD(!threeD); setStageKey((k) => k + 1); };
+  const [asked3d, setAsked3d] = useState(false);
+  const toggle3d = () => { if (threeD) write3d('off'); else insist3d(); setAsked3d(!threeD); setThreeD(!threeD); setStageKey((k) => k + 1); };
   const onFlat = useCallback(() => setThreeD(false), []);
   const appInfo = DESK_APPS.find((a) => a.id === app);
   const pick = (id) => {
@@ -346,7 +347,7 @@ export function Desk({
 
   return (
     <div className={styles.desk} data-mode={mode}>
-      <ShopBackdrop key={stageKey} mode={scene ?? (mode === 'bay' ? 'bay' : mode === 'page' ? 'page' : 'desk')} phone={phone} covered={phone && mode === 'app'} engineSpec={engineSpec} rpm={rpm} dynoRpm={dynoRpm} cars={cars} damage={damage} nextSpot={tourSpot ?? (next && !next.here ? next.spot : null)} onSurfaces={setSurfaces} onPick={pick} onLook={onBay} onFlat={onFlat} on3d={toggle3d} />
+      <ShopBackdrop key={stageKey} mode={scene ?? (mode === 'bay' ? 'bay' : mode === 'page' ? 'page' : 'desk')} phone={phone} covered={phone && (mode === 'app' || mode === 'page')} engineSpec={engineSpec} rpm={rpm} dynoRpm={dynoRpm} cars={cars} damage={damage} nextSpot={tourSpot ?? (next && !next.here ? next.spot : null)} onSurfaces={setSurfaces} onPick={pick} onLook={onBay} onFlat={onFlat} on3d={toggle3d} asked={asked3d} />
       {mode === 'bay' && next && <div className={styles.bayNext}><NextStrip next={next} place="bay" /></div>}
       {mode === 'bay' && <FirstRun career={career} phone={phone} onSpot={setTourSpot} />}
 

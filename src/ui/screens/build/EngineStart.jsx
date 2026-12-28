@@ -12,8 +12,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PRESET_GROUPS, applyPreset } from '../../../sim/index.js';
 import { ownEnginePatch } from '../../state/ownEngine.js';
 import { warm, warmList } from '../../sim/warm.js';
-import { ACTIONS } from '../../state/reducer.js';
-import { useBuild } from '../../state/StoreProvider.jsx';
+import { ACTIONS, benchOf } from '../../state/reducer.js';
+import { useBuild, useStoreNow } from '../../state/StoreProvider.jsx';
 
 import styles from './EngineStart.module.css';
 import { useUnits } from '../../units.js';
@@ -67,6 +67,9 @@ export function PrebuiltEngines({ onPick, picked = null, detail = undefined }) {
   );
 }
 
+/** The last engine asked for: the one that goes on the bench, whichever the simulator has ready first. */
+let lastAsked = 0;
+
 /** Where the engine comes from, chosen first: a factory engine, or one of the player's own. */
 /**
  * @param {object} [props]
@@ -77,6 +80,7 @@ export function PrebuiltEngines({ onPick, picked = null, detail = undefined }) {
  */
 export function EngineStart({ onCancel, onDone, replacing = false } = {}) {
   const [, dispatch] = useBuild();
+  const storeNow = useStoreNow();
   const U = useUnits();
   const [path, setPath] = useState(/** @type {null|'factory'} */ (null));
   const [picked, setPicked] = useState(/** @type {any} */ (null));
@@ -97,13 +101,23 @@ export function EngineStart({ onCancel, onDone, replacing = false } = {}) {
   const load = (preset) => {
     // The worker hands back the preset it worked out: put on the bench as it is, not worked out
     // a second time on the drawing thread (a B58's calibration held the screen for most of a second).
-    const put = (patch) => { dispatch({ type: ACTIONS.APPLY_PRESET, preset: patch ?? applyPreset(preset) }); setLoading(null); if (here.current) onDone?.(); };
+    // Only the last one asked for, and only on the bench it was asked for on (reducer.js `benchOf`).
+    lastAsked += 1;
+    const asked = lastAsked;
+    const bench = benchOf(storeNow());
+    const put = (patch) => {
+      if (asked !== lastAsked) return;
+      setLoading(null);
+      if (benchOf(storeNow()) !== bench) return;
+      dispatch({ type: ACTIONS.APPLY_PRESET, bench, preset: patch ?? applyPreset(preset) });
+      if (here.current) onDone?.();
+    };
     const ready = warm('preset', { id: preset.id });
     if (!ready) { put(null); return; }
     setLoading(preset.id);
     ready.then(put);
   };
-  const create = (patch) => { dispatch({ type: ACTIONS.APPLY_PRESET, preset: patch }); onDone?.(); };
+  const create = (patch) => { lastAsked += 1; dispatch({ type: ACTIONS.APPLY_PRESET, preset: patch }); onDone?.(); };
 
   if (!path) {
     return (

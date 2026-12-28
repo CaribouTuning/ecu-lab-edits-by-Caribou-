@@ -5,18 +5,21 @@ import { Check, ChevronDown, ChevronRight, Circle, Gauge, ListChecks, Wrench, X 
 
 import { Button } from '../primitives/Button.jsx';
 import { warm } from '../sim/warm.js';
-import { ACTIONS } from '../state/reducer.js';
+import { ACTIONS, benchOf } from '../state/reducer.js';
 import { safeBaseMap, turboWithoutBoost } from '../state/safeBaseMap.js';
 import { buildChanges, buildSignature, guideStepNow, guidedSteps, offersTuneStart, publishGuideStep, useGuidePulls, useTuneStartChoice, writeTuneStart } from '../state/tuneStart.js';
-import { useBuild, useSession, useTune } from '../state/StoreProvider.jsx';
+import { useBuild, useSession, useStoreNow, useTune } from '../state/StoreProvider.jsx';
 import styles from './TuneStart.module.css';
 
 /** The safe base map for each build already worked out this visit: it takes a few pulls. */
 const MADE = new Map();
 
+/** How long the build has to hold still before the guide works out its targets again, ms. */
+const SETTLE_MS = 600;
+
 /**
  * @param {object} props
- * @param {(page: string) => void} props.onGo open a TUNE page by id, or `dyno`
+ * @param {(page: string) => void} props.onGo open a TUNE page by id, `dyno`, or `build:` and a part
  * @param {boolean} [props.force] show it whatever the browser kept (tests)
  * @param {any} [props.advice] TUNE's advisor on the tables as they stand: the guide names its cells
  * @param {string|null} [props.page] the TUNE page open: the guide's line shows that page's step
@@ -26,21 +29,30 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
   const [build, dispatch] = useBuild();
   const [tune] = useTune();
   const [session] = useSession();
+  const storeNow = useStoreNow();
   const sig = buildSignature(build);
   const [busy, setBusy] = React.useState(false);
-  const [made, setMade] = React.useState(() => MADE.get(sig) ?? null);
-  React.useEffect(() => { setMade(MADE.get(sig) ?? null); }, [sig]);
+  // Read, not kept: a build just changed never shows the last one's targets, even for a frame.
+  const made = MADE.get(sig) ?? null;
+  // The guide's list open or shut, and its height, kept while it works out new targets: the page
+  // under it must not move under a finger still tapping the boost up.
+  const [stepsOpen, setStepsOpen] = React.useState(false);
+  const guideHeight = React.useRef(0);
 
   const offered = offersTuneStart({ mode: session.mode, build });
   const choice = useTuneStartChoice(sig);
   const testMode = /** @type {any} */ (import.meta).env?.MODE === 'test';
   const shown = offered && (force || !testMode);
 
-  /** Work the map out (a few pulls), letting the screen say so first. */
+  /**
+   * Work the map out (a few pulls), letting the screen say so first. A map for a build changed
+   * meanwhile, or asked for on a car no longer on the bench, is not this one's: dropped.
+   */
   const make = (then) => {
     const have = MADE.get(sig);
     if (have) { then(have); return; }
     setBusy(true);
+    const bench = benchOf(storeNow());
     // The checking pulls' breathing is solved off the drawing thread first (sim/warm.js), so
     // the screen keeps moving; then the same sums here read it back at once.
     // What a pull is solved from, and nothing else (a worker message must clone): as EcuLab's warmStateRef.
@@ -50,36 +62,44 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
       session: { env: session.env, faults: session.faults, liveAux: session.liveAux, loadKpa: 100, mode: session.mode },
     };
     const finish = () => {
+      setBusy(false);
+      const s = storeNow();
+      if (benchOf(s) !== bench || buildSignature(s.build) !== sig) return;
       const m = safeBaseMap(state);
       MADE.set(sig, m);
-      setMade(m);
-      setBusy(false);
-      then(m);
+      then(m, bench);
     };
     const ready = warm('safemap', { state });
     if (ready) ready.then(finish); else setTimeout(finish, 30);
   };
-  // The guide's targets are the safe base map's: worked out when the guide opens.
+  // The guide's targets are the safe base map's: worked out when the guide opens, and again once a
+  // change the guide asked for has settled (a slider or a +1 is several changes in a row).
   const needTargets = shown && choice === 'guided' && !made && !busy;
-  React.useEffect(() => { if (needTargets) make(() => {}); });
+  const worked = React.useRef(false);
+  React.useEffect(() => {
+    if (!needTargets) return undefined;
+    const t = setTimeout(() => { worked.current = true; make(() => {}); }, worked.current ? SETTLE_MS : 0);
+    return () => clearTimeout(t);
+  }, [needTargets, sig]); // eslint-disable-line react-hooks/exhaustive-deps -- `make` is this render's, for this build
 
   if (!shown) return null;
   const choose = (c) => writeTuneStart(sig, c);
+  const loadIt = (m, bench = undefined) => { dispatch(/** @type {any} */ ({ ...m.action, bench })); choose('base'); };
 
   // A choice made: the base map's result, or the guide's steps, until the player closes them.
   if (choice === 'base' && made) return <BaseMapResult made={made} onClose={() => choose('advice')} />;
   if (choice === 'guided') {
     if (!made) {
-      return <section className={styles.bar} aria-busy="true"><div className={styles.barRow}><span className={styles.barText}>Working out the targets: checking a base map for these parts on the dyno…</span></div></section>;
+      return <section className={styles.bar} aria-busy="true" style={{ minHeight: guideHeight.current }}><div className={styles.barRow}><span className={styles.barText}>Working out the targets: checking a base map for these parts on the dyno…</span></div></section>;
     }
-    return <Guide sig={sig} made={made} build={build} tune={tune} advice={advice} page={page} onGo={onGo} onClose={() => choose('advice')} />;
+    return <Guide sig={sig} made={made} build={build} tune={tune} advice={advice} page={page} open={stepsOpen} setOpen={setStepsOpen} heightRef={guideHeight} onGo={onGo} onClose={() => choose('advice')} />;
   }
   // Chosen: one line, so the safe map or the guide is still there for later.
   if (choice) {
     return (
       <div className={styles.again} data-testid="tune-start-again">
         <span>Start the tune:</span>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => make((m) => { dispatch(/** @type {any} */ (m.action)); choose('base'); })}>Load a safe base map</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => make(loadIt)}>Load a safe base map</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose('guided')}>Open the guide</Button>
         {busy && <span role="status">Checking it on the dyno…</span>}
       </div>
@@ -90,7 +110,7 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
     {
       id: 'base', Icon: Gauge, name: 'Load a safe base map',
       text: 'The game makes one for these parts and proves it on the dyno: safe, with power left for you to find.',
-      onPick: () => make((m) => { dispatch(/** @type {any} */ (m.action)); choose('base'); }),
+      onPick: () => make(loadIt),
     },
     { id: 'guided', Icon: ListChecks, name: 'Build it with the guide', text: 'The game walks you through making a safe base map; you set the cells, and each step is checked.', onPick: () => choose('guided') },
     { id: 'advice', Icon: Wrench, name: 'Tune it yourself', text: 'Keep your tables. The pull log and the cell advisor tell you what is wrong; the rest is up to you.', onPick: () => choose('advice') },
@@ -187,10 +207,11 @@ function BaseMapResult({ made, onClose }) {
 /**
  * The guide as one line: which step of how many, the step to do now (in order: the first not
  * done), and a way to its page. All steps opens the list, so the table below stays in sight.
- * @param {{sig: string, made: import('../state/safeBaseMap.js').SafeBaseMap, build: any, tune: any, advice: any, page?: string|null, onGo: (page: string) => void, onClose: () => void}} props
+ * @param {{sig: string, made: import('../state/safeBaseMap.js').SafeBaseMap, build: any, tune: any, advice: any, page?: string|null, open: boolean, setOpen: (open: boolean) => void, heightRef: {current: number}, onGo: (page: string) => void, onClose: () => void}} props
  */
-function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
-  const [open, setOpen] = React.useState(false);
+function Guide({ sig, made, build, tune, advice, page = null, open, setOpen, heightRef, onGo, onClose }) {
+  const bar = React.useRef(/** @type {HTMLElement|null} */ (null));
+  React.useLayoutEffect(() => { heightRef.current = bar.current?.offsetHeight ?? 0; });
   const [, dispatchTune] = useTune();
   const pulls = useGuidePulls(sig);
   // Opening the steps closes the cell editor: its sheet docks over the page, and left open it
@@ -199,7 +220,7 @@ function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
     if (!open) dispatchTune({ type: ACTIONS.SET_TUNE_FIELD, field: 'selection', value: null });
     setOpen(!open);
   };
-  const steps = guidedSteps({ build, tune, target: made.action, samples: made.samples, advice: advice?.overAdvanced ? advice : null, pulls });
+  const steps = guidedSteps({ build, tune, target: made.action, samples: made.samples, advice: advice?.overAdvanced ? advice : null, pulls, clean: made.clean, parts: made.parts });
   const done = steps.filter((s) => s.done).length;
   const changes = buildChanges(build);
   const now = guideStepNow(steps);
@@ -210,7 +231,7 @@ function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
     publishGuideStep({ sig, n, of: steps.length, title: now.short ?? now.title, go: now.go, finished, cells: now.id === 'mixture' ? now.cells ?? null : null, checkable: now.done !== null && !['pull', 'boost'].includes(now.id) });
   });
   return (
-    <section className={styles.bar} data-testid="tune-start-guide" aria-label="Base map guide">
+    <section ref={bar} className={styles.bar} data-testid="tune-start-guide" aria-label="Base map guide">
       <div className={styles.barRow}>
         <span className={styles.progress} aria-label={`Step ${n} of ${steps.length}, ${done} done`}>{n}/{steps.length}</span>
         <span className={styles.barText}>
@@ -224,7 +245,7 @@ function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
         <button type="button" className={styles.barClose} aria-label="Close the guide" onClick={onClose}><X size={14} aria-hidden="true" /></button>
       </div>
       {/* The step that matters now, in full: what to type, on the page it is typed on. */}
-      {!open && <p className={styles.barStep}><span className={styles.clamp}>{finished ? 'Every step is done: the engine runs safe on these parts. The power left is yours to find. Tap a SPARK cell to see the room the last pull measured, add a degree or two, and pull again.' : now.brief ?? now.text}</span></p>}
+      {!open && <p className={styles.barStep}><span className={styles.clamp}>{finished ? `Every step is done: the engine runs safe on these parts.${made.parts.length ? ' What holds it back now is a part: All steps ends with which.' : ''} The power left is yours to find. Tap a SPARK cell to see the room the last pull measured, add a degree or two, and pull again.` : now.brief ?? now.text}</span></p>}
       {open && (
         <div className={styles.barBody}>
           <p className={styles.lead}><b>This build: {changes.join(', ')}.</b> The steps below are what this build needs before the engine is pulled hard, in the order a tuner does them. The numbers come from a map the game checked on the dyno for this engine. You type every cell yourself; a step ticks off when your cells get there and TUNE&apos;s advisor agrees.</p>
@@ -236,7 +257,7 @@ function Guide({ sig, made, build, tune, advice, page = null, onGo, onClose }) {
                   <div className={styles.stepName}>{s.title}</div>
                   <div className={styles.stepText}>{s.text}</div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => onGo(s.go)}>{s.go === 'dyno' ? 'Open the dyno' : 'Open'}</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setOpen(false); onGo(s.go); }}>{s.go === 'dyno' ? 'Open the dyno' : 'Open'}</Button>
               </li>
             ))}
           </ol>

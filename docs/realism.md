@@ -117,6 +117,12 @@ breathing turns on it, so this is not yet evidence against the physics.
   engine, or a turbo engine of the player's, ran λ 1 (14.7:1) in the 100 kPa row, a row it passes
   through at full throttle while the turbo spools. It now enriches there as the naturally aspirated plan
   does (a turbo LS keeps GM's own power enrichment, λ 0.81–0.86) and richer with boost.
+- **Altitude** (December 2026). A stock car holds its mixture in Denver. The ECU read its VE and cam
+  tables at raw manifold pressure while the engine filled by that pressure over the thinner air
+  outside, so at 1600 m the thirteen factory turbo engines ran 1.5–4.1% lean at full throttle and
+  tripped their own lean protection. Read at the same load, all thirteen stay within 1.4% at full and
+  40% throttle, as at sea level (`tests/altitude.test.js`). The spark table is still read at raw
+  pressure: a stock VQ35DE hears about 2° of knock at 1500–2000 rpm up there.
 
 ## VVEL: the VQ37VHR's variable valve lift
 

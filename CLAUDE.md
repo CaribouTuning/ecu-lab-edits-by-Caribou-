@@ -132,9 +132,10 @@ remaining risk is the same Node major with a different libm, which is what step 
   presets.js (converted to 0.050 in through the model's own lift curve where quoted at
   another lift); only the B58s and EA888s, with no factory figure found, are fitted, and
   their comments say so. Known misses (`KNOWN_GAPS` in tests/presets.test.js, with the
-  measurements): VQ35HR power 8-9% low (no cam moves it; no flow data for its head), GM
-  truck V8 torque +8-12% with peaks 300-700 RPM early (87-octane rating is 1.2-1.9 points
-  of it); the LS6 and 6.4 HEMI still rise gently into their limiters (FLAT_TO_LIMITER in
+  measurements): the LR4 9% over its rated power and 15%
+  over its torque (the ratings are low: tests/published-dyno.test.js), the FA20D 12-13% over
+  its torque in the mid-range; the VQ35HR reads 3-4% low, inside its tolerance. The FA20D and
+  the VQ35DE Rev-Up still rise gently into their limiters (FLAT_TO_LIMITER in
   tests/physics.test.js). Cam swaps check out on the LS1 (+10.5% against about +9-10% on
   real cam-only swaps) but pay the VQ less than MotoIQ's JWT C2 test (+2.5% against +6%),
   and headers gain about 1% against 3-6%: the career's NA builds are set from the model.
@@ -247,10 +248,12 @@ remaining risk is the same Node major with a different libm, which is what step 
 - **VE learning drops only the points whose fuel the ECU changed** (`fuelledByProtection`:
   EGT enrichment, a starved rail). A boost cut or knock retard leaves the fuelling as
   calculated; dropping those once made a lean the lean protection caught uncorrectable.
-- **Slow work runs in a Web Worker** (`ui/sim/warm.js`, `simWorker.js`, inlined by Vite's
-  `?worker&inline`): the same code solves the breathing there and the page seeds the nodes
+- **Slow work runs in a Web Worker** (`ui/sim/warm.js`, `simWorker.js`, its own file
+  through Vite's `?worker`): the same code solves the breathing there and the page seeds the nodes
   (`seedBreathing`), so the numbers are identical (tests/sim-worker.test.js). With no worker
-  (tests, jsdom) `warm` returns null and callers run at once.
+  (tests, jsdom) `warm` returns null and callers run at once. The player can change car while it
+  works: an action that carries the answer also carries the bench it was asked for on (`bench`,
+  `benchOf` in reducer.js) and is dropped on another (tests/ui/late-answers.test.jsx).
 - **Live noise is seeded** (`liveCore.js liveRandom`, mulberry32 in `s.rng`), so a LIVE run
   replays exactly; do not call `Math.random` in the simulation.
 - **The overrun burble is physics, not a sound effect.** `ignition.burble*` keeps fuel on
@@ -276,8 +279,8 @@ remaining risk is the same Node major with a different libm, which is what step 
   (`--mac-selected`). CAREER's jobs are the Jobs app on the laptop and the phone (`DESK_APPS`
   `jobs`, route `#/shop`), never a board on the shop wall. On a phone the in-game phone draws no
   status bar or home bar of its own (they read as the screen cut off); its home screen is held
-  over the shop, an open app fills the screen, and the 3D shop is not drawn while an app covers
-  it (`ShopBackdrop` `covered`). Behind the laptop the shop draws as it always has.
+  over the shop, an open app fills the screen, and the 3D shop is not drawn while an app or a
+  page covers it (`ShopBackdrop` `covered`). Behind the laptop the shop draws as it always has.
   An app's pages on a phone are `PageTabs` (every page in sight), never a drop-down; a long
   explanation goes behind an `Info` button (primitives/Info.jsx), never removed.
   On TUNE a setting shows its name and its control, its tip behind its info button, and
