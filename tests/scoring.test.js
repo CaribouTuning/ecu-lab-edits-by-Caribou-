@@ -47,6 +47,10 @@ describe('computeTuningScore and spark left on the table', () => {
     expect(S.computeTuningScore(pull(10, { nitrousLbMin: 4 })).score).toBe(100);
     expect(S.computeTuningScore({ ...pull(10), events: [{ type: 'knock', impact: 20, msg: 'k' }] }).score).toBe(80);
   });
+  it('is charged on a pull just short of full throttle too, where the manifold is still full', () => {
+    expect(S.computeTuningScore({ ...pull(10, { map: 99 }), loadKpa: 90 }).score).toBeLessThan(100);
+    expect(S.computeTuningScore({ ...pull(10, { map: 80 }), loadKpa: 90 }).score).toBe(100);
+  });
 });
 
 describe('computeTuningScore', () => {
@@ -477,5 +481,48 @@ describe('knock nothing retards', () => {
       expect(silenced.wear.piston).toBeGreaterThan(car(id, add).wear.piston);
       if (add === 10) expect(deaf.label).toBe('Dangerous');
     }
+  }, 60_000);
+});
+
+describe('a dangerous pull never scores well', () => {
+  const car = (/** @type {string} */ id, /** @type {Record<string, number>} */ build = {}) => Object.entries(build).reduce(
+    (st, [field, value]) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value }),
+    reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) }),
+  );
+
+  it('E85 on injectors too small for it: 16:1 at full throttle is not "Dialed In", and VE is not the fix', () => {
+    for (const id of ['ls1', 'vq35de-revup']) {
+      const p = run(car(id, { octaneIdx: 3 }));
+      const r = S.computeTuningScore(p);
+      expect(p.points.filter((q) => q.leanRisk).length, id).toBeGreaterThan(1);
+      expect(r.score, id).toBeLessThanOrEqual(55);
+      expect(r.deductions.join(' '), id).toMatch(/Lean at full load: 1[5-9]\.\d:1/);
+      const lean = p.events.find((e) => e.type === 'lean');
+      expect(lean.fix, id).toMatch(/fit larger injectors/);
+      expect(lean.fix, id).toMatch(/lower the rev limit/);
+      // Lowering VE read as less duty and left the engine exactly as lean.
+      expect(lean.fix, id).toMatch(/Lowering the VE table only hides it/);
+      expect(lean.fix, id).not.toMatch(/boost/);
+    }
+  }, 60_000);
+
+  it('leaves a target the damage model charges nothing for to its own deduction', () => {
+    const st = car('vq35de-revup');
+    const { load } = S.layoutById(st.tune.layout).afr;
+    const p = run({ ...st, tune: { ...st.tune, afr: st.tune.afr.map((/** @type {number[]} */ r, /** @type {number} */ i) => (load[i] >= 80 ? r.map(() => 14.7) : r)) } });
+    expect(p.points.some((q) => q.leanRisk)).toBe(false);
+    expect(S.computeTuningScore(p).deductions.join(' ')).not.toMatch(/Lean at full load/);
+  }, 60_000);
+
+  it('an engine that hardly fires is Dangerous, and a stray misfire keeps only its own entry', () => {
+    const st = car('ls1');
+    const dwell = S.getCal(st.tune.ecu, 'ignition.dwell');
+    const p = run(setCal(st, 'ignition.dwell', { ...dwell, z: dwell.z.map(() => 0.5) }));
+    const r = S.computeTuningScore(p);
+    expect(Math.max(...p.points.map((q) => q.misfire))).toBeGreaterThan(80);
+    expect(r.label).toBe('Dangerous');
+    expect(r.deductions.join(' ')).toMatch(/The engine misfired on \d+% of its cycles/);
+    const stray = { events: [], points: Array.from({ length: 20 }, (_, i) => ({ rpm: 1500 + i * 100, misfire: i ? 0 : 60 })) };
+    expect(S.computeTuningScore(stray).score).toBe(100);
   }, 60_000);
 });

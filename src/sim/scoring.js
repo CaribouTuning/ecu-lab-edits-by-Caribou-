@@ -71,6 +71,11 @@ const IDLE_SPARK_CAP = 15;
 /** The most a pull that ran lean on boost can score, and how lean counts, AFR past the free band. */
 const LEAN_BOOST_SCORE_CAP = 70;
 const LEAN_BOOST_SEEN_AFR = 0.1;
+/** The same with no boost: the most a pull can score past the damage model's own lean line. */
+const LEAN_NA_SCORE_CAP = 55;
+/** Misfires as an average over the pull, percent: what costs only its own log entry, and the cap past it. */
+const MISFIRE_FREE_PCT = 5;
+const MISFIRE_SCORE_CAP = 55;
 /**
  * The most a pull can score with knock nothing retarded (knock control off, or its threshold set
  * too high to hear it): the cap where it starts to matter, what each further degree past the
@@ -91,17 +96,18 @@ const TARGET_FREE_AFR = 0.7;
 const TARGET_POINTS_PER_AFR = 10;
 const TARGET_CAP = 15;
 const NO_BOOST_PSI = 1;
-/** A pull at or above this load is the one power is judged on, kPa. */
+/** A pull at or above this load is the one power is judged on, kPa; short of it, the points that reach it. */
 const POWER_PULL_KPA = 95;
 
 /**
- * Average degrees a full-throttle pull ran short of the least of best-power timing and the
- * knock limit less its margin.
- * @param {{loadKpa?: number, points?: {timing: number, threshold?: number, mbtIdeal?: number, nitrousLbMin?: number}[]}} result
+ * Average degrees a pull ran short, at full load, of the least of best-power timing and the
+ * knock limit less its margin: every point of a full-throttle pull, and on a lighter one those
+ * where the manifold reached full load all the same (90% throttle once scored 100 with 15 taken out).
+ * @param {{loadKpa?: number, points?: {timing: number, map?: number, threshold?: number, mbtIdeal?: number, nitrousLbMin?: number}[]}} result
  */
 export function sparkLeftDeg(result) {
-  if ((result.loadKpa ?? 0) < POWER_PULL_KPA) return 0;
-  const pts = (result.points ?? []).filter((p) => Number.isFinite(p.threshold) && Number.isFinite(p.mbtIdeal) && !((p.nitrousLbMin ?? 0) > 0));
+  const full = (result.loadKpa ?? 0) >= POWER_PULL_KPA;
+  const pts = (result.points ?? []).filter((p) => (full || (p.map ?? 0) >= POWER_PULL_KPA) && Number.isFinite(p.threshold) && Number.isFinite(p.mbtIdeal) && !((p.nitrousLbMin ?? 0) > 0));
   if (!pts.length) return 0;
   return pts.reduce((sum, p) => sum + Math.max(0, Math.min(/** @type {number} */ (p.threshold) - KNOCK_SAFETY_DEG, /** @type {number} */ (p.mbtIdeal)) - p.timing), 0) / pts.length;
 }
@@ -173,6 +179,14 @@ export function computeTuningScore(result, unrunKnockCells = []) {
     deductions.push(`-${Math.round(score - LEAN_BOOST_SCORE_CAP)}  Lean on boost: ${worst.afr.toFixed(1)}:1 at ${worst.boostPsi} psi near ${worst.rpm} RPM. It may make a little more power there, and it is how pistons and valves are burnt. Fix the fuel before another pull.`);
     score = LEAN_BOOST_SCORE_CAP;
   }
+  // Nor is it without boost, past the line the damage model melts pistons from: injectors at
+  // their limit, or an air meter set wrong, once graded "Dialed In" at 16:1.
+  const leanNa = (result.points ?? []).filter((p) => p.leanRisk && !(p.leanBoostBy > 0) && !((p.nitrousLbMin ?? 0) > 0) && !((p.cutPct ?? 0) > 0));
+  if (leanNa.length > 1 && score > LEAN_NA_SCORE_CAP) {
+    const worst = leanNa.reduce((a, b) => (b.afr > a.afr ? b : a));
+    deductions.push(`-${Math.round(score - LEAN_NA_SCORE_CAP)}  Lean at full load: ${worst.afr.toFixed(1)}:1 near ${worst.rpm} RPM. That is hot enough to melt pistons. Fix the fuel before another pull.`);
+    score = LEAN_NA_SCORE_CAP;
+  }
   // Boost the ECU took out because it saw lean hides the lean from the check above.
   if (score > LEAN_BOOST_SCORE_CAP && (result.points ?? []).some((p) => p.leanTripLambda > 0 && (p.protect ?? []).includes('lean'))) {
     deductions.push(`-${Math.round(score - LEAN_BOOST_SCORE_CAP)}  Lean protection stepped in: the engine ran lean enough for the ECU to cut it back. What is left is the protection's tune, not yours.`);
@@ -185,6 +199,14 @@ export function computeTuningScore(result, unrunKnockCells = []) {
       deductions.push(`-${Math.round(score - cap)}  The engine knocked and nothing pulled the timing: up to ${loud.knockUnheard.toFixed(1)}° past the limit near ${loud.rpm} RPM. That is how pistons are broken, whatever power it made. Take the spark out before another pull.`);
       score = cap;
     }
+  }
+  // An engine that is not firing is not tuned, however clean the rest of its log is.
+  const all = result.points ?? [];
+  const missPct = all.length ? all.reduce((sum, p) => sum + (p.misfire ?? 0), 0) / all.length : 0;
+  const missCap = missPct > MISFIRE_FREE_PCT ? Math.max(0, Math.round(MISFIRE_SCORE_CAP - (missPct - MISFIRE_FREE_PCT))) : 100;
+  if (score > missCap) {
+    deductions.push(`-${Math.round(score - missCap)}  The engine misfired on ${missPct.toFixed(0)}% of its cycles over the pull. Fix the misfire before judging anything else.`);
+    score = missCap;
   }
   score = clamp(Math.round(score), 0, 100);
   const label = score >= 90 ? 'Dialed In'
