@@ -864,7 +864,11 @@ export function calibrationAdvice({
         // current one (or the room it is offered, if more) where it is not. Counted on a number
         // nothing tells the player to type, a B58's 145 kPa cell was told 11°, then 8° once the
         // 160 kPa row above it, which the pull itself judged safe, was seen to stay at 11.
-        const aboveAdvised = above ? (typed(above) ? above.suggested : Math.max(above.current, above.suggested)) : aboveNow;
+        // The row bracketing the reach is never in `typed`, but past its own limit it is listed to come
+        // down with the rest (beyondReachCells). Counted at its stock 22.6° instead, a turbo VQ37VHR's
+        // 170 kPa cell at 3200 RPM was told -5° and "no timing is safe" where the engine took 11.
+        const comesDown = above && (typed(above) || (above.bracketOnly && above.current - above.knockCeiling > ADVANCE_TOLERANCE_DEG));
+        const aboveAdvised = above ? (comesDown ? above.suggested : Math.max(above.current, above.suggested)) : aboveNow;
         // Neither row can knock at any advance it could carry, so nothing between them can:
         // knock only gets likelier with pressure.
         if (enteredAdvice <= 0 || aboveAdvised == null || (here.unbounded && (above?.unbounded ?? false))) continue;
@@ -894,7 +898,7 @@ export function calibrationAdvice({
         // then the blend is unsafe because of that row, and its own advice fixes it.
         const judged = interpolationRoomDeg({
           ceilingAtFrac: (f) => ceilingAt(rpm, hereKpa + f * span) - KNOCK_SAFETY_DEG,
-          aboveDeg: typed(above) && above.suggested < above.current ? above.suggested : above.current,
+          aboveDeg: comesDown && above.suggested < above.current ? above.suggested : above.current,
           entered,
         });
         // A cell the interpolated path binds is DANGEROUS, not merely sub-optimal: the
@@ -986,7 +990,11 @@ export function calibrationAdvice({
   // Capped only at advice the player is shown: a cell past its own knock limit, a mixture on
   // the list.
   const beyondSpark = boosted && !pull ? beyondReachCells(timing, T, reachFull, kpaOf, 'spark', advisedIn(spark.filter((c) => c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG))) : [];
-  const beyondAfr = boosted ? beyondReachCells(afr, A, reachFull, kpaOf, 'afr', advisedIn(wrongMix)) : [];
+  // The row bracketing the reach is blended into the pull, so where it is lean itself it follows the
+  // row under it too: left out of the list, a twin-turbo VQ37VHR's 160 kPa cell held 12.8:1 and the
+  // pull was scored lean on boost with nothing marked.
+  const leanBracket = new Set(fuelAdv.filter((c) => c.bracketOnly && c.outside && c.lean).map((c) => `${c.ri}|${c.ci}`));
+  const beyondAfr = boosted ? beyondReachCells(afr, A, reachFull, kpaOf, 'afr', advisedIn(wrongMix), (ri, ci) => !leanBracket.has(`${ri}|${ci}`)) : [];
   /** A list with the beyond-reach cells it does not already hold, the safer number kept. */
   const withBeyond = (list, extra) => {
     const out = [...list];
@@ -1499,14 +1507,15 @@ function judgeAgainstPull(spark, pull, inForce, timing) {
     // Nor a full-load cell in the idle column that no pull ran: the dyno sweeps from 1500 RPM, so
     // the log can never say a word about it, and graded against its neighbours it was charged for
     // the boost row's advance above it (a turbo VQ35DE's 100 kPa cell at 800 RPM marked down to
-    // -1 degrees under a 150 kPa cell left at 12). Full throttle at idle speed is a tip-in.
+    // -1 degrees under a 150 kPa cell left at 12). Full throttle at idle speed is a tip-in. The
+    // same goes for the row just under full load where only that neighbour's advance holds it down.
     // Nor a cell already at the least spark the table holds that is inside its margin but short
     // of knocking: there is no lower number to type (a GTI's 220 kPa cell at 1450 RPM, "-5 to -5").
     // And "no spark is safe here" is the pull's to say: a cell it did not catch knocking is not
     // listed for it, or the timing step could never be finished (a B58 on 93 with a point more
     // compression: its 190 kPa cell at 1500 RPM, -2.5 degrees and clean on every pull).
     const spent = c.current <= SPARK_MIN_DEG || (c.sparkCannotFix && !c.knocking);
-    if (c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG) { if (!spent && (c.rpm > IDLE_COLUMN_MAX_RPM || c.map < OPEN_LOOP_KPA)) overAdvanced.push(c); }
+    if (c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG) { if (!spent && (c.rpm > IDLE_COLUMN_MAX_RPM || (c.map < OPEN_LOOP_KPA && !c.interpolationLimited))) overAdvanced.push(c); }
     else if (c.current - c.mbt > PAST_MBT_TOLERANCE_DEG) pastMbt.push(c);
     else if (c.suggested > c.current) {
       // Room to add timing is something only a log shows: a cell this pull did not run is not
