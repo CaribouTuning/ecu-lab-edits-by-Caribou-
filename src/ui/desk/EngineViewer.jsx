@@ -14,9 +14,12 @@ import styles from './Desk.module.css';
 /** The size the camera is framed for, metres: a big six or a V8 just fills it, so a smaller block is seen smaller. */
 const REF = { len: 0.8, hgt: 0.6 };
 
+/** A slider being dragged builds the engine again at most this often (s): each one is about 250 new shapes. */
+const REBUILD_S = 0.1;
+
 /** What the viewer draws with, fetched when it first draws (useStage.js). */
 const loadEngineModel = () => Promise.all([import('../world/gfx.js'), import('../world/models/engine.js')])
-  .then(([gfx, model]) => ({ THREE: gfx.THREE, makeEngine: model.makeEngine }));
+  .then(([gfx, model]) => ({ THREE: gfx.THREE, discard: gfx.discard, makeEngine: model.makeEngine }));
 
 /**
  * @param {object} props
@@ -32,7 +35,7 @@ export function EngineViewer({ spec, rpm = 0, label = 'The engine as built', cap
   const key = JSON.stringify(spec);
   useEffect(() => { live.current.spec = spec; live.current.dirty = true; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the content: the object is new every render, and re-sending it would rebuild the 3D model each frame
 
-  const { canvasRef, failed, canvasKey } = useStage((stage, { THREE, makeEngine }) => {
+  const { canvasRef, failed, canvasKey } = useStage((stage, { THREE, discard, makeEngine }) => {
     live.current.dirty = true;
     stage.setTime(0, true);
     stage.scene.fog = null;
@@ -46,13 +49,16 @@ export function EngineViewer({ spec, rpm = 0, label = 'The engine as built', cap
     /** @type {{len: number, wid: number, hgt: number}|null} */
     let frame = null;
     let aspect = 0;
+    let wait = 0;
     const cam = stage.camera;
     return {
       update(dt) {
         const l = live.current;
-        if (l.dirty) {
+        wait -= dt;
+        if (l.dirty && wait <= 0) {
           l.dirty = false;
-          if (engine) turntable.remove(engine.group);
+          wait = REBUILD_S;
+          discard(engine?.group);
           engine = makeEngine(l.spec);
           engine.group.position.z = 0;
           turntable.add(engine.group);
