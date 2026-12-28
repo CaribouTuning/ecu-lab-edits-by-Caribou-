@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import * as S from '../src/sim/index.js';
 import { makeInitialState } from '../src/ui/state/initialState.js';
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
+import { nextStep } from '../src/ui/flow.js';
 import { boostSteps, safeBaseMap } from '../src/ui/state/safeBaseMap.js';
-import { guideStepNow, guidedSteps } from '../src/ui/state/tuneStart.js';
+import { guideStepNow, guidedSteps, noteGuidePull, readGuidePulls } from '../src/ui/state/tuneStart.js';
 
 describe('following the guide on a turbo engine', () => {
   it('walks part throttle, the first full pull, then the boost, each only once pulled clean', () => {
@@ -24,4 +25,49 @@ describe('following the guide on a turbo engine', () => {
     const all = guidedSteps({ build: st.build, tune: st.tune, target: made.action, samples: made.samples, pulls: [...first, { throttle: 100, psi: top, clean: true }] });
     expect(all.every((s) => s.done)).toBe(true);
   }, 120000);
+
+  it('says which pull knocked, and sends the player to SPARK for it', () => {
+    const st = reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById('vq35de-revup')) });
+    const target = /** @type {any} */ ({ ...st.tune, mafScalar: st.build.mafScalar });
+    const air = (pulls) => guidedSteps({ build: st.build, tune: st.tune, target, samples: [], pulls }).find((s) => s.id === 'air');
+    const forty = { throttle: 40, psi: 0, clean: true, knock: false };
+    expect(air([forty])).toMatchObject({ go: 'airflow', done: false });
+    expect(air([forty]).text).toMatch(/log is clean: no lean, no missed mixture and no knock/);
+    const knocked = air([forty, { throttle: 70, psi: 0, clean: false, knock: true }]);
+    expect(knocked).toMatchObject({ go: 'spark', done: false });
+    expect(knocked.brief).toMatch(/^The last pull, at 70% throttle, knocked\./);
+    // A full pull's knock is the pull step's, not this one's; and a clean pull ends it.
+    expect(air([forty, { throttle: 100, psi: 0, clean: false, knock: true }]).brief).toBeUndefined();
+    expect(air([forty, { throttle: 70, psi: 0, clean: true, knock: false }]).done).toBe(true);
+    // The pull itself records it.
+    noteGuidePull({ build: st.build, tune: st.tune, loadKpa: 70, result: { events: [{ type: 'knock' }] } });
+    expect(readGuidePulls()?.pulls.at(-1)).toMatchObject({ throttle: 70, clean: false, knock: true });
+  });
+});
+
+describe('a build its injectors cannot feed', () => {
+  const set = (st, field, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value });
+  const guide = (st) => {
+    const made = safeBaseMap(st);
+    return { made, steps: guidedSteps({ build: st.build, tune: st.tune, target: made.action, samples: made.samples, clean: made.clean, parts: made.parts }) };
+  };
+  it('is told to fit bigger ones first, of a size that feeds it', () => {
+    let st = reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById('fa20d')) });
+    st = set(set(st, 'mods', { ...st.build.mods, intercooler: true }), 'blowerId', 'tvs1900');
+    st = set(st, 'blowerRatio', S.starterRatio(st.build, S.tankFuel(st.build)));
+    const { made, steps } = guide(st);
+    expect(made.clean).toBe(false);
+    const now = guideStepNow(steps);
+    expect(now).toMatchObject({ id: 'bigger-injectors', go: 'build:fuel', done: false });
+    const cc = Number(/fit (\d+) cc\/min injectors/.exec(now.text)?.[1]);
+    // The Next bar takes the player to the same part of the bench.
+    expect(nextStep(/** @type {any} */ ({ mode: 'sandbox', attention: [], guide: { n: 1, of: steps.length, title: now.short, go: now.go, checkable: true } }))).toMatchObject({ go: 'build:fuel', label: 'Build bench' });
+
+    const fitted = set(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === cc));
+    const after = guide(fitted);
+    expect(after.made.clean).toBe(true);
+    expect(after.made.parts.map((e) => e.type)).not.toContain('fuel');
+    expect(after.steps.map((s) => s.id)).not.toContain('bigger-injectors');
+    expect(guideStepNow(after.steps).id).toBe('injectors');
+  }, 300_000);
 });

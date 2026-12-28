@@ -7,17 +7,22 @@ import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, K
 import { changedParts, isOwnEngine, offersBaseMap, originPreset } from './baseMap.js';
 import { boostSteps, unsafeEntry } from './safeBaseMap.js';
 
+/** Where a signature holds the engine itself, and the boost target. */
+const SIG_ENGINE = 0;
+const SIG_BOOST = 3;
+
 /** Where the choice is kept: `{ sig, choice }`. */
 export const TUNE_START_KEY = 'ecu-lab-tune-start-1';
 
 /**
  * What the build is, as far as a base map cares: the engine, its induction, fuel and bolt-ons.
- * A new signature is a new build, and the start is offered again.
+ * A new signature is a new build, and its base map is worked out afresh.
  * @param {import('./initialState.js').StoreState['build']} build
  * @returns {string}
  */
 export function buildSignature(build) {
   const { engineConfig, mods, turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx } = build;
+  // The engine and the boost target sit where SIG_ENGINE and SIG_BOOST say.
   return JSON.stringify([engineConfig, mods, turboOn, turboOn ? boostCurve : null, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx]);
 }
 
@@ -57,6 +62,27 @@ export function clearTuneStart() {
 const subscribe = (/** @type {() => void} */ l) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 /**
+ * The choice that still holds for a build changed since it was made. The guide is followed through
+ * its own changes (its steps and the log ask for boost, injectors, a cooler), so it holds while the
+ * engine is the same one. The other two hold through a new boost target as the one-line bar: a map
+ * proven at another boost is not proven at this one. Any other change is a new build.
+ * @param {{sig: string, choice: string}|null} kept
+ * @param {string} sig
+ * @returns {string|null}
+ */
+function choiceNow(kept, sig) {
+  if (!kept || kept.sig === sig) return kept?.choice ?? null;
+  try {
+    const was = JSON.parse(kept.sig);
+    const is = JSON.parse(sig);
+    const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+    if (kept.choice === 'guided') return same(was[SIG_ENGINE], is[SIG_ENGINE]) ? 'guided' : null;
+    was[SIG_BOOST] = is[SIG_BOOST];
+    return same(was, is) ? 'advice' : null;
+  } catch { return null; }
+}
+
+/**
  * The way chosen to start this build's tune, or null while it is still to choose. TUNE's card
  * and the Next bar read the same, so they never disagree.
  * @param {string} sig the build's signature
@@ -64,7 +90,7 @@ const subscribe = (/** @type {() => void} */ l) => { listeners.add(l); return ()
  */
 export function useTuneStartChoice(sig) {
   const kept = useSyncExternalStore(subscribe, readTuneStart, readTuneStart);
-  return kept?.sig === sig ? /** @type {any} */ (kept.choice) : null;
+  return /** @type {any} */ (choiceNow(kept, sig));
 }
 
 /**
@@ -73,7 +99,7 @@ export function useTuneStartChoice(sig) {
  * @property {number} n the step's number, from 1
  * @property {number} of how many steps
  * @property {string} title
- * @property {string} go its TUNE page, or `dyno`
+ * @property {string} go its TUNE page, `dyno`, or `build:` and a part
  * @property {boolean} checkable the game checks it (false: a pull, worked from its log)
  * @property {boolean} [finished] every step is done
  * @property {GuideCell[]|null} [cells] the FUEL cells the mixture step still needs
@@ -105,6 +131,7 @@ export function useGuideStep(sig) {
  * @property {number} throttle % it ran at
  * @property {number} psi the boost it was allowed: the target, held to the dyno gear's limit (0 with no turbo)
  * @property {boolean} clean no knock, no lean and no missed mixture in its log
+ * @property {boolean} [knock] it knocked
  */
 /** Where the pulls are kept: `{ sig, pulls }`. */
 const GUIDE_PULLS_KEY = 'ecu-lab-guide-pulls-1';
@@ -115,7 +142,8 @@ const pullListeners = new Set();
 let pullsKept;
 /** @type {GuidePull[]} */
 const NO_PULLS = [];
-const readPulls = () => {
+/** Every pull kept, whichever build it was of. */
+export const readGuidePulls = () => {
   if (pullsKept !== undefined) return pullsKept;
   try { const v = JSON.parse(globalThis.localStorage?.getItem(GUIDE_PULLS_KEY) ?? 'null'); pullsKept = v && Array.isArray(v.pulls) ? v : null; } catch { pullsKept = null; }
   return pullsKept;
@@ -135,9 +163,9 @@ export function askedBoostPsi(build, tune) {
  */
 export function noteGuidePull({ build, tune, loadKpa, result }) {
   const sig = buildSignature(build);
-  const had = readPulls();
+  const had = readGuidePulls();
   const was = had?.sig === sig ? had.pulls : NO_PULLS;
-  const now = { throttle: loadKpa, psi: askedBoostPsi(build, tune), clean: !result.failure && !result.events.some(unsafeEntry) };
+  const now = { throttle: loadKpa, psi: askedBoostPsi(build, tune), clean: !result.failure && !result.events.some(unsafeEntry), knock: result.events.some((e) => e.type === 'knock') };
   pullsKept = { sig, pulls: [...was, now].slice(-GUIDE_PULLS_KEPT) };
   try { globalThis.localStorage?.setItem(GUIDE_PULLS_KEY, JSON.stringify(pullsKept)); } catch { /* private mode: kept for this visit */ }
   for (const l of pullListeners) l();
@@ -145,7 +173,7 @@ export function noteGuidePull({ build, tune, loadKpa, result }) {
 const subscribePulls = (/** @type {() => void} */ l) => { pullListeners.add(l); return () => { pullListeners.delete(l); }; };
 /** The pulls made on this build. @param {string} sig @returns {GuidePull[]} */
 export function useGuidePulls(sig) {
-  const v = useSyncExternalStore(subscribePulls, readPulls, readPulls);
+  const v = useSyncExternalStore(subscribePulls, readGuidePulls, readGuidePulls);
   return v?.sig === sig ? v.pulls : NO_PULLS;
 }
 
@@ -153,6 +181,8 @@ export function useGuidePulls(sig) {
 const PART_THROTTLES = [40, 70];
 const THROTTLE_NEAR_PCT = 10;
 const FULL_THROTTLE_PCT = 95;
+/** The duty injectors are sized to at peak, %: the pull log's own figure (sweep.js, 80 to 85). */
+const SIZED_DUTY_PCT = 85;
 /** How far over a boost step a pull may ask and still be that step, psi. */
 const STEP_NEAR_PSI = 1;
 
@@ -214,7 +244,7 @@ function cellsOver({ mine, want, axes, wantAxes, points, slack }) {
  * @property {string} title
  * @property {string} [short] a few words for the guide's one line
  * @property {string} text what to do, with the targets the game worked out
- * @property {string} go the TUNE page (or `dyno`) it is done on
+ * @property {string} go the TUNE page (or `dyno`, or `build:` and a part) it is done on
  * @property {boolean|null} done null where the game cannot check it
  */
 
@@ -264,10 +294,11 @@ function stretches(cols) {
 
 /**
  * The guided base map's steps for the tables as they stand, against the safe base map's.
- * @param {{build: any, tune: any, target: {ve: number[][], timing: number[][], afr: number[][], layout?: any, mafScalar?: number, ecu?: any}, samples: {rpm: number, map: number, airCharge: number}[], advice?: {overAdvanced?: any[], wrongMix?: any[]}|null, pulls?: GuidePull[]|null}} s
+ * @param {{build: any, tune: any, target: {ve: number[][], timing: number[][], afr: number[][], layout?: any, mafScalar?: number, ecu?: any}, samples: {rpm: number, map: number, airCharge: number}[], advice?: {overAdvanced?: any[], wrongMix?: any[]}|null, pulls?: GuidePull[]|null,
+ *   clean?: boolean, parts?: {type: string, msg: string, fix: string}[]}} s `clean` and `parts` as the safe base map found them
  * @returns {GuideStep[]}
  */
-export function guidedSteps({ build, tune, target, samples, advice = null, pulls = null }) {
+export function guidedSteps({ build, tune, target, samples, advice = null, pulls = null, clean = true, parts = [] }) {
   const at = (table, layout, name, q) => {
     const axes = layoutById(layout)[name];
     return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge }));
@@ -344,6 +375,16 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   const wantRetard = build.nitrous ? getCal(target.ecu, 'nitrous.retardDeg') : null;
   const wantTrim = build.nitrous ? getCal(target.ecu, 'nitrous.fuelTrimPct') : null;
   const boostTarget = build.turboOn ? Math.max(0, ...build.boostCurve) : 0;
+  // Injectors too small for the build: the base map itself runs lean on them, and so would every
+  // full pull the guide goes on to ask for. The size is the log's rule, from the duty it measured.
+  const maxed = clean ? null : parts.find((e) => e.type === 'fuel' && /fit (a )?larger/.test(e.fix));
+  const maxedDuty = maxed && fittedCc && /^Injectors/.test(maxed.msg) ? Number(/up to (\d+)% duty/.exec(maxed.msg)?.[1]) || null : null;
+  const wantCc = maxedDuty ? INJECTOR_OPTS.find((o) => o.cc >= (fittedCc * maxedDuty) / SIZED_DUTY_PCT)?.cc ?? INJECTOR_OPTS[INJECTOR_OPTS.length - 1].cc : null;
+  // The part-throttle pulls still to run clean, and whether knock is what holds the last one.
+  const nearThrottle = (/** @type {number} */ t) => (/** @type {GuidePull} */ p) => Math.abs(p.throttle - t) <= THROTTLE_NEAR_PCT;
+  const partLeft = pulls ? PART_THROTTLES.filter((t) => !pulls.some((p) => p.clean && nearThrottle(t)(p))) : [];
+  const lastPull = pulls?.[pulls.length - 1];
+  const partKnock = !!lastPull?.knock && !lastPull.clean && partLeft.some((t) => nearThrottle(t)(lastPull));
   const airDone = pts.length > 0 && pts.every((q) => Math.abs(mine('ve', q) / theirs('ve', q) - 1) * 100 <= GUIDE_TOLERANCE.vePct);
   // The build's whole boost, clean at full throttle: the last step, and proof of the first pull too.
   const provenAtTop = !!pulls?.some((p) => p.clean && p.throttle >= FULL_THROTTLE_PCT && steps.length > 0 && p.psi >= steps[steps.length - 1] - STEP_NEAR_PSI / 2);
@@ -353,7 +394,14 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   return [
     ...(build.turboOn && boostTarget <= 0 ? [{
       id: 'boost-target', title: 'Give the turbo a boost target', short: 'Boost target', go: 'boost',
-      text: 'The turbo is set to make 0 psi of boost, so it only gets in the way of the exhaust: the engine makes less power than it did without it. On TUNE → BOOST, set the Boost target curve; 6–8 psi is a common first step on pump fuel. A new boost is a new build, so the way into the tune is offered again for it.',
+      text: 'The turbo is set to make 0 psi of boost, so it only gets in the way of the exhaust: the engine makes less power than it did without it. On TUNE → BOOST, set the Boost target curve; 6–8 psi is a common first step on pump fuel.',
+      done: false,
+    }] : []),
+    ...(maxed && (wantCc == null || wantCc > (fittedCc ?? 0)) ? [{
+      id: 'bigger-injectors', title: 'Fit bigger injectors', short: 'Bigger injectors', go: 'build:fuel',
+      text: wantCc
+        ? `On BUILD → FUEL SYSTEM, fit ${wantCc} cc/min injectors. Injectors are the nozzles that spray the fuel. The ones on the engine now (${fittedCc} cc/min) are too small for this build: near the top of the revs they are open as long as they can be and still do not spray enough, so the engine runs lean (too little fuel), which is how pistons melt. No table can fix that. ${wantCc} leaves room to spare: a tuner sizes them to be open no more than about ${SIZED_DUTY_PCT}% of the time at full power.`
+        : `${maxed.msg}. ${maxed.fix} The engine runs lean (too little fuel) on them, and no table can fix that.`,
       done: false,
     }] : []),
     ...(injStep ? [{
@@ -434,11 +482,12 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
       done: advice ? full.length > 0 && !hotCells.length : full.length > 0 && full.every((q) => mine('timing', q) <= theirs('timing', q) + GUIDE_TOLERANCE.spark) && !hotCells.length,
     },
     {
-      id: 'air', title: 'Get the fuel right at part throttle', short: 'Part-throttle fuel', go: 'airflow',
-      text: `Now check the fuel against what really happens. On the dyno, run a pull at 40% throttle, then on AIRFLOW press Correct VE from logs. VE (volumetric efficiency) is how full of air each cylinder gets; the computer works out the fuel from it, and the pull's oxygen-sensor log shows where it is off. Repeat until the correction stays small, then do the same at 70% throttle.${steps.length ? ` Keep the boost at ${steps[0]} psi for now: on TUNE → BOOST, under Boost limit by gear, set 4th (the gear the dyno pulls in) to ${steps[0]}. The Boost target curve above it stays as it is: the limit holds the boost under it until you raise it.` : ''} Tuners get the fuel right at light load before going to full throttle, because a lean full-throttle run is what damages an engine.`,
+      id: 'air', title: 'Get the fuel right at part throttle', short: 'Part-throttle fuel', go: partKnock ? 'spark' : 'airflow',
+      text: `Now check the fuel against what really happens. On the dyno, run a pull at 40% throttle, then on AIRFLOW press Correct VE from logs. VE (volumetric efficiency) is how full of air each cylinder gets; the computer works out the fuel from it, and the pull's oxygen-sensor log shows where it is off. Pull again and repeat until that pull's log is clean: no lean, no missed mixture and no knock. Then do the same at 70% throttle. If a pull knocks, set the SPARK cells its log names to the timing it gives; the marks on SPARK are for full throttle, so those cells may not be marked.${steps.length ? ` Keep the boost at ${steps[0]} psi for now: on TUNE → BOOST, under Boost limit by gear, set 4th (the gear the dyno pulls in) to ${steps[0]}. The Boost target curve above it stays as it is: the limit holds the boost under it until you raise it.` : ''} Tuners get the fuel right at light load before going to full throttle, because a lean full-throttle run is what damages an engine.`,
       // Logged, not guessed: the table being near the base map's says nothing about what the
       // oxygen sensor read. Without the pulls (a caller that keeps none) the table is all there is.
-      done: pulls ? PART_THROTTLES.every((t) => pulls.some((p) => p.clean && Math.abs(p.throttle - t) <= THROTTLE_NEAR_PCT)) : airDone,
+      done: pulls ? !partLeft.length : airDone,
+      ...(partKnock ? { brief: `The last pull, at ${lastPull?.throttle}% throttle, knocked. On SPARK, set the cells its log names to the timing it gives (the marks there are for full throttle, so they may not be marked), then pull again at ${lastPull?.throttle}%.` } : {}),
     },
     {
       id: 'pull', title: steps.length ? `First full-throttle pull at ${steps[0]} psi` : 'First full-throttle pull', short: 'First full pull', go: 'dyno',
