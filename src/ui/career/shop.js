@@ -244,7 +244,8 @@ export function board(c) {
 }
 
 /**
- * The customer hands over the keys: their car goes on a lift.
+ * The customer hands over the keys: their car goes on a lift. Nothing changes for a car already on
+ * one, or a customer the shop cannot serve.
  *
  * @param {Career} c
  * @param {string} jobId
@@ -252,7 +253,7 @@ export function board(c) {
  */
 export function accept(c, jobId) {
   const job = jobById(jobId);
-  if (!job || blockers(c, job).length) return c;
+  if (!job || blockers(c, job).length || c.lifts.some((l) => l.jobId === jobId)) return c;
   const s = customerCar(job.car);
   return { ...c, lifts: [...c.lifts, { jobId, car: { build: s.build, tune: s.tune }, day: c.day }], working: jobId };
 }

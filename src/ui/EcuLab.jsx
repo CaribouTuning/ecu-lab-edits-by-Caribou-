@@ -56,11 +56,11 @@ import { useUnits } from './units.js';
 import { StartScreen } from './screens/StartScreen.jsx';
 import { TutorialScreen } from './screens/TutorialScreen.jsx';
 import { warm } from './sim/warm.js';
-import { StoreProvider, useBuild, useCareer, useChallenges, useHistory, useSandboxStash, useSession, useTune } from './state/StoreProvider.jsx';
+import { StoreProvider, useBuild, useCareer, useChallenges, useHistory, useSandboxStash, useSession, useStoreNow, useTune } from './state/StoreProvider.jsx';
 import { PullTraceContext } from './components/surface/TableSurface.jsx';
 import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
-import { ACTIONS } from './state/reducer.js';
+import { ACTIONS, benchOf } from './state/reducer.js';
 import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
 import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
 import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
@@ -316,6 +316,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const jobOnBay = inCareer && career.working ? jobById(career.working) : null;
   const buildOpen = !!jobOnBay?.build;
   const sandboxStash = useSandboxStash();
+  const storeNow = useStoreNow();
   // One `route.section` serves all four tabs, narrowed per tab so every call site below
   // keeps reading the name it always read — and so a later task can move a tab's markup
   // into a screen file without renaming anything. The narrowing is not decorative:
@@ -773,12 +774,22 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // A pull asked for before this engine's breathing is solved waits for the simulator worker
   // to solve it (sim/warm.js), the button already showing the sweep, rather than solving it
   // here and holding the page: the same numbers either way.
+  // An answer that comes once another car is on the bench is dropped (reducer.js `benchOf`): a
+  // SANDBOX pull was once banked as the customer's car's.
+  const pullAsked = useRef(0);
   const doRun = () => {
     if (engineMissing || blown) return;
+    pullAsked.current += 1;
+    const asked = pullAsked.current;
+    const bench = benchOf(storeNow());
     const ready = warm('advice', adviceInputs);
     if (!ready) { runNow(); return; }
     dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'running', value: true });
-    ready.then(runNow);
+    ready.then(() => {
+      if (benchOf(storeNow()) === bench) runNow();
+      // Dropped: RUN is free again, unless a newer pull has it.
+      else if (asked === pullAsked.current) setSession('running', false);
+    });
   };
   const runNow = () => {
     // No engine chosen: there is nothing to pull, and the placeholder figures behind the gate are nobody's.
@@ -820,7 +831,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     const nextPulls = pullCount + 1;
     const at = Date.now();
     dispatch({
-      type: ACTIONS.BANK_PULL, result: r, pullScore: pull,
+      type: ACTIONS.BANK_PULL, bench: benchOf({ session, career }), result: r, pullScore: pull,
       scores: { tuning: ts, engineer: es, signature: buildSignature },
       // `id` pairs the clock with the career ordinal so two records can never collide,
       // and `at`/`id` are read HERE because the reducer must call no clock of its own.
@@ -851,6 +862,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // Every value below is derived from the interval's OWN clock, never from a read of
     // `revealCount` or `dynoRpm`, so there is no stale-closure hazard in carrying them
     // on the actions.
+    if (revealTimer.current) clearInterval(revealTimer.current);
     revealTimer.current = setInterval(() => {
       const el = Date.now() - t0;
       if (el < SETTLE_MS) {

@@ -5,10 +5,10 @@ import { Check, ChevronDown, ChevronRight, Circle, Gauge, ListChecks, Wrench, X 
 
 import { Button } from '../primitives/Button.jsx';
 import { warm } from '../sim/warm.js';
-import { ACTIONS } from '../state/reducer.js';
+import { ACTIONS, benchOf } from '../state/reducer.js';
 import { safeBaseMap, turboWithoutBoost } from '../state/safeBaseMap.js';
 import { buildChanges, buildSignature, guideStepNow, guidedSteps, offersTuneStart, publishGuideStep, useGuidePulls, useTuneStartChoice, writeTuneStart } from '../state/tuneStart.js';
-import { useBuild, useSession, useTune } from '../state/StoreProvider.jsx';
+import { useBuild, useSession, useStoreNow, useTune } from '../state/StoreProvider.jsx';
 import styles from './TuneStart.module.css';
 
 /** The safe base map for each build already worked out this visit: it takes a few pulls. */
@@ -26,6 +26,7 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
   const [build, dispatch] = useBuild();
   const [tune] = useTune();
   const [session] = useSession();
+  const storeNow = useStoreNow();
   const sig = buildSignature(build);
   const [busy, setBusy] = React.useState(false);
   const [made, setMade] = React.useState(() => MADE.get(sig) ?? null);
@@ -36,11 +37,15 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
   const testMode = /** @type {any} */ (import.meta).env?.MODE === 'test';
   const shown = offered && (force || !testMode);
 
-  /** Work the map out (a few pulls), letting the screen say so first. */
+  /**
+   * Work the map out (a few pulls), letting the screen say so first. A map for a build changed
+   * meanwhile, or asked for on a car no longer on the bench, is not this one's: dropped.
+   */
   const make = (then) => {
     const have = MADE.get(sig);
     if (have) { then(have); return; }
     setBusy(true);
+    const bench = benchOf(storeNow());
     // The checking pulls' breathing is solved off the drawing thread first (sim/warm.js), so
     // the screen keeps moving; then the same sums here read it back at once.
     // What a pull is solved from, and nothing else (a worker message must clone): as EcuLab's warmStateRef.
@@ -50,11 +55,13 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
       session: { env: session.env, faults: session.faults, liveAux: session.liveAux, loadKpa: 100, mode: session.mode },
     };
     const finish = () => {
+      setBusy(false);
+      const s = storeNow();
+      if (benchOf(s) !== bench || buildSignature(s.build) !== sig) return;
       const m = safeBaseMap(state);
       MADE.set(sig, m);
       setMade(m);
-      setBusy(false);
-      then(m);
+      then(m, bench);
     };
     const ready = warm('safemap', { state });
     if (ready) ready.then(finish); else setTimeout(finish, 30);
@@ -65,6 +72,7 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
 
   if (!shown) return null;
   const choose = (c) => writeTuneStart(sig, c);
+  const loadIt = (m, bench = undefined) => { dispatch(/** @type {any} */ ({ ...m.action, bench })); choose('base'); };
 
   // A choice made: the base map's result, or the guide's steps, until the player closes them.
   if (choice === 'base' && made) return <BaseMapResult made={made} onClose={() => choose('advice')} />;
@@ -79,7 +87,7 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
     return (
       <div className={styles.again} data-testid="tune-start-again">
         <span>Start the tune:</span>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => make((m) => { dispatch(/** @type {any} */ (m.action)); choose('base'); })}>Load a safe base map</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => make(loadIt)}>Load a safe base map</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose('guided')}>Open the guide</Button>
         {busy && <span role="status">Checking it on the dyno…</span>}
       </div>
@@ -90,7 +98,7 @@ export function TuneStart({ onGo, force = false, advice = null, page = null }) {
     {
       id: 'base', Icon: Gauge, name: 'Load a safe base map',
       text: 'The game makes one for these parts and proves it on the dyno: safe, with power left for you to find.',
-      onPick: () => make((m) => { dispatch(/** @type {any} */ (m.action)); choose('base'); }),
+      onPick: () => make(loadIt),
     },
     { id: 'guided', Icon: ListChecks, name: 'Build it with the guide', text: 'The game walks you through making a safe base map; you set the cells, and each step is checked.', onPick: () => choose('guided') },
     { id: 'advice', Icon: Wrench, name: 'Tune it yourself', text: 'Keep your tables. The pull log and the cell advisor tell you what is wrong; the rest is up to you.', onPick: () => choose('advice') },

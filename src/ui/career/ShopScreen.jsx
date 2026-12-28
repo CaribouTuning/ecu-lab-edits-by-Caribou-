@@ -9,7 +9,7 @@ import { warm } from '../sim/warm.js';
 import { repTier } from './catalog.js';
 import { isMaster } from './story.js';
 import { jobById } from './jobs.js';
-import { accept, blockers, board } from './shop.js';
+import { blockers, board } from './shop.js';
 import { LessonDialog, ShopPanel, money } from './ShopPanels.jsx';
 import styles from './ShopScreen.module.css';
 
@@ -46,8 +46,8 @@ export function CareerOffice({ onWork }) {
 
   const takeJob = (id) => {
     const go = () => {
-      setTaking(null);
-      update(accept(career, id));
+      setTaking((now) => (now === id ? null : now));
+      dispatch({ type: ACTIONS.ACCEPT_JOB, id });
       setTab('today');
     };
     const ready = presetOf(id) ? warm('preset', { id: presetOf(id) }) : null;
