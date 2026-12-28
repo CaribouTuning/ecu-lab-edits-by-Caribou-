@@ -20,7 +20,7 @@ import { advice, pull } from './guidedPlayer.js';
 const set = (st, field, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value });
 
 /** The engine with its turbo, the injector flow typed in and the MAF scaled: marks come next. */
-function turboVq37({ comp, turbine, count = 1, curve, cc, intercooler = true }) {
+function turboVq37({ comp, turbine, count = 1, curve, cc = 0, intercooler = true }) {
   let st = reducer(makeInitialState({ blank: true }), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById('vq37vhr')) });
   for (const [field, value] of Object.entries({
     turboOn: true, compressorIdx: comp, turbineIdx: turbine, turbineCount: count, boostCurve: curve, octaneIdx: 1,
@@ -84,7 +84,7 @@ describe('a turbo VQ37VHR tuned by TUNE\'s marks alone', { timeout: 120000 }, ()
 
   it('the safe base map leaves no idle-column cell marked for the boost row above it', () => {
     const st = turboVq37({ comp: 1, turbine: 1, curve: [7, 7, 7, 7, 7, 7, 7, 7], intercooler: false });
-    const done = reducer(st, safeBaseMap(structuredClone({ build: st.build, tune: st.tune, session: st.session })).action);
+    const done = reducer(st, safeBaseMap(st).action);
     const a = advice(done, pull(done));
     expect(a.overAdvanced.filter((c) => c.rpm <= S.IDLE_COLUMN_MAX_RPM).map((c) => `${c.map} kPa ${c.rpm} RPM: ${c.current} to ${c.suggested}`)).toEqual([]);
   });

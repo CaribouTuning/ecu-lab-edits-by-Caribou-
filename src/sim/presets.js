@@ -936,6 +936,11 @@ export const ENGINE_PRESETS = [
     },
     engine: {
       boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      // FITTED, not measured. Its cast ring lands are the known weak point: tuners put the stock
+      // short block at about 350 whp (Flatirons Tuning) to 400-450 (DSPORT). 95 bar is what this
+      // model reads at 350-360 whp on E85; the stock tune peaks at 66. A modern turbo engine's
+      // 130 never warned, at any power.
+      peakPressureLimitBar: 95,
       configuration: 'H4',
       // 99.5 x 79 mm, 8.2:1, sequential port injection (Subaru).
       bore: 99.5, stroke: 79,
