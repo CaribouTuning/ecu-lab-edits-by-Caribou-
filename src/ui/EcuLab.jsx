@@ -78,7 +78,7 @@ import { LiveBars, LivePhysics, VeCurve } from './desk/BenchScreens.jsx';
 import { TableSurface } from './components/surface/TableSurface.jsx';
 import { eventBands } from './components/eventBands.js';
 import { problemsOf } from './components/fixOrder.js';
-import { tuneAttention } from './components/fixLinks.js';
+import { firstFix, tuneAttention } from './components/fixLinks.js';
 import { isApplePlatform, pageCommands, sectionAvailable } from './commands.js';
 import { CommandPalette } from './components/CommandPalette.jsx';
 import { EngineScreen } from './screens/build/EngineScreen.jsx';
@@ -1909,6 +1909,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     peakHp: result?.peakHp,
     units: U.system,
     attention: attentionList,
+    fix: !inCareer && result && !scoresStale && !running ? firstFix(result.events) : null,
     working: inCareer && !!career.working,
     short: jobShort,
     throttle: loadKpa,
@@ -1924,6 +1925,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // Already where the step happens: it is only said, with nothing to press.
   const stepHere = appView === 'app' && (
     step.go === 'build' ? tab === 'build'
+      : step.go.startsWith('build:') ? tab === 'build' && buildSection === step.go.slice(6)
       : step.go === 'live' ? tab === 'live'
         : step.go === 'dyno' ? tab === 'dyno'
           : step.go.startsWith('tune:') ? tab === 'tune' && (step.id === 'start-tune' || tuneView === step.go.slice(5)) : false
@@ -1931,6 +1933,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const goStep = () => {
     const g = step.go;
     if (g === 'build') changeTab('build');
+    else if (g.startsWith('build:')) goSection('build', g.slice(6));
     else if (g === 'live') { setStandScreen('bars'); goTab('live'); }
     else if (g === 'dyno') goTab('dyno');
     else if (g === 'board') changeTab('shop');

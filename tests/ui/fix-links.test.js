@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { fixLinks, tuneAttention } from '../../src/ui/components/fixLinks.js';
+import { firstFix, fixLinks, tuneAttention } from '../../src/ui/components/fixLinks.js';
 import { ROUTES } from '../../src/ui/routing.js';
 import { makeEngine } from '../ecuHarness.js';
 import { seedRandomPerTest } from '../seededRandom.js';
@@ -97,5 +97,14 @@ describe('fixLinks', () => {
       { type: 'maf', rpmStart: 1500, rpmEnd: 7500, fix: 'On TUNE → SENSORS, raise the MAF scalar.' },
     ]);
     expect(Object.keys(counts)[0]).toBe('sensors');
+  });
+
+  it('finds the first screen the log names, a part or a table', () => {
+    const knock = { type: 'knock', rpmStart: 3000, rpmEnd: 5000, fix: 'Fit an intercooler on BUILD → INDUCTION, or lower the boost on TUNE → BOOST.' };
+    expect(firstFix([knock])).toMatchObject({ tab: 'build', section: 'induction' });
+    // In the log's order, not the simulator's: the air meter is set up before the knock is worked.
+    expect(firstFix([knock, { type: 'maf', rpmStart: 1500, rpmEnd: 7500, fix: 'On TUNE → SENSORS, raise the MAF scalar.' }])).toMatchObject({ tab: 'tune', section: 'sensors' });
+    expect(firstFix([{ type: 'cam', fix: undefined }])).toBeNull();
+    expect(firstFix([])).toBeNull();
   });
 });

@@ -28,6 +28,22 @@ describe('SANDBOX, step by step', () => {
     expect(sandbox({ heard: true, pulled: true, fresh: true, peakHp: 251.4, units: 'metric' }).text).toMatch(/187 kW/);
   });
 
+  it('goes to the part the log names first, not to a table it mentions after it', () => {
+    const f = { heard: true, pulled: true, fresh: true, peakHp: 309 };
+    const cooler = { tab: 'build', section: 'induction', label: 'BUILD › INDUCTION' };
+    // "Fit an intercooler ..., or lower the boost": the bar once said "fix it in TUNE", on Boost.
+    const boost = [{ page: 'boost', label: 'Boost', count: 1 }];
+    expect(sandbox({ ...f, attention: boost, fix: cooler })).toMatchObject({ id: 'fix', go: 'build:induction', label: 'Build bench' });
+    expect(sandbox({ ...f, attention: boost, fix: cooler }).text).toMatch(/BUILD › INDUCTION/);
+    // Named by nothing in TUNE, it is still not "a clean pull".
+    expect(sandbox({ ...f, fix: cooler })).toMatchObject({ go: 'build:induction' });
+    expect(sandbox({ ...f, attention: fault, fix: { tab: 'tune', section: 'spark', label: 'TUNE › SPARK' } }).go).toBe('tune:spark');
+    // A part that only holds the power back does not stop the guide, and the pull is not called clean.
+    const g = { n: 7, of: 7, title: 'Raise the boost', go: 'boost', checkable: false };
+    expect(sandbox({ ...f, guide: g, fix: cooler })).toMatchObject({ id: 'guide', go: 'tune:boost' });
+    expect(sandbox({ ...f, guide: g, fix: cooler }).text).not.toMatch(/clean/);
+  });
+
   it('keeps naming the guide\'s step through its pulls, never seeming to drop it', () => {
     // From a play test: "step 4 of 7: Safe timing", then "Start it on the stand", then "a clean
     // pull: build more", with the boost steps still to do.
@@ -88,6 +104,7 @@ describe('CAREER, step by step', () => {
 describe('the shop floor marker for a step', () => {
   it('is the place the step happens', () => {
     expect(spotOf('build')).toBe('build');
+    expect(spotOf('build:fuel')).toBe('build');
     expect(spotOf('live')).toBe('stand');
     expect(spotOf('dyno')).toBe('dyno');
     expect(spotOf('ticket')).toBe('dyno');

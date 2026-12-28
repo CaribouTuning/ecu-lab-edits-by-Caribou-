@@ -3,11 +3,11 @@
 import { unitsFor } from './units.js';
 
 /**
- * Where a step sends the player: build the build bench's computer live the run stand's
+ * Where a step sends the player: build the build bench's computer build:PART that part on it live the run stand's
  * computer dyno the dyno tune:PAGE that page of the laptop's Tune app board the Jobs app (the
  * shop's customers and books) messages Pops's messages, on the laptop ticket the job ticket,
  * open, where the car is handed back
- * @typedef {'build'|'live'|'dyno'|'board'|'messages'|'ticket'|`tune:${string}`} Go
+ * @typedef {'build'|`build:${string}`|'live'|'dyno'|'board'|'messages'|'ticket'|`tune:${string}`} Go
  */
 
 /**
@@ -25,6 +25,8 @@ import { unitsFor } from './units.js';
  * @property {import('./units.js').UnitSystem} [units] the units on screen, for the step's text
  * @property {{page: string, label: string, count: number}[]} attention the pages the fresh
  *   pull's log points at, in the log's order (its first cause first)
+ * @property {{tab: string, section: string, label: string}|null} [fix] SANDBOX: the first screen that
+ *   log names, a table or a part (components/fixLinks.js firstFix)
  * @property {boolean} [working] CAREER: a car is on the bay
  * @property {number} [unread] CAREER: Pops's unread messages
  * @property {boolean} [newShop] CAREER: no job finished yet, so Pops's first messages are how
@@ -92,7 +94,7 @@ export function nextStep(f) {
   // Following the guide: its step is the step, until it reaches the pulls the log then leads.
   if (f.guide?.checkable && !f.guide.finished) {
     const g = f.guide;
-    return { id: 'guide', text: `Base map guide, step ${g.n} of ${g.of}: ${g.title}.`, label: g.go === 'dyno' ? 'Dyno' : g.go.startsWith('build') ? 'Build bench' : 'Open it', go: g.go === 'dyno' ? 'dyno' : g.go.startsWith('build') ? 'build' : `tune:${g.go}` };
+    return { id: 'guide', text: `Base map guide, step ${g.n} of ${g.of}: ${g.title}.`, label: g.go === 'dyno' ? 'Dyno' : g.go.startsWith('build') ? 'Build bench' : 'Open it', go: g.go === 'dyno' ? 'dyno' : g.go.startsWith('build') ? /** @type {Go} */ (g.go) : `tune:${g.go}` };
   }
   // Past the steps the game checks, the guide's pulls go on: the bar keeps naming its step, so it
   // never seems to have dropped the guide (it once jumped from "step 4 of 7" to "Start it on the
@@ -104,11 +106,16 @@ export function nextStep(f) {
   if (f.noBoost) return { id: 'boost', text: 'The turbo has no boost target, so it only restricts the exhaust. Set one on TUNE → BOOST.', label: 'Boost target', go: 'tune:boost' };
   if (!f.heard && !f.fresh && !f.atDyno) return { id: 'hear', text: `${inGuide}${g ? 'First start' : 'Start'} it on the stand and listen to it.`, label: 'Run it', go: 'live' };
   if (!f.fresh) return { id: 'pull', text: `${inGuide}${!f.pulled ? 'Put it on the dyno and run a pull.' : f.changed === false ? 'Run the pull again to bring its curves and log back up.' : 'It has changed since the last pull. Pull it again to see what that did.'}`, label: 'Dyno', go: 'dyno' };
+  // A part is the log's first fix: said as such, not as whatever table it mentions after it. A part
+  // that only holds the power back does not stand in the way of the guide's next step.
+  if (f.fix?.tab === 'build' && (f.attention.length || !g)) {
+    return { id: 'fix', text: `The pull log's first fix is a part, on ${f.fix.label}. Read it, then change it on the build bench.`, label: 'Build bench', go: `build:${f.fix.section}` };
+  }
   if (f.attention.length) return fixStep(f.attention[0]);
   // A clean pull with a guide step still open after it (its boost steps, the last one too): that
   // step, on its page.
   if (g) {
-    return { id: 'guide', text: `A clean pull${f.peakHp ? `, ${unitsFor(f.units ?? 'imperial').fmtWheel(f.peakHp)}` : ''}. ${inGuide.trim()}`, label: g.go === 'dyno' ? 'Dyno' : 'Open it', go: g.go === 'dyno' ? 'dyno' : `tune:${g.go}` };
+    return { id: 'guide', text: f.fix ? inGuide.trim() : `A clean pull${f.peakHp ? `, ${unitsFor(f.units ?? 'imperial').fmtWheel(f.peakHp)}` : ''}. ${inGuide.trim()}`, label: g.go === 'dyno' ? 'Dyno' : 'Open it', go: g.go === 'dyno' ? 'dyno' : `tune:${g.go}` };
   }
   return {
     id: 'more',
@@ -138,7 +145,7 @@ function fixStep(a) {
  * @returns {'build'|'stand'|'dyno'|'laptop'}
  */
 export function spotOf(go) {
-  if (go === 'build') return 'build';
+  if (go.startsWith('build')) return 'build';
   if (go === 'live') return 'stand';
   if (go === 'dyno' || go === 'ticket') return 'dyno';
   return 'laptop';
