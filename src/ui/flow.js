@@ -93,7 +93,7 @@ export function nextStep(f) {
   if (f.engineMissing) return { id: 'choose', text: 'No engine yet. Choose one on the build bench, or build your own.', label: 'Build bench', go: 'build' };
   if (f.startTune && !f.fresh) return { id: 'start-tune', text: 'New build: start its tune. Load a safe base map, build it with the guide, or tune it yourself.', label: 'Start the tune', go: 'tune:airflow' };
   // A part changed mid-guide: its steps for the new build are worked out when TUNE opens.
-  if (f.guideWaits && !f.fresh) return { id: 'start-tune', text: 'The build has changed, so the base map guide has new steps for it. Go on with them in TUNE before you run it.', label: 'Open the guide', go: 'tune:airflow' };
+  if (f.guideWaits && !f.fresh) return { id: 'start-tune', text: 'The base map guide works out its steps for this build on TUNE. Go on with them there before you run it.', label: 'Open the guide', go: 'tune:airflow' };
   // Following the guide: its step is the step, until it reaches the pulls the log then leads.
   if (f.guide?.checkable && !f.guide.finished) {
     const g = f.guide;
