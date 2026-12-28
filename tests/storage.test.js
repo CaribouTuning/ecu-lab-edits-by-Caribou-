@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { clearCareer, loadCareer, saveCareer, storageBackend } from '../src/storage.js';
+import { clearCareer, loadCareer, loadShop, saveCareer, saveShop, storageBackend } from '../src/storage.js';
 
 afterEach(async () => {
   await clearCareer();
@@ -65,6 +65,18 @@ describe('storage adapter', () => {
     expect(storageBackend()).toBe('memory');
   });
 
+  it('still reads what is saved when the storage is full, and says a save failed', async () => {
+    const store = new Map([['shop', '{"money":77777}']]);
+    vi.stubGlobal('localStorage', {
+      get length() { return store.size; },
+      getItem: (k) => store.get(k) ?? null,
+      setItem: () => { throw new Error('QuotaExceededError'); },
+      removeItem: (k) => store.delete(k),
+    });
+    expect(await loadShop()).toEqual({ money: 77777 });
+    expect(await saveShop({ money: 1 })).toBe(false);
+  });
+
   it('prefers the artifact host when it is present', async () => {
     const bag = new Map();
     vi.stubGlobal('window', {
@@ -116,6 +128,11 @@ describe('run log persistence', () => {
   it('rejects a non-array runs value rather than trusting it', async () => {
     await saveCareer({ best: 1, total: 1, pulls: 1, runs: /** @type {any} */ ('not an array') });
     expect((await loadCareer()).runs).toEqual([]);
+  });
+
+  it('drops a run that is not one', async () => {
+    await saveCareer({ best: 1, total: 1, pulls: 1, runs: /** @type {any} */ ([null, 'x', { id: 'a' }]) });
+    expect((await loadCareer()).runs).toEqual([{ id: 'a' }]);
   });
 
   it('rejects a non-string pin rather than trusting it', async () => {

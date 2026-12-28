@@ -17,7 +17,7 @@
  * state it already holds.
  */
 
-import { applyWear, clone2D, DEFAULT_AFR, DEFAULT_TIMING, ECU_META, stockModsOf, layoutById, liveStep, makeLiveState, presetById, setCal, upgradeEcuCalibration } from '../../sim/index.js';
+import { applyWear, clone2D, DEFAULT_AFR, DEFAULT_TIMING, ECU_META, stockModsOf, layoutById, liveStep, makeLiveState, presetById, setCal } from '../../sim/index.js';
 
 import {
   HISTORY_LIMIT, RESTORE_ALL, RESTORE_CALIBRATION, restore, snapshot, snapshotsTuneField,
@@ -25,6 +25,7 @@ import {
 import { makeInitialState, stockEcuParts } from './initialState.js';
 import { engineOutgrowsTables, extendAxes } from './layoutSwitch.js';
 import { pushRun, RUN_LIMIT } from './runLog.js';
+import { openSandboxSave } from './savedBench.js';
 
 /** @typedef {import('./initialState.js').StoreState} StoreState */
 /** @typedef {import('./initialState.js').BuildState} BuildState */
@@ -920,15 +921,10 @@ function baseReducer(state, action) {
       };
 
     case ACTIONS.RESTORE_SANDBOX: {
-      // SANDBOX's saved engine and tables, read at launch. Laid over this build's defaults
-      // so a save from before a field existed still opens; never over an engine the player
-      // has already put on the bench this session (the read is async).
-      // The placeholder's: its engine is always the save's own (makeInitialState).
-      const fresh = makeInitialState({ blank: true });
-      // A saved calibration is brought up to this build's settings (upgradeEcuCalibration).
-      const tune = { ...fresh.tune, ...action.tune, selection: null };
-      if (tune.ecu) tune.ecu = upgradeEcuCalibration(tune.ecu);
-      const saved = { build: { ...fresh.build, engineReady: true, ...action.build }, tune };
+      // SANDBOX's saved engine and tables, read at launch. Never over an engine the player has
+      // already put on the bench this session (the read is async), and never a damaged one.
+      const saved = openSandboxSave(action);
+      if (!saved) return state;
       // `action.session`: the challenge that was running, with its car's conditions.
       if (state.session.mode === 'career') {
         const stashed = state.stash?.sandbox;

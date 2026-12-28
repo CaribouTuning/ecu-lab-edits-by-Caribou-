@@ -28,7 +28,7 @@ import {
 } from './audio/engineAudio.js';
 import { T } from './theme.js';
 import { BUILD_VERSION } from '../version.js';
-import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop } from '../storage.js';
+import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop, setSandboxAside } from '../storage.js';
 import { StatusStrip } from './AppShell.jsx';
 import { saveSoon } from './state/saveSoon.js';
 import deskApps from './desk/Apps.module.css';
@@ -61,6 +61,7 @@ import { PullTraceContext } from './components/surface/TableSurface.jsx';
 import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
 import { ACTIONS, benchOf } from './state/reducer.js';
+import { openSandboxSave } from './state/savedBench.js';
 import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
 import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
 import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
@@ -106,11 +107,12 @@ import { ScoreScreen } from './screens/dyno/ScoreScreen.jsx';
 const MODE_KEY = 'ecu-lab-mode';
 const lastMode = () => { try { return window.sessionStorage.getItem(MODE_KEY); } catch { return null; } };
 
-/** The career's save, or a new shop. A save this build cannot read is set aside, not written over. */
+/** The career's save, or a new shop. A save this build cannot read, or not all of, is copied aside, not written over. */
 async function openCareer() {
   const saved = await loadShop();
-  if (saved && !canReadCareer(saved)) backupShop(saved);
-  return reviveCareer(saved);
+  const shop = reviveCareer(saved);
+  if (saved && (!canReadCareer(saved) || shop.lifts.length < (/** @type {any} */ (saved).lifts?.length ?? 0))) backupShop(saved);
+  return shop;
 }
 
 /** The tabs that need an engine; the laptop's reading apps do not. */
@@ -1008,7 +1010,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     (async () => {
       const s = await loadSandbox();
       if (cancelled) return;
-      if (s) {
+      if (s && !openSandboxSave(s)) await setSandboxAside();
+      else if (s) {
         // A challenge that was running goes on, in its own conditions (a mile up, its fuel).
         const c = s.challenge ? challengeById(s.challenge) : undefined;
         const its = c && customerCar(c.car, 'sandbox').session;
