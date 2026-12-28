@@ -31,6 +31,8 @@ const REPORT = Object.freeze({
   FALSE_KNOCK_DEG: 0.5,
   /** Knock left running because the sensor could not hear it, degrees. */
   UNHEARD_KNOCK_DEG: 0.3,
+  /** Spark GM's learned blend took out of the table, degrees. */
+  LEARN_DEG: 0.5,
   /** Share of firing events that did not light, percent. */
   MISFIRE_PCT: 5,
   /** Gap between what the wideband reads and the true mixture, lambda. */
@@ -288,6 +290,23 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         : hiddenKnock(run),
     });
   });
+
+  // GM's low-octane blend: the spark came out of the table before knock control saw it, so a
+  // log that knocks nowhere can still run less timing than the player typed. A note, not a
+  // fault: whatever knocked has an entry of its own.
+  const learnt = points.filter((p) => (p.learnDeg ?? 0) >= REPORT.LEARN_DEG);
+  if (learnt.length) {
+    const worst = learnt.reduce((a, b) => (b.learnDeg > a.learnDeg ? b : a));
+    const moved = points.some((p, i) => i > 0 && p.knockLearn > points[i - 1].knockLearn);
+    events.push({
+      type: 'knocklearn', severity: 1, impact: 0, note: true, ...span(learnt),
+      msg: `Knock learn took up to ${worst.learnDeg.toFixed(1)}° out of your spark table across ${label(learnt)}`,
+      cause: `This ECU runs a blend of two spark tables, and it had learned ${Math.round(worst.knockLearn)}% of the way to the low-octane one at ${worst.rpm} RPM. ${moved ? 'Knock in this pull pushed it further that way.' : 'It learned that from knock before this pull, and it comes back slowly.'}`,
+      fix: moved
+        ? 'Fix the knock first: follow the knock entry in this log. Then on TUNE → SPARK press Reset knock learn, and pull again to see your own table run.'
+        : 'If the knock is fixed, press Reset knock learn on TUNE → SPARK and pull again. Do not add timing to make up for it: the ECU gives this back by itself, and the table would then be too far advanced.',
+    });
+  }
 
   groupRuns(points, (p) => has(p, 'duty')).forEach((run) => {
     // Protection fires on the busier of the two banks. Name the kit when it is the bank

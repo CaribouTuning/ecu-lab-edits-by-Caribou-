@@ -159,6 +159,8 @@ import {
  * @property {number} totalScore cumulative score across all pulls this career
  * @property {number} pullCount how many dyno pulls have been logged this career
  * @property {{piston: number, bearing: number, valve: number}} health component wear, percent
+ * @property {number} knockLearn how far a GM computer has learned toward its low-octane spark
+ *   table, 0 to 1 (sim/ecu/knockLearn.js)
  * @property {object|null} histogram the fuel-trim histogram from the last pull
  * @property {object} live the running live-engine model's state
  * @property {number} throttleInput the driver's current throttle input, PERCENT
@@ -349,6 +351,7 @@ export function makeInitialState({ blank = false } = {}) {
       totalScore: 0,
       pullCount: 0,
       health: { piston: 100, bearing: 100, valve: 100 },
+      knockLearn: 0,
       histogram: null,
       live: makeLiveState(),
       throttleInput: 0,

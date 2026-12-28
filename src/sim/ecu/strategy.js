@@ -43,6 +43,7 @@ import { deacThrottle, deacWindow, hasDeac } from './deac.js';
 import { hasLobes, lobeCorrection, lobeTarget, onLobe } from './lobes.js';
 import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
+import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { readSensor } from './sensors.js';
@@ -83,6 +84,7 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {number} [blowerRatio] crank pulley ÷ blower pulley
  * @property {{kit: 'wet'|'dry', shotHp: number, heater?: boolean, bottleLb?: number}|null} [nitrous]
  *   a nitrous kit
+ * @property {boolean} [gmKnockLearn] a GM Gen III computer, with two spark tables (knockLearn.js)
  */
 
 /**
@@ -98,6 +100,8 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {number} [oilHealth]
  * @property {{armed: boolean, bottleK: number, setK?: number}} [nitrous] a nitrous kit's arming
  *   switch and the bottle's temperature, which sets its pressure
+ * @property {number} [knockLearn] how far a GM computer has learned toward its low-octane
+ *   table, 0 to 1; a pull without it runs the main table alone
  */
 
 // A manifold pressure is read against the mixture table as a factory ECU's "normalized load"
@@ -271,6 +275,9 @@ export function resolveEcuPoint({
     timingSteps.push({ label, value: timing, delta: deg });
   };
   addT('Small cam lobe', lobeCorr.sparkDeg);
+  // GM's blend of its two spark tables, where the learned value stands (knockLearn.js).
+  const learnDeg = knockLearnActive(cal, hw, cond) ? knockLearnDeg(cal, cond.knockLearn, rpm, ecuLoadKpa) : 0;
+  addT(`Knock learn (${Math.round((cond.knockLearn ?? 0) * 100)}% to low octane)`, -learnDeg);
   addT('Intake temperature', read1(cal.ignition.iatCorr, sIatC));
   addT('Coolant temperature', read1(cal.ignition.ectCorr, sEctC));
   addT('Oil temperature', read1(cal.ignition.oilCorr, dyn.oilC ?? cond.oilC));
@@ -449,7 +456,7 @@ export function resolveEcuPoint({
     sensed: {
       mapKpa: sMap, loadKpa: corrKpa, iatC: sIatC, ectC: sEctC, ethanol: sEthanol, fault: sensorFault,
       closedLoopRegion, chargeK, dwell, coilMj: co.mj, rail, knockNoiseV: det.noiseV,
-      knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps,
+      learnDeg, knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps,
     },
     breakdown: { timing: timingSteps, fuel: fuelSteps, ve: [{ label: 'VE table', value: veBase }, ...(camVe ? [{ label: 'Cam-angle correction', value: veVal }] : [])] },
   };
@@ -684,6 +691,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     torqueLimitNm: Math.round(Math.min(read1(cal.torque.limitByGear, gear), read1(cal.torque.limitByRpm, rpm))),
     protect: [...protect],
     ...(tripped && tripped.piston + tripped.valve > 0 ? { tripWear: tripped } : {}),
+    ...(knockLearnActive(cal, hw, cond) ? { knockLearn: Number((cond.knockLearn * 100).toFixed(1)), learnDeg: Number(resolved.sensed.learnDeg.toFixed(1)) } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
@@ -976,16 +984,6 @@ function solveLiftPoint({ cal, hw, cond, rpm, loadKpa, throttleFrac, ceiling }) 
 }
 
 /**
- * Brings crank torque down to a limit with the calibrated actuator, by bisection on
- * that actuator. The torque comes out of the same physics as every other point: pull
- * spark and the burn phases late, so torque falls AND the exhaust runs hotter; close the
- * throttle and there is less air; cut boost and there is less air and less heat; cut
- * cylinders and some events simply do not fire.
- *
- * @param {object} input
- * @returns {{pt: object, resolved: object, solved: object}}
- */
-/**
  * The crank torque the ECU believes the engine makes, which is what its torque limit holds.
  * A factory torque model works from the air it meters (Bosch ME7/MED17's torque structure:
  * air mass, spark efficiency, lambda), so the oxygen a nitrous kit adds past the air meter is
@@ -1001,6 +999,16 @@ function ecuTorqueNm(pt) {
   return crankNm * (pt.maf / (pt.maf + n2oGps * N2O_AIR_EQUIV));
 }
 
+/**
+ * Brings crank torque down to a limit with the calibrated actuator, by bisection on
+ * that actuator. The torque comes out of the same physics as every other point: pull
+ * spark and the burn phases late, so torque falls AND the exhaust runs hotter; close the
+ * throttle and there is less air; cut boost and there is less air and less heat; cut
+ * cylinders and some events simply do not fire.
+ *
+ * @param {object} input
+ * @returns {{pt: object, resolved: object, solved: object, trims?: any}}
+ */
 function limitTorque({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear, mod, limitNm }) {
   const method = cal.torque.method;
   const run = (m) => settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, m);

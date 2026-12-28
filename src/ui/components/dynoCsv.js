@@ -76,6 +76,19 @@ const TRIM_COLUMNS = [
   ['ltft_pct', 'ltft'],
 ];
 
+/** GM's learned spark blend, on the end of a sheet whose pull ran it. @type {[string, string][]} */
+const LEARN_COLUMNS = [
+  ['knock_learn_pct', 'knockLearn'],
+  ['knock_learn_deg', 'learnDeg'],
+];
+
+/** @param {object[]} points @returns {[string, string][]} the columns this pull has */
+const columnsOf = (points) => [
+  ...DYNO_COLUMNS,
+  ...(points.some((p) => p.stft != null) ? TRIM_COLUMNS : []),
+  ...(points.some((p) => p.knockLearn != null) ? LEARN_COLUMNS : []),
+];
+
 /**
  * One CSV cell.
  *
@@ -103,7 +116,7 @@ function cell(v) {
  * @param {[string, string][]} [columns] defaults to {@link DYNO_COLUMNS}, and the trims where there are any
  * @returns {string}
  */
-export function sweepToCsv(points, columns = points.some((p) => p.stft != null) ? [...DYNO_COLUMNS, ...TRIM_COLUMNS] : DYNO_COLUMNS) {
+export function sweepToCsv(points, columns = columnsOf(points)) {
   const head = columns.map(([name]) => name).join(',');
   const rows = points.map((p) => columns.map(([, key]) => cell(p[key])).join(','));
   // Trailing newline: POSIX text files end with one, and its absence is why some

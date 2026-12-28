@@ -120,6 +120,8 @@ export const FIELD_TIPS = {
   'ignition.dwell': 'How long the coil charges before each spark. Too little and the spark can fail under boost.',
   'ignition.knockEnabled': 'Lets the ECU take timing out when it hears knock. Leave on.',
   'ignition.knockThreshold': 'How loud a noise must be to count as knock. After a cam or spring change, raise it if the ECU hears "knock" that is not there.',
+  'ignition.knockLearnEnabled': 'Lets the ECU learn toward a safer second spark table when it hears knock, as a GM Gen III computer does. A pull can then run less spark than you typed.',
+  'ignition.lowOctaneDrop': 'How far the low-octane table sits under your spark table. All zeros makes the two the same.',
   'ignition.highDetRetard': 'After heavy knock, the ECU drops to safer timing by this much until things calm down. Zero turns it off.',
   // AIRFLOW
   'config.airModel': 'How the ECU works out air: from pressure and the AIRFLOW table, from the airflow sensor, both, or from throttle position alone (Alpha-N, for a converted carburettor engine or individual throttle bodies). Leave on the default unless the engine has no usable MAP signal.',
