@@ -324,6 +324,30 @@ describe('the fuel advice while spraying stays possible and finds the real fault
     return eng.pull(100);
   };
 
+  it('names the injectors when they ran out on a dry kit, never a bottle under its rating', () => {
+    // Read only after the spray went off, their duty had dropped to 78% and the log blamed a hot
+    // bottle at 900 psi.
+    const dry = (build, cal = {}) => makeEngine({ build: { ...build, nitrous: kit(150, { kit: 'dry' }) }, cal }).pull(100);
+    const small = dry({ octaneIdx: 1 });
+    const ev = small.events.find((e) => e.type === 'nitrouslean');
+    expect(ev.fix).toMatch(/fit larger injectors/);
+    expect(`${ev.cause} ${ev.fix}`).not.toMatch(/bottle/);
+    const big = { octaneIdx: 1, injIdx: 1, ecuInjectorCc: 440 };
+    expect(dry(big).events.some((e) => e.type === 'nitrouslean')).toBe(false);
+    // And a soft rev limiter's cut cylinders are not a lean spray.
+    expect(dry(big, { 'limiter.softWindowRpm': 500 }).events.some((e) => e.type === 'nitrouslean')).toBe(false);
+  });
+
+  it('blames the bottle only when it is over its rating', () => {
+    const tight = { 'nitrous.leanCutLambda': 0.8 };
+    for (const k of ['dry', 'wet']) {
+      const lean = (bottleK) => pull(kit(100, { kit: k, heater: false }), { bottleK, cal: tight }).events.find((e) => e.type === 'nitrouslean');
+      expect(lean(F(95)).cause, k).toMatch(/at \d+ psi.*rated at/);
+      expect(lean(F(95)).fix, k).toMatch(/let the bottle cool/i);
+      expect(lean(F(80)).fix, k).not.toMatch(/let the bottle cool/i);
+    }
+  });
+
   it('sends a VE table that over-reads the engine to TUNE → AIRFLOW, not to the kit fuel', () => {
     // The shape of a player's report: a 7 L V8 with an untuned table read λ 0.48 on the
     // spray and was told to take 200 points out of a dry kit's fuel set at 100.

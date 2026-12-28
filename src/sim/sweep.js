@@ -735,14 +735,14 @@ export function simulateSweep({
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
       msg: `Lean mixture (up to ${peak.afr.toFixed(1)}:1) across ${rangeLabel(run)} under load`,
       cause: peak.fuelLimited
-        ? `This is the injector-duty limit above showing up as heat risk, not a bad AFR table entry.`
+        ? `The injectors were already held open as long as they can be here, so the fuel the AFR table asks for could not get in. No number in the tables is wrong for it.`
         : spraying(peak)
           ? `This is while the nitrous sprays: it brings oxygen worth about 1.6 times its weight in air, and ${nitrous?.kit === 'dry' ? 'a dry kit relies on the ECU to add the fuel for it through the injectors — too little arrived' : 'the wet kit\'s fuel jet did not bring enough to match it'}. Lean on nitrous is how pistons melt.`
           : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR
           ? `The AFR table asked for ${peak.afrCommanded.toFixed(1)}:1 here, but the engine got ${peak.afr.toFixed(1)}:1: the fuelling is not delivering what the table asks for.${targetNote(peak)}`
           : `The AFR target itself (${peak.afrCommanded.toFixed(1)}:1) is set leaner than is safe for ${Math.round(peak.map)} kPa in the manifold.${missedTarget(peak) ? ` And the engine got even leaner than that, ${peak.afr.toFixed(1)}:1.` : ''}`,
       fix: peak.fuelLimited
-        ? `Upgrade injectors on BUILD → FUEL SYSTEM (and set TUNE → INJECTORS to match), or lower VE/boost so demand fits within current capacity.`
+        ? `On BUILD → FUEL SYSTEM, fit larger injectors (then enter their flow rate on TUNE → INJECTORS), or lower the rev limit on TUNE → PROTECT${peak.boostPsi > 1 ? `, or ${blower ? 'fit a larger blower pulley on BUILD → INDUCTION' : 'lower the boost target in this range on TUNE → BOOST'}` : ''}. Lowering the VE table only hides it: the duty reads less and the engine stays as lean.`
         : spraying(peak)
           ? baseVeOff(peak) < -0.08 ? baseFuelFix(peak) : nitrousFuelFix(peak, 'more')
           : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR && afterFloat(run, peak) ? floatMixFix()

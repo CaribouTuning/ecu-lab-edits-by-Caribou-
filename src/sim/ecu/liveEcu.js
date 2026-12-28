@@ -770,8 +770,9 @@ export function liveStepEcu(st, dt, input, cfg) {
       else e.boostCutPsi = Math.max(e.boostCutPsi, P.boostCutPsi);
     }
     // The lean cut judges the mixture the nitrous makes, so it waits for the wideband to read
-    // the spray and then for the reading to hold, as the lean protection does.
-    if (nitrousFrac > 0 && cal.nitrous.leanCutEnabled && e.sLambda > cal.nitrous.leanCutLambda) e.nitrousLeanT = (e.nitrousLeanT ?? 0) + dt;
+    // the spray and then for the reading to hold, and stands down in a fuel cut, as the lean
+    // protection does.
+    if (nitrousFrac > 0 && cal.nitrous.leanCutEnabled && cutFrac === 0 && e.cutQuiet > E.CUT_SETTLE_S && e.sLambda > cal.nitrous.leanCutLambda) e.nitrousLeanT = (e.nitrousLeanT ?? 0) + dt;
     else e.nitrousLeanT = 0;
     if (e.nitrousLeanT > E.LEAN_CONFIRM_S) {
       prot.push('nitrous lean');

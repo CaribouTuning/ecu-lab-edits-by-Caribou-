@@ -560,6 +560,10 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // Whether the pump had run out when a lean or fuel-pressure protection tripped: once boost is
   // out it keeps up again, so the logged point does not show it.
   let pumpTripped = false;
+  // What the lean cut on the nitrous caught, read while it still sprayed: with the spray off the
+  // injectors have room again and the log blamed the bottle for them.
+  /** @type {{psi: number, maxed: boolean, starved: boolean}|null} */
+  let nitrousTrip = null;
   // The exhaust temperature that tripped the EGT enrichment: the logged point is after it
   // acted, cooler than the limit it crossed (as `leanTripLambda` is for the lean protection).
   let egtTripC = 0;
@@ -619,9 +623,12 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     const P = cal.protect;
     const sensedLambda = sensedLambdaOf(pt, cal, hw, cond);
     // A lean reading while spraying shuts the nitrous off before anything else acts: it is
-    // the likeliest cause, and the one that melts pistons.
-    if (mod.nitrousFrac > 0 && cal.nitrous.leanCutEnabled && sensedLambda > cal.nitrous.leanCutLambda) {
+    // the likeliest cause, and the one that melts pistons. Neither lean check acts while a limiter
+    // is cutting cylinders, as on LIVE: a cut one pumps straight air past the wideband, and the
+    // log blamed a right wideband scaling, or a hot bottle, for a soft rev limiter.
+    if (mod.nitrousFrac > 0 && cal.nitrous.leanCutEnabled && mod.cutFrac === 0 && sensedLambda > cal.nitrous.leanCutLambda) {
       protect.add('nitrous lean');
+      nitrousTrip = { psi: pt.bottlePsi ?? 0, maxed: !!pt.fuelLimited, starved: !!resolved.sensed.rail.starved };
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       mod.nitrousFrac = 0;
       changed = true;
@@ -631,7 +638,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
       protect.add('overboost');
       if (cal.boost.overboostAction === 'fuel-cut') { if (mod.cutFrac < 1) { mod.cutFrac = 1; changed = true; } } else if (mod.boostCutPsi < E.BOOST_CUT_ALL_PSI) { mod.boostCutPsi = E.BOOST_CUT_ALL_PSI; changed = true; }
     }
-    if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.loadKpa > P.leanMinKpa && mod.cutFrac < 1) {
+    if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.loadKpa > P.leanMinKpa && mod.cutFrac === 0) {
       protect.add('lean');
       if (resolved.sensed.rail.starved) pumpTripped = true;
       if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
@@ -707,6 +714,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ...(knockLearnActive(cal, hw, cond) ? { knockLearn: Number((cond.knockLearn * 100).toFixed(1)), learnDeg: Number(resolved.sensed.learnDeg.toFixed(1)) } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(pumpTripped ? { pumpTripped } : {}),
+    ...(nitrousTrip ? { nitrousTrip } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
     breakdown: { ...resolved.breakdown, boost: solved.steps },

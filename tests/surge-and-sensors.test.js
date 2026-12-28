@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as S from '../src/sim/index.js';
 import { makeInitialState } from '../src/ui/state/initialState.js';
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
-import { pull } from './guidedPlayer.js';
+import { pull, setCal } from './guidedPlayer.js';
 
 const preset = (id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) });
 const sized = (st, idx) => ({ ...st, build: { ...st.build, compressorIdx: idx, turbineIdx: idx } });
@@ -74,6 +74,19 @@ describe('a failed sensor', () => {
     const e = pull(faulted(preset('ej257'), { map: 'bias' })).events.find((x) => x.type === 'mapsensor');
     expect(e.msg).toMatch(/reading high/);
     expect(e.fix).toMatch(/Key on, engine off/);
+  }, 120000);
+});
+
+describe('a soft rev limiter', () => {
+  // It cuts a share of the cylinders on the way to the limit, and their air passes the wideband
+  // unburned: read as lean, the log told the player to change a wideband scaling that was right.
+  it('is not taken for a lean engine or a wrong wideband', () => {
+    const st = preset('ej257');
+    const p = pull(setCal(st, 'limiter.softWindowRpm', 500));
+    expect(p.points.some((q) => q.cutPct > 0)).toBe(true);
+    expect(types(p)).not.toContain('leanprot');
+    expect(p.points.some((q) => (q.protect ?? []).includes('lean'))).toBe(false);
+    expect(S.computeTuningScore(p).score).toBeGreaterThanOrEqual(90);
   }, 120000);
 });
 
