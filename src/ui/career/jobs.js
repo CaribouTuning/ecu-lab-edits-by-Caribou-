@@ -29,7 +29,7 @@
  */
 
 import { MIXTURE_TOLERANCE_PCT } from '../../sim/index.js';
-import { IDLES, SAFE, withMods } from './criteria.js';
+import { IDLES, SAFE, knockSetForCam, withMods } from './criteria.js';
 import { generatedJob } from './generate.js';
 import { startUpFile } from './startUpFile.js';
 
@@ -81,7 +81,7 @@ export const JOBS = [
   {
     id: 'intake-maf', tier: 1,
     customer: { name: 'Marcus', car: '2006 Nissan 350Z', color: 'silver', body: 'coupe' },
-    says: 'Put a cold air intake on it last weekend. Sounds great, but it feels flat up top and I’m filling up more often. Did I break something?',
+    says: 'Put a cold air intake on it last weekend. Sounds great, but the gauge reads lean whenever I floor it. Did I break something?',
     wants: 'Make it run right with the intake. I’m keeping the intake.',
     work: ['Pull it on the dyno and diagnose', 'Tune for the new intake'],
     car: { preset: 'vq35de-revup', build: withMods({ intake: true }) },
@@ -113,7 +113,7 @@ export const JOBS = [
   {
     id: 'headers-lean', tier: 1,
     customer: { name: 'Tony', car: '2006 Nissan 350Z', color: 'blue', body: 'coupe' },
-    says: 'My 350Z runs like crap after I installed these headers. It’s showing a lean condition under load. Can you figure it out?',
+    says: 'My 350Z runs like crap after I installed these headers. It’s showing a lean condition under load, mostly when I roll into it in the middle of the revs. Can you figure it out?',
     wants: 'Fix the lean condition. Everywhere, all the way to the limiter.',
     work: ['Headers and cat-back already fitted by the customer', 'Pull it, read the log and correct'],
     car: { preset: 'vq35de-revup', build: withMods({ headers: true, exhaust: true }) },
@@ -124,7 +124,7 @@ export const JOBS = [
       { type: 'mixture', kind: 'complaint', pct: MIXTURE_TOLERANCE_PCT, label: 'On target at full throttle, all the way to redline' },
       ...SAFE, IDLES,
     ],
-    hint: 'Much better through the middle, but right at the top before the limiter it still goes lean on my gauge.',
+    hint: 'Better, but it still reads a little lean on my gauge when I roll into it.',
     teaches: 'Headers let the engine breathe more, so the table describing its breathing is out of date. Correct it from the log; and where the log cannot reach a cell (past redline, between the last points) a tuner extends the trend by hand.',
   },
   {
@@ -170,12 +170,13 @@ export const JOBS = [
   {
     id: 'cam-swap', tier: 2,
     customer: { name: 'Big Mike', car: '3.5 V6 project car', color: 'orange', body: 'coupe' },
-    says: 'Had a shop put a big cam in. It sounds mean, but it bogs, runs rough, and pops lean up top. They said it “just needs a tune”.',
+    says: 'Had a shop put a big cam in. It sounds mean, but it bogs, runs rough, and pops lean up top. They set the knock sensor up for the noisier valvetrain and said the rest “just needs a tune”.',
     wants: 'Make it run right with the cam. I know it’ll idle lumpy — that’s the point.',
     work: ['Pull it on the dyno and diagnose', 'Re-map for the new cam'],
     // The shop that fitted the cam fitted the 440s a cam that size needs at the top end,
-    // and set the ECU's injector size for them: the fault left is the airflow record.
-    car: { preset: null, build: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: 268, springRate: 78 }, injIdx: 1, ecuInjectorCc: 440 }) },
+    // and set the ECU's injector size and knock threshold for them: the fault left is the
+    // airflow record.
+    car: { preset: null, build: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: 268, springRate: 78 }, injIdx: 1, ecuInjectorCc: 440 }), tune: knockSetForCam },
     needs: {}, minRep: 30, pay: 900, rep: 10,
     checks: [
       { type: 'events', kind: 'complaint', types: ['lean', 'rich'], label: 'No longer lean or rich' },
