@@ -176,6 +176,9 @@ function outlineOf(root) {
   return shell;
 }
 
+/** Take out what a group holds, for good, before it is filled again. @param {THREE.Object3D} g */
+const empty = (g) => { for (const o of [...g.children]) discard(o); };
+
 /**
  * Draw what never moves on its own as one mesh per finish: an engine is about two hundred
  * parts and a station forty, and each was drawn by itself, twice more for its shadow and its
@@ -239,7 +242,7 @@ function makeCart(kind, bare = false) {
    *   hangs the control box beside the monitor on an arm, for a view too short for both stacked
    */
   const shape = ({ mw, mh, cw, ch, side = false }) => {
-    body.clear();
+    empty(body);
     body.userData.settled = false;
     const top = 0.86;
     const tilt = side ? 0.12 : 0.42;
@@ -565,7 +568,7 @@ function makeEngineStand(at, run, turn) {
    * @param {number} front x of the engine's front face in the stand's frame
    */
   const fit = (front) => {
-    fitted.clear();
+    empty(fitted);
     fitted.userData.settled = false;
     if (!run) return;
     const c = W.engine.standDark;
@@ -963,7 +966,7 @@ export function buildShopScene(stage, init) {
     }
     discard(dynoCar?.group);
     discard(liftCar?.group);
-    rigging.clear();
+    empty(rigging);
     dynoCar = cars.dyno ? makeCar({ body: 'gtcoupe', color: 'candy', ...cars.dyno }) : null;
     if (dynoCar) {
       // Its rear wheels cradled on the rollers, the fan a stride off its nose.

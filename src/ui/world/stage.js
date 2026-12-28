@@ -483,6 +483,10 @@ export function createStage(canvas, opts = {}) {
       glow?.dispose();
       post.dispose();
       renderer.dispose();
+      // Then all the rest at once (the reflections, the shadows, the canvas's own picture). None of
+      // it goes with the lines above: it waited for the browser to throw the canvas away, while the
+      // next 3D view asked for its own.
+      renderer.forceContextLoss();
     },
   };
   function drawOutlined() {
