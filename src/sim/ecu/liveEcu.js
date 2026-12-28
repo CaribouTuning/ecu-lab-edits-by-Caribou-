@@ -897,6 +897,8 @@ export function liveStepEcu(st, dt, input, cfg) {
 
   // ---- LOG.
   const row = {
+    // What Correct VE from logs sorts a row by: it learns nothing from a dead engine or a protection.
+    running: s.running, protect: e.protect,
     t: Number(s.elapsed.toFixed(2)), rpm: Math.round(s.rpm), pedal: Math.round(pedal), throttle: Number(e.throttle.toFixed(1)),
     tps: Number(e.sTps.toFixed(1)), sMap: Math.round(e.sMap),
     ...(cal.config.airModel === 'alphan' ? { ecuLoad: Number((clamp(e.sTps, 0, 100) / 100 * BARO_KPA).toFixed(1)) }

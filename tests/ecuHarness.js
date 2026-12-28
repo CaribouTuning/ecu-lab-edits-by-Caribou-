@@ -55,7 +55,7 @@ export function runLive(eng, { seconds, pedal = () => 0, coolantC = 85, aux = {}
       load = Math.max(0, 0.4 * err + 0.3 * integ);
     }
     s = S.liveStep(s, 0.05, { throttle: pedal(t), load }, cfg);
-    rows.push({ ...s.ecu.log[s.ecu.log.length - 1], running: s.running, protect: s.ecu.protect });
+    rows.push(s.ecu.log[s.ecu.log.length - 1]);
   }
   return { state: s, rows };
 }

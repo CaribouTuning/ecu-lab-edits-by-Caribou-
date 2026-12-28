@@ -40,6 +40,7 @@ import { unitsFor } from './units.js';
  * @property {boolean} [noBoost] SANDBOX: a turbo fitted with no boost target, so it only
  *   restricts the exhaust (state/safeBaseMap.js turboWithoutBoost)
  * @property {boolean} [startTune] SANDBOX: an engine just built, its way into the tune not chosen
+ * @property {boolean} [guideWaits] SANDBOX: following the guide, its steps for the changed build not worked out yet
  *   yet (a safe base map, the guide or the advice: components/TuneStart.jsx). A tuner makes it
  *   safe before starting it and pulling it.
  * @property {{n: number, of: number, title: string, go: string, checkable: boolean, finished?: boolean}|null} [guide]
@@ -91,6 +92,8 @@ export function nextStep(f) {
 
   if (f.engineMissing) return { id: 'choose', text: 'No engine yet. Choose one on the build bench, or build your own.', label: 'Build bench', go: 'build' };
   if (f.startTune && !f.fresh) return { id: 'start-tune', text: 'New build: start its tune. Load a safe base map, build it with the guide, or tune it yourself.', label: 'Start the tune', go: 'tune:airflow' };
+  // A part changed mid-guide: its steps for the new build are worked out when TUNE opens.
+  if (f.guideWaits && !f.fresh) return { id: 'start-tune', text: 'The build has changed, so the base map guide has new steps for it. Go on with them in TUNE before you run it.', label: 'Open the guide', go: 'tune:airflow' };
   // Following the guide: its step is the step, until it reaches the pulls the log then leads.
   if (f.guide?.checkable && !f.guide.finished) {
     const g = f.guide;
