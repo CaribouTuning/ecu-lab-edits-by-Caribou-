@@ -347,7 +347,7 @@ export function Desk({
 
   return (
     <div className={styles.desk} data-mode={mode}>
-      <ShopBackdrop key={stageKey} mode={scene ?? (mode === 'bay' ? 'bay' : mode === 'page' ? 'page' : 'desk')} phone={phone} covered={phone && mode === 'app'} engineSpec={engineSpec} rpm={rpm} dynoRpm={dynoRpm} cars={cars} damage={damage} nextSpot={tourSpot ?? (next && !next.here ? next.spot : null)} onSurfaces={setSurfaces} onPick={pick} onLook={onBay} onFlat={onFlat} on3d={toggle3d} asked={asked3d} />
+      <ShopBackdrop key={stageKey} mode={scene ?? (mode === 'bay' ? 'bay' : mode === 'page' ? 'page' : 'desk')} phone={phone} covered={phone && (mode === 'app' || mode === 'page')} engineSpec={engineSpec} rpm={rpm} dynoRpm={dynoRpm} cars={cars} damage={damage} nextSpot={tourSpot ?? (next && !next.here ? next.spot : null)} onSurfaces={setSurfaces} onPick={pick} onLook={onBay} onFlat={onFlat} on3d={toggle3d} asked={asked3d} />
       {mode === 'bay' && next && <div className={styles.bayNext}><NextStrip next={next} place="bay" /></div>}
       {mode === 'bay' && <FirstRun career={career} phone={phone} onSpot={setTourSpot} />}
 

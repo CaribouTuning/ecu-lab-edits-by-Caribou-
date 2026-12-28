@@ -186,6 +186,26 @@ describe('on a phone, under a full-screen app', () => {
     expect(stages[0].render).toHaveBeenCalledTimes(drawn + 1);
   });
 
+  it.each(['dyno', 'live', 'build'])('is not drawn, nor its picture held, under the %s page, which draws in 3D itself', async (page) => {
+    vi.stubGlobal('matchMedia', (/** @type {string} */ q) => ({ matches: /560px|coarse/.test(q), addEventListener() {}, removeEventListener() {} }));
+    const desk = (/** @type {'page'|'bay'} */ mode) => <Desk mode={mode} app={mode === 'page' ? page : null} onOpen={() => {}} onDesktop={() => {}} onBay={() => {}} engineSpec={{}} />;
+    const { container, rerender } = render(desk('bay'));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await draw();
+    expect(stages[0].parked).toBe(false);
+    rerender(desk('page'));
+    await draw();
+    expect(stages[0].parked).toBe(true);
+    const drawn = stages[0].render.mock.calls.length;
+    await draw();
+    expect(stages[0].render).toHaveBeenCalledTimes(drawn);
+    rerender(desk('bay'));
+    await draw(2);
+    expect(stages[0].parked).toBe(false);
+    expect(stages[0].render.mock.calls.length).toBeGreaterThan(drawn);
+    expect(picture(container)).toBeTruthy();
+  });
+
   it('a turned phone keeps the 3D: the parked picture is drawn at its new shape once it is back', async () => {
     /** @type {(() => void)[]} */
     const turned = [];

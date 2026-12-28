@@ -279,8 +279,8 @@ remaining risk is the same Node major with a different libm, which is what step 
   (`--mac-selected`). CAREER's jobs are the Jobs app on the laptop and the phone (`DESK_APPS`
   `jobs`, route `#/shop`), never a board on the shop wall. On a phone the in-game phone draws no
   status bar or home bar of its own (they read as the screen cut off); its home screen is held
-  over the shop, an open app fills the screen, and the 3D shop is not drawn while an app covers
-  it (`ShopBackdrop` `covered`). Behind the laptop the shop draws as it always has.
+  over the shop, an open app fills the screen, and the 3D shop is not drawn while an app or a
+  page covers it (`ShopBackdrop` `covered`). Behind the laptop the shop draws as it always has.
   An app's pages on a phone are `PageTabs` (every page in sight), never a drop-down; a long
   explanation goes behind an `Info` button (primitives/Info.jsx), never removed.
   On TUNE a setting shows its name and its control, its tip behind its info button, and
