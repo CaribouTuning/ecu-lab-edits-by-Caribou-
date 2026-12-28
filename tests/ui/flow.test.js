@@ -75,6 +75,11 @@ describe('SANDBOX, step by step', () => {
     expect(sandbox({ startTune: false }).go).toBe('live');
   });
 
+  it('a part changed mid-guide sends the player back to the guide, not on to the stand', () => {
+    expect(sandbox({ guideWaits: true, heard: true })).toMatchObject({ id: 'start-tune', label: 'Open the guide', go: 'tune:airflow' });
+    expect(sandbox({ guideWaits: false }).go).toBe('live');
+  });
+
   it('does not ask to hear an engine again once it has a fresh pull', () => {
     expect(sandbox({ heard: false, pulled: true, fresh: true }).id).toBe('more');
   });

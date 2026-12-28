@@ -65,7 +65,7 @@ export const FIRST_WEEK = [
       { text: 'Fit the cold air intake. Pull, and find the MAF entry in the log.', href: '#/build/boltons', label: 'BUILD › BOLT-ONS' },
       { text: 'Set the MAF scalar, then pull again.', href: '#/tune/sensors', label: 'TUNE › SENSORS' },
       { text: 'Fit the headers and the cat-back too, and pull. The MAF is right now, so what is still lean is the VE table: the engine breathes better than it says.', href: '#/build/boltons', label: 'BUILD › BOLT-ONS' },
-      { text: 'Work one VE cell out by hand, table × measured ÷ asked, and check it against the log correction. Then apply half, pull, and repeat until every cell is inside 1%.', href: '#/tune/airflow', label: 'TUNE › AIRFLOW' },
+      { text: 'Work one VE cell out by hand, table × measured ÷ asked, and check it against the log correction. Then apply half, pull, and repeat until every cell is inside 2%.', href: '#/tune/airflow', label: 'TUNE › AIRFLOW' },
       { text: 'In CAREER, do Marcus’s job.', href: '#/shop', label: 'CAREER' },
     ],
     quiz: [

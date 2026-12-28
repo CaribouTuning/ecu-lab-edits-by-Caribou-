@@ -1919,6 +1919,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     failed: blown ? FAILURE_MODES[blown].title.toLowerCase() : null,
     running,
     startTune: tuneStartOpen,
+    guideWaits: tuneStartChoice === 'guided' && !guideNow && offersTuneStart({ mode: session.mode, build }) && /** @type {any} */ (import.meta).env?.MODE !== 'test',
     noBoost: !inCareer && turboWithoutBoost(build),
     guide: tuneStartChoice === 'guided' && offersTuneStart({ mode: session.mode, build }) ? guideNow : null,
   });
