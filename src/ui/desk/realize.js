@@ -7,6 +7,7 @@ import { world as W } from '../tokens.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { THREE } from '../world/gfx.js';
+import { isTouch } from './render3d.js';
 import { grained } from '../world/grain.js';
 
 const E = W.engine;
@@ -228,8 +229,9 @@ export function carReflections(renderer) {
   // The windows either side, the sky in them: the bright band a car's shoulder line catches.
   for (const sx of [-1, 1]) for (const z of [-1.7, 1.8]) add(new THREE.BoxGeometry(0.05, 1.5, 2.8), flat(1.5, -0.08), sx * 7.4, 2.6, z);
   const pm = new THREE.PMREMGenerator(renderer);
-  // Drawn at twice the size fromScene() has, or a tube's edge is a smear.
-  const cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
+  // Drawn at twice the size fromScene() has, or a tube's edge is a smear. Not on a phone: the
+  // two pictures made of it are 25 MB each there, a third of all the shop holds.
+  const cube = new THREE.WebGLCubeRenderTarget(isTouch() ? 256 : 512, { type: THREE.HalfFloatType });
   new THREE.CubeCamera(0.1, 100, cube).update(renderer, s);
   const tex = pm.fromCubemap(cube.texture).texture;
   cube.dispose();

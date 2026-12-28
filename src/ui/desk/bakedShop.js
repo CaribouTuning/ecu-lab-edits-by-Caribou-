@@ -17,6 +17,7 @@ import { world as W } from '../tokens.js';
 import { THREE } from '../world/gfx.js';
 import { MIRROR, MIRROR_PARS } from './floorMirror.js';
 
+import { fetchAsset } from './packedAsset.js';
 import { shopFiles } from './shopFiles.js';
 import meta from './shop/shop.json';
 
@@ -41,7 +42,7 @@ const NO_IBL_DIFFUSE = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradi
  *   the game stands its screens and cars on, each lit with the room
  * @property {number[]|null} sun the way the late sun travels, as baked
  * @property {number[][]} windows each window's centre, turn and width @property {number} winH
- * @property {THREE.Texture} env the room seen from its middle, as an equirectangular HDR
+ * @property {THREE.Texture|null} env the room seen from its middle, as an equirectangular HDR
  */
 
 /**
@@ -53,9 +54,10 @@ export async function loadBakedShop(onProgress) {
   try {
     const { glbUrl, envUrl } = shopFiles();
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const pano = new RGBELoader();
     const [gltf, env] = await Promise.all([
-      gl.loadAsync(glbUrl, (e) => { if (e.total) onProgress?.(Math.min(1, e.loaded / e.total)); }),
-      new RGBELoader().loadAsync(envUrl),
+      fetchAsset(glbUrl, onProgress).then((b) => gl.parseAsync(b, '')),
+      fetchAsset(envUrl).then((b) => panorama(pano.parse(b))),
     ]);
     env.mapping = THREE.EquirectangularReflectionMapping;
     /** @type {Record<string, THREE.Group>} */
@@ -92,6 +94,30 @@ export async function loadBakedShop(onProgress) {
 }
 
 /**
+ * The panorama as a texture, set as RGBELoader's own `load` sets one.
+ * @param {any} px what its `parse` returned
+ */
+function panorama(px) {
+  const t = new THREE.DataTexture(px.data, px.width, px.height, THREE.RGBAFormat, px.type);
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.flipY = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * Once a picture is on the graphics card its unpacked copy on the page is dead weight: 85 MB of
+ * them on a phone, 214 MB on a computer, held for as long as the shop was open. A lost picture
+ * is no reason to keep them: the shop is then loaded afresh (useStage.js).
+ * @param {THREE.Texture} t
+ */
+function letGo(t) {
+  t.onUpdate = () => { /** @type {Partial<ImageBitmap>} */ (t.image)?.close?.(); };
+}
+
+/**
  * @param {THREE.Mesh} mesh @param {string} group
  * @param {number} scale the lightmap's bright end, in Blender's units
  */
@@ -116,6 +142,7 @@ function setUp(mesh, group, scale) {
     // a second set only for a texture that uses it): it is the light map, not a glow.
     const lightMap = src.emissiveMap;
     if (lightMap) lightMap.anisotropy = 4;
+    for (const t of new Set([src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap, lightMap])) if (t) letGo(t);
     src.lightMap = lightMap;
     src.emissiveMap = null;
     src.emissive.setRGB(0, 0, 0);

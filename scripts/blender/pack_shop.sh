@@ -20,9 +20,17 @@ gt meshopt "$d/p4.glb" "$d/shop.glb" --level high
 gt simplify "$d/p4.glb" "$d/l1.glb" --ratio 0 --error 0.0012
 gt resize "$d/l1.glb" "$d/l2.glb" --width 1024 --height 1024 --pattern "shop_lm*"
 gt resize "$d/l2.glb" "$d/l3.glb" --width 512 --height 512 --pattern "!(shop_lm*)"
-gt webp "$d/l3.glb" "$d/l4.glb" --slots "{baseColorTexture,normalTexture,metallicRoughnessTexture,occlusionTexture}" --quality 72
+# A phone's browser closes a page that holds too much (iOS says nothing), and textures sit in memory
+# unpacked: 114 MB of them at 512. The props are a few dozen pixels across there, so theirs go to
+# 256 and 128, and the room's relief, plainer colours and roughness to 256 and 128: 30 MB.
+gt resize "$d/l3.glb" "$d/l3a.glb" --width 256 --height 256 --pattern "*_diff_1k*"
+gt resize "$d/l3a.glb" "$d/l3b.glb" --width 128 --height 128 --pattern "*_{nor_gl,arm}_1k*"
+gt resize "$d/l3b.glb" "$d/l3c.glb" --width 256 --height 256 --pattern "*_{nor,rough}"
+gt resize "$d/l3c.glb" "$d/l3d.glb" --width 256 --height 256 --pattern "{ceiling,door_shutter,wall_plaster,wall_block,rubber_mat,pegboard,walnut_top,wall_slat,bench_top}_base"
+gt resize "$d/l3d.glb" "$d/l3e.glb" --width 128 --height 128 --pattern "*_rough"
+gt webp "$d/l3e.glb" "$d/l4.glb" --slots "{baseColorTexture,normalTexture,metallicRoughnessTexture,occlusionTexture}" --quality 72
 gt meshopt "$d/l4.glb" "$d/shop_lite.glb" --level high
-rm -f "$d"/l[1-4].glb
+rm -f "$d"/l[1-4].glb "$d"/l3[abcde].glb
 rm -f "$d"/p[1-4].glb "$d"/p1[bc].glb "$d/p3b.glb"
 # The reflection panorama at half size: a quarter of the download, and no sharper reflection is
 # ever asked of it. BPY_PYTHON is the Python that has bpy, as shop.py runs under.

@@ -17,7 +17,7 @@ const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.
 /** Waiting longer than this (ms) for the 3D, the shop's places show as a list meanwhile. */
 const LONG_WAIT_MS = 4000;
 
-/** The shop floor is drawn for this long (s) after the last thing in it changed, then rests. */
+/** The shop is drawn for this long (s) after the last thing in it changed, then rests. */
 const SETTLE_S = 1.5;
 /** A tap this near (px) a place's marker is a tap on it: a finger covers more than a cart does. */
 const NEAR_PX = 72;
@@ -48,13 +48,16 @@ const SPOT_ICONS = { dyno: Gauge, build: Wrench, stand: Activity, laptop: Laptop
  * @param {string|null} [props.nextSpot] the hotspot the game's next step is at: its marker is lit
  * @param {(id: string) => void} props.onPick a hotspot was chosen
  * @param {() => void} props.onLook the backdrop was clicked with the laptop open: look up at the shop
+ * @param {() => void} [props.on3d] the player asks for the 3D shop back
  * @param {() => void} [props.onFlat] the 3D could not draw and the flat shop is showing instead
  * @returns {React.ReactElement}
  */
-export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec, rpm, dynoRpm = 0, cars, damage = null, nextSpot = null, onSurfaces, onPick, onLook, onFlat }) {
+export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec, rpm, dynoRpm = 0, cars, damage = null, nextSpot = null, onSurfaces, onPick, onLook, onFlat, on3d }) {
   const live = useRef({ mode, rpm, dynoRpm, spec: engineSpec, specDirty: false, cars, carsDirty: false, damage, damageDirty: true, onSurfaces, onPick, covered, moving: false, next: nextSpot, nextDirty: true });
   live.current.mode = mode;
   live.current.covered = covered;
+  // A finger has no pointer to show it what can be tapped, so the places are a bar as well.
+  const [touch] = useState(() => phone || !!window.matchMedia?.('(pointer: coarse)').matches);
   live.current.onSurfaces = onSurfaces;
   live.current.onPick = onPick;
   if (live.current.next !== nextSpot) { live.current.next = nextSpot; live.current.nextDirty = true; }
@@ -183,23 +186,29 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         // The next step's station shows itself: its screen a little brighter than the rest.
         if (l.nextDirty) { l.nextDirty = false; still = 0; rested = 0; shop.hover(l.next); shop.mark(l.next); }
         // Behind a page the shop is dimmed and still, and walked up to the dyno or the stand
-        // nothing moves until it runs: draw it a few times a second, not sixty, so the
-        // page's own numbers have the machine to themselves.
+        // nothing moves until it runs: while it comes to rest draw it a few times a second, not
+        // sixty, so the page's own numbers have the machine to themselves.
         const station = l.mode === 'dyno' || l.mode === 'stand' || l.mode === 'build';
         const scene = station;
         if (scene) measureFrame();
         shop.setPose(l.mode === 'page' ? 'desk' : l.mode);
         // Wholly behind an app (a phone's app fills its screen): nothing of it shows, so it is
         // not drawn at all until it is uncovered (or the camera is still on its way).
-        if (l.covered && !shop.moving()) return false;
+        if (l.covered && !shop.moving()) {
+          // Its picture's memory goes back too: the app over it may be drawing in 3D itself.
+          if (touch) stage.park?.(true);
+          return false;
+        }
+        stage.park?.(false);
         // Behind a page or the laptop nothing in it moves: a few pictures once the camera has stopped, and
         // then none, so the page (Physics draws engines of its own) has the graphics to itself.
         const behind = l.mode === 'page' || l.mode === 'desk';
         if (!behind || shop.moving() || l.specDirty || l.carsDirty || l.damageDirty) still = 0;
         else if (still >= 3) return false;
-        // The open shop floor is a still room: once nothing in it moves it is not drawn again
-        // until something does, which leaves the battery alone and the picture sharp.
-        if (l.mode !== 'bay' || shop.moving() || shop.busy() || l.specDirty || l.carsDirty || l.damageDirty || l.rpm > 0 || l.dynoRpm > 0) rested = 0;
+        // The shop floor, and a station with nothing running, is a still room: once nothing in it
+        // moves it is not drawn again until something does, which leaves the battery alone and
+        // the picture sharp.
+        if (behind || shop.moving() || shop.busy() || l.specDirty || l.carsDirty || l.damageDirty || l.rpm > 0 || l.dynoRpm > 0) rested = 0;
         else if (rested >= SETTLE_S) return false;
         else rested += dt;
         const busy = scene && (shop.moving() || shop.busy() || l.damageDirty || l.specDirty
@@ -276,8 +285,6 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
   // Settings offers to turn the 3D back on once it has fallen back to the flat shop.
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
-  // A finger has no pointer to show it what can be tapped, so the places are a bar as well.
-  const [touch] = useState(() => phone || !!window.matchMedia?.('(pointer: coarse)').matches);
   const waiting = !failed && !ready;
   const [longWait, setLongWait] = useState(false);
   useEffect(() => {
@@ -299,6 +306,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
       {mode === 'bay' && (
         <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined} aria-hidden={bar || undefined}>
           {flat && <h2 className={styles.spotRowHead}>The shop</h2>}
+          {failed && on3d && <button type="button" className={styles.spot} onClick={on3d}><span className={`${styles.spotLabel} ink-frame`}>Show the 3D shop</span></button>}
           {HOTSPOTS.map((h) => (
             <button
               key={h.id}

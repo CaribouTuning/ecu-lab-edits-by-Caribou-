@@ -8,11 +8,12 @@ const stages = [];
 const shops = [];
 const slow = { hopeless: false };
 /** How much there is in the picture on each way of drawing it. */
+const phone = { is: false, up: false };
 const seen = { full: 200, plain: 200, direct: 200 };
 
-vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn() }));
+vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), rule3dOut: vi.fn(), careful3d: () => false, isTouch: () => phone.is, mark3d: (up) => { phone.up = up; } }));
 vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
-  createGovernor: () => ({ rung: 0, look: {}, frame: () => false, get hopeless() { return slow.hopeless; } }),
+  createGovernor: (start) => ({ rung: 0, look: { start }, frame: () => false, get hopeless() { return slow.hopeless; } }),
 }));
 vi.mock('../../src/ui/world/stage.js', () => ({
   createStage: (canvas) => {
@@ -48,6 +49,7 @@ const tick = async () => { const f = frames; frames = []; await act(async () => 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => { setTimeout(r, 0); }); });
 
 beforeEach(() => {
+  phone.is = false; phone.up = false;
   stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false; load.never = false; Object.assign(seen, { full: 200, plain: 200, direct: 200 });
   vi.stubGlobal('WebGLRenderingContext', class {});
   vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
@@ -95,6 +97,34 @@ describe('a 3D view that gives up', () => {
     await tick();
     unmount();
     expect(stages[0].dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('on a phone', () => {
+  it('a picture taken away while it is being looked at is drawn once more with less, then the flat shop shows', async () => {
+    phone.is = true;
+    const { container, findByText } = render(<View />);
+    await settle();
+    const lose = () => act(async () => { container.querySelector('canvas').dispatchEvent(new window.Event('webglcontextlost')); });
+    await lose();
+    await waitFor(() => expect(stages).toHaveLength(2));
+    await settle();
+    expect(stages[0].setLook.mock.calls[0][0].start).toBe(0);
+    expect(stages[1].setLook.mock.calls[0][0].start).toBe(3);
+    await lose();
+    await findByText('flat');
+    expect(stages).toHaveLength(2);
+  });
+
+  it('notes that the 3D is up, and takes the note back as the page or the shop goes', async () => {
+    const { unmount } = render(<View />);
+    await settle();
+    expect(phone.up).toBe(true);
+    window.dispatchEvent(new window.Event('pagehide'));
+    expect(phone.up).toBe(false);
+    phone.up = true;
+    unmount();
+    expect(phone.up).toBe(false);
   });
 });
 
@@ -147,6 +177,24 @@ describe('never a black shop', () => {
     await findByRole('list', { name: 'The shop' });
     expect(stages[0].dispose).toHaveBeenCalledTimes(1);
     quiet.mockRestore();
+  });
+});
+
+describe('a shop at rest', () => {
+  it.each(/** @type {const} */ (['bay', 'dyno', 'stand', 'build']))('%s is not drawn again until something happens', async (mode) => {
+    const at = (/** @type {number} */ rpm) => <ShopBackdrop mode={mode} engineSpec={{}} rpm={rpm} onPick={() => {}} onLook={() => {}} />;
+    let now = 1000;
+    const run = async (/** @type {number} */ s) => { for (let i = 0; i < s * 20; i += 1) { now += 50; const f = frames; frames = []; await act(async () => { f.forEach((fn) => fn(now)); }); } };
+    const { rerender } = render(at(0));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await run(3);
+    const drawn = stages[0].render.mock.calls.length;
+    expect(drawn).toBeGreaterThan(1);
+    await run(5);
+    expect(stages[0].render).toHaveBeenCalledTimes(drawn);
+    rerender(at(900));
+    await run(1);
+    expect(stages[0].render.mock.calls.length).toBeGreaterThan(drawn);
   });
 });
 

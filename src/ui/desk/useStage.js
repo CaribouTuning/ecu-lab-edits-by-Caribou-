@@ -7,7 +7,7 @@
  * fetched then, so the start screen, the laptop and every table come up without them.
  */
 
-import { hasHardwareGl, read3d, write3d } from './render3d.js';
+import { careful3d, hasHardwareGl, isTouch, mark3d, read3d, rule3dOut } from './render3d.js';
 import { useEffect, useRef, useState } from 'react';
 
 import { createGovernor } from './stageGovernor.js';
@@ -19,17 +19,21 @@ const BLANK = 24;
 const WARM_MS = 6000;
 /** Times a lost picture is drawn afresh in one visit before the flat shop shows instead. */
 const MAX_REVIVES = 3;
+/** Where a phone that has just run out of room for the shop starts: no live reflections, one drawn pixel a point. */
+const CAREFUL_RUNG = 3;
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
 // (every frame, under a full-screen app) kept the lowest resolution for two weeks, and the
 // shop came back blurry. Then a phone in Low Power Mode, which draws 30 frames a second
 // whatever is asked of it, was taken for a slow one.
-const RUNG_KEY = 'ecu-lab-stage-rung-4';
+const RUNG_KEY = 'ecu-lab-stage-rung-5';
 /** A remembered rung is trusted for this long (ms): a phone cools, charges and gets updated. */
 const RUNG_TTL_MS = 24 * 3600 * 1000;
 /** A picture that has not moved for this long (ms) is drawn once more at full sharpness. */
 const REST_MS = 400;
 /** Drawn pixels per screen pixel for that one: a still costs a frame, however slow the device. */
 const REST_DPR = 2;
+/** The same on a phone that has just run out of room. */
+const CAREFUL_REST_DPR = 1.5;
 
 /** The rung a previous visit settled on, so a slow device does not relearn it every time. */
 function savedRung() {
@@ -65,6 +69,8 @@ export function useStage(setup, opts = {}) {
   const [canvasKey, setCanvasKey] = useState(0);
   /** Gives back what the stage holds: on the graphics card, on the page and in the frame loop. */
   const teardown = useRef(() => {});
+  /** The picture has been taken away once while the player looked at it: draw less. */
+  const short = useRef(false);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
@@ -87,7 +93,7 @@ export function useStage(setup, opts = {}) {
         // Hatching only where a scene asks for it: over the shop it read as diagonal stripes.
         // A software renderer (hardware acceleration off) would draw the shop at a crawl or
         // black: ask for no context at all rather than a bad one, and the flat shop shows.
-        stage = createStage(canvas, { shadows: opts.shadows ?? false, sketch: true, hatch: opts.hatch ?? false, real: !!opts.real, hardwareOnly: !!opts.real && choice !== 'force' });
+        stage = createStage(canvas, { shadows: opts.shadows ?? false, sketch: true, hatch: opts.hatch ?? false, real: !!opts.real, light: !!opts.real && isTouch(), hardwareOnly: !!opts.real && choice !== 'force' });
       } catch (e) {
         report.error('start', e);
         setFailed(true);
@@ -105,14 +111,25 @@ export function useStage(setup, opts = {}) {
       };
       const giveUp = () => {
         report.say('lost', canvasKey + 1);
-        if (canvasKey >= MAX_REVIVES) { setFailed(true); return; }
+        // A phone that takes it away while the player is looking at it has no room for it:
+        // it is drawn once more with less in it, then the flat shop shows.
+        const inHand = opts.real && isTouch() && document.visibilityState === 'visible';
+        if (canvasKey >= MAX_REVIVES || (inHand && short.current)) { setFailed(true); return; }
+        if (inHand) short.current = true;
         document.addEventListener('visibilitychange', revive);
         revive();
       };
-      const shaderFailed = () => { report.say('shader', 'would not build'); write3d('off'); setFailed(true); };
+      const shaderFailed = () => { report.say('shader', 'would not build'); rule3dOut(); setFailed(true); };
       canvas.addEventListener('webglcontextlost', giveUp);
       if (opts.real) stage.renderer.debug.onShaderError = shaderFailed;
       stageRef.current = stage;
+      const inView = () => mark3d(document.visibilityState === 'visible');
+      const leaving = () => mark3d(false);
+      if (opts.real) {
+        inView();
+        document.addEventListener('visibilitychange', inView);
+        window.addEventListener('pagehide', leaving);
+      }
       let raf = 0;
       let repaint = () => {};
       let ro = /** @type {ResizeObserver|null} */ (null);
@@ -124,6 +141,11 @@ export function useStage(setup, opts = {}) {
         canvas.removeEventListener('webglcontextlost', giveUp);
         document.removeEventListener('visibilitychange', revive);
         document.removeEventListener('visibilitychange', repaint);
+        if (opts.real) {
+          document.removeEventListener('visibilitychange', inView);
+          window.removeEventListener('pagehide', leaving);
+          mark3d(false);
+        }
         ro?.disconnect();
         report.dispose();
         scene.dispose?.();
@@ -131,7 +153,9 @@ export function useStage(setup, opts = {}) {
         stageRef.current = null;
       };
       // Only the lit shop (`real`) is heavy enough to need it; the small engine views are not.
-      const governor = createGovernor(opts.real ? savedRung() : 0);
+      const careful = !!opts.real && (short.current || careful3d());
+      const restDpr = careful ? CAREFUL_REST_DPR : REST_DPR;
+      const governor = createGovernor(!opts.real ? 0 : careful ? Math.max(CAREFUL_RUNG, savedRung()) : savedRung());
       if (opts.real) stage.setLook(governor.look);
       scene = setupRef.current(stage, /** @type {any} */ (mods)) ?? {};
       // A resize clears the canvas, so the next frame is drawn whatever update says.
@@ -171,9 +195,9 @@ export function useStage(setup, opts = {}) {
         const draw = scene.update?.(dt) !== false || dirty;
         quiet = draw ? 0 : quiet + ms;
         if (draw && sharp) { sharp = false; stage.setMaxDpr(governor.dpr); }
-        else if (!draw && !sharp && quiet > REST_MS && governor.dpr < REST_DPR && scene.sharpen?.()) {
+        else if (!draw && !sharp && quiet > REST_MS && governor.dpr < restDpr && scene.sharpen?.()) {
           sharp = true;
-          stage.setMaxDpr(REST_DPR);
+          stage.setMaxDpr(restDpr);
           stage.render();
         }
         if (draw) {

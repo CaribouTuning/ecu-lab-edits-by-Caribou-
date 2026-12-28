@@ -3,6 +3,7 @@
 import { carMeshReady } from '../world/models/carMesh.js';
 import { tokens, world as W } from '../tokens.js';
 import { THREE, box, cyl, discard, floorPlane, glow, mergeStatic, rbox, strut } from '../world/gfx.js';
+import { onSurfaces } from '../world/grain.js';
 import { createFloorMirror } from './floorMirror.js';
 import { concreteFloor, realize, roomReflections, shopFilm, carReflections, contactShadow } from './realize.js';
 import { makeCar } from '../world/models/car.js';
@@ -675,6 +676,8 @@ export function buildShopScene(stage, init) {
     stage.hemi.intensity = 0;
     stage.sun.intensity = 0;
     stage.sun.castShadow = false;
+    // Out of the scene, not only dark: a light at nothing is still worked out at every pixel.
+    stage.sun.visible = false;
     if (baked.sun) {
       // The low sun, on what the game draws: through the windows it was baked through.
       const dir = new THREE.Vector3().fromArray(baked.sun).normalize();
@@ -683,7 +686,7 @@ export function buildShopScene(stage, init) {
       sun.target.position.set(0, 1, 0);
       sun.position.copy(sun.target.position).addScaledVector(dir, -14);
       sun.castShadow = true;
-      sun.shadow.mapSize.setScalar(window.matchMedia?.('(pointer: coarse)').matches ? 1024 : 2048);
+      sun.shadow.mapSize.setScalar(window.matchMedia?.('(pointer: coarse)').matches ? 768 : 2048);
       Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 1, far: 30 });
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.normalBias = 0.07;
@@ -696,6 +699,9 @@ export function buildShopScene(stage, init) {
     const pm = new THREE.PMREMGenerator(stage.renderer);
     const room = pm.fromEquirectangular(baked.env).texture;
     pm.dispose();
+    // Read once: the shop is lit and mirrored by what was just made of it.
+    baked.env.dispose();
+    baked.env = null;
     // The room lights what the game draws into it, and is what it reflects.
     scene.environment = room;
     scene.environmentIntensity = 1;
@@ -765,10 +771,11 @@ export function buildShopScene(stage, init) {
       key.target.position.set(tx, 0, tz);
       key.castShadow = true;
       const fine = !window.matchMedia?.('(pointer: coarse)').matches;
-      key.shadow.mapSize.setScalar(fine ? 2048 : 1024);
+      // 8 bytes each: three lamps at 1024 were 25 MB, for shadows this soft.
+      key.shadow.mapSize.setScalar(fine ? 2048 : 512);
       key.shadow.bias = -0.0001;
       key.shadow.normalBias = 0.025;
-      key.shadow.radius = 8;
+      key.shadow.radius = fine ? 8 : 2.5;
       key.shadow.camera.near = 1.5;
       key.shadow.camera.far = 6.5;
       scene.add(key, key.target);
@@ -923,6 +930,9 @@ export function buildShopScene(stage, init) {
   // The shadows are drawn again only when something that casts one has moved.
   stage.renderer.shadowMap.autoUpdate = false;
   let shadowDue = 3;
+  // A finish's scan that arrives late, on a slow connection, is drawn even if all is at rest.
+  let scanDue = 0;
+  const offScans = onSurfaces(() => { scanDue = 2; });
   const settleMachines = () => {
     settleMachine(dyno, [dyno.userData.fan, dyno.userData.fan?.parent, ...(dyno.userData.rollers ?? [])]);
     settleMachine(lift, [lift.userData.carriage]);
@@ -1295,11 +1305,11 @@ export function buildShopScene(stage, init) {
       if (lastPose === 'dyno' || lastPose === 'stand' || lastPose === 'build') api.setPose(/** @type {any} */ (lastPose));
     },
     /** What it holds outside the scene. */
-    dispose() { stage.before = null; stage.unmirror = null; offMirror(); },
+    dispose() { offScans(); stage.before = null; stage.unmirror = null; offMirror(); },
     /** @returns {boolean} the camera is still on its way somewhere */
     moving() { return blend < 1; },
     /** Whether smoke, debris or a flash is still moving and has to be drawn. */
-    busy() { return dynoBroken || shadowDue > 0 || buildStand.settling() || buildStand.busy() || runStand.busy() || dynoFx.smoke.busy() || dynoFx.debris.busy() || dynoFx.flash.busy(); },
+    busy() { return dynoBroken || shadowDue > 0 || scanDue > 0 || buildStand.settling() || buildStand.busy() || runStand.busy() || dynoFx.smoke.busy() || dynoFx.debris.busy() || dynoFx.flash.busy(); },
     /**
      * The engine's condition, drawn on it, and its failure played where it happened.
      * @param {import('../world/models/engine.js').EngineDamage|null} d
@@ -1400,6 +1410,7 @@ export function buildShopScene(stage, init) {
         while (dynoPuffT > 1) { dynoPuffT -= 1; dynoFx.smoke.emit(dynoBay, { color: W.engine.smokeDark, size: 0.12, rise: 0.4, life: 2.8, opacity: 0.4, spread: 0.4 }); }
       }
       if (buildStand.busy() || runStand.busy() || buildStand.settling() || dynoFx.debris.busy()) shadowDue = 2;
+      if (scanDue > 0) scanDue -= 1;
       if (shadowDue > 0) { shadowDue -= 1; stage.renderer.shadowMap.needsUpdate = true; }
       dynoFx.smoke.update(dt);
       dynoFx.debris.update(dt);

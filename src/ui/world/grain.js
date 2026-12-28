@@ -48,6 +48,17 @@ export function onSurfaces(fn) {
   return () => waiting.delete(fn);
 }
 
+/** A phone holds the scan at half size, a quarter of the memory. @param {THREE.Texture} t @returns {THREE.Texture} */
+function halved(t) {
+  const im = /** @type {HTMLImageElement} */ (t.image);
+  const c = document.createElement('canvas');
+  c.width = im.width / 2; c.height = im.height / 2;
+  const g = c.getContext('2d');
+  if (!g) return t;
+  g.drawImage(im, 0, 0, c.width, c.height);
+  return new THREE.CanvasTexture(c);
+}
+
 /** @param {string} kind */
 function scanOf(kind) {
   let u = scans.get(kind);
@@ -56,7 +67,8 @@ function scanOf(kind) {
   scans.set(kind, u);
   const slot = u;
   if (typeof Image !== 'undefined') {
-    new THREE.TextureLoader().load(GRAIN[kind].url, (t) => {
+    new THREE.TextureLoader().load(GRAIN[kind].url, (full) => {
+      const t = ONE_SIDE ? halved(full) : full;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = THREE.NoColorSpace;
       t.anisotropy = 4;
@@ -86,7 +98,7 @@ vec3 surfX = surfW.x > .5 ? textureGrad(surfaceScan, surfP.zy, surfDx.zy, surfDy
   : textureGrad(surfaceScan, surfP.xy, surfDx.xy, surfDy.xy).xyz;
 vec3 surfY = surfX; vec3 surfZ = surfX;` : `
 vec3 surfW = pow(abs(surfN), vec3(6.0));
-surfW /= surfW.x + surfW.y + surfW.z;
+surfW /= max(surfW.x + surfW.y + surfW.z, 1e-4);
 vec3 surfX = texture2D(surfaceScan, surfP.zy).xyz;
 vec3 surfY = texture2D(surfaceScan, surfP.xz).xyz;
 vec3 surfZ = texture2D(surfaceScan, surfP.xy).xyz;`;
@@ -107,7 +119,7 @@ export function grained(m, kind) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${HEAD}`)
       // Seen from its three sides, each weighted by how squarely the part faces it.
       .replace('#include <color_fragment>', `#include <color_fragment>
-vec3 surfN = normalize(vSurfN);
+vec3 surfN = vSurfN / max(length(vSurfN), 1e-4);
 vec3 surfP = vSurfAt * surfaceSet.x;${READ}
 float surfR = (dot(surfW, vec3(surfX.z, surfY.z, surfZ.z)) - 0.5) * 2.0;
 diffuseColor.rgb *= clamp(1.0 - surfR * surfaceSet.w, 0.6, 1.3);`)
