@@ -75,6 +75,7 @@ export const SECTION_LABELS = {
   'dyno/score': { label: 'Score', keywords: ['grade'] },
   'dyno/history': { label: 'History', keywords: ['runs', 'previous'] },
   'physics/model': { label: 'Engine overview', keywords: ['torque', 've', 'build'] },
+  'physics/breakdown': { label: 'Engine breakdown', keywords: ['parts', 'exploded', 'teardown', 'crank', 'piston', 'valve', 'cam', '3d'] },
   'physics/intake': { label: 'Intake manifold', keywords: ['plenum', 'runner', 'ram', 'wave', 'throttle'] },
   'physics/header': { label: 'Exhaust header', keywords: ['primaries', 'collector', 'scavenging', 'blowdown'] },
   'physics/exhaust': { label: 'Exhaust system', keywords: ['back-pressure', 'catalytic converter', 'muffler', 'pipe'] },
