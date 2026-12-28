@@ -85,6 +85,15 @@ describe.each([
   });
 });
 
+it('shows the way round the game as it is: the shop, not the tab bar it once had', () => {
+  openLesson(TUTORIAL, TUTORIAL.lessons.findIndex((l) => l.id === 'q-find-your-way'));
+  const card = screen.getByRole('article');
+  // The names the shop's own markers and the laptop's apps carry (desk/ShopBackdrop.jsx, desk/Desk.jsx).
+  for (const name of ['Build bench', 'Engine stand', 'Dyno', 'TUNE', 'LEARN', 'Next']) expect(card.textContent).toContain(name);
+  expect(card.textContent).not.toMatch(/\btabs?\b/);
+  expect(within(card).queryByRole('navigation')).toBeNull();
+});
+
 describe('the numbers are the game’s', () => {
   it('the stock pull the tutorial quotes is the pull the app makes on the engine it names', async () => {
     // As a player does it: SANDBOX opens with no engine, and the lessons name the Rev-Up.

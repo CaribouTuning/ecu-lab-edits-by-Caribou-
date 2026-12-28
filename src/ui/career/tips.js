@@ -35,7 +35,7 @@ const TIPS = [
   { topic: 'Method', text: 'Change one thing at a time and log it. A tune made of five changes at once is a mystery you cannot undo.' },
   { topic: 'Air pump', text: 'An engine is an air pump. Fuel and spark only decide what you do with the air that gets through, which is why airflow comes first in every tuning job.' },
   { topic: 'Safety', text: 'Never tune a car you cannot stop. Check the brakes, the fluids and the tyres before you ask the engine for more.' },
-  { topic: 'Backpressure', text: 'Exhaust that is too small chokes the engine at high revs; one that is far too big loses the gas speed that helps scavenge the cylinders at low revs. Bigger is not always better.' },
+  { topic: 'Backpressure', text: 'Exhaust that is too small chokes the engine at high revs. Once the pipe is big enough for the power, a bigger one gains almost nothing: the pressure waves that help empty the cylinders live in the headers, not in the pipe behind them.' },
   { topic: 'Cold starts', text: 'A cold engine runs rich on purpose: fuel does not vaporise well in cold metal, so the ECU adds extra until things warm up.' },
 ];
 

@@ -15,7 +15,7 @@ import styles from './Apps.module.css';
  * open (LearnDeep.jsx), and the scenarios they build (tutorial/scenarios.js).
  */
 const DEMO_ARTICLES = [37, 38, 40, 41];
-const DEMOS = ['stock', 'intakeFitted', 'intakeMafOnly', 'intakeRetuned', 'veHalfPasses'];
+const DEMOS = ['stock', 'intakeFitted', 'boltOnsFitted', 'intakeMafOnly', 'intakeRetuned', 'veHalfPasses'];
 
 /**
  * @param {object} props

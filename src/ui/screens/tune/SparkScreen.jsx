@@ -97,7 +97,7 @@ export function SparkScreen({ calAdvice, children }) {
 
           <ExpandableInfo quiet title="Why timing has a sweet spot (MBT)">
             Combustion is not instant — the flame front takes time to burn through the mixture. Timing decides when the burn starts so peak cylinder pressure lands just after top dead center, where it does useful work. Advance too far and pressure peaks before the piston is ready, fighting the crank and risking knock; retard too far and you are burning fuel after the piston has already started down, wasting it as heat. MBT is the least advance that still makes the best torque — past it, more advance buys almost nothing, only risk.
-            <br /><br /><b className={styles.emInk}>As a beginner:</b> nudge one cell 1-2° at a time, run a pull, and read the log. If it comes back clean with no knock event, you probably still have room. If you see a knock warning, that cell is your new ceiling — back off to what the log suggests and move on.
+            <br /><br /><b className={styles.emInk}>As a beginner:</b> nudge one cell 1-2° at a time, run a pull, and read the log. If it comes back with no knock and more torque there, you may still have room; with no more torque, the engine is at MBT and more timing only spends margin. If you see a knock warning, that cell is your new ceiling — back off to what the log suggests and move on.
           </ExpandableInfo>
           {children}
         </div>

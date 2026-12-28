@@ -13,6 +13,9 @@ import { runDemo } from './demoEngine.js';
 /** @param {any} s */
 const withIntake = (s) => ({ ...s, build: { ...s.build, mods: { ...s.build.mods, intake: true } } });
 
+/** An intake, headers and a cat-back: the MAF reads wrong, and the engine breathes differently too. @param {any} s */
+const withBoltOns = (s) => ({ ...s, build: { ...s.build, mods: { ...s.build.mods, intake: true, headers: true, exhaust: true } } });
+
 /** The lesson engine as a player loads it on BUILD, untouched. */
 export const stock = () => runDemo('stock');
 
@@ -28,6 +31,9 @@ export const overAdvanced = () => runDemo('over-advanced', (s) => ({
 
 /** A cold air intake fitted, and nothing retuned. */
 export const intakeFitted = () => runDemo('intake', withIntake);
+
+/** The three bolt-ons fitted, and nothing retuned: a MAF error and a VE error in one log. */
+export const boltOnsFitted = () => runDemo('bolt-ons', withBoltOns);
 
 /** The scalar that cancels the bigger housing's MAF error (the MAF reads 10% low). */
 export const INTAKE_MAF_SCALAR = 1.11;
@@ -67,7 +73,7 @@ export const lessonRow = (kpa) => lessonAxes().load.indexOf(kpa);
 export const lessonCol = (rpm) => lessonAxes().rpm.indexOf(rpm);
 
 /**
- * The apply-half loop, run for real: fit the intake, rescale the MAF, then pull,
+ * The apply-half loop, run for real: fit the bolt-ons, rescale the MAF, then pull,
  * correct half of what the log says, and pull again, `passes` times. Each row is what
  * the log said on that pull, before its correction was applied.
  *
@@ -79,7 +85,7 @@ export function veHalfPasses(passes) {
   let ve = null;
   for (let k = 0; k < passes; k += 1) {
     const d = runDemo(`ve-half-pass-${k}`, (s) => {
-      const t = withIntake(s);
+      const t = withBoltOns(s);
       return { ...t, build: { ...t.build, mafScalar: INTAKE_MAF_SCALAR }, tune: { ...t.tune, ve: ve ?? t.tune.ve } };
     });
     const { ratio, cells } = veCorrections(d.veLog.pull, lessonAxes(d));
