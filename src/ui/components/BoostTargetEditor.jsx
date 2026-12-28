@@ -74,6 +74,7 @@ export function BoostTargetEditor() {
           </span>
         </div>
         <input type="range" min={0} max={25} step={1} value={boostCurve[boostSel]}
+          aria-label={`Boost target at ${RPM[boostSel]} RPM`}
           onChange={(e) => setBoostAt(boostSel, Number(e.target.value))}
           className={styles.slider} />
         <div className={styles.stepRow}>

@@ -36,7 +36,5 @@
 
 @media (max-width: 560px) {
   .sheet { grid-template-columns: 1fr 1fr; }
-  .cell[data-primary] { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
-  .cell + .cell { padding-left: 0; border-left: 0; }
-  .cell:last-child { padding-left: 16px; border-left: 1px solid var(--line); }
+  .cell[data-primary] { grid-column: 1 / -1; }
 }

@@ -446,6 +446,19 @@ describe('SensorsScreen', () => {
     expect(screen.getByText('Hardware changed')).toBeTruthy();
   });
 
+  it('steps the MAF scalar a hundredth at a time, inside its range', () => {
+    mount(<SensorsScreen {...quietProps} needsMafRecal />);
+    const slider = /** @type {HTMLInputElement} */ (screen.getByLabelText('MAF scalar'));
+    fireEvent.change(slider, { target: { value: '1.09' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Increase MAF scalar' }));
+    expect(slider.value).toBe('1.1');
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease MAF scalar' }));
+    expect(slider.value).toBe('1.09');
+    fireEvent.change(slider, { target: { value: '1.25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Increase MAF scalar' }));
+    expect(slider.value).toBe('1.25');
+  });
+
   it('shows the FUEL TRIM chart only when the shell says a pull result exists', () => {
     mount(<SensorsScreen {...quietProps} result={null} />);
     expect(screen.queryByText('Fuel trim, last pull')).toBeNull();
