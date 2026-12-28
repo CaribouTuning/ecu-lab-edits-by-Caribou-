@@ -978,7 +978,19 @@ export function calibrationAdvice({
   // Not in the idle columns: full throttle at idle speed is a tip-in, not a point any pull
   // holds (a dyno sweep starts at 1500 RPM), and a factory fuel strategy is written for the
   // idle there, not for power (GM's LQ4 asks 13.5:1 at 800 RPM, 100 kPa).
-  const wrongMix = fuelAdv.filter((c) => !c.bracketOnly && c.map >= OPEN_LOOP_KPA && c.outside && c.rpm > IDLE_COLUMN_MAX_RPM);
+  // The row bracketing the reach is read in the blend too: where it is lean there and carries a real
+  // share of it, it is marked with its own row's mixture. Left off the list, a twin-turbo
+  // VQ37VHR's 160 kPa cell kept 12.8:1, and the pull was scored lean on boost with nothing marked.
+  /** Best power at a cell's own row pressure, as every mark on FUEL gives it. */
+  const ownRowMix = (c) => afrTargetVerdict({ value: c.current, kpa: c.map, direct: derived.injection === 'direct', rpm: c.rpm, plan: derived.factoryFuelPlan });
+  for (const c of fuelAdv) {
+    if (!c.bracketOnly || !c.lean || c.rpm <= IDLE_COLUMN_MAX_RPM || c.ri + 1 >= A.load.length) continue;
+    const under = kpaOf(A, c.rpm, A.load[c.ri + 1]);
+    if ((gradingKpa(A, c.ri, c.rpm) - under) / (c.map - under) < IN_FORCE_WEIGHT) continue;
+    const own = ownRowMix(c);
+    c.suggested = own.suggested; c.delta = Number((c.suggested - c.current).toFixed(1)); c.leanBracket = own.outside;
+  }
+  const wrongMix = fuelAdv.filter((c) => (!c.bracketOnly || c.leanBracket) && c.map >= OPEN_LOOP_KPA && c.outside && c.rpm > IDLE_COLUMN_MAX_RPM);
   // SPARK CANNOT FIX EVERY CELL. Where the knock ceiling sits below the most retard the
   // table can hold, no number typed into this cell is safe at the boost being asked for:
   // the fix is less boost here (a real ECU's low-speed boost or torque limit), or better
@@ -990,11 +1002,11 @@ export function calibrationAdvice({
   // Capped only at advice the player is shown: a cell past its own knock limit, a mixture on
   // the list.
   const beyondSpark = boosted && !pull ? beyondReachCells(timing, T, reachFull, kpaOf, 'spark', advisedIn(spark.filter((c) => c.current - c.knockCeiling > ADVANCE_TOLERANCE_DEG))) : [];
-  // The row bracketing the reach is blended into the pull, so where it is lean itself it follows the
-  // row under it too: left out of the list, a twin-turbo VQ37VHR's 160 kPa cell held 12.8:1 and the
-  // pull was scored lean on boost with nothing marked.
-  const leanBracket = new Set(fuelAdv.filter((c) => c.bracketOnly && c.outside && c.lean).map((c) => `${c.ri}|${c.ci}`));
-  const beyondAfr = boosted ? beyondReachCells(afr, A, reachFull, kpaOf, 'afr', advisedIn(wrongMix), (ri, ci) => !leanBracket.has(`${ri}|${ci}`)) : [];
+  // Where a row up there does have to come down, it goes to its own best-power mixture if that is richer.
+  const beyondAfr = (boosted ? beyondReachCells(afr, A, reachFull, kpaOf, 'afr', advisedIn(wrongMix)) : []).map((c) => {
+    const to = Math.min(c.suggested, ownRowMix(c).suggested);
+    return { ...c, suggested: to, delta: Number((to - c.current).toFixed(1)) };
+  });
   /** A list with the beyond-reach cells it does not already hold, the safer number kept. */
   const withBeyond = (list, extra) => {
     const out = [...list];
