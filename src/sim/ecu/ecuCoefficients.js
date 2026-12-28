@@ -168,6 +168,9 @@ export const ECU_COEFF = Object.freeze({
   /** Intake plenum and runner volume as a multiple of displacement — a typical production
    * manifold. Sets how fast manifold pressure follows the throttle. */
   PLENUM_TO_DISPLACEMENT: 1.4,
+  /** The same, behind individual throttles: only the short runners and the ports. ESTIMATED, as
+   * about 150 mm of 45 mm pipe per cylinder on the 2.6 litre RB26DETT. */
+  ITB_VOLUME_TO_DISPLACEMENT: 0.55,
   /** A/C compressor torque at the crank when the clutch is engaged, Nm. */
   AC_NM: 11,
   /** Oil pump: kPa per 1000 RPM hot, and relief pressure. */
@@ -341,6 +344,25 @@ export const ECU_COEFF = Object.freeze({
   /** Boost short of the target by this much, psi, once the turbo has the speed to spool. */
   DTC_UNDERBOOST_PSI: 4,
   DTC_UNDERBOOST_FROM_RPM: 4000,
+
+  // ---- Variable valve lift (airPath.js).
+  // CYLINDER DEACTIVATION (deac.js), all estimated.
+  /** Gross indicated work per kg of trapped air at lambda 1 and best spark, J, in the ECU's torque model. */
+  DEAC_WORK_PER_KG_AIR: 1.06e6,
+  /** Room in RPM between switching on and off. */
+  DEAC_RPM_HYST: 100,
+  /** A whole changeover, s: Audi's own page on the 4.0 TFSI. */
+  DEAC_CHANGE_S: 0.3,
+  /** Torque lost per degree of retard squared, and the most retard a changeover uses. */
+  DEAC_RETARD_LOSS_PER_DEG2: 6e-4,
+  DEAC_RETARD_MAX_DEG: 30,
+  /** Fuel is cut above this with a VVEL fault set, RPM: Nissan's G37 service manual, EC section. */
+  VVEL_FAILSAFE_RPM: 3500,
+  /** Load the lift table is read at while cranking, share of full: its low-load rows. */
+  VVEL_CRANK_LOAD: 0.3,
+  /** How fast the lift motor moves the setting, cam degrees/s. No published figure was found: this
+   * estimate crosses the whole range in about 0.3 s, as a DC motor on a ball screw does. */
+  VVEL_RATE_DEG_S: 150,
 
   // ---- Ethanol.
   /** Octane gained from E85 to pure ethanol. */

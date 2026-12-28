@@ -20,7 +20,7 @@
 import { BARO_KPA } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { clamp } from './math.js';
-import { bankCount } from './hardware.js';
+import { bankCount, turbineInUse } from './hardware.js';
 import { turbineBackPressureKpa } from './turbo.js';
 import { exhaustSystemDropKpa } from './breathing.js';
 
@@ -155,11 +155,12 @@ export function rubbingFmepParts(rpm, springPa = 0, arch = {}, mapKpa = BARO_KPA
  * @param {number} [input.baroKpa] the pressure the tailpipe exhausts to
  * @param {number} [input.pipeDiaIn] exhaust pipe diameter, inches
  * @param {{headers?: boolean, exhaust?: boolean, catalyst?: 'ceramic'|'metallic'|'none'}} [input.mods] headers, cat-back and catalyst fitted
+ * @param {number|null} [input.rpm] engine speed, for sequential turbos
  * @returns {number} exhaust manifold pressure, kPa
  */
 export function exhaustManifoldKpa({
   turboOn, exhaustFlowKgS, exhaustK, turbine = null, wastegateRelief = 0, baroKpa = BARO_KPA,
-  pipeDiaIn = 3.0, mods = {},
+  pipeDiaIn = 3.0, mods = {}, rpm = null,
 }) {
   // The pipe, the catalyst and the cat-back (breathing.js): the same backpressure the
   // breathing is computed against, so filling and pumping cannot disagree.
@@ -167,7 +168,7 @@ export function exhaustManifoldKpa({
     flowKgS: Math.max(0, exhaustFlowKgS), exhaustK: exhaustK - COEFF.EXHAUST_PIPE_COOLING_K, pipeDiaIn, mods, baroKpa,
   });
   if (!turboOn || !turbine) return baroKpa + systemKpa;
-  const turbineKpa = turbineBackPressureKpa(exhaustFlowKgS, exhaustK, turbine.effectiveAreaM2, baroKpa)
+  const turbineKpa = turbineBackPressureKpa(exhaustFlowKgS, exhaustK, turbineInUse(turbine, rpm).effectiveAreaM2, baroKpa)
     - baroKpa;
   return baroKpa + systemKpa + turbineKpa * (1 - clamp(wastegateRelief, 0, 1));
 }

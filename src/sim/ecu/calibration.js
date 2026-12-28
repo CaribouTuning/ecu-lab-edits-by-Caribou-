@@ -525,12 +525,53 @@ export const ECU_META = [
     help: 'What the ECU does about it.' },
   { path: 'boost.overboostDelayS', section: 'boost', group: 'Overboost', label: 'Delay', kind: 'number', unit: 's', min: 0, max: 2, step: 0.05, decimals: 2, pro: true,
     help: 'How long the overboost must last before it counts.' },
+  // Only a pair of turbos with the valves to take turns has these (`cal.sequential`, hardware.js).
+  { path: 'sequential.changeoverRpm', section: 'boost', group: 'Sequential turbos', label: 'Second turbo joins', kind: 'number', unit: 'RPM', min: 0, max: 9000, step: 50, needs: 'sequential',
+    help: 'Below this speed one turbo gets all the exhaust, so it spools early. Above it both run. Too early and boost falls when the second one joins; too late and one small turbo chokes the engine. 0 runs both from idle, which owners call true twin.' },
+  { path: 'sequential.prespoolRpm', section: 'boost', group: 'Sequential turbos', label: 'Start spinning it up', kind: 'number', unit: 'RPM', min: 0, max: 9000, step: 50, needs: 'sequential', pro: true,
+    help: 'From here a small bypass valve lets some exhaust through the second turbo, so it is already turning when it joins. That exhaust makes no boost until then.' },
 
   // ---- VVT ----
   { path: 'vvt.intakeTarget', section: 'vvt', group: 'Targets', label: 'Intake cam advance', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 50, step: 1,
     help: 'Degrees the intake cam is advanced. Earlier intake close traps more charge at low speed and less at high speed; earlier opening adds overlap.' },
   { path: 'vvt.exhaustTarget', section: 'vvt', group: 'Targets', label: 'Exhaust cam retard', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 30, step: 1,
     help: 'Degrees the exhaust cam is retarded. More overlap keeps burned gas in the cylinder — internal EGR — and a later exhaust opening lets the gas work longer on the piston.' },
+  // Only an engine with Nissan's VVEL has these (`vvt.lift`, presets.js vvelCalibration). The two
+  // targets carry the axes EcuTek's Nissan tables have; its unit is cam degrees too.
+  // Only an engine that can shut cylinders has these (`cal.deac`, ecu/deac.js).
+  { path: 'deac.enabled', section: 'vvt', group: 'Cylinder deactivation', label: 'Allow four cylinders', kind: 'bool', options: onOff, needs: 'deac',
+    help: 'At light load the cams stop opening the valves of four cylinders. The other four do the whole job at a higher manifold pressure, so less work goes into pumping air and the engine burns less. Full throttle always runs all of them.' },
+  { path: 'deac.maxNm', section: 'vvt', group: 'Cylinder deactivation', label: 'Most torque on four', kind: 'curve', unit: 'Nm', xLabel: 'RPM', min: 0, max: 300, step: 5, needs: 'deac',
+    help: 'Above this the ECU brings the other cylinders back. Set it past what four can make and they run out of air first; set it past where they stay in closed loop and the richer mixture eats the saving.' },
+  { path: 'deac.hystNm', section: 'vvt', group: 'Cylinder deactivation', label: 'Room before shutting again', kind: 'number', unit: 'Nm', min: 0, max: 60, step: 1, needs: 'deac', pro: true,
+    help: 'How far below the line the torque has to be before the cylinders shut. Too little and a steady cruise near the line changes back and forth.' },
+  { path: 'deac.minRpm', section: 'vvt', group: 'Cylinder deactivation', label: 'Not below', kind: 'number', unit: 'RPM', min: 800, max: 3000, step: 10, needs: 'deac',
+    help: 'Four firings in two turns of a V8 are far apart at low speed, and the car shakes with them.' },
+  { path: 'deac.maxRpm', section: 'vvt', group: 'Cylinder deactivation', label: 'Not above', kind: 'number', unit: 'RPM', min: 1000, max: 4500, step: 10, needs: 'deac',
+    help: 'The cams have to change over within one turn, so the change has a top speed.' },
+  { path: 'deac.minEctC', section: 'vvt', group: 'Cylinder deactivation', label: 'Coolant at least', kind: 'number', unit: '°C', min: 0, max: 100, step: 1, needs: 'deac',
+    help: 'A cold engine keeps every cylinder working until it is warm enough.' },
+  { path: 'deac.minGear', section: 'vvt', group: 'Cylinder deactivation', label: 'Gear at least', kind: 'number', unit: '', min: 1, max: 7, step: 1, needs: 'deac', pro: true,
+    help: 'Low gears pass more of the shake on to the car. The dyno and LIVE run in fourth.' },
+  { path: 'deac.holdS', section: 'vvt', group: 'Cylinder deactivation', label: 'Wait between changes', kind: 'number', unit: 's', min: 0, max: 20, step: 0.5, decimals: 1, needs: 'deac', pro: true,
+    help: 'How long the engine has to run steadily with all cylinders on before four shut. A change costs a little fuel, so it has to be worth it.' },
+  // Only an engine with two sets of cam lobes has these (`vvt.lobes`, presets.js lobeCalibration).
+  { path: 'vvt.lobes.switchKpa', section: 'vvt', group: 'Two-step cam lobes', label: 'Full lobes above', kind: 'curve', unit: 'kPa', xLabel: 'RPM', min: 0, max: 160, step: 1, needs: 'lobes',
+    help: 'The manifold pressure above which the ECU changes from the small cam lobes to the full ones. 0 keeps the full lobes in at that speed. Too high and the small lobes run out of air before the change; too low and the engine loses the light-load saving. Full throttle always runs the full lobes.' },
+  { path: 'vvt.lobes.hystKpa', section: 'vvt', group: 'Two-step cam lobes', label: 'Room before changing back', kind: 'number', unit: 'kPa', min: 2, max: 20, step: 1, needs: 'lobes', pro: true,
+    help: 'How far below the line the pressure has to fall before the small lobes come back. Too little and a steady cruise near the line changes back and forth.' },
+  { path: 'vvt.lobes.lowVe', section: 'vvt', group: 'Two-step cam lobes', label: 'VE on the small lobes', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'MAP kPa', min: -70, max: 120, step: 0.5, needs: 'lobes', pro: true,
+    help: 'The VE table is written for the full lobes. This corrects it while the small ones are in. Wrong numbers here show up as fuel trims at light load only.' },
+  { path: 'vvt.lobes.lowSpark', section: 'vvt', group: 'Two-step cam lobes', label: 'Spark on the small lobes', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: -20, max: 20, step: 0.5, needs: 'lobes', pro: true,
+    help: 'Degrees added to the spark table while the small lobes are in. They fill the cylinder differently, so the best spark moves.' },
+  { path: 'vvt.lift.target', section: 'vvt', group: 'VVEL (valve lift)', label: 'VVEL valve duration', kind: 'map', unit: '°cam', xLabel: 'RPM', yLabel: 'Load kPa', min: 26.6, max: 72, step: 0.5, decimals: 1, needs: 'vvel',
+    help: 'Cam degrees from the intake valve opening to full lift: a quarter of the whole event in crank degrees. Lift goes with it, about 0.8 mm at 25 and 11.5 mm at 70. The lift decides how much air a cylinder can take, and the throttle blade makes up the rest. Too small at full throttle and the engine runs out of air with the blade wide open. Too large and the valve closes so late at low speed that air is pushed back out.' },
+  { path: 'vvt.lift.refAir', section: 'vvt', group: 'VVEL (valve lift)', label: 'Full-load air', kind: 'curve', unit: 'kPa', xLabel: 'RPM', min: 20, max: 140, step: 0.5, decimals: 1, needs: 'vvel', pro: true,
+    help: 'The cylinder filling this engine reaches at full throttle at each speed, as VE times manifold pressure. The ECU calls it 100% load, and every table on this engine is read by load. It is a property of the hardware: change it only when the engine breathes differently.' },
+  { path: 'vvt.lift.min', section: 'vvt', group: 'VVEL (valve lift)', label: 'Smallest duration', kind: 'number', unit: '°cam', min: 26.6, max: 50, step: 0.5, decimals: 1, needs: 'vvel', pro: true,
+    help: 'The least the ECU may ask the lift motor for.' },
+  { path: 'vvt.lift.max', section: 'vvt', group: 'VVEL (valve lift)', label: 'Largest duration', kind: 'number', unit: '°cam', min: 50, max: 72, step: 0.5, decimals: 1, needs: 'vvel', pro: true,
+    help: 'The most the ECU may ask for. On the car this limit also keeps the valves off the pistons. Tuners leave it alone.' },
   { path: 'vvt.rateDegS', section: 'vvt', group: 'Control', label: 'Maximum phaser rate', kind: 'number', unit: '°/s', min: 10, max: 500, step: 10,
     help: 'How fast oil pressure can swing the cam.' },
   { path: 'vvt.gain', section: 'vvt', group: 'Control', label: 'Position gain', kind: 'number', unit: '1/s', min: 0.5, max: 60, step: 0.5, decimals: 1,
@@ -746,6 +787,14 @@ function fillMissing(saved, fresh) {
 }
 
 const getPath = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+
+/**
+ * A field as it stands on this engine. With VVEL the cam table is read by load, not manifold
+ * pressure (airPath.js), and its phaser swings further than the 50 degrees the field allows.
+ * @param {EcuFieldMeta} meta @param {{vvel?: boolean}} hw
+ * @returns {EcuFieldMeta}
+ */
+export const fieldOn = (meta, hw) => (hw?.vvel && meta.path === 'vvt.intakeTarget' ? { ...meta, yLabel: 'Load kPa', max: 65 } : meta);
 
 /**
  * Brings a saved ECU calibration up to this build: settings that did not exist when it was

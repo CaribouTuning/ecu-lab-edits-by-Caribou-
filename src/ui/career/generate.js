@@ -57,7 +57,7 @@ export const levelOf = (rep) => (rep >= 250 ? 4 : rep >= 130 ? 3 : rep >= 60 ? 2
  */
 const CARS = {
   v6: { preset: null, na: true, names: ['3.5 V6 sedan', '3.5 V6 coupe', '3.5 V6 daily'], bodies: ['sedan', 'coupe'] },
-  hr: { preset: 'vq35hr', na: true, names: ['2008 Nissan 350Z', '2009 Nissan 370Z-swapped 350Z', '2007 Nissan 350Z'], bodies: ['coupe'] },
+  hr: { preset: 'vq35hr', na: true, names: ['2008 Nissan 350Z', '2008 Nissan 350Z NISMO', '2007 Nissan 350Z'], bodies: ['coupe'] },
   de: { preset: 'vq35de-revup', na: true, names: ['2006 Nissan 350Z', '2005 Nissan 350Z Track'], bodies: ['coupe'] },
   n54: { preset: 'n54', na: false, names: ['2008 BMW 335i', '2010 BMW 135i'], bodies: ['sedan', 'coupe'] },
   gti: { preset: 'ea888-gti', na: false, names: ['2017 VW GTI', '2019 VW GTI'], bodies: ['hatch'] },

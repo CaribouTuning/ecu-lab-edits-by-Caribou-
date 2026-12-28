@@ -118,6 +118,89 @@ breathing turns on it, so this is not yet evidence against the physics.
   through at full throttle while the turbo spools. It now enriches there as the naturally aspirated plan
   does (a turbo LS keeps GM's own power enrichment, λ 0.81–0.86) and richer with boost.
 
+## VVEL: the VQ37VHR's variable valve lift
+
+The VQ37VHR (370Z, G37) meters part of its air with the intake valves. `src/sim/lift.js` turns a
+setting into a lobe, the gas exchange breathes through that lobe, and `src/sim/ecu/airPath.js` does
+the ECU's part: the pedal asks for air, the VVEL and cam tables answer with lift and phase, and the
+throttle blade makes up the rest. No table adds power: a setting only moves valve events.
+
+| Part | Where it comes from |
+|---|---|
+| Setting to duration, 26.6–77 °cam | EcuTek, [370Z ProECU guide](https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/7143430/370Z+ProECU+Tuning+Guide) |
+| Setting to lift | EcuTek: 0.75 mm at 25, 11.5 at 70; Nissan's [JSME paper](https://www.jsme.or.jp/jsme/uploads/2016/12/awardn08-03.pdf): 0.7–12.5 mm. Straight lines between are an **estimate** |
+| Stock VVEL and intake cam tables | EcuTek's printed Nissan tables. The separate full-throttle pair is not printed, so full throttle reads their 100% column |
+| Valve events, valve sizes | Nissan's [G37 service manual, EM](http://pdf.textfiles.com/manuals/AUTOMOBILE/NISSAN/g37/em.pdf) |
+| Fail-safe: fixed small lift, fuel cut above 3,500 RPM | [the same manual, EC](http://pdf.textfiles.com/manuals/AUTOMOBILE/NISSAN/g37/ec.pdf). The angle held when the sensor fails is an **estimate** |
+| Motor speed, 150 °cam a second | **estimate**: nothing published was found |
+| Runner 290 mm, valve springs, 3 in exhaust | **fitted** |
+
+**Load axis.** Every table on this engine is read by calculated load: the air each cylinder takes
+against the most it takes at that speed (100 kPa is full load). Manifold pressure cannot do it,
+because the same pressure means different air at different lift. EcuTek describes Nissan's the same way.
+
+**Against measurements.** Power is within 1% of Nissan's 332 hp and torque 8% over its 270 lb-ft.
+Torque peaks at 3700 RPM where Nissan says 5200, on a curve flat within 3% from 3700 to 5200.
+A stock car on a SuperFlow dyno made
+[262 whp at 7000 and 210 lb-ft at 4600](http://www.370z.com/MagazineArticles/tabid/57/articleType/ArticleView/articleId/60/x.aspx).
+The game shows 282 and 246: its torque falls 14% from 4600 to 7000 where the car's fell about 6%,
+so it is too strong in the middle (issue #15 again).
+
+**Fuel.** At the same torque (2000–3000 RPM, 80 lb-ft) the stock tables burn about 3% less than a fixed 60 °cam
+lobe on the throttle, with 64 kPa in the manifold instead of 46. Nissan's paper gives VVEL with its
+cam phaser 10%. The model has the pumping work only: easier-to-turn valve gear at low lift and
+better mixing past a barely open valve are not in it.
+
+## Cylinder deactivation: the Audi 4.0 TFSI on four
+
+`src/sim/deactivation.js` has the shut cylinder, `src/sim/ecu/deac.js` the ECU's part. While four
+cylinders are shut the point is solved as the smaller engine that fires, at the manifold pressure
+that engine runs at, carrying the whole engine's rubbing friction and the shut cylinders' gas
+springs. No number in it multiplies fuel: the saving is what is left when pumping falls and each
+firing cylinder loses less heat for its work.
+
+| What | Where it comes from |
+|---|---|
+| Cylinders 2, 3, 5 and 8 shut; 960 to 3500 RPM; third gear up; coolant 30 °C up; about 300 ms to change; one fresh charge trapped | Audi's own page on the engine (audi-technology-portal.de, "4.0 TFSI engine with cylinder on demand") |
+| Torque line: 120 Nm at 1000 RPM rising to 140 | The 120 is Audi's. Audi's line reaches 250 Nm; ours stops where four cylinders leave closed loop in this model, an **estimate** |
+| 3 s of steady running first, 10 Nm of room, the spark held back during a change, the ECU's torque model | **Estimates** |
+| Gas spring loss, about 4 kPa of mean pressure | Computed: a closed cylinder with the model's own wall heat loss and its leakage settled |
+
+The saving at one steady point is 11% at 147 Nm and 2000 RPM, 16% at 70 Nm, and more below that.
+Audi states about 5% over a drive cycle, most of which is spent outside the window, and up to 20%
+in moderate driving (its 2013 RS 6 and RS 7 release).
+
+**Still different from the car:** the boosted part of Audi's window is not used; active engine
+mounts and noise cancelling are not modelled, so the shake is only described; the stand and the
+dyno run in fourth gear, so the gear limit never acts there; the valve springs' share of friction
+is not taken off the shut cylinders.
+
+## Sequential turbos and individual throttles: the 2JZ-GTE and the RB26DETT
+
+`turbineInUse` and `compressorInUse` (`src/sim/hardware.js`) say what the exhaust and the air go
+through at a speed. Below the changeover it is one turbine and one compressor of the pair, and the
+same power balance is solved on them. Nothing adds boost or torque: the step at 4000 RPM is the
+back-pressure of one small turbine going away. An engine without `engineConfig.sequential` gets its
+own turbos back, unchanged.
+
+| What | Where it comes from |
+|---|---|
+| Four valves: wastegate, exhaust bypass, exhaust control, intake control | Toyota's 1997 Supra manual (RM502U) |
+| Bypass from about 3500 RPM, second turbo at about 4000 | Owners' and tuners' write-ups (mkivsupra.net, clublexus.com), which range from 3500 to 4500. Toyota prints no speeds |
+| The bypass adds a quarter of one turbine's area | **Estimate**, from its 26 mm hole against a 48 mm turbine outlet |
+| One turbo spins up in half the time | Half the wheels for the same exhaust |
+| RB26DETT: six 45 mm throttles | gtrusablog.com |
+| Volume between plates and valves, 0.55 of the displacement | **Estimate**: about 150 mm of 45 mm pipe a cylinder |
+
+The six throttles change part throttle and LIVE: `equivalentOpening` (`src/sim/throttle.js`) gives the
+opening of one ordinary body with the same area, and the small volume fills faster. At full throttle
+the model prices the ducts ahead of the plates, so they change nothing there.
+
+**Still different from the car:** Toyota's ECU also asks for enough throttle before the change; here
+speed alone decides. The brief dip in boost while the second wheel catches up is not modelled. Boost
+at 1500-2500 RPM is set by the boost curve on both arrangements, so a full-throttle pull shows less
+of one turbo's early spool than LIVE does. The RB26's two airflow meters are modelled as one.
+
 ## What is open
 
 - **GM truck torque**: with GM's own spark, the bench head flow and the one intake manifold the three

@@ -11,10 +11,12 @@ const DEG = Math.PI / 180;
  * Throttle bore for an engine, m: sized, as production throttle bodies are, so the plate wide
  * open costs only a few kPa at the engine's greatest airflow (its redline at 100% VE, sea
  * level).
- * @param {{displacementL: number, redline?: number}} derived
+ * @param {{displacementL: number, redline?: number, whole?: any}} derived
  * @returns {number}
  */
 export function throttleBoreM(derived) {
+  // With cylinders shut (deactivation.js) the body is still the whole engine's.
+  if (derived.whole) return throttleBoreM(derived.whole);
   const rho = (BARO_KPA * 1000) / (R_AIR * 298);
   const maxFlow = (derived.displacementL / 1000) * rho * ((derived.redline ?? 7000) / 120);
   const area = maxFlow / (COEFF.THROTTLE_CD * Math.sqrt(2 * rho * COEFF.THROTTLE_SIZING_DROP_KPA * 1000));
@@ -34,6 +36,27 @@ export function throttleAreaM2(frac, boreM) {
   const psi = psi0 + clamp(frac, 0, 1) * (90 * DEG - psi0);
   const full = (Math.PI / 4) * boreM * boreM;
   return COEFF.THROTTLE_CD * full * (Math.max(0, 1 - Math.cos(psi) / Math.cos(psi0)) + COEFF.THROTTLE_LEAK_SHARE);
+}
+
+/**
+ * INDIVIDUAL THROTTLES (`throttles` of them, `throttleMm` across): the opening of one ordinary
+ * body for this engine that would leave the same open area. Six small plates add up to far more
+ * area than one body has, so the engine gets its air early in the pedal. Past the ordinary body's
+ * full area the ducts ahead of the plates set the flow, so it stops at wide open. An engine with
+ * one body gets its own opening back.
+ * @param {number} frac opening, 0 closed to 1 wide open
+ * @param {{displacementL: number, redline?: number, throttles?: number, throttleMm?: number}} derived
+ * @returns {number}
+ */
+export function equivalentOpening(frac, derived) {
+  const { throttles, throttleMm } = derived;
+  if (!throttles || !throttleMm || frac <= 0) return frac;
+  const ratio = (throttles * (throttleMm / 1000) ** 2) / throttleBoreM(derived) ** 2;
+  // The share of a round plate's bore open at this angle (`throttleAreaM2`), and its inverse.
+  const psi0 = COEFF.THROTTLE_CLOSED_DEG * DEG;
+  const open = 1 - Math.cos(psi0 + clamp(frac, 0, 1) * (90 * DEG - psi0)) / Math.cos(psi0);
+  const psi = Math.acos(clamp((1 - Math.min(1, open * ratio)) * Math.cos(psi0), 0, 1));
+  return clamp((psi - psi0) / (90 * DEG - psi0), 0, 1);
 }
 
 /**

@@ -18,6 +18,18 @@ import { useBuild } from '../../state/StoreProvider.jsx';
 import styles from './EngineStart.module.css';
 import { useUnits } from '../../units.js';
 
+/** The cars each factory engine came in, at the rating it is given here: how a player looks for one. */
+const CARS = {
+  'vq35de-revup': '350Z', vq35de: '350Z', vq35hr: '350Z', vq37vhr: '370Z, G37',
+  n54: '335i, 135i', 'b58-m0': '340i', 'b58-m1': 'Supra, M340i',
+  'ea888-gti': 'Golf GTI', 'ea888-r': 'Golf R',
+  ls1: 'Corvette', ls6: 'CTS-V', lq4: 'Silverado, Sierra', lm7: 'Silverado, Tahoe', lr4: 'Silverado, Tahoe',
+  'hemi-392': 'Challenger, Charger',
+  fa20d: 'BRZ, FR-S', fa20dit: 'WRX', ej257: 'WRX STI', '9a2-carrera': '911 Carrera',
+  'audi-25-tfsi': 'RS 3, TT RS', 'audi-40-tfsi': 'S6, S7', m156: 'E 63 AMG', m177: 'C 63 S AMG',
+  rb26dett: 'Skyline GT-R', '2jz-gte': 'Supra Turbo',
+};
+
 /**
  * @returns {React.ReactElement}
  */
@@ -42,7 +54,7 @@ export function PrebuiltEngines({ onPick, picked = null, detail = undefined }) {
                   <span className={styles.name}>{p.name}</span>
                   <span className={styles.spec}>
                     {p.factory.displacementL.toFixed(1)} L {p.engine.configuration}
-                    {p.induction.turboOn ? ' turbo' : ''}, {U.fmtPower(p.factory.crankHp)}, {p.years}{p.id.startsWith('vq35') ? ', 350Z' : ''}
+                    {p.induction.turboOn ? ' turbo' : ''}, {U.fmtPower(p.factory.crankHp)}, {p.years}{CARS[p.id] ? `, ${CARS[p.id]}` : ''}
                   </span>
                 </button>
                 {detail && picked?.id === p.id && detail(p)}

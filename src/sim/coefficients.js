@@ -593,6 +593,11 @@ export const COEFF = {
   N2O_HEATER_W: 250,
   // Backpressure a wastegate relieves while bleeding exhaust around the turbine. This is
   // why a larger turbine is worth power at the same boost: it spends more life gated.
+  // SEQUENTIAL TURBOS (hardware.js turbineInUse): how much flow area the bypass valve adds, wide
+  // open, as a share of one turbine's. ESTIMATED: Toyota does not publish the valve's flow. The
+  // factory hole is 26 mm (a wastegate hole of the same casting, measured on mkivsupra.net), a
+  // quarter of the area of the 48 mm turbine outlet it feeds.
+  SEQ_BYPASS_AREA_SHARE: 0.25,
   // Scales the share of turbine capability above the target (see solveInduction), so the
   // gate opens on surplus rather than shortfall. Fitted to the turbo presets' published
   // ratings: at 0.2 every one lands within 5% of its rated power, with exhaust
@@ -874,11 +879,13 @@ export const COEFF = {
   // move the float speed. At slider 50 on a pushrod valvetrain: 95 lb on the seat and
   // 345 lb/in, about a stock GM LS beehive (about 100 lb seat, 280-300 lb open at 0.55 in).
   // An overhead-cam valvetrain moves far less mass and runs lighter springs for the same
-  // float speed: a DOHC bucket spring is typically 50-70 lb seat, 180-230 lb open.
+  // float speed. Published factory DOHC springs (FACTORY_SPRINGS in hardware.js) sit at 40-50 lb
+  // on the seat and 85-135 lb open; at 0.42 a slider of 60 reads 44 lb and 164 lb/in. The scale
+  // is the same on seat and rate, so it moves the pounds shown and not the float speed.
   SPRING_SEAT_LB_BASE: 45,     // seat load = (base + slider) x valvetrain scale
   SPRING_RATE_LBIN_BASE: 120,  // rate = (base + per x slider) x valvetrain scale
   SPRING_RATE_LBIN_PER: 4.5,
-  SPRING_LOAD_SCALE: { ohv: 1.0, sohc: 0.75, dohc: 0.6 },
+  SPRING_LOAD_SCALE: { ohv: 1.0, sohc: 0.75, dohc: 0.42 },
 
   // --- Mixture targets ---
   BEST_AFR_NA: 12.85,          // lambda ~0.87, mid of the published best-torque band

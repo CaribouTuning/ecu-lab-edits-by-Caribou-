@@ -19,6 +19,7 @@
 import {
   COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS, TURBINE_OPTS,
   VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineWithCount, factoryCompressorIdx,
+  compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
 import { BARO_KPA, HP_TO_W, INJ_DEADTIME_MS, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
@@ -31,8 +32,15 @@ import { peakMapKpaOf, reachableKpa } from './manifold.js';
 import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
-import { DEFAULT_ECU_HW, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel } from './ecu/context.js';
-import { VVT_OPTS } from './ecu/vvt.js';
+import { ECU_COEFF } from './ecu/ecuCoefficients.js';
+import { vvelFactoryMaps } from './ecu/vvelMaps.js';
+import { DEFAULT_ECU_HW, airBodyOf, camOf, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel, veTruthByPhaseFor, wideOpenFillKpa } from './ecu/context.js';
+import { manifoldAt } from './ecu/airPath.js';
+import { onLobe } from './ecu/lobes.js';
+import { camStateOf } from './lift.js';
+import { deacCylinders } from './deactivation.js';
+import { read2 } from './ecu/ecuTables.js';
+import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
 import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
@@ -210,6 +218,53 @@ export const ENGINE_PRESETS = [
     // engine's (about 290 cc): a factory injector runs about 75-85% duty at peak power.
     // It was the 550 here, which left a stock engine at 44%.
     parts: { injectorIdx: 0, exhaustDiaIdx: 1, octaneIdx: 1 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'vq37vhr',
+    name: 'Nissan VQ37VHR',
+    manufacturer: 'Nissan',
+    years: '2008-2020',
+    blurb: 'The V6 whose intake valves meter the air. VVEL varies how far and how long they open, so at part load the throttle plate does less of the work and the intake sits nearer outside pressure.',
+    factory: {
+      crankHp: 332, crankHpRpm: 7000,   // 332 hp @ 7000, 270 lb-ft @ 5200: Nissan's 370Z press kit
+      crankTq: 270, crankTqRpm: 5200,   // (usa.nissannews.com); SAE net per Ward's on the G37's 330
+      displacementL: 3.70,
+    },
+    engine: {
+      configuration: 'V6',
+      bore: 95.5, stroke: 86.0, compression: 11.0, // Nissan's G37 service manual, EM section
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Intake cam: the VVEL link at the factory's largest setting, 72 cam degrees from opening to
+      // full lift. That is the manual's own 288-degree event (intake shuts 82 after BDC, opens 63
+      // before TDC advanced), about 250 at 0.050 inch, centred 118 after TDC with the phaser parked
+      // (EcuTek's 370Z tuning guide). Exhaust: the manual's 256 degrees, centred 116 before TDC;
+      // its lift is not published, so it takes the HR's 10.54 mm, which makes it 220 at 0.050.
+      camDuration: 250, exhaustCamDuration: 220, intakeLiftMm: 11.79, exhaustLiftMm: 10.54,
+      springRate: 70, // fitted: carries 7500 with the HR's margin
+      iclDeg: 118, lsaDeg: 117,
+      intakeValveMm: 36.75, exhaustValveMm: 30.35, // 36.6-36.9 / 30.2-30.5 mm, the same manual
+      // No flow bench figure for this head was found: the HR's ports, whose valves it shares.
+      intakePortCfm: 304, exhaustPortCfm: 208,
+      runnerMm: 290, // fitted to the rating; no published length was found
+      vvt: 'intake', intakePhaserDeg: 65, // the VTC's range in the manual and in EcuTek's tables
+      // VVEL (lift.js). The setting is cam degrees from opening to full lift. Range and the control
+      // shaft's law: EcuTek's "VVEL Control Shaft Angle to Duration", 26.6 to 77. Lift: EcuTek gives
+      // 0.75 mm at 25 and 11.5 at 70, Nissan's JSME award paper 12.5 at the most the parts reach;
+      // straight lines between those points are an estimate. The intake may open no earlier than
+      // the manual's 63 degrees before TDC, which is where the ECU's valve-to-piston limit is put.
+      lift: {
+        type: 'continuous', min: 26.6, max: 77, nominal: 72, step: 5.04, maxOpenBtdc: 63, maps: 'vvel',
+        law: [[25, 0.75], [70, 11.5], [77, 12.5]],
+      },
+      redline: 7500,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    // The real injectors are 370 cc at 84% duty (EcuTek). The parts list has no 370, and the 315
+    // would run past 90%, so it takes the 440 and shows a lower duty than the car's. The dual
+    // exhaust is fitted as one 3.0 inch pipe, the size that meets the rating.
+    parts: { injectorIdx: 1, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: false },
   },
   {
@@ -792,19 +847,20 @@ export const ENGINE_PRESETS = [
       valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller', intakeValveMm: 35,
       // A 12.5:1 factory bottom end: see `highCompressionBottomEnd` (engine.js).
       highCompressionBottomEnd: true,
-      // Cams: the OEM figures HKS lists against its FA20 step-one cams, 255 / 252 degrees with
-      // 11.0 mm lift both (HKS product data; dsportmag.com, 'HKS FA20 camshafts'), converted
-      // at 0.1 mm (see above): 201 / 198 at 0.050 inch. Not fitted: power lands on the rating
+      // Cams: the OEM figures HKS lists against its FA20 step-one cams, 255 / 252 degrees (HKS
+      // product data; dsportmag.com, 'HKS FA20 camshafts'), converted at 0.1 mm (see above):
+      // 201 / 198 at 0.050 inch. Lift as Tomei measured it on a teardown, 10.75 / 10.47 mm
+      // (dsportmag.com, 'Tomei Powered dissects the FA20'; HKS rounds both to 11.0). Not fitted: power lands on the rating
       // with these.
-      camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 11, exhaustLiftMm: 11,
+      camDuration: 201, exhaustCamDuration: 198, intakeLiftMm: 10.75, exhaustLiftMm: 10.47,
       // Ports at full lift on a flow bench: 265 / 180 cfm (dsportmag.com, 'WRX vs BRZ FA20
       // Cylinder Heads', which also measures the 35 mm valve).
       intakePortCfm: 265, exhaustPortCfm: 180,
       springRate: 64,
-      // Dual AVCS: phasers on both cams, 60 degrees of intake advance and 54 of exhaust retard
-      // (crank degrees; australiancar.reviews, 'Subaru FA20D engine'). The factory schedule
+      // Dual AVCS: phasers on both cams, 68 degrees of intake advance and 54 of exhaust retard
+      // (crank degrees; the same Tomei teardown). The factory schedule
       // moves the intake cam to best filling (factoryIntakeSchedule).
-      vvt: 'dual', intakePhaserDeg: 60, exhaustPhaserDeg: 54,
+      vvt: 'dual', intakePhaserDeg: 68, exhaustPhaserDeg: 54,
       redline: 7450,
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -892,9 +948,13 @@ export const ENGINE_PRESETS = [
       camDuration: 204, exhaustCamDuration: 208, intakeLiftMm: 9.6, exhaustLiftMm: 9.78,
       springRate: 58,
       // Dual AVCS on the 2008-on US STI (W25 heads; intake and exhaust phasers, which is why
-      // aftermarket STI cams are sold 'for dual AVCS'). Its range is not published, so the
-      // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
-      vvt: 'dual',
+      // aftermarket STI cams are sold 'for dual AVCS'). Range and parked centres from the events
+      // ProDemand lists for the 2010 STI: intake opens 25 BTDC to 5 ATDC and closes 35 to 65
+      // ABDC, exhaust opens 72 to 32 BBDC and closes 12 BTDC to 28 ATDC.
+      // Subaru's exhaust-cam table is not published: 30 degrees of retard is fitted, inside the
+      // published range. Held parked, the engine reads 9% under its rating.
+      iclDeg: 125, lsaDeg: 128.5, factoryExhaustRetardDeg: 30,
+      vvt: 'dual', intakePhaserDeg: 30, exhaustPhaserDeg: 40,
       redline: 6700,
     },
     induction: {
@@ -911,6 +971,354 @@ export const ENGINE_PRESETS = [
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
+  // ---------------------------------------------------------------------------------
+  // THE GERMAN ENGINES (Porsche, Audi, Mercedes-AMG). Where the stock cam card is published it
+  // is used, converted to 0.050 inch through the model's own lift curve; where it is not, it
+  // is ESTIMATED at what comparable factory direct-injected turbo engines are published with (N54
+  // 184 / 206, FA20DIT 183 / 191, RS 3 190 on the intake), and the comment and the blurb both say
+  // so. Those engines' rated power is held by the factory torque limit, so the estimate shapes the
+  // boost they need for it, not the rating.
+  // Compressors: hardware.js COMPRESSOR_OPTS says which sizes are published. Turbines are the
+  // catalogue's: no figure for theirs turned up.
+  // LEFT OUT: the 997.2 Carrera S (9A1, 3.8). Its cam card is known second-hand, and on it the model
+  // makes the rated 385 hp and 310 lb-ft within 2%, but still climbing at the 7500 limiter where
+  // Porsche rates it at 6500. Only a 580 mm runner, far longer than the car has room for, brings the
+  // peak near, and then torque runs past what a naturally aspirated engine of this kind makes.
+  {
+    id: '9a2-carrera',
+    name: 'Porsche 9A2 3.0 (991.2 Carrera)',
+    manufacturer: 'Porsche',
+    years: '2017-2019',
+    blurb: 'Porsche\'s switch to turbocharging: three litres, two small turbos and 10.0:1 where the 9A1 ran 3.8 litres at 12.5:1. Less displacement, less compression, more torque everywhere. Compare it with the 9A1. Its cam timing is an estimate.',
+    factory: {
+      // 370 hp @ 6500, 331 lb-ft @ 1700-5000 (Porsche, 2017 911 Carrera technical specifications).
+      crankHp: 370, crankHpRpm: 6500,
+      crankTq: 331, crankTqRpm: 1700,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 2.98,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'H6',
+      // 91.0 x 76.4 mm, 10.0:1, 2981 cc (carsales.com.au, 'Porsche reveals more turbo 911
+      // details'; Porsche's own sheet rounds the stroke to 76.0, which is not 2981 cc).
+      bore: 91, stroke: 76.4,
+      compression: 10.0,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat',
+      // Cams: NOT PUBLISHED, both durations estimated (above).
+      camDuration: 190, exhaustCamDuration: 198, springRate: 62,
+      // VarioCam Plus on the intake, a phaser on the exhaust from this engine on (carsales, as
+      // above). Ranges not published: the intake's is the 9A1's 40, the exhaust's the usual.
+      vvt: 'dual', intakePhaserDeg: 40,
+      // The other half of VarioCam Plus: two intake lobes, a small one for light load. Its 3.6 mm is
+      // Porsche's own figure; its timing is the 9A1's, read second-hand (opens 39 degrees after
+      // TDC, closes 19 after BDC at 1 mm lift: 148 at 0.050 inch, centred 6 degrees earlier than the
+      // full lobe). The full lobe's centres and lift are the model's usual ones, not published.
+      intakeLiftMm: 8.8, iclDeg: 120, lsaDeg: 120,
+      lift: { type: 'steps', steps: [{ durationDeg: 148, liftMm: 3.6, iclDeg: 114 }, { durationDeg: 190, liftMm: 8.8, iclDeg: 120 }] },
+      redline: 7500,
+    },
+    induction: {
+      // Two small BorgWarner turbos, one per bank, 13 psi peak on the base Carrera (COBB
+      // Tuning, 'Porsche 991.2 & 718 Tuning Guide'; autozine.org gives 0.9 bar). Peak
+      // published; the shape is fitted.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('9a2'),
+      turbineCount: 2,
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 6500 ? 13 : 12)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'audi-25-tfsi',
+    name: 'Audi 2.5 TFSI (RS 3)',
+    manufacturer: 'Audi',
+    years: '2017-2020',
+    blurb: 'Audi\'s turbocharged inline five, firing 1-2-4-5-3: the uneven-sounding odd one out among fours, sixes and eights. One turbo at 1.35 bar on a 10.0:1 bottom end, with a torque plateau from 1700 to 5850 RPM. Cam timing and boost are Audi\'s own figures.',
+    factory: {
+      // 400 PS (394 hp) @ 5850-7000, 480 N·m (354 lb-ft) @ 1700-5850 (Audi, 2017 RS 3 technical
+      // data; Self-Study Program 920273 gives 298 kW and the same bands).
+      crankHp: 394, crankHpRpm: [5850, 7000],
+      crankTq: 354, crankTqRpm: 1700,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 2.48,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'I5',
+      // 82.5 x 92.8 mm, 10.0:1, 2480 cc, four valves, firing 1-2-4-5-3 (Audi of America,
+      // Self-Study Program 920273, 'The Audi 2.5L TFSI EA855 EVO Series Engine', on
+      // static.nhtsa.gov as MC-10127901).
+      bore: 82.5, stroke: 92.8,
+      compression: 10.0,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum',
+      // Port and direct injection; the model runs it direct, which is what carries full load.
+      injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
+      // Cams: Audi's own lift curves (the same programme, p. 13), read off the page: 195 degrees
+      // and 10.7 mm on the intake, 270 and 10 mm on the exhaust's full-load lobe, which the
+      // chart marks at 1 mm lift. At 0.050 inch the curves read 190 and 265, centred 127 degrees
+      // after TDC and 158 before it, the phasers parked.
+      camDuration: 190, exhaustCamDuration: 265, intakeLiftMm: 10.7, exhaustLiftMm: 10,
+      iclDeg: 127, lsaDeg: 142.5, springRate: 62,
+      // 50 degrees of intake advance, 42 of exhaust retard (the same programme, p. 12).
+      vvt: 'dual', intakePhaserDeg: 50, exhaustPhaserDeg: 42,
+      // Parked, the full-load exhaust lobe opens 110 degrees before bottom dead centre and throws
+      // the expansion away; the 42 degree phaser is there to bring it back. Audi's own schedule is
+      // not published: held near the end of its range everywhere, an ESTIMATE.
+      factoryExhaustRetardDeg: 40,
+      // AUDI VALVELIFT SYSTEM, on the exhaust cam: the short lobe serves low and part load, the long
+      // one full load (the same programme). The short lobe's curve reads 194.5 degrees at 0.050
+      // inch, centred 122.6 before TDC, at the same lift. The intake cam has one lobe.
+      lift: {
+        type: 'steps',
+        steps: [
+          { durationDeg: 190, liftMm: 10.7, iclDeg: 127, exhaustDurationDeg: 194.5, exhaustCentreDeg: 122.6 },
+          { durationDeg: 190, liftMm: 10.7, iclDeg: 127, exhaustDurationDeg: 265, exhaustCentreDeg: 158, exhaustHoldDeg: 40 },
+        ],
+        // Audi's operating-range chart (the same programme, p. 14): to the long lobe above 235 Nm at
+        // 1000 RPM rising to 325 at 3000, and always past about 3750; back again some 50 Nm lower.
+        // Here as the manifold pressure at which the model makes those torques on the short lobe.
+        factorySwitch: { rpm: [1000, 2000, 3000, 3700, 3800], kpa: [98, 112, 124, 126, 0], hystKpa: 12 },
+      },
+      redline: 7100,
+    },
+    induction: {
+      // 19.6 psi (1.35 bar) maximum, one turbo (the same programme). Peak published, shape fitted.
+      turboOn: true, turbineIdx: 1, compressorIdx: factoryCompressorIdx('ea855'),
+      // Eased off past 5500, where the charge would otherwise heat into the ECU's intake limit.
+      boost: [0, 12, 17, 19.6, 19.6, 19, 17.5, 17],
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'audi-40-tfsi',
+    name: 'Audi 4.0 TFSI (C7 S6)',
+    manufacturer: 'Audi',
+    years: '2013-2018',
+    blurb: 'A 4.0 litre V8 with both turbos inside the vee, in the S6\'s mild state of tune. Low boost and a torque plateau from 1400 RPM, and it runs on four cylinders at a light cruise to save fuel. The same family as the RS 6 engine. Its cam timing is an estimate.',
+    factory: {
+      // 420 hp @ 5500-6400, 406 lb-ft @ 1400-5200 (Audi of America, 2013 S6 technical
+      // specifications).
+      crankHp: 420, crankHpRpm: [5500, 6400],
+      crankTq: 406, crankTqRpm: 1400,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 3.99,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'V8',
+      // 84.5 x 89.0 mm, 10.5:1, 3993 cc. Audi publishes no limiter; owners report 6500.
+      bore: 84.5, stroke: 89,
+      compression: 10.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
+      // Cams: NOT PUBLISHED, both durations estimated (above).
+      camDuration: 190, exhaustCamDuration: 198, springRate: 58,
+      // Phasers on all four cams; 50 degrees is what Audi gives this engine's successor (Self-
+      // Study Program 920493, the EA825), the exhaust's left at the model's usual.
+      vvt: 'dual', intakePhaserDeg: 50,
+      // CYLINDER ON DEMAND: 2, 3, 5 and 8 can be shut, leaving 1-4-6-7 firing (Audi's own page on
+      // this engine; ecu/deac.js has the window). The firing order is Audi's V8 order.
+      deac: { cylinders: [2, 3, 5, 8], firingOrder: [1, 5, 4, 8, 6, 3, 7, 2] },
+      redline: 6500,
+    },
+    induction: {
+      // Two twin-scroll turbos, one per bank. Audi publishes no boost figure for the S6 tune, so
+      // the whole curve is fitted; the A8's same 420 hp tune is reported at 12.3 psi peak.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('ea824'),
+      turbineCount: 2,
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 5500 ? 12 : r < 6500 ? 11 : 9)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: 'm156',
+    name: 'Mercedes-AMG M156 (E 63 AMG)',
+    manufacturer: 'Mercedes-AMG',
+    years: '2007-2009',
+    blurb: 'AMG\'s first in-house engine: 6.2 litres, no turbos, 11.3:1 and a 7200 RPM limit, built by hand. The C 63 ran the same engine held back to 451 hp. Its cam durations are a cam grinder\'s, read second-hand.',
+    factory: {
+      // 507 hp @ 6800, 465 lb-ft @ 5200 (2007 E 63 and CLS 63; Wikipedia, 'Mercedes-Benz M156
+      // engine'). The C 63's 451 hp is the same engine held back at the factory; on the stock cams
+      // below the model makes the E 63's figure, so that is the car this preset is.
+      crankHp: 507, crankHpRpm: 6800,
+      crankTq: 465, crankTqRpm: 5200,
+      displacementL: 6.21,
+    },
+    engine: {
+      configuration: 'V8',
+      // 102.2 x 94.6 mm, 11.3:1, 6208 cc, 7200 RPM limit (Mercedes-Benz technical data).
+      bore: 102.2, stroke: 94.6,
+      compression: 11.3,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
+      // Four valves, 40 mm intake and 34 mm exhaust, on bucket tappets.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', intakeValveMm: 40, exhaustValveMm: 34,
+      // Cams: Web Cam's figures for the stock cams, 215 / 213 degrees at 0.050 inch, 11.9 /
+      // 11.05 mm lift. SECOND-HAND: quoted by an owner (mbworld.org, 'Camshaft lifts over .500
+      // M156/M159'), a page that would not open for us and was read through a search engine's copy.
+      camDuration: 215, exhaustCamDuration: 213, intakeLiftMm: 11.9, exhaustLiftMm: 11.05, springRate: 66,
+      // Not published. FITTED: it puts the peak at the rated 6800.
+      runnerMm: 375,
+      // Phasers on all four cams, up to 42 crank degrees (starmagazine.mbca.org, 'Today's
+      // Technology', read the same way).
+      vvt: 'dual', intakePhaserDeg: 42, exhaustPhaserDeg: 42,
+      redline: 7200,
+    },
+    induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
+    parts: { injectorIdx: 1, exhaustDiaIdx: 3, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: false },
+  },
+  {
+    id: 'm177',
+    name: 'Mercedes-AMG M177 (C 63 S)',
+    manufacturer: 'Mercedes-AMG',
+    years: '2015-2018',
+    blurb: 'The M156\'s replacement: two thirds of the displacement, two turbos inside the vee, and more power and far more torque everywhere. Put the two side by side to see what turbocharging did to the V8. Its cam timing is an estimate.',
+    factory: {
+      // 503 hp @ 5500-6250, 516 lb-ft @ 1750-4500 (Mercedes-Benz USA, 2017 Mercedes-AMG
+      // C 63 S press information).
+      crankHp: 503, crankHpRpm: [5500, 6250],
+      crankTq: 516, crankTqRpm: 1750,
+      torqueCapped: true, // rated as a torque plateau: see the N54
+      displacementL: 3.98,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'V8',
+      // 83.0 x 92.0 mm, 10.5:1, 3982 cc (Mercedes-AMG technical data), 7000 RPM limit.
+      bore: 83, stroke: 92,
+      compression: 10.5,
+      blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'direct',
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'roller',
+      // Cams: NOT PUBLISHED, both durations estimated (above).
+      camDuration: 190, exhaustCamDuration: 198, springRate: 60,
+      // Phasers on both sides, 40 crank degrees each (Mercedes-Benz, M177 'Introduction into
+      // Service Manual').
+      vvt: 'dual', intakePhaserDeg: 40, exhaustPhaserDeg: 40,
+      // NO CYLINDER DEACTIVATION on this car. The E 63's M177 shuts 2, 3, 5 and 8 from 1000 to 3250
+      // RPM, but AMG's release for that later car says it is the system's first use on a turbocharged
+      // AMG engine, so the 2015 C 63 S came without it (mbusa.com, 'Mercedes-AMG-E63.pdf').
+      redline: 7000,
+    },
+    induction: {
+      // Two turbos inside the vee, one per bank, 1.2 bar (17 psi) maximum charge pressure
+      // (Wikipedia, 'Mercedes-Benz M176/M177/M178 engine'). Peak reported, shape fitted.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('m177'),
+      turbineCount: 2,
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 5500 ? 17 : r < 6500 ? 16 : 14)),
+    },
+    parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  // ---------------------------------------------------------------------------------
+  // THE JAPANESE STRAIGHT SIXES, both 1990s: iron blocks, port injection, 8.5:1, two small turbos.
+  //
+  // Cams: both makers quote a duration with no checking height. HKS's card for its RB26 cam gives
+  // both (280 degrees advertised, 244 at 1 mm of valve lift, 10.2 mm; hks-power.co.jp, 2202-RN139),
+  // and through the model's lift curve its 280 is read at 0.2 mm. The stock figures are converted to
+  // 0.050 inch at that same height.
+  {
+    id: 'rb26dett',
+    name: 'Nissan RB26DETT (Skyline GT-R)',
+    manufacturer: 'Nissan',
+    years: '1999-2002',
+    blurb: 'The R34 Skyline GT-R\'s 2.6 litre straight six: short stroke, six throttles, two ceramic turbos side by side and an 8000 RPM redline. Nissan printed 276 hp because Japan\'s makers had agreed to print no more. Stock engines measure about 316, and that is what this one makes. Its ports, valve springs, fueling and boost curve are estimates.',
+    factory: {
+      // THE POWER IS NOT NISSAN'S PRINTED FIGURE. Nissan rated it 280 PS (276 hp) @ 6800, the most the
+      // Japanese makers' agreement let any of them print. Late engines are put at 320 PS (316 hp) at
+      // the same speed (Wikipedia, 'Nissan RB engine'), and owners' stock cars test near 320
+      // (jalopnik.com, 'I Took My Nissan Skyline GT-R To A Dyno'). Torque was not capped: 392 N m
+      // (289 lb-ft) @ 4400 is Nissan's own R34 figure.
+      crankHp: 316, crankHpRpm: 6800,
+      crankTq: 289, crankTqRpm: 4400,
+      displacementL: 2.57,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'I6',
+      // 86.0 x 73.7 mm, 2568 cc, 8.5:1, iron block, aluminium head (Nissan).
+      bore: 86, stroke: 73.7,
+      compression: 8.5,
+      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'port',
+      // DOHC, four valves, solid buckets with the shim underneath. Standard valves 34.6 / 30.15 mm
+      // (Manley, Ferrea and Supertech all list them as standard size). No flow-bench figure for the
+      // stock head was found that states its test, so the ports are the model's usual ones.
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', intakeValveMm: 34.6, exhaustValveMm: 30.15,
+      // Cams: 240 / 236 degrees, 8.58 / 8.28 mm at the cam, centred 117 / 121 degrees on the R34
+      // (Tomei's factory camshaft table). At the valve less its 0.45 / 0.38 mm clearance. 196 / 192
+      // at 0.050 inch (above). No cam phaser.
+      camDuration: 196, exhaustCamDuration: 192, intakeLiftMm: 8.13, exhaustLiftMm: 7.9,
+      iclDeg: 117, lsaDeg: 119, springRate: 60, vvt: 'none',
+      // SIX THROTTLES, 45 mm each (gtrusablog.com, 'ITB vs single throttle').
+      throttles: 6, throttleMm: 45,
+      timingDrive: 'belt', // Wikipedia, 'Nissan RB engine'
+      redline: 8000,
+    },
+    induction: {
+      // Two T28-type turbos in parallel, three cylinders each. The wastegates hold about 10 psi
+      // (Wikipedia, 'Nissan RB engine'); owners quote 0.8 to 1.0 bar. How it falls away past 5000 is
+      // not published: FITTED, to put the power at 6800 where it was measured.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('rb26'),
+      turbineCount: 2,
+      boost: [0, 2, 6, 10, 10, 9, 7.8, 6.2],
+    },
+    // 444 cc low-impedance injectors behind a resistor pack.
+    parts: { plugGapMm: 0.8, injectorIdx: 1, exhaustDiaIdx: 2, octaneIdx: 1 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
+  {
+    id: '2jz-gte',
+    name: 'Toyota 2JZ-GTE (Supra Turbo)',
+    manufacturer: 'Toyota',
+    years: '1993-1998',
+    blurb: 'The US Supra Turbo\'s 3.0 litre straight six: square, iron and famous for taking far more power than it left with. Its two turbos take turns. One feeds the whole engine low down, and the second joins at 4000 RPM. This is the US engine, without VVT-i. Its cam centers, fueling, boost curve and changeover speed are estimates.',
+    factory: {
+      // US: 320 hp @ 5600, 315 lb-ft @ 4000 (Toyota; motorreviewer.com, supercars.net). The Japanese
+      // engine was printed at 280 PS, with smaller cams and injectors, and took VVT-i in 1997.
+      crankHp: 320, crankHpRpm: 5600,
+      crankTq: 315, crankTqRpm: 4000,
+      displacementL: 3.0,
+    },
+    engine: {
+      boostRatedBottomEnd: true,       // a factory turbo engine: see BEARING_PRESSURE_FREE_BAR
+      configuration: 'I6',
+      // 86.0 x 86.0 mm, 2997 cc, 8.5:1, iron block, aluminium head (Toyota).
+      bore: 86, stroke: 86,
+      compression: 8.5,
+      blockMaterial: 'Cast Iron', headMaterial: 'Aluminum', injection: 'port',
+      // DOHC, four valves, solid buckets with the shim on top. 33.5 / 29.0 mm (motorreviewer.com).
+      valvetrain: 'dohc', valvesPerCyl: 4, follower: 'flat', intakeValveMm: 33.5, exhaustValveMm: 29,
+      // The US cams: 233 / 236 degrees, 8.25 / 8.4 mm (Wikipedia, 'Toyota JZ engine'); Toyota's manual
+      // has the exhaust lobe 0.2 mm taller, which agrees. 191 / 194 at 0.050 inch (above). Where
+      // they are centred is not published: the model's own, an ESTIMATE.
+      camDuration: 191, exhaustCamDuration: 194, intakeLiftMm: 8.25, exhaustLiftMm: 8.4,
+      // Ports: the middle of six owners' flow-bench tests of stock heads, 28 inches of water at 0.4
+      // inch (supramania.com, 'Supra Head Flow'): 207-246 and 138-154 cfm.
+      intakePortCfm: 226, exhaustPortCfm: 151,
+      springRate: 60, vvt: 'none',
+      // SEQUENTIAL TURBOS. The bypass opens from about 3500 RPM and the second turbo joins at about
+      // 4000 (owners' and tuners' write-ups: mkivsupra.net, clublexus.com; they range from 3500 to
+      // 4500). Toyota's manual (RM502U) shows the four valves and does not print the speeds.
+      sequential: { prespoolRpm: 3500, changeoverRpm: 4000 },
+      timingDrive: 'belt', // Toyota RM502U
+      redline: 6800,
+    },
+    induction: {
+      // 8.8-10.8 psi past 5600 RPM (Toyota RM502U, 'Inspect turbocharging pressure'): the low end,
+      // because the model fills a little better per psi than the real engine. Below that, FITTED.
+      turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('ct12b'),
+      turbineCount: 2,
+      boost: [0, 4, 9, 9, 9, 8.8, 8.8, 8.8],
+    },
+    // The 2.5 inch pipe stands for the car's own with its catalysts, and is FITTED to the rating.
+    // 550 cc. Toyota's own bench test, 111-141 cc in 15 seconds at 2.5 bar, is 550 at 3 bar.
+    parts: { plugGapMm: 1.1, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 0 },
+    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+  },
 ];
 
 /**
@@ -922,7 +1330,7 @@ export const ENGINE_PRESETS = [
 export function presetTurbine(preset) {
   const { turboOn, turbineIdx, turbineCount = 1 } = preset.induction;
   if (!turboOn) return null;
-  return turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount);
+  return withSequence(turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount), sequenceOf(preset.engine, null, turbineCount));
 }
 
 /**
@@ -933,7 +1341,7 @@ export function presetTurbine(preset) {
  */
 export function presetCompressor(preset) {
   const { compressorIdx, turbineCount = 1 } = preset.induction;
-  return compressorWithCount(COMPRESSOR_OPTS[compressorIdx], turbineCount);
+  return withSequence(compressorWithCount(COMPRESSOR_OPTS[compressorIdx], turbineCount), sequenceOf(preset.engine, null, turbineCount));
 }
 
 /**
@@ -994,7 +1402,10 @@ export function presetLayout(preset, depth = {}) {
   // these it tunes clean). Its tables are sized, as a cam-controlled factory ECU's are.
   const phased = VVT_OPTS.find((o) => o.id === (preset.engine.vvt ?? 'none'))?.intake ?? false;
   if (!depth.rpmCount && !depth.loadCount && !phased && fitsGameGrid({ redline, peakMapKpa })) return GAME_LAYOUT;
-  return engineLayout({ redline, peakMapKpa, ...depth });
+  // A load axis in calculated load goes lower than manifold pressure does: this engine idles near
+  // 15% (Nissan's own tables start at 10), so two more rows carry it there.
+  const rows = /** @type {any} */ (preset.engine).lift?.type === 'continuous' && !depth.loadCount ? { loadCount: 18 } : {};
+  return engineLayout({ redline, peakMapKpa, ...rows, ...depth });
 }
 
 /**
@@ -1052,14 +1463,23 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // the intake cam where it fills the cylinder best, on the ECU's own VVT breakpoints, and
   // every table below is written for the cylinder filling at that phase.
   const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing });
-  const schedule = factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
+  const lifted = /** @type {any} */ (preset.engine).lift?.maps === 'vvel';
+  if (lifted) ecu.vvt = vvelCalibration(preset, hw, ecu.vvt);
+  const schedule = lifted ? null : factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
   if (schedule) ecu.vvt.intakeTarget = { ...ecu.vvt.intakeTarget, z: schedule };
+  if (preset.engine.factoryExhaustRetardDeg) {
+    ecu.vvt.exhaustTarget = { ...ecu.vvt.exhaustTarget, z: ecu.vvt.exhaustTarget.z.map((row) => row.map(() => preset.engine.factoryExhaustRetardDeg)) };
+  }
   // A factory turbo engine rated as a torque plateau holds its rating with the engine computer's
   // torque limit, trimming boost as BMW's and VW's do: the rated torque, and above the plateau the
   // rated power at each speed. The hardware could make more (docs/realism.md); raising the limit is
   // part of tuning it, as it is on the real cars.
   ecu.torque = factoryTorqueLimit(preset, ecu.torque);
-  const veHw = scheduledVeAt(preset.engine, preset.mods, hw, schedule ? ecu.vvt : null);
+  const veHw = scheduledVeAt(preset.engine, preset.mods, hw, schedule || lifted ? ecu.vvt : null);
+  // On an engine whose valve lift meters the air, a row is a load, not a pressure (ecu/airPath.js):
+  // `mapOf` is the manifold pressure it runs that load at. Everywhere else the row is the pressure.
+  const stateAt = /** @type {any} */ (veHw).stateAt ?? null;
+  const mapOf = (rpm, load) => manifoldAt(veHw, rpm, load).mapKpa;
   const camAt = schedule ? intakeCamAt(preset.engine, ecu.vvt) : null;
 
   // Boost actually present at a cell, read off the MAP the cell is indexed by rather than
@@ -1084,15 +1504,15 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const key = `${rpm}:${kpa.toFixed(3)}`;
     if (!memo.has(key)) {
       memo.set(key, inductionAtMap({
-        rpm, mapKpa: kpa, boostTargetPsi: curveAt(preset.induction.boost, rpm), turbine,
-        compressor: presetCompressor(preset), veAt: (m) => veHw(rpm, m), derived,
+        rpm, mapKpa: mapOf(rpm, kpa), boostTargetPsi: curveAt(preset.induction.boost, rpm), turbine,
+        compressor: presetCompressor(preset), veAt: manifoldAt(veHw, rpm, kpa).veAt, derived,
         intakeKAt: (b) => chargeTempK(b, preset.mods.intercooler),
         intakeKAtEff: (b, eta) => chargeTempK(b, preset.mods.intercooler, undefined, eta),
       }));
     }
     return memo.get(key);
   };
-  const boostPsiAt = (rpm, kpa) => inductionAt(rpm, kpa)?.boostPsi ?? boostAt(kpa);
+  const boostPsiAt = (rpm, kpa) => inductionAt(rpm, kpa)?.boostPsi ?? boostAt(mapOf(rpm, kpa));
   const sweptM3 = (derived.displacementL / derived.cyl) / 1000;
   // The charge heated as the dyno heats it: at the compressor map's efficiency where this
   // cell's flow sits (chargeHeatEff), or the fixed one without a turbo.
@@ -1102,7 +1522,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     if (!edgeMemo.has(rpm)) {
       edgeMemo.set(rpm, inductionAtFullThrottle({
         rpm, boostTargetPsi: curveAt(preset.induction.boost, rpm), turbine,
-        compressor: presetCompressor(preset), veAt: (m) => veHw(rpm, m), derived,
+        compressor: presetCompressor(preset), veAt: manifoldAt(veHw, rpm, BARO_KPA).veAt, derived,
         intakeKAt: (b) => chargeTempK(b, preset.mods.intercooler),
         intakeKAtEff: (b, eta) => chargeTempK(b, preset.mods.intercooler, undefined, eta),
       }));
@@ -1142,7 +1562,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // The cylinder's real filling: the hardware's, less the direct-injection gain the kit's
   // share does not earn. This is what the VE table is written to and the spark solved on.
   const veAt = kitAt ? (rpm, kpa) => veHw(rpm, kpa) * (kitAt(rpm, kpa)?.veScale ?? 1) : veHw;
-  const airAt = (rpm, kpa) => trappedAirGrams({ veActual: veAt(rpm, kpa), mapKpa: kpa, chargeK: chargeKAt(rpm, kpa), sweptM3 });
+  const airAt = (rpm, kpa) => trappedAirGrams({ veActual: veAt(rpm, kpa), mapKpa: mapOf(rpm, kpa), chargeK: chargeKAt(rpm, kpa), sweptM3 });
   /** Manifold pressure for a load-axis value: itself, or the pressure trapping that air. */
   const kpaOf = (axes, rpm, v) => {
     if (axes.loadUnit === 'kPa') return v;
@@ -1163,9 +1583,9 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // written, read the way the running ECU reads it (interpolated to whatever pressure is
   // asked about, between rows too), then un-corrected for the MAF error it was
   // pre-compensated with. That is `evaluatePoint`'s own arithmetic.
-  const cellAt = (rpm, kpa) => {
+  const cellAt = (rpm, kpa, small = /** @type {{ve: number, cam: any}|null} */ (null)) => {
     const induction = inductionAt(rpm, kpa);
-    const veActual = veAt(rpm, kpa);
+    const veActual = small?.ve ?? veAt(rpm, kpa);
     const afrCommanded = readTable(afr, L.afr, rpm, loadOf(L.afr, rpm, kpa));
     // The ECU fuels for the air its VE table CLAIMS. Between rows that is the table's
     // straight-line blend, and breathing is not a straight line in pressure, so the real
@@ -1175,18 +1595,19 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const veTable = readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa));
     // In closed loop (below OPEN_LOOP_KPA) the trims hold the mixture on target whatever the
     // VE table says, as TUNE's advisor prices it; open loop gets the table's error.
-    const lambda = kpa < OPEN_LOOP_KPA ? afrCommanded / 14.7
+    const lambda = small || kpa < OPEN_LOOP_KPA ? afrCommanded / 14.7
       : (afrCommanded / 14.7) / effectiveMafFactor(mafErrorFactor(preset.mods, preset.induction.turboOn) * mafScalar, kpa)
         * (veActual / veTable);
     const chargeK = chargeKAt(rpm, kpa);
-    const airChargeG = trappedAirGrams({ veActual, mapKpa: kpa, chargeK, sweptM3 });
+    const mapKpa = mapOf(rpm, kpa);
+    const airChargeG = trappedAirGrams({ veActual, mapKpa, chargeK, sweptM3 });
     const exhaustFlowKgS = (airChargeG / 1000) * (1 + 1 / (fuel.stoich * lambda)) * derived.cyl * (rpm / 2) / 60;
     // On the engine's own pipe and bolt-ons: the backpressure the pull and the advisor
     // price, so the three agree on the knock limit a cell is written to.
     const empKpa = induction ? induction.empKpa : exhaustManifoldKpa({
       turboOn: preset.induction.turboOn, exhaustFlowKgS, turbine,
-      exhaustK: exhaustTempK({ chargeIndex: chargeIndexOf(veActual, kpa), lambda }),
-      pipeDiaIn: EXHAUST_DIA_OPTS[preset.parts.exhaustDiaIdx]?.dia ?? 3.0, mods: preset.mods,
+      exhaustK: exhaustTempK({ chargeIndex: chargeIndexOf(veActual, mapKpa), lambda }),
+      pipeDiaIn: EXHAUST_DIA_OPTS[preset.parts.exhaustDiaIdx]?.dia ?? 3.0, mods: preset.mods, rpm,
     });
     // The generator asks the physics the same question the running ECU asks — how much
     // spark will this cylinder take — by solving the same cycle. Burnable mass releases
@@ -1197,10 +1618,10 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     // Fuel through a kit evaporates off the valve, so cools this charge less.
     const kit = kitAt ? kitAt(rpm, kpa) : null;
     const cyc = cycleInputsFor({
-      rpm, mapKpa: kpa, empKpa, intakeK: chargeK, airChargeG,
+      rpm, mapKpa, empKpa, intakeK: chargeK, airChargeG,
       burnedFuelG: Math.min(deliveredFuelG, airChargeG / fuel.stoich), fuelMassG: deliveredFuelG, lambda, fuel,
       derived: kit ? { ...derived, evapInCylinder: kit.evapInCylinder } : derived,
-      ...(camAt ? { cam: { intakeAdvDeg: camAt(rpm, kpa) } } : {}),
+      ...(small ? { cam: small.cam } : stateAt ? { cam: stateAt(rpm, kpa).cam } : camAt ? { cam: camOf(camAt, rpm, kpa) } : {}),
     });
     return { safe: knockLimitedSpark(cyc) - FACTORY_KNOCK_MARGIN_DEG, mbt: mbtFromBurn(cyc.burnDeg) };
   };
@@ -1220,7 +1641,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     const mapKpa = BARO_KPA + p * PSI_TO_KPA;
     const chargeK = chargeTempK(p, preset.mods.intercooler);
     const flowKgS = (veAt(rpm, mapKpa) / 100) * (derived.displacementL / 1000) * ((mapKpa * 1000) / (R_AIR * chargeK)) * (rpm / 120);
-    return compressorMap(compressor, flowKgS, mapKpa / BARO_KPA).surge;
+    return compressorMap(compressorInUse(compressor, rpm), flowKgS, mapKpa / BARO_KPA).surge;
   };
   const boost = preset.induction.boost.map((psi, i) => {
     if (!preset.induction.turboOn || psi <= 0) return psi;
@@ -1311,10 +1732,83 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // Tables written for the boost the engine will actually be asked for: where the limit
   // took boost out, the calibration is generated again at the limited curve (once — the
   // limit is already met there), so RESET, which starts from that curve, gives it back.
+  if (deacCylinders(preset.engine)) ecu.deac = deacCalibration();
+  if (preset.engine.sequential) ecu.sequential = { ...preset.engine.sequential };
+  if (preset.engine.lift?.type === 'steps') {
+    ecu.vvt.lobes = lobeCalibration(preset, hw, ecu.vvt, (rpm, kpa, small) => { const c = cellAt(rpm, kpa, small); return Math.min(c.safe, c.mbt); },
+      (rpm, kpa) => readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa)));
+  }
   if (boost.some((b, i) => b !== preset.induction.boost[i])) {
     return factoryCalibration({ ...preset, induction: { ...preset.induction, boost } }, layout, opts);
   }
   return { ve, timing, afr, mafScalar, layout: L, ecu, boost };
+}
+
+/**
+ * When the ECU may shut cylinders (ecu/deac.js, with the sources). The torque line runs from Audi's
+ * 120 Nm at the bottom of the window to its 250 at the top.
+ */
+const deacCalibration = () => ({
+  enabled: true, minRpm: 960, maxRpm: 3500, maxNm: { x: [1000, 1500, 2000, 3500], z: [120, 130, 140, 140] },
+  hystNm: 10, minEctC: 30, minGear: 3, holdS: 3,
+});
+
+/** Pressures the small-lobe corrections are written at, kPa. */
+const LOBE_KPA = [20, 27, 35, 50, 65, 80, 100, 125, 150];
+
+/**
+ * The ECU's side of two sets of cam lobes (ecu/lobes.js): where it changes over, and how far the
+ * small set's filling and best spark sit from the full set's, which the tables are written for.
+ *
+ * WHERE IT CHANGES comes from the maker where it is published (`lift.factorySwitch`). Porsche says
+ * only that the small lobes serve idle and part load, so for the 9A2 it is an ESTIMATE: as high as the small lobes can be used without the throttle running
+ * out: 80 kPa to 3500 RPM, falling to nothing at 5000.
+ * @param {Preset} preset @param {any} hw @param {any} vvt
+ * @param {(rpm: number, kpa: number, small?: {ve: number, cam: any}) => number} sparkAt
+ * @param {(rpm: number, kpa: number) => number} tableAt the VE table as the ECU reads it, which is
+ *   what the correction multiplies
+ */
+function lobeCalibration(preset, hw, vvt, sparkAt, tableAt) {
+  const cfg = /** @type {any} */ (preset.engine);
+  const phases = veTruthByPhaseFor(cfg, preset.mods, hw);
+  const rpmAx = [...vvt.intakeTarget.x];
+  const known = cfg.lift.factorySwitch;
+  const top = Math.min(cfg.redline ?? 7000, 5500);
+  const at = (rpm, kpa) => {
+    const r = Math.min(rpm, top);
+    const cam = onLobe(cfg, { intakeAdvDeg: read2(vvt.intakeTarget, r, kpa), exhaustRetDeg: read2(vvt.exhaustTarget, r, kpa) }, 0);
+    const ve = veAtPhase(phases, r, kpa, cam.intakeAdvDeg, 0);
+    return { r, ve, vePct: (100 * ve) / tableAt(rpm, kpa) - 100, cam: camStateOf(cfg, cam, 0) };
+  };
+  const cells = LOBE_KPA.map((kpa) => rpmAx.map((rpm) => {
+    const low = at(rpm, kpa);
+    return { ve: Number(low.vePct.toFixed(1)), spark: Number(clamp(Math.floor(2 * (sparkAt(low.r, kpa, low) - sparkAt(low.r, kpa))) / 2, -20, 20).toFixed(1)) };
+  }));
+  return {
+    switchKpa: known ? { x: known.rpm, z: known.kpa } : { x: rpmAx, z: rpmAx.map((r) => Math.round(clamp(80 * (5000 - r) / 1500, 0, 80))) },
+    hystKpa: known?.hystKpa ?? 5,
+    lowVe: { x: rpmAx, y: LOBE_KPA, z: cells.map((row) => row.map((c) => c.ve)) },
+    lowSpark: { x: rpmAx, y: LOBE_KPA, z: cells.map((row) => row.map((c) => c.spark)) },
+  };
+}
+
+/**
+ * The cam and lift calibration of an engine with Nissan's VVEL: Nissan's own tables, and the
+ * filling they make at full throttle, which is what 100% load means to its ECU.
+ * @param {Preset} preset @param {any} hw @param {any} vvt the default VVT section
+ */
+function vvelCalibration(preset, hw, vvt) {
+  const cfg = /** @type {any} */ (preset.engine);
+  const { x, y } = vvt.intakeTarget;
+  const { target, intakeTarget } = vvelFactoryMaps(x, y);
+  // No boost here: full load is the engine's own, and pressure takes it past 100%.
+  const engine = { cfg, breathing: veTruthByPhaseFor(cfg, preset.mods, { ...hw, turboOn: false, turbine: null }), body: airBodyOf(cfg, preset.mods) };
+  const redline = cfg.redline ?? 7000;
+  const refAir = x.map((r) => {
+    const rpm = Math.min(r, redline);
+    return Number(wideOpenFillKpa(engine, rpm, { lift: read2(target, rpm, BARO_KPA), intakeAdvDeg: read2(intakeTarget, rpm, BARO_KPA) }).toFixed(2));
+  });
+  return { ...vvt, intakeTarget, lift: { target, refAir: { x: [...x], z: refAir }, min: cfg.lift.min, max: cfg.lift.nominal, rateDegS: ECU_COEFF.VVEL_RATE_DEG_S } };
 }
 
 /**
@@ -1487,9 +1981,10 @@ export const CUSTOM_ENGINE_LIMITS = Object.freeze({
   intakePortCfm: { min: 120, max: 420, step: 1, unit: 'cfm' },
   exhaustPortCfm: { min: 90, max: 330, step: 1, unit: 'cfm' },
   // Lobe separation: aftermarket cams are ground 104-118 degrees, OEM ones wider (Nissan's
-  // VQ35DE Rev-Up 126, its phasers parked). Installed
+  // VQ35DE Rev-Up 126, its phasers parked; the RS 3 five-cylinder 142.5, its exhaust phaser
+  // parked 42 degrees early). Installed
   // intake centreline: about four degrees before the separation is the usual install.
-  lsaDeg: { min: 100, max: 128, step: 0.5, unit: '°' },
+  lsaDeg: { min: 100, max: 145, step: 0.5, unit: '°' },
   iclDeg: { min: 96, max: 130, step: 0.5, unit: '°' },
   runnerMm: { min: 100, max: 900, step: 5, unit: 'mm' },
   // Long-tube header primaries: 24-36 inches is the usual run, 1.5-2 inch tube.
@@ -1573,7 +2068,7 @@ export function validateCustomEngine(spec) {
     estimated,
     assumed,
     engine: {
-      configuration: /** @type {'I4'|'I6'|'V6'|'V8'} */ (spec.configuration),
+      configuration: /** @type {'I4'|'I5'|'I6'|'V6'|'V8'|'H4'|'H6'} */ (spec.configuration),
       bore: /** @type {number} */ (bore), stroke: /** @type {number} */ (stroke),
       compression: /** @type {number} */ (compression),
       blockMaterial: /** @type {'Cast Iron'|'Aluminum'} */ (material(spec.blockMaterial)),

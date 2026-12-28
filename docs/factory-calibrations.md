@@ -21,6 +21,7 @@ boost on a turbo engine), and a full-load target that changes with rpm.
 | BMW N54 | 1.0 off boost, 0.78–0.81 under boost | reported | JB4 N54 logging guide; COBB N54 tuning guide |
 | Nissan VQ35DE Rev-Up | 0.88 low, 0.82 at 7000 | reported | UpRev Nissan Tuning Guide (table structure); my350z.com owner logs |
 | Nissan VQ35HR | 0.88 low, 0.85 at 7500 | reported | as the DE |
+| Nissan VQ37VHR | 0.88 low, 0.83 at 7500 | reported | EcuTek's 370Z ProECU guide (its 12.2:1 at full load) |
 | Chrysler 6.4 HEMI | 0.88 low, 0.82 at 6500 | reported | ZackTuned HEMI guide; CherokeeSRT8 forum |
 
 "Validated" is read out of stock calibrations; "logged" is stock-car logs from more than

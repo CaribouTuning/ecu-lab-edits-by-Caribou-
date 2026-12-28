@@ -4,19 +4,22 @@
  */
 
 import { clamp } from './math.js';
+import { COEFF } from './coefficients.js';
 
 /**
  * Cylinder count per configuration.
+ *
+ * I5 is the inline five (Audi's 2.5 TFSI): one bank, a firing every 144 degrees.
  *
  * H4 and H6 are horizontally opposed ("boxer") engines: two banks lying flat, each
  * cylinder facing its twin across the crank (Subaru's EJ and FA fours, Porsche's flat
  * sixes). For everything the physics computes per bank (cam bearings, heads, exhaust
  * collectors, runner distribution) a boxer is a two-bank engine like a V; see `bankCount`.
  */
-export const CYL_COUNT = { I4: 4, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
+export const CYL_COUNT = { I4: 4, I5: 5, I6: 6, V6: 6, V8: 8, H4: 4, H6: 6 };
 
 /** Selectable engine configurations. */
-export const CONFIG_OPTS = ['I4', 'I6', 'V6', 'V8', 'H4', 'H6'];
+export const CONFIG_OPTS = ['I4', 'I5', 'I6', 'V6', 'V8', 'H4', 'H6'];
 
 /**
  * How many cylinder banks (heads) a layout has: one for an inline, two for a V or a boxer.
@@ -46,7 +49,7 @@ export function bankCount(configuration) {
 // bearing sheet, DSPORT/Tomei), and Porsche's water-cooled flat sixes seven, the count
 // the same rule gives a six (an inference from the layout, not a sourced figure for the
 // 9A1/9A2: Porsche's own parts listings count shells, not journals).
-export const MAIN_BEARINGS = { I4: 5, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
+export const MAIN_BEARINGS = { I4: 5, I5: 6, I6: 7, V6: 4, V8: 5, H4: 5, H6: 7 };
 
 /** Main bearing count treated as the calibration baseline (the stock V6). */
 export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
@@ -57,7 +60,9 @@ export const BASELINE_MAIN_BEARINGS = MAIN_BEARINGS.V6;
  * An I6 is balanced in both primary and secondary order and needs none — its genuine
  * mechanical advantage. A cross-plane V8 and a 60-degree V6 likewise, and a boxer: each
  * piston's twin moves opposite it, so its primary and secondary forces cancel and only a
- * small rocking couple is left, which no production flat four or six balances out. An I4 above ~1.8 L
+ * small rocking couple is left, which no production flat four or six balances out. An
+ * inline five's primary and secondary forces cancel too, leaving a rocking couple that Audi
+ * carries without a balance shaft. An I4 above ~1.8 L
  * has enough secondary imbalance that manufacturers fit counter-rotating shafts; the
  * EA888.3 has two. They cost real friction — see FMEP_BALANCE_SHAFT_FRAC.
  *
@@ -282,6 +287,75 @@ export function turbineWithCount(base, count = 1) {
 }
 
 /**
+ * SEQUENTIAL TURBOS: two equal turbos that take turns (Toyota's 2JZ-GTE).
+ *
+ * Low down, valves shut the second turbo off and the whole engine's exhaust goes through one
+ * turbine. Before the change a small bypass valve lets some exhaust through the second one, so
+ * its wheel is already turning: that gas makes no boost, which is the dip a driver feels. At
+ * the changeover both valves open and the two run side by side, as any twin does.
+ *
+ * @typedef {object} SequentialTurbos
+ * @property {number} prespoolRpm where the bypass starts to open
+ * @property {number} changeoverRpm where the second turbo joins; 0 runs both from idle
+ */
+
+/**
+ * A pair of turbos with the sequence that brings the second one in, if the engine has one.
+ * @param {object} engineConfig its `sequential` is the factory sequence
+ * @param {{sequential?: SequentialTurbos}|null|undefined} cal the ECU's calibration, which sets it
+ * @param {number} count how many turbos are fitted: one alone has no sequence
+ * @returns {SequentialTurbos|null}
+ */
+export function sequenceOf(engineConfig, cal, count) {
+  if (!engineConfig?.sequential || count !== 2) return null;
+  const s = { ...engineConfig.sequential, ...(cal?.sequential ?? {}) };
+  return s.changeoverRpm > 0 ? { prespoolRpm: Math.min(s.prespoolRpm, s.changeoverRpm), changeoverRpm: s.changeoverRpm } : null;
+}
+
+/**
+ * The turbine or the compressor (both turbos counted) with the sequence it runs, so every
+ * consumer that is handed it can ask what is in use at a speed. Without one, the object itself.
+ * @template T
+ * @param {T} pair @param {SequentialTurbos|null} sequence
+ * @returns {T}
+ */
+export const withSequence = (pair, sequence) => (pair && sequence ? { ...pair, sequential: sequence } : pair);
+
+/** Whether a build has a pair of turbos and the valves to run them in sequence. @param {any} build */
+export const isSequential = (build) => !!build?.engineConfig?.sequential && (build.turbineCount ?? 1) === 2;
+
+/** Turbos making boost at a speed: 1 or 2 on a sequential pair, null on any other engine.
+ * @param {any} hw @param {number} rpm */
+export const turbosOnline = (hw, rpm) => (hw?.sequential ? (rpm < hw.sequential.changeoverRpm ? 1 : 2) : null);
+
+/**
+ * The turbine the exhaust meets at this speed. On one turbo it is half the pair's area. While
+ * the second is spun up the bypass adds area, and the first turbine keeps its share of the flow:
+ * the work the rest does goes into the second shaft, not into boost. One wheel is half the mass
+ * for the same exhaust to spin up, so LIVE's boost builds twice as fast.
+ * @template T
+ * @param {T} turbine @param {number|null} [rpm]
+ * @returns {T}
+ */
+export function turbineInUse(turbine, rpm = null) {
+  const t = /** @type {any} */ (turbine);
+  if (!t?.sequential || rpm == null || turbosOnline(t, rpm) === 2) return turbine;
+  const { prespoolRpm, changeoverRpm } = t.sequential;
+  const bypass = COEFF.SEQ_BYPASS_AREA_SHARE * clamp((rpm - prespoolRpm) / Math.max(1, changeoverRpm - prespoolRpm), 0, 1);
+  return { ...t, effectiveAreaM2: (t.effectiveAreaM2 / 2) * (1 + bypass), turbineEff: t.turbineEff / (1 + bypass), inertiaScale: t.inertiaScale / 2 };
+}
+
+/** The compressor the air goes through at this speed: one of a sequential pair, or both.
+ * @template T
+ * @param {T} compressor @param {number|null} [rpm]
+ * @returns {T} */
+export function compressorInUse(compressor, rpm = null) {
+  const c = /** @type {any} */ (compressor);
+  if (!c?.sequential || rpm == null || turbosOnline(c, rpm) === 2) return compressor;
+  return compressorWithCount(c, 0.5);
+}
+
+/**
  * `n` compressors of one size, side by side, as a twin-turbo engine has them: each turbo
  * carries its own compressor, and in parallel they pass `n` times the air at the same
  * pressure ratio. So every flow on the map scales — the island's centre, the surge line
@@ -299,6 +373,21 @@ export function compressorWithCount(base, count = 1) {
     pkFlowKgS: base.pkFlowKgS * count,
     chokeFlowKgS: base.chokeFlowKgS * count,
     surgeSlope: base.surgeSlope * count,
+  };
+}
+
+/**
+ * The turbos on a build, both counted, with the sequence its ECU runs them in: what the app, the
+ * career, the tests and the bot all solve from.
+ * @param {{turbineIdx: number, compressorIdx: number, turbineCount?: number, engineConfig: object}} build
+ * @param {any} [cal] its ECU calibration
+ */
+export function turbosFitted(build, cal = null) {
+  const count = build.turbineCount ?? 1;
+  const sequence = sequenceOf(build.engineConfig, cal, count);
+  return {
+    turbine: withSequence(turbineWithCount(TURBINE_OPTS[build.turbineIdx], count), sequence),
+    compressor: withSequence(compressorWithCount(COMPRESSOR_OPTS[build.compressorIdx], count), sequence),
   };
 }
 
@@ -392,6 +481,21 @@ export const COMPRESSOR_OPTS = [
     // artofdiesel.substack.com reads 42).
     ['IHI VF48 (EJ257 STI)', 'vf48', (46 / 35.6) ** 2, 24, 1],
     ['Garrett MGT2259S (FA20DIT WRX)', 'mgt2259s', (42.8 / 35.6) ** 2, 24, 1],
+    // The German engines'. AMG's M177: 41.7 mm inducer on a 56 mm wheel (vrpspeed.com's factory
+    // reference). The 991.2 Carrera: Porsche's 49 mm wheel (COBB's 991.2 guide) is taken as the
+    // outside diameter, so its inducer is an ESTIMATE at the M177's trim. No size was found for the
+    // RS 3's or the S6's: both ESTIMATED at the airflow for their rated power per unit of inducer
+    // of the nearest factory match here, the Golf R's 45.2 mm for 292 hp and the M177's for 252.
+    ['BorgWarner (AMG M177, each)', 'm177', (41.7 / 35.6) ** 2, 28, 1],
+    ['BorgWarner (991.2 Carrera, each)', '9a2', (36.5 / 35.6) ** 2, 24, 1],
+    ['BorgWarner (Audi 2.5 TFSI)', 'ea855', (52.5 / 35.6) ** 2, 28, 0.87],
+    ['Twin-scroll (Audi 4.0 TFSI S6, each)', 'ea824', (38.1 / 35.6) ** 2, 24, 1],
+    // The R34 Skyline GT-R's pair of ceramic T28-type Garretts: about 39.6 mm of inducer
+    // (gtrusablog.com, 'Nissan GT-R turbos'). The Supra Turbo's pair: 37 mm in, 62 mm out, measured
+    // on the Japanese CT20 (mkivsupra.net); the US CT12B's own size was not found, so the same is
+    // used, an ESTIMATE.
+    ['Garrett T28 type (RB26DETT, each)', 'rb26', (39.6 / 35.6) ** 2, 24, 1],
+    ['Toyota CT12B (2JZ-GTE, each)', 'ct12b', (37 / 35.6) ** 2, 24, 1],
   ]).map(([label, id, area, ceiling, surgeScale]) => {
     const surgeKgS = 0.034 * area * MITSUBISHI_INLET_DENSITY * surgeScale;
     const chokeKgS = 0.13 * area * MITSUBISHI_INLET_DENSITY;
@@ -503,4 +607,27 @@ export const MOD_INFO = {
   intake: { label: 'Cold Air Intake', blurb: 'Mostly a top-end gain — but the larger MAF housing needs a rescale or it will run lean.' },
   exhaust: { label: 'Cat-Back Exhaust', blurb: 'Frees up mid-to-high RPM flow; modest gain, good sound.' },
   headers: { label: 'Long-Tube Headers', blurb: 'The biggest single N/A bolt-on gain, spread across the mid-to-upper range.' },
+};
+
+/**
+ * Factory valve springs with a published load, by preset: pounds on the seat, and at
+ * `travelMm` of lift. The middle of the maker's range where it gives one. An engine that is
+ * not here has no published figure we could find, and BUILD marks its pounds as an estimate.
+ * @type {Record<string, {seatLb: number, openLb: number, travelMm: number}>}
+ */
+export const FACTORY_SPRINGS = {
+  // 166-188 N at 37.0 mm, 502-566 N at 26.8 mm (service figures quoted on maxima.org, 'VQ35HR
+  // Valvespring Spec?'). The Rev-Up's spring has the same 43.85 mm free length, but no load of
+  // its own was found, so it is not listed.
+  vq35hr: { seatLb: 39.8, openLb: 120, travelMm: 10.2 },
+  // 22.1 kgf at 32.1 mm, 60.8 kgf at 21.37 mm (Tomei's FA20 teardown, dsportmag.com).
+  fa20d: { seatLb: 48.7, openLb: 134, travelMm: 10.73 },
+  // 182-210 N at 33.0 mm, 552-610 N at 22.0 mm, the six-speed car's (comeanddriveit.com).
+  fa20dit: { seatLb: 44.1, openLb: 130.6, travelMm: 11 },
+  // 204.6-235.4 N at 36.0 mm, 363.5-401.7 N at 26.7 mm: the 8.2:1 dual-AVCS engine
+  // (ProDemand's specifications for the 2010 STI).
+  ej257: { seatLb: 49.5, openLb: 86, travelMm: 9.3 },
+  // 186-206 N at 34.5 mm, 41.70 mm free (Toyota's 1997 Supra repair manual, RM502U): 27.2 N/mm, so
+  // 424 N at the exhaust's 8.4 mm of lift. The open load is worked out, not printed.
+  '2jz-gte': { seatLb: 44.1, openLb: 95.4, travelMm: 8.4 },
 };

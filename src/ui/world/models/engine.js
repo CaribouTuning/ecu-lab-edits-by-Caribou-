@@ -12,7 +12,7 @@ const E = W.engine;
 
 /**
  * @typedef {object} EngineSpec
- * @property {'I4'|'I6'|'V6'|'V8'|'H4'|'H6'} [layout]
+ * @property {'I4'|'I5'|'I6'|'V6'|'V8'|'H4'|'H6'} [layout]
  * @property {number} [boreMm] @property {number} [strokeMm]
  * @property {'dohc'|'sohc'|'ohv'} [valvetrain]
  * @property {boolean} [turbo] @property {boolean} [supercharger] @property {boolean} [intercooler]
@@ -47,9 +47,9 @@ function tube(a, b, r, color, seg = 10) {
  *   each part's life left, percent, and the part that has failed, if one has
  */
 
-const PER_BANK = { I4: 4, I6: 6, V6: 3, V8: 4, H4: 2, H6: 3 };
+const PER_BANK = { I4: 4, I5: 5, I6: 6, V6: 3, V8: 4, H4: 2, H6: 3 };
 /** What each layout's covers are painted. */
-const COVER = { I4: E.coverRed, I6: E.coverBlack, V6: E.coverRed, V8: E.coverBlue, H4: E.coverRed, H6: E.coverBlack };
+const COVER = { I4: E.coverRed, I5: E.coverRed, I6: E.coverBlack, V6: E.coverRed, V8: E.coverBlue, H4: E.coverRed, H6: E.coverBlack };
 /** Half the V angle, radians: a 60-degree V6, a 90-degree V8, and a boxer's banks lying flat at 180. */
 const HALF_V = { V6: Math.PI / 6, V8: Math.PI / 4, H4: Math.PI / 2, H6: Math.PI / 2 };
 

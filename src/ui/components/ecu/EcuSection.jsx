@@ -14,7 +14,7 @@ import { AlertTriangle, ChevronDown, RotateCcw } from 'lucide-react';
 import React from 'react';
 
 import {
-  ECU_META, GAME_LAYOUT, defaultEcuCalibration, deriveEngine, ecuHardwareOf, engineLayout, factoryTorqueLimit, factoryVvtOf, fitsGameGrid, getCal, peakMapKpaOf, presetById, presetLayout, setCal, setupMismatches,
+  ECU_META, GAME_LAYOUT, defaultEcuCalibration, deriveEngine, ecuHardwareOf, engineLayout, factoryTorqueLimit, fieldOn, factoryVvtOf, fitsGameGrid, getCal, peakMapKpaOf, presetById, presetLayout, setCal, setupMismatches,
 } from '../../../sim/index.js';
 import { Eyebrow } from '../../primitives/Eyebrow.jsx';
 import { Info } from '../../primitives/Info.jsx';
@@ -31,7 +31,7 @@ import { PAGE_GUIDES, tipFor } from './guides.js';
 
 /** Which live variable each table axis is read on, for the operating-point marker. */
 const AXIS_VAR = {
-  RPM: 'rpm', 'MAP kPa': 'map', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts',
+  RPM: 'rpm', 'MAP kPa': 'map', 'Load kPa': 'airLoad', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts',
   'Baro kPa': 'baro', 'Throttle %': 'tps', 'Pedal %': 'pedal', 'Airflow g/s': 'maf',
   'Throttle rate %/s': 'tpsRate', 'Target psi': 'boostTarget', 'Intake cam °': 'camIn', Gear: 'gear',
 };
@@ -79,7 +79,7 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
   // is chasing nothing.
   const fitted = (m) => !m.needs || !!hwNow[m.needs];
   const fitsKit = (m) => !m.nitrousKit || m.nitrousKit === build.nitrous?.kit;
-  const fields = ECU_META.filter((m) => m.section === section && fitted(m) && (showPro || !m.pro) && fitsKit(m));
+  const fields = ECU_META.filter((m) => m.section === section && fitted(m) && (showPro || !m.pro) && fitsKit(m)).map((m) => fieldOn(m, hwNow));
   const hiddenPro = ECU_META.filter((m) => m.section === section && fitted(m) && m.pro).length;
   const groups = [];
   for (const f of fields) {

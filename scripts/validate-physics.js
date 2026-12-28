@@ -56,7 +56,7 @@ log(`   points beating the air-standard Otto efficiency: ${otto}; best brake eff
 
 // ---- 2. Factory ratings ----
 log(''); log('2. Peak crank power and torque against the makers\' ratings:');
-const RATED = { 'vq35de-revup': [300, 260], vq35hr: [306, 268], n54: [302, 295], 'b58-m0': [320, 330], 'b58-m1': [382, 369], 'ea888-gti': [220, 258], 'ea888-r': [292, 280], ls1: [350, 375], ls6: [400, 395], lq4: [325, 370], lm7: [295, 335], lr4: [285, 295], 'hemi-392': [475, 470] };
+const RATED = { 'vq35de-revup': [300, 260], vq35hr: [306, 268], vq37vhr: [332, 270], n54: [302, 295], 'b58-m0': [320, 330], 'b58-m1': [382, 369], 'ea888-gti': [220, 258], 'ea888-r': [292, 280], ls1: [350, 375], ls6: [400, 395], lq4: [325, 370], lm7: [295, 335], lr4: [285, 295], 'hemi-392': [475, 470] };
 const errs = [];
 for (const preset of S.ENGINE_PRESETS) {
   const { r } = pull(preset);

@@ -754,7 +754,9 @@ function addEvent(a, sampleRate, at, f) {
   const flow = steepenPulse(event.flow, a.geometry, sampleRate, f.portKpa);
   const bank = a.geometry && a.geometry.banks > 1 && here.bank === 1 ? 1 : 0;
   const ring = s.rings[bank];
-  const gain = SOURCE_GAIN * f.level;
+  // A shut cylinder (deactivation.js) keeps its place in the crank's turn and puts nothing in the pipe.
+  const heard = here.shut ? 0 : 1;
+  const gain = SOURCE_GAIN * f.level * heard;
   // Turbulence, band-limited to what a pipe carries. White noise on [-1, 1] has an RMS of
   // 1/sqrt(3); through a 2 kHz Butterworth it keeps sqrt(2 x 2000 / fs) of that, and this
   // puts it back at unit size.
@@ -765,7 +767,7 @@ function addEvent(a, sampleRate, at, f) {
   const start = Math.round(at) + (a.primaryDelays[k] ?? 0);
   let mass = 0;
   for (let i = 0; i < event.flow.length; i++) mass += event.flow[i];
-  s.massKg[bank] += mass / sampleRate;
+  s.massKg[bank] += (mass / sampleRate) * heard;
   for (let i = 0; i < flow.length; i++) {
     const rush = jet[i] > 0 ? noise[i] * rushNorm * TURBULENCE : 0;
     ring[(start + i) & RING_MASK] += gain * flow[i] * (1 + rush);

@@ -14,8 +14,8 @@ import { RotateCcw, Settings } from 'lucide-react';
 import React, { useContext, useMemo } from 'react';
 
 import {
-  BOTTOM_END_OPTS, COIL_OPTS, CONFIG_OPTS, CUSTOM_ENGINE_LIMITS, CYL_COUNT, ENGINE_PRESETS, FOLLOWER_OPTS, FRICTION_LEVEL_OPTS, MATERIAL_OPTS, PRESET_GROUPS,
-  SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, breathingGeometry, headDefaultsOf, intakeValvesFor, layoutById, pistonMotion, springLoads,
+  BOTTOM_END_OPTS, COIL_OPTS, CONFIG_OPTS, CUSTOM_ENGINE_LIMITS, CYL_COUNT, ENGINE_PRESETS, FACTORY_SPRINGS, FOLLOWER_OPTS, FRICTION_LEVEL_OPTS, MATERIAL_OPTS, PRESET_GROUPS,
+  SPRING_RATE_MAX, TYPICAL_INTAKE_VALVE_SHARE, VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, VVT_OPTS, applyPreset, breathingGeometry, headDefaultsOf, intakeValvesFor, isSequential, layoutById, pistonMotion, springLoads,
 } from '../../../sim/index.js';
 import { BuildBenchMode, BuildSection } from '../../components/BuildSection.jsx';
 import { ownEnginePatch } from '../../state/ownEngine.js';
@@ -87,12 +87,20 @@ function camCardRows(cfg, d) {
  * @param {object} cfg
  * @param {EngineDerived} d
  * @param {{intakeLiftMm: number}} hd the head's defaults
+ * @param {{seatLb: number, openLb: number, travelMm: number}|undefined} factory this engine's
+ *   published factory spring, which the stock slider then reads; without one, an estimate
+ * @param {number|null} stockRate the slider's stock setting
  * @returns {string}
  */
-function springText(cfg, d, hd) {
+function springText(cfg, d, hd, factory, stockRate) {
   const liftIn = Math.max(cfg.intakeLiftMm ?? hd.intakeLiftMm, cfg.exhaustLiftMm ?? 0) / 25.4;
-  const { seatLb, openLb, rateLbIn } = springLoads(d.springRate, d.valvetrain, liftIn);
-  return `${Math.round(seatLb)} lb seat, ${Math.round(openLb)} lb open, ${Math.round(rateLbIn)} lb/in`;
+  let { seatLb, rateLbIn } = springLoads(d.springRate, d.valvetrain, liftIn);
+  if (factory && stockRate != null) {
+    const stock = springLoads(stockRate, d.valvetrain, liftIn);
+    seatLb *= factory.seatLb / stock.seatLb;
+    rateLbIn *= ((factory.openLb - factory.seatLb) / (factory.travelMm / 25.4)) / stock.rateLbIn;
+  }
+  return `${Math.round(seatLb)} lb seat, ${Math.round(seatLb + rateLbIn * liftIn)} lb open, ${Math.round(rateLbIn)} lb/in${factory ? '' : ' (estimated)'}`;
 }
 
 /**
@@ -515,7 +523,7 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <br /><br />The two lobes are separate, as on a real cam: factory exhaust lobes usually run a few degrees longer than the intake. A longer exhaust lobe opens the valve earlier, giving up a little expansion work to empty the cylinder better at high RPM.
           <br /><br /><b className={styles.em}>Overlap</b> is the window where both valves are open together. It grows with duration, and it is why cammed engines idle lumpy, pull weak manifold vacuum, and sound the way they do.
         </ExpandableInfo>
-          <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`${springText(engineConfig, engineDerived, hd)} · float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
+          <SpecSlider label="Valve spring rate" value={engineConfig.springRate} stock={stockCfg?.springRate ?? null} min={20} max={SPRING_RATE_MAX} step={1} onChange={(v) => setCfg({ springRate: v })} aside={`${springText(engineConfig, engineDerived, hd, FACTORY_SPRINGS[origin?.id ?? ''], stockCfg?.springRate ?? null)} · float at ${Math.round(engineDerived.floatRpm)} rpm`} tone={floating ? 'warn' : undefined} lo="soft" hi="stiff" ariaLabel="Valve spring rate" />
           {floating && (
           <div className={styles.floatWarning}>
             Springs float below redline: cylinder filling collapses above {Math.round(engineDerived.floatRpm)} RPM. Stiffen them or fit a milder cam.
@@ -567,6 +575,11 @@ export function EngineScreen({ active, onToggle, part, engineDerived, activePres
           <SpecField label="Cam phasers">
             <Seg label="Cam phasers" variant="rule" equal options={VVT_OPTS.map((o) => ({ id: o.id, label: o.label }))} value={engineConfig.vvt ?? 'none'} onChange={(v) => setCfg({ vvt: v })} />
           </SpecField>
+          {isSequential(build) && <Note>This engine&apos;s two turbos take turns: one low down, both higher up. TUNE → BOOST sets when the second one joins.</Note>}
+          {engineConfig.throttles > 1 && <Note>This engine has {engineConfig.throttles} throttles, one for each cylinder, so it answers the pedal faster.</Note>}
+          {engineConfig.deac && <Note>This engine can shut four of its cylinders at light load. TUNE → VVT sets when the ECU may do it.</Note>}
+          {engineConfig.lift?.type === 'steps' && <Note>This engine switches between two sets of cam lobes. The cam figures here are the full-load lobes; the part-load ones are fixed, and TUNE → VVT sets where the ECU changes over.</Note>}
+          {engineConfig.lift?.type === 'continuous' && <Note>This engine has VVEL: the intake lobe&apos;s duration and lift come from TUNE → VVT, not from the intake cam figures here. The exhaust cam is a plain one.</Note>}
           <ExpandableInfo title="What a cam phaser does — and what it does not">
           A phaser turns the camshaft against the crank with oil pressure, moving every event on that cam by the same angle. It does not change the lobe: duration and lift are the grind's. What it changes is <i>when</i> — and that is enough to move the torque curve, because the intake valve closing is what decides how much charge is trapped.
           <br /><br />Advance the intake and it closes earlier: at low speed the charge has no momentum to keep filling after bottom dead centre, so closing early traps more of it; at high speed it cuts the ramming short. Every move also changes overlap, and overlap decides how much burned gas stays in the cylinder. The targets live on <b className={styles.em}>TUNE › VVT</b>; parked at zero, a phased engine is exactly the fixed-cam one.

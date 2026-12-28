@@ -5,7 +5,7 @@
  */
 
 import {
-  BARO_KPA, DRIVETRAIN_EFF, INJECTOR_OPTS, NM_PER_LBFT, OPEN_LOOP_KPA, PSI_TO_KPA, monotoneFullLoad, START_UP_RETARD_DEG, ecuHardwareOf, getCal, setCal, SPARK_MIN_DEG, applyVeCorrections, calibrationAdvice, intakeCamAt, layoutById, loadFor, simulateSweep, veCorrections, veSamplesFromPull,
+  BARO_KPA, DRIVETRAIN_EFF, INJECTOR_OPTS, NM_PER_LBFT, OPEN_LOOP_KPA, PSI_TO_KPA, monotoneFullLoad, START_UP_RETARD_DEG, ecuHardwareOf, getCal, setCal, SPARK_MIN_DEG, applyVeCorrections, calibrationAdvice, intakeCamAt, layoutById, loadFor, loadOfPoint, simulateSweep, veCorrections, veSamplesFromPull,
 } from '../../sim/index.js';
 
 import { baseMapAction } from './baseMap.js';
@@ -104,7 +104,7 @@ function evenedSpark(st, p) {
   for (const q of p.points) {
     if ((q.nitrousLbMin ?? 0) > 0 || !Number.isFinite(q.threshold) || !Number.isFinite(q.timing)) continue;
     const slack = Math.min(q.threshold - SAFE_SPARK_GAP_DEG, Number.isFinite(q.mbtIdeal) ? q.mbtIdeal : Infinity) - q.timing;
-    pts.push({ slack, cells: weightsAround(axes, q.rpm, loadFor(axes, { mapKpa: q.map, airmassG: q.airCharge ?? 0 })) });
+    pts.push({ slack, cells: weightsAround(axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })) });
   }
   if (!pts.length) return null;
   const timing = st.tune.timing.map((r) => [...r]);
@@ -169,8 +169,8 @@ function saferTables(st, p) {
     if (!(realKnock(q) > KNOCK_SEEN_DEG || hidden)) continue;
     const take = Math.ceil(realKnock(q)) + SAFE_KNOCK_MARGIN_DEG;
     const want = (q.commandedTiming ?? q.timing) - take;
-    const loads = [loadFor(sparkAxes, { mapKpa: q.map, airmassG: q.airCharge ?? 0 })];
-    if (hidden && sparkAxes.loadUnit === 'kPa') loads.push(...sparkAxes.load.filter((l) => l > q.map && l <= top + 1));
+    const loads = [loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })];
+    if (hidden && sparkAxes.loadUnit === 'kPa') loads.push(...sparkAxes.load.filter((l) => l > loadOfPoint(q) && l <= top + 1));
     for (const load of loads) {
       for (const [ri, ci] of cellsAround(sparkAxes, q.rpm, load)) {
         const v = Math.max(SPARK_MIN_DEG, Math.round(Math.min(timing[ri][ci], want) * 10) / 10);
@@ -204,10 +204,10 @@ function saferTables(st, p) {
     if (spraying(q)) continue;
     const hot = (q.protect ?? []).includes?.('egt');
     const stuck = realKnock(q) > KNOCK_SEEN_DEG
-      && cellsAround(sparkAxes, q.rpm, loadFor(sparkAxes, { mapKpa: q.map, airmassG: q.airCharge ?? 0 })).every(([ri, ci]) => timing[ri][ci] <= SPARK_MIN_DEG + 0.05);
+      && cellsAround(sparkAxes, q.rpm, loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })).every(([ri, ci]) => timing[ri][ci] <= SPARK_MIN_DEG + 0.05);
     if (!hot && !stuck) continue;
     const floor = SAFE_RICHEST_LAMBDA * (q.ecuStoich ?? 14.7);
-    for (const [ri, ci] of cellsAround(afrAxes, q.rpm, loadFor(afrAxes, { mapKpa: q.map, airmassG: q.airCharge ?? 0 }))) {
+    for (const [ri, ci] of cellsAround(afrAxes, q.rpm, loadFor(afrAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 }))) {
       const v = Number(Math.max(floor, richer[ri][ci] - SAFE_RICHEN_STEP_AFR).toFixed(1));
       if (v < richer[ri][ci]) { richer[ri][ci] = v; moved = true; }
     }
@@ -487,7 +487,7 @@ export function safeBaseMap(state) {
     clean,
     left: p.events.filter(unsafe).map(entry),
     parts: p.events.filter((e) => PARTS.has(e.type)).map(entry),
-    samples: p.points.map((q) => ({ rpm: q.rpm, map: q.map, airCharge: q.airCharge ?? 0 })),
+    samples: p.points.map((q) => ({ rpm: q.rpm, map: loadOfPoint(q), airCharge: q.airCharge ?? 0 })),
     noBoost,
   };
 }

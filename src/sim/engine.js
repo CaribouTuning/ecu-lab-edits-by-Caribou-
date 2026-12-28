@@ -230,7 +230,7 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} EngineConfig
- * @property {'I4'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
+ * @property {'I4'|'I5'|'I6'|'V6'|'V8'|'H4'|'H6'} configuration
  * @property {number} bore mm
  * @property {number} stroke mm
  * @property {number} compression static compression ratio
@@ -260,9 +260,16 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [runnerMm] intake runner length, mm, where the engine sets its own
  * @property {{camDuration: number, exhaustCamDuration?: number}} [manifoldCam] the cam the intake
  *   runners were tuned with; the current cam where absent (a save from before it existed)
+ * @property {{prespoolRpm: number, changeoverRpm: number}} [sequential] twin turbos that take turns (hardware.js, `SequentialTurbos`)
+ * @property {number} [throttles] individual throttles: how many (throttle.js, `equivalentOpening`); absent, one body
+ * @property {number} [throttleMm] each one's bore, mm
+ * @property {'belt'|'chain'} [timingDrive] what turns the cams, for the pictures: no physics reads it
+ * @property {{cylinders: number[], firingOrder: number[]}} [deac] cylinders its ECU can shut (deactivation.js)
+ * @property {import('./lift.js').LiftConfig} [lift] variable intake valve lift (lift.js), where the engine has it
  * @property {number} [intakePhaserDeg] the intake phaser's range, crank degrees of advance
  *   from parked, where the engine's maker publishes it; absent means VVT_AUTHORITY's (vvt.js)
  * @property {number} [exhaustPhaserDeg] the exhaust phaser's range, crank degrees of retard
+ * @property {number} [factoryExhaustRetardDeg] where the factory calibration holds the exhaust cam, crank degrees of retard; absent means parked
  * @property {string} [vvt] cam phasers fitted: 'none', 'intake' or 'dual'. Hardware, like
  *   the cam itself; absent means fixed cams
  * @property {'port'|'direct'} [injection] where the injectors spray: into each intake port
@@ -297,6 +304,9 @@ export function intakeValveAreaRatio(cfg) {
 
 /**
  * @typedef {object} DerivedEngine
+ * @property {number} [throttles] individual throttles, where the engine has them
+ * @property {number} [throttleMm] each one's bore, mm
+ * @property {any} [whole] the whole engine, when some of its cylinders are shut (deactivation.js)
  * @property {number} cyl cylinder count
  * @property {number} displacementL total displacement, litres
  * @property {number} ratio bore ÷ stroke
@@ -470,6 +480,8 @@ export function deriveEngine(cfg) {
     springRate, overlapDeg, floatRpm, springPa, bottomEnd,
     // Only with a cam card's lift, so an engine without one derives what it always did.
     ...(camLift ? { camLift } : {}),
+    ...(cfg.lift?.type === 'continuous' ? { variableLift: true } : {}),
+    ...(cfg.throttles > 1 ? { throttles: cfg.throttles, throttleMm: cfg.throttleMm } : {}),
     balanceShaftFrac, redline,
     configuration: cfg.configuration, valvetrain, valvesPerCyl, follower,
     intakeValves: valves.intakeValves, intakeValveMm: valves.intakeValveMm, valveAreaRatio: valves.ratio,

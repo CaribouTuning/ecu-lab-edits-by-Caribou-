@@ -6,9 +6,13 @@
  * all build the same picture the same way.
  */
 
-import { hardwareVeAt } from '../airflow.js';
-import { AMBIENT_C, AMBIENT_K, KELVIN_OFFSET } from '../constants.js';
-import { FUEL_CHOICES, INJECTOR_OPTS } from '../hardware.js';
+import { hardwareVeAt, liftVeAt } from '../airflow.js';
+import { deriveEngine } from '../engine.js';
+import { liftRangeOf } from '../lift.js';
+import { throttleBoreM, throttledMapKpa } from '../throttle.js';
+import { airStateAtLoad, allowedAdvance, hasLiftControl } from './airPath.js';
+import { AMBIENT_C, AMBIENT_K, BARO_KPA, KELVIN_OFFSET, R_AIR } from '../constants.js';
+import { FUEL_CHOICES, INJECTOR_OPTS, isSequential } from '../hardware.js';
 import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { baroAtAltitude } from './ecuHardware.js';
@@ -88,6 +92,11 @@ export function ecuHardwareOf(build) {
     sensorHw: { ...DEFAULT_ECU_HW.sensorHw, ...(build.sensorHw ?? {}) },
     gate: { ...DEFAULT_ECU_HW.gate, ...(build.wastegate ?? {}) },
     vvt: build.engineConfig?.vvt ?? 'none',
+    // Continuously variable intake lift, which brings its own tables (airPath.js).
+    ...(build.engineConfig?.lift?.type === 'continuous' ? { vvel: true } : {}),
+    ...(build.engineConfig?.deac ? { deac: true } : {}),
+    ...(isSequential(build) && build.turboOn ? { sequential: true } : {}),
+    ...(build.engineConfig?.lift?.type === 'steps' ? { lobes: true } : {}),
     coil: build.coil ?? DEFAULT_ECU_HW.coil,
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,
     cfg: build.engineConfig,
@@ -120,6 +129,17 @@ export function dynoConditions(env, faults = {}, nitrous = null) {
   };
 }
 
+/** The setting the engine's own cam figures describe: the factory's largest.
+ * @param {any} cfg */
+const nominalLiftOf = (cfg) => cfg.lift.nominal ?? liftRangeOf(cfg.lift).max;
+
+/** The throttle body and the engine behind it, as airPath.js takes them.
+ * @param {any} cfg @param {any} mods @param {any} [hw] */
+export function airBodyOf(cfg, mods, hw = {}) {
+  const derived = deriveEngine(cfg);
+  return { boreM: throttleBoreM(derived), displacementL: derived.displacementL, coldAirIntake: !!mods?.intake, boosted: !!(hw?.turboOn || hw?.supercharged) };
+}
+
 /**
  * The hardware breathing curve at each intake-cam phase the VVT model samples. A fixed-
  * cam engine needs only the parked one.
@@ -132,6 +152,16 @@ export function dynoConditions(env, faults = {}, nitrous = null) {
  */
 export function veTruthByPhaseFor(cfg, mods, hwForVe) {
   const vvt = VVT_OPTS.find((o) => o.id === (cfg?.vvt ?? 'none')) ?? VVT_OPTS[0];
+  if (cfg?.lift) {
+    // Phase and lift together, in one reader; called as a plain curve it is the full lobe, parked.
+    const reader = liftVeAt(cfg, mods, hwForVe);
+    const nominalLift = nominalLiftOf(cfg);
+    const at = (rpm, kpa) => reader.veAt(rpm, kpa, 0, nominalLift);
+    at.liftReader = reader;
+    at.nominalLift = nominalLift;
+    at.valveLossKpa = (rpm, kpa) => reader.lossAt(rpm, kpa, 0, nominalLift);
+    return [at];
+  }
   if (!vvt.intake) return [hardwareVeAt(cfg, mods, hwForVe)];
   return phaseSamplesOf(cfg).map((deg) => hardwareVeAt(cfg, mods, { ...hwForVe, intakeCamAdvanceDeg: deg }));
 }
@@ -146,13 +176,30 @@ export function veTruthByPhaseFor(cfg, mods, hwForVe) {
  * @param {object} cfg engine config
  * @param {object} mods
  * @param {object} hwForVe the `computeHardwareVE` hardware argument
- * @param {{intakeTarget: import('./ecuTables.js').Map2D}|null|undefined} vvtCal the ECU's VVT calibration
+ * @param {{intakeTarget: import('./ecuTables.js').Map2D, exhaustTarget?: import('./ecuTables.js').Map2D}|null|undefined} vvtCal the ECU's VVT calibration
  * @returns {(rpm: number, kpa: number) => number} VE, percent
  */
 export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
   const phases = veTruthByPhaseFor(cfg, mods, hwForVe);
+  if (hasLiftControl(cfg, vvtCal)) {
+    // Read by calculated load, not manifold pressure (airPath.js): `stateAt` gives the manifold
+    // pressure, cam and lift the engine runs that load at.
+    const engine = { cfg, breathing: phases, vvtCal, body: airBodyOf(cfg, mods, hwForVe) };
+    const memo = new Map();
+    const stateAt = (rpm, load) => {
+      const key = `${rpm}|${load}`;
+      let s = memo.get(key);
+      if (!s) { s = airStateAtLoad(engine, rpm, load); if (memo.size > 20000) memo.clear(); memo.set(key, s); }
+      return s;
+    };
+    /** @type {any} */
+    const at = (rpm, load) => stateAt(rpm, load).ve;
+    at.stateAt = stateAt;
+    at.valveLossKpa = (rpm, load) => stateAt(rpm, load).valveLossKpa;
+    return at;
+  }
   const camAt = intakeCamAt(cfg, vvtCal);
-  if (phases.length === 1 || !camAt) return phases[0];
+  if ((phases.length === 1 && !cfg?.lift) || !camAt) return phases[0];
   /** @type {import('../airflow.js').VeReader} */
   const at = (rpm, kpa) => veAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
   at.valveLossKpa = (rpm, kpa) => valveLossAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
@@ -165,15 +212,71 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
  * intake phaser (whatever its VVT map says, nothing moves).
  *
  * @param {object} cfg engine config
- * @param {{intakeTarget: import('./ecuTables.js').Map2D}|null|undefined} vvtCal
- * @returns {((rpm: number, kpa: number) => number)|null}
+ * @param {{intakeTarget: import('./ecuTables.js').Map2D, exhaustTarget?: import('./ecuTables.js').Map2D}|null|undefined} vvtCal
+ * @returns {(((rpm: number, kpa: number) => number) & {exhaust?: (rpm: number, kpa: number) => number})|null}
  */
 export function intakeCamAt(cfg, vvtCal) {
   const vvt = VVT_OPTS.find((o) => o.id === (cfg?.vvt ?? 'none')) ?? VVT_OPTS[0];
   if (!vvt.intake || !vvtCal?.intakeTarget) return null;
-  const range = phaserRangeOf(cfg).intake;
-  return (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, range);
+  const { intake, exhaust } = phaserRangeOf(cfg);
+  /** @type {((rpm: number, kpa: number) => number) & {exhaust?: (rpm: number, kpa: number) => number}} */
+  const at = (rpm, kpa) => clamp(read2(vvtCal.intakeTarget, rpm, kpa), 0, intake);
+  // The exhaust cam's retard, where the calibration moves it: the closed cycle reads it
+  // (cycle.js `cam`), so the spark an engine is calibrated and advised on has to as well.
+  if (vvt.exhaust && vvtCal.exhaustTarget?.z.flat().some((v) => v > 0)) {
+    at.exhaust = (rpm, kpa) => clamp(read2(vvtCal.exhaustTarget, rpm, kpa), 0, exhaust);
+  }
+  return at;
 }
+
+/** Lift steps the best filling is searched in, in the setting's own unit. */
+const FULL_LOAD_LIFT_STEP = 1;
+
+/**
+ * The full-load filling an engine with variable lift makes at a speed on given valves, VE x
+ * manifold pressure in kPa, on the standard day with the blade wide open and no boost.
+ * @param {{cfg: any, breathing: any[], body: any}} engine
+ * @param {number} rpm @param {{lift: number, intakeAdvDeg: number}} valves
+ */
+export function wideOpenFillKpa({ cfg, breathing, body }, rpm, valves) {
+  const adv = allowedAdvance(cfg, valves.lift, valves.intakeAdvDeg);
+  const ve = (m) => veAtPhase(breathing, rpm, m, adv, valves.lift);
+  const engineFlowAt = (m) => (ve(m) / 100) * (body.displacementL / 1000) * ((m * 1000) / (R_AIR * AMBIENT_K)) * (rpm / 120);
+  const m = throttledMapKpa({ throttleFrac: 1, boreM: body.boreM, coldAirIntake: body.coldAirIntake, engineFlowAt });
+  return (ve(m) * m) / 100;
+}
+
+/**
+ * The lift and cam phase that fill the cylinder best at a speed with the blade open: what the
+ * advice and the log judge a full-load VVEL table against.
+ * @param {{cfg: any, breathing: any[]}} engine @param {number} rpm @param {number} [mapKpa]
+ * @returns {{lift: number, intakeAdvDeg: number, ve: number}}
+ */
+export function bestFillingValves({ cfg, breathing }, rpm, mapKpa = BARO_KPA) {
+  const min = cfg.lift.min; const max = nominalLiftOf(cfg);
+  let best = { lift: max, intakeAdvDeg: 0, ve: -Infinity };
+  const tryAll = (from, to, by, a0, a1, step) => {
+    for (let x = from; x <= to + 1e-9; x += by) for (let a = a0; a <= a1 + 1e-9; a += step) {
+      const adv = allowedAdvance(cfg, x, a);
+      const ve = veAtPhase(breathing, rpm, mapKpa, adv, x);
+      if (ve > best.ve + 1e-9) best = { lift: x, intakeAdvDeg: adv, ve };
+    }
+  };
+  tryAll(min, max, 5, 0, phaserRangeOf(cfg).intake, 10);
+  const { lift, intakeAdvDeg } = best;
+  tryAll(Math.max(min, lift - 4), Math.min(max, lift + 4), FULL_LOAD_LIFT_STEP, Math.max(0, intakeAdvDeg - 7.5), intakeAdvDeg + 7.5, FACTORY_PHASE_STEP_DEG);
+  return best;
+}
+
+/**
+ * Where both cams sit at a cell, as the closed cycle takes them (cycleInputsFor's `cam`).
+ * @param {NonNullable<ReturnType<typeof intakeCamAt>>} camAt
+ * @param {number} rpm
+ * @param {number} kpa
+ */
+export const camOf = (camAt, rpm, kpa) => ({
+  intakeAdvDeg: camAt(rpm, kpa), ...(camAt.exhaust ? { exhaustRetDeg: camAt.exhaust(rpm, kpa) } : {}),
+});
 
 /** Steps a factory phaser schedule is searched in, crank degrees. */
 const FACTORY_PHASE_STEP_DEG = 2.5;
@@ -193,7 +296,7 @@ const FACTORY_PHASE_STEP_DEG = 2.5;
  */
 export function factoryIntakeSchedule(cfg, mods, hwForVe, rpmAx, mapAx) {
   const phases = veTruthByPhaseFor(cfg, mods, hwForVe);
-  if (phases.length === 1) return null;
+  if (phases.length === 1 && cfg?.lift?.type !== 'steps') return null;
   const steps = [];
   const range = phaserRangeOf(cfg).intake;
   for (let d = 0; d <= range + 1e-9; d += FACTORY_PHASE_STEP_DEG) steps.push(d);

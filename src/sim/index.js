@@ -27,6 +27,8 @@ export * from './nitrous.js';
 export * from './blowerPreview.js';
 export * from './cycle.js';
 export * from './airflow.js';
+export * from './lift.js';
+export * from './deactivation.js';
 export { catalystLossShare, exhaustSystemDropKpa } from './breathing.js';
 export * from './point.js';
 export * from './sweep.js';
