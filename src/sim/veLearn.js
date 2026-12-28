@@ -36,6 +36,9 @@ const MIN_SHARE = COEFF.VE_FIT_MIN_SHARE;
 /** Steady-state only: manifold pressure moving faster than this between log rows is a
  *  transient, where the wall film and the sensor lag, not the VE table, set the mixture. */
 const MAX_MAP_STEP_KPA = 3;
+/** Seconds after the engine catches before its log counts: the start-up flare and its fuel are
+ *  still in the wideband, and they once pulled the cells beside idle the wrong way. */
+const SETTLE_S = 3;
 /** Warm-up fuel is on below this coolant temperature. */
 const MIN_ECT_C = 75;
 
@@ -103,12 +106,14 @@ export function veSamplesFromPull(points) {
 export function veSamplesFromLive(rows, ve, axes) {
   const out = [];
   let prev = null;
+  let startedAt = -Infinity;
   for (const r of rows ?? []) {
     // The load the ECU read VE by: manifold pressure, or on alpha-N the throttle opening.
     const load = r.ecuLoad ?? r.sMap;
     const steady = prev && Math.abs(load - (prev.ecuLoad ?? prev.sMap)) <= MAX_MAP_STEP_KPA;
+    if (r.running && prev && !prev.running) startedAt = r.t;
     prev = r;
-    if (!steady || !r.running || r.rpm < 600 || r.ect < MIN_ECT_C) continue;
+    if (!steady || !r.running || r.t - startedAt < SETTLE_S || r.rpm < 600 || r.ect < MIN_ECT_C) continue;
     if (Math.abs(r.ae ?? 0) >= 1 || (r.cut ?? 0) > 0 || (r.nitrous ?? 0) > 0 || (r.misfire ?? 0) > 0) continue;
     if (fuelledByProtection(r.protect) || !(r.veTable > 0) || !(r.lambdaTarget > 0) || !(r.sLambda > 0)) continue;
     const s = sample({
