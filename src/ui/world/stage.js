@@ -244,6 +244,8 @@ export function createStage(canvas, opts = {}) {
     renderer, scene, camera, sun, hemi, canvas,
     get factor() { return factor; },
     get quality() { return quality; },
+    /** Its picture's memory is given back for now; see `park`. */
+    get parked() { return parked; },
     /** Whole-pixel size of the picture: width, height of the drawn (small) canvas. */
     get size() { return { w: Math.max(1, Math.floor(cssW / factor)), h: Math.max(1, Math.floor(cssH / factor)) }; },
 

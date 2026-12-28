@@ -7,7 +7,7 @@
 const KEY = 'ecu-lab:3d-choice';
 /** Set while the lit shop is up and in view: still set on the next visit, the page died drawing it. */
 const TRYING = 'ecu-lab:3d-up';
-/** Visits in a row that died in the 3D, when, and in which build. */
+/** Visits that died in the 3D with no healthy one between, when, in which build, and whether one has been healthy since. */
 const TROUBLE = 'ecu-lab:3d-trouble';
 /** Trouble is believed for this long (ms), and never past the build it was in. */
 const TROUBLE_TTL_MS = 24 * 3600 * 1000;
@@ -19,10 +19,12 @@ const BUILD = import.meta.url.split('?')[0];
 /** A phone or tablet: less memory for a page, and a browser that closes it without a word. */
 export const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
-function troubleSoFar() {
-  const [n, at, build] = String(window.localStorage.getItem(TROUBLE)).split('|');
-  return build === BUILD && Date.now() - Number(at) < TROUBLE_TTL_MS ? Number(n) || 0 : 0;
+/** @returns {{n: number, at: string, healthy: boolean}} */
+function trouble() {
+  const [n, at, build, healthy] = String(window.localStorage.getItem(TROUBLE)).split('|');
+  return { n: build === BUILD && Date.now() - Number(at) < TROUBLE_TTL_MS ? Number(n) || 0 : 0, at, healthy: healthy === 'healthy' };
 }
+const troubleSoFar = () => trouble().n;
 const setTrouble = (/** @type {number} */ n) => window.localStorage.setItem(TROUBLE, `${n}|${Date.now()}|${BUILD}`);
 
 /**
@@ -45,7 +47,20 @@ function lookBack() {
   looked = true;
   if (!window.localStorage.getItem(TRYING)) return;
   window.localStorage.removeItem(TRYING);
-  setTrouble(troubleSoFar() + 1);
+  const { n, healthy } = trouble();
+  setTrouble(healthy ? 1 : n + 1);
+}
+
+/**
+ * The 3D has been up and well for a good while on a phone that had trouble with it. What it
+ * learned stands (it goes on drawing less, which may be why it is well), but the next death
+ * starts the count again: two deaths with an hour's play between them are not a phone that cannot draw it.
+ */
+export function healthy3d() {
+  try {
+    const { n, at } = trouble();
+    if (n > 0) window.localStorage.setItem(TROUBLE, `${n}|${at}|${BUILD}|healthy`);
+  } catch { /* private window: nothing was noted */ }
 }
 
 /** The 3D cannot be drawn here by this build: the next visits to it are flat, for a day. */

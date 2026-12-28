@@ -7,7 +7,7 @@
  * fetched then, so the start screen, the laptop and every table come up without them.
  */
 
-import { careful3d, hasHardwareGl, isTouch, mark3d, read3d, rule3dOut } from './render3d.js';
+import { careful3d, hasHardwareGl, healthy3d, isTouch, mark3d, read3d, rule3dOut } from './render3d.js';
 import { useEffect, useRef, useState } from 'react';
 
 import { createGovernor } from './stageGovernor.js';
@@ -17,8 +17,14 @@ import { stageReport } from './stageReport.js';
 const BLANK = 24;
 /** The longest wait (ms) for the shaders to be built before drawing regardless. */
 const WARM_MS = 6000;
-/** Times a lost picture is drawn afresh in one visit before the flat shop shows instead. */
+/** Times a lost picture is drawn afresh within `LOST_WINDOW_MS` before the flat shop shows instead. */
 const MAX_REVIVES = 3;
+/** Losses further apart than this (ms) are app switches, one at a time, not a phone that cannot hold it. */
+const LOST_WINDOW_MS = 120000;
+/** A loss told of this soon (ms) after the page came back happened while it was away. */
+const BACK_MS = 3000;
+/** The picture up and in view for this long (ms) and the page still alive: it holds it well. */
+const HEALTHY_MS = 60000;
 /** Where a phone that has just run out of room for the shop starts: no live reflections, one drawn pixel a point. */
 const CAREFUL_RUNG = 3;
 // Versioned: a phone that stepped down while the shop was still drawn, unseen, behind its apps
@@ -34,6 +40,9 @@ const REST_MS = 400;
 const REST_DPR = 2;
 /** The same on a phone that has just run out of room. */
 const CAREFUL_REST_DPR = 1.5;
+
+/** Lit 3D views up at once: on a phone the shop is kept, parked, under the engine breakdown. */
+let up = 0;
 
 /** The rung a previous visit settled on, so a slow device does not relearn it every time. */
 function savedRung() {
@@ -71,6 +80,15 @@ export function useStage(setup, opts = {}) {
   const teardown = useRef(() => {});
   /** The picture has been taken away once while the player looked at it: draw less. */
   const short = useRef(false);
+  /** When the page last came back into view: never yet, as it opens. */
+  const backAt = useRef(-Infinity);
+  /** When the picture was lost, of late. */
+  const lost = useRef(/** @type {number[]} */ ([]));
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') backAt.current = Date.now(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
@@ -112,9 +130,12 @@ export function useStage(setup, opts = {}) {
       const giveUp = () => {
         report.say('lost', canvasKey + 1);
         // A phone that takes it away while the player is looking at it has no room for it:
-        // it is drawn once more with less in it, then the flat shop shows.
-        const inHand = opts.real && isTouch() && document.visibilityState === 'visible';
-        if (canvasKey >= MAX_REVIVES || (inHand && short.current)) { setFailed(true); return; }
+        // it is drawn once more with less in it, then the flat shop shows. One that took it
+        // while another app was up may only say so as the page comes back.
+        const now = Date.now();
+        const inHand = opts.real && isTouch() && document.visibilityState === 'visible' && now - backAt.current > BACK_MS;
+        lost.current = [...lost.current.filter((at) => now - at < LOST_WINDOW_MS), now];
+        if (lost.current.length > MAX_REVIVES || (inHand && short.current)) { setFailed(true); return; }
         if (inHand) short.current = true;
         document.addEventListener('visibilitychange', revive);
         revive();
@@ -126,6 +147,7 @@ export function useStage(setup, opts = {}) {
       const inView = () => mark3d(document.visibilityState === 'visible');
       const leaving = () => mark3d(false);
       if (opts.real) {
+        up += 1;
         inView();
         document.addEventListener('visibilitychange', inView);
         window.addEventListener('pagehide', leaving);
@@ -144,7 +166,8 @@ export function useStage(setup, opts = {}) {
         if (opts.real) {
           document.removeEventListener('visibilitychange', inView);
           window.removeEventListener('pagehide', leaving);
-          mark3d(false);
+          up -= 1;
+          mark3d(up > 0 && document.visibilityState === 'visible');
         }
         ro?.disconnect();
         report.dispose();
@@ -188,11 +211,20 @@ export function useStage(setup, opts = {}) {
       // second the device manages; moving again, it goes back to what keeps up.
       let quiet = 0;
       let sharp = false;
+      let well = 0;
       const step = (now) => {
         const ms = last ? now - last : 0;
         const dt = last ? Math.min(0.1, ms / 1000) : 0;
         last = now;
-        const draw = scene.update?.(dt) !== false || dirty;
+        const wanted = scene.update?.(dt) !== false;
+        // Parked under an app (stage.js) its picture is one pixel: there is nothing to draw or to
+        // judge, and it has to be drawn afresh, whatever update says then, once it is back.
+        if (stage.parked) dirty = true;
+        const draw = !stage.parked && (wanted || dirty);
+        if (opts.real && shown && !stage.parked && well < HEALTHY_MS) {
+          well += Math.min(ms, 100);
+          if (well >= HEALTHY_MS) healthy3d();
+        }
         quiet = draw ? 0 : quiet + ms;
         if (draw && sharp) { sharp = false; stage.setMaxDpr(governor.dpr); }
         else if (!draw && !sharp && quiet > REST_MS && governor.dpr < restDpr && scene.sharpen?.()) {

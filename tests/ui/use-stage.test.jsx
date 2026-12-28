@@ -8,17 +8,19 @@ const stages = [];
 const shops = [];
 const slow = { hopeless: false };
 /** How much there is in the picture on each way of drawing it. */
-const phone = { is: false, up: false };
+const phone = { is: false, up: false, well: 0 };
 const seen = { full: 200, plain: 200, direct: 200 };
 
-vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), rule3dOut: vi.fn(), careful3d: () => false, isTouch: () => phone.is, mark3d: (up) => { phone.up = up; } }));
+vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), rule3dOut: vi.fn(), careful3d: () => false, isTouch: () => phone.is, mark3d: (up) => { phone.up = up; }, healthy3d: () => { phone.well += 1; } }));
 vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
   createGovernor: (start) => ({ rung: 0, look: { start }, frame: () => false, get hopeless() { return slow.hopeless; } }),
 }));
 vi.mock('../../src/ui/world/stage.js', () => ({
   createStage: (canvas) => {
-    const s = { canvas, renderer: { debug: {} }, setLook: vi.fn(), resize: vi.fn(), render: vi.fn(), dispose: vi.fn(), path: 'full',
-      contrast: () => seen[s.path],
+    const s = { canvas, renderer: { debug: {} }, setLook: vi.fn(), resize: vi.fn(), render: vi.fn(), dispose: vi.fn(), setMaxDpr: vi.fn(), path: 'full',
+      // Parked, its picture is one pixel, as stage.js makes it: nothing in it to tell from nothing.
+      parked: false, park: (on) => { s.parked = on; },
+      contrast: () => (s.parked ? 0 : seen[s.path]),
       simplify: () => { if (s.path === 'direct') return false; s.path = s.path === 'full' ? 'plain' : 'direct'; return true; } };
     stages.push(s);
     return s;
@@ -49,7 +51,7 @@ const tick = async () => { const f = frames; frames = []; await act(async () => 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => { setTimeout(r, 0); }); });
 
 beforeEach(() => {
-  phone.is = false; phone.up = false;
+  phone.is = false; phone.up = false; phone.well = 0;
   stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false; load.never = false; Object.assign(seen, { full: 200, plain: 200, direct: 200 });
   vi.stubGlobal('WebGLRenderingContext', class {});
   vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
@@ -124,6 +126,151 @@ describe('on a phone', () => {
     expect(phone.up).toBe(false);
     phone.up = true;
     unmount();
+    expect(phone.up).toBe(false);
+  });
+});
+
+describe('on a phone, under a full-screen app', () => {
+  const at = (/** @type {'desk'|'bay'} */ mode, covered = false) => <ShopBackdrop mode={mode} phone covered={covered} engineSpec={{}} rpm={0} onPick={() => {}} onLook={() => {}} />;
+  const picture = (/** @type {HTMLElement} */ el) => el.querySelector('canvas');
+  const flat = (/** @type {HTMLElement} */ el) => el.querySelector('[role="list"]');
+  const draw = async (n = 6) => { for (let i = 0; i < n; i += 1) await tick(); };
+  beforeEach(() => { phone.is = true; });
+
+  it('a game opened, or loaded again, inside TUNE has the 3D shop when it is left', async () => {
+    const { container, rerender } = render(at('desk', true));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await draw();
+    expect(stages[0].parked).toBe(true);
+    expect(stages[0].render).not.toHaveBeenCalled();
+    rerender(at('bay'));
+    await draw(2);
+    expect(stages[0].path).toBe('full');
+    expect(picture(container)).toBeTruthy();
+    expect(flat(container)).toBeNull();
+    expect(container.querySelector('[class*=backdropWaiting]')).toBeNull();
+  });
+
+  it('a picture taken away while the player is in another iPhone app and TUNE is open comes back in 3D', async () => {
+    const { container, rerender } = render(at('bay'));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await draw();
+    rerender(at('desk', true));
+    await draw();
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => { picture(container)?.dispatchEvent(new window.Event('webglcontextlost')); });
+    vis.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new window.Event('visibilitychange')); });
+    vis.mockRestore();
+    await waitFor(() => expect(shops).toHaveLength(2));
+    await draw();
+    expect(stages[1].render).not.toHaveBeenCalled();
+    rerender(at('bay'));
+    await draw(2);
+    expect(stages).toHaveLength(2);
+    expect(picture(container)).toBeTruthy();
+    expect(flat(container)).toBeNull();
+  });
+
+  it('the app closed on the home screen, the shop round it is drawn again and not left black', async () => {
+    const { rerender } = render(at('desk'));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await draw();
+    rerender(at('desk', true));
+    await draw();
+    const drawn = stages[0].render.mock.calls.length;
+    rerender(at('desk'));
+    await tick();
+    expect(stages[0].parked).toBe(false);
+    expect(stages[0].render).toHaveBeenCalledTimes(drawn + 1);
+  });
+
+  it('a turned phone keeps the 3D: the parked picture is drawn at its new shape once it is back', async () => {
+    /** @type {(() => void)[]} */
+    const turned = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(/** @type {() => void} */ fn) { turned.push(fn); } observe() {} disconnect() {} });
+    const { container, rerender } = render(at('desk', true));
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await draw(2);
+    turned.forEach((fn) => fn());
+    await draw(3);
+    expect(stages[0].render).not.toHaveBeenCalled();
+    rerender(at('bay'));
+    await draw(2);
+    turned.forEach((fn) => fn());
+    const drawn = stages[0].render.mock.calls.length;
+    await tick();
+    expect(stages[0].render.mock.calls.length).toBeGreaterThan(drawn);
+    expect(picture(container)).toBeTruthy();
+  });
+});
+
+describe('a phone that takes the picture away as you switch apps', () => {
+  /** @param {'hidden'|'back'} told when the page hears of it @param {number} apart seconds between switches */
+  const switches = async (told, apart, n = 5) => {
+    phone.is = true;
+    let now = 1e6;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const page = async (/** @type {'hidden'|'visible'} */ state) => { vis.mockReturnValue(state); await act(async () => { document.dispatchEvent(new window.Event('visibilitychange')); }); };
+    const { container } = render(<View />);
+    await settle(); await tick(); await tick();
+    let kept = 0;
+    for (let i = 0; i < n; i += 1) {
+      const canvas = container.querySelector('canvas');
+      if (!canvas) break;
+      const lose = () => act(async () => { canvas.dispatchEvent(new window.Event('webglcontextlost')); });
+      now += apart * 1000;
+      await page('hidden');
+      if (told === 'hidden') await lose();
+      await page('visible');
+      now += 200;
+      if (told === 'back') await lose();
+      await settle(); await tick(); await tick();
+      if (container.querySelector('canvas')) kept += 1;
+    }
+    clock.mockRestore(); vis.mockRestore();
+    return kept;
+  };
+  it('keeps the 3D through any number of them, whenever the page hears of it', async () => {
+    expect(await switches('hidden', 300)).toBe(5);
+    cleanup();
+    expect(await switches('back', 300)).toBe(5);
+  });
+  it('gives it up when the picture will not stay: a fourth loss in two minutes', async () => {
+    expect(await switches('hidden', 10)).toBe(3);
+  });
+});
+
+describe('a phone that had trouble', () => {
+  const run = async (/** @type {number} */ s, at = { now: 1000 }) => { for (let i = 0; i < s * 20; i += 1) { at.now += 50; const f = frames; frames = []; await act(async () => { f.forEach((fn) => fn(at.now)); }); } };
+  it('is well again after a minute with the picture up, not with it parked', async () => {
+    phone.is = true;
+    const at = (covered = false) => <ShopBackdrop mode={covered ? 'desk' : 'bay'} phone covered={covered} engineSpec={{}} rpm={0} onPick={() => {}} onLook={() => {}} />;
+    const { rerender } = render(at());
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await run(5);
+    rerender(at(true));
+    await run(70, { now: 7000 });
+    expect(phone.well).toBe(0);
+    rerender(at());
+    await run(50, { now: 80000 });
+    expect(phone.well).toBe(0);
+    await run(10, { now: 131000 });
+    expect(phone.well).toBe(1);
+  });
+
+  it('keeps the note that the shop is up when a second 3D view over it closes', async () => {
+    phone.is = true;
+    const both = (two = true) => <><View key="shop" />{two && <View key="breakdown" />}</>;
+    const { rerender } = render(both(false));
+    await settle();
+    rerender(both());
+    await settle();
+    expect(stages).toHaveLength(2);
+    rerender(both(false));
+    expect(phone.up).toBe(true);
+    rerender(<p />);
     expect(phone.up).toBe(false);
   });
 });

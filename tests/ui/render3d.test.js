@@ -47,6 +47,30 @@ describe('the visit after a crash in the 3D', () => {
     expect((await load()).read3d()).toBe('on');
   });
 
+  it('still draws less, but starts the count again, once the 3D has been up and well', async () => {
+    (await load()).mark3d(true);
+    const second = await load();
+    expect(second.careful3d()).toBe(true);
+    second.mark3d(true);
+    second.healthy3d();
+    second.mark3d(false);
+    const third = await load();
+    expect(third.careful3d()).toBe(true);
+    third.mark3d(true);
+    // Two deaths, a healthy visit between them: the 3D again, drawing less.
+    const fourth = await load();
+    expect(fourth.read3d()).toBe('on');
+    expect(fourth.careful3d()).toBe(true);
+    fourth.mark3d(true);
+    // Two with none between: flat.
+    expect((await load()).read3d()).toBe('off');
+  });
+
+  it('notes nothing on a phone that never had trouble', async () => {
+    (await load()).healthy3d();
+    expect(window.localStorage.getItem('ecu-lab:3d-trouble')).toBeNull();
+  });
+
   it('is in 3D when the last one ended in the ordinary way', async () => {
     const last = await load();
     last.mark3d(true);
