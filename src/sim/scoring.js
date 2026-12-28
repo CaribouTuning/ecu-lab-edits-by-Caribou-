@@ -102,12 +102,15 @@ const POWER_PULL_KPA = 95;
 /**
  * Average degrees a pull ran short, at full load, of the least of best-power timing and the
  * knock limit less its margin: every point of a full-throttle pull, and on a lighter one those
- * where the manifold reached full load all the same (90% throttle once scored 100 with 15 taken out).
+ * where the manifold reached full load all the same (90% throttle once scored 100 with 15 taken
+ * out). A light pull that is only full at its lowest speeds is not judged on them.
  * @param {{loadKpa?: number, points?: {timing: number, map?: number, threshold?: number, mbtIdeal?: number, nitrousLbMin?: number}[]}} result
  */
 export function sparkLeftDeg(result) {
-  const full = (result.loadKpa ?? 0) >= POWER_PULL_KPA;
-  const pts = (result.points ?? []).filter((p) => (full || (p.map ?? 0) >= POWER_PULL_KPA) && Number.isFinite(p.threshold) && Number.isFinite(p.mbtIdeal) && !((p.nitrousLbMin ?? 0) > 0));
+  const all = result.points ?? [];
+  const held = (result.loadKpa ?? 0) >= POWER_PULL_KPA ? all : all.filter((p) => (p.map ?? 0) >= POWER_PULL_KPA);
+  if (held.length * 2 < all.length) return 0;
+  const pts = held.filter((p) => Number.isFinite(p.threshold) && Number.isFinite(p.mbtIdeal) && !((p.nitrousLbMin ?? 0) > 0));
   if (!pts.length) return 0;
   return pts.reduce((sum, p) => sum + Math.max(0, Math.min(/** @type {number} */ (p.threshold) - KNOCK_SAFETY_DEG, /** @type {number} */ (p.mbtIdeal)) - p.timing), 0) / pts.length;
 }

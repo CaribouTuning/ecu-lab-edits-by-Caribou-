@@ -50,6 +50,10 @@ describe('computeTuningScore and spark left on the table', () => {
   it('is charged on a pull just short of full throttle too, where the manifold is still full', () => {
     expect(S.computeTuningScore({ ...pull(10, { map: 99 }), loadKpa: 90 }).score).toBeLessThan(100);
     expect(S.computeTuningScore({ ...pull(10, { map: 80 }), loadKpa: 90 }).score).toBe(100);
+    // Full only at its lowest speeds, a 40% pull is not judged on those few.
+    const light = pull(10, { map: 99 });
+    light.points = light.points.map((p, i) => (i < 3 ? p : { ...p, map: 60 }));
+    expect(S.computeTuningScore({ ...light, loadKpa: 40 }).score).toBe(100);
   });
 });
 
