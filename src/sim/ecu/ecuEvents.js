@@ -192,7 +192,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       const worst = run.reduce((a, b) => (b.sensedLambda > a.sensedLambda ? b : a));
       const baseLean = worst.ve > 0 && worst.veTable / worst.ve - 1 < -0.08;
       const baseCause = `The base fuelling is short, not the kit: the VE table says ${worst.veTable}% here where the engine actually fills ${worst.ve}%, so the ECU fuels for less air than it gets, spraying or not.`;
-      const baseFix = 'Correct VE on TUNE → AIRFLOW in this range first (log a pull and accept the suggestions), then check the spray mixture again. Leave the nitrous fuel alone until then.';
+      const baseFix = 'Correct VE on TUNE → AIRFLOW in this range first (Correct VE from logs, then Apply all), then check the spray mixture again. Leave the nitrous fuel alone until then.';
       events.push({
         type: 'nitrouslean', severity: 3, impact: imp(18, run), ...span(run),
         msg: `Lean cut shut the nitrous off across ${label(run)} — the wideband read leaner than λ ${n.leanCutLambda.toFixed(2)} while spraying`,
@@ -470,7 +470,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       msg: `MAP reading high across ${label(run)}: the ECU reads ${peak.sensedMap} kPa at a true ${peak.map} kPa`,
       cause: `${scaled ? 'The scaling matches the sensor fitted, so the sensor itself (or its wiring) has drifted.' : 'The MAP scaling in the ECU does not match the sensor fitted, so every voltage is converted to the wrong pressure.'} The ECU believes there is more air than there is and gives fuel for it.`,
       fix: scaled
-        ? 'Key on, engine off, the MAP should read the air outside, about 100 kPa at sea level. If it does not, replace the sensor: on LIVE, set it back to Healthy in the sensor faults. Do not bend the VE table around it.'
+        ? 'Key on, engine off, the MAP should read the air outside, about 100 kPa at sea level. If it does not, replace the sensor: on the ECU page of the engine stand, set it back to Healthy under Conditions & fault injection. Do not bend the VE table around it.'
         : 'Set the MAP scaling for the sensor fitted on TUNE → SENSORS, then pull again.',
     });
   });
@@ -588,7 +588,7 @@ function sensorEvents(points, { faults, limp, label, imp }) {
       rpmStart: points[0].rpm, rpmEnd: points[points.length - 1].rpm,
       msg: `${name} failed (${code})${trips ? `: limp mode across ${label(limp[0])}` : ''}`,
       cause: `The signal sits ${faults[k] === 'short' ? 'at ground' : 'at the 5 V supply'}, where a working sensor never does, so the ECU ignores it and ${does}.${trips ? ' With a sensor it needs gone, it also protects the engine: it holds the throttle part shut, gives up any boost and cuts fuel past its limp rev limit. That is where the power went.' : ''}`,
-      fix: `Repair the sensor before you tune: on LIVE, set it back to Healthy in the sensor faults, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
+      fix: `Repair the sensor before you tune: on the ECU page of the engine stand, set it back to Healthy under Conditions & fault injection, clear the code, and pull again. This pull measures the fault, not the calibration.${trips ? ' Turning limp mode off would only hide it.' : ''}`,
     };
   });
 }
