@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A phone's browser closes a page that holds too much and loads it again. The visit after one
 // that died in the 3D opens on the flat shop, which works, not on what killed it.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The module as a fresh page load has it. */
 const load = async (touch = true) => {
@@ -88,5 +88,57 @@ describe('the visit after a crash in the 3D', () => {
     expect(m.read3d()).toBe('on');
     m.mark3d(true);
     expect(m.read3d()).toBe('on');
+  });
+});
+
+describe('the player asking for the 3D shop', () => {
+  /** A computer whose browser says it draws in hardware, or does not. @param {boolean} hardware */
+  const machine = (hardware) => {
+    const gl = { getExtension: () => null };
+    vi.spyOn(window.HTMLCanvasElement.prototype, 'getContext').mockImplementation(/** @type {any} */ (() => (hardware ? gl : null)));
+  };
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is taken at their word for the visit, and not for ever if nothing comes of it', async () => {
+    const m = await load(false);
+    m.write3d('off');
+    m.insist3d();
+    expect(m.read3d()).toBe('force');
+    expect((await load(false)).read3d()).toBe('on');
+  });
+
+  it('is remembered where the browser says it cannot and it did', async () => {
+    machine(false);
+    const m = await load(false);
+    m.insist3d();
+    m.drew3d();
+    expect((await load(false)).read3d()).toBe('force');
+  });
+
+  it('is an ordinary "on" again where it can, also for a player an older build marked for good', async () => {
+    machine(true);
+    const m = await load(false);
+    m.insist3d();
+    m.drew3d();
+    expect((await load(false)).read3d()).toBe('on');
+    window.localStorage.setItem('ecu-lab:3d-choice', 'force');
+    const old = await load(false);
+    expect(old.read3d()).toBe('force');
+    old.drew3d();
+    expect((await load(false)).read3d()).toBe('on');
+  });
+
+  it('is not remembered by a picture nobody asked for', async () => {
+    machine(false);
+    (await load(false)).drew3d();
+    expect(window.localStorage.getItem('ecu-lab:3d-choice')).toBeNull();
+  });
+
+  it('turns it off again when they say so', async () => {
+    const m = await load(false);
+    m.insist3d();
+    m.write3d('off');
+    expect(m.read3d()).toBe('off');
   });
 });

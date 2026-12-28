@@ -8,10 +8,10 @@ const stages = [];
 const shops = [];
 const slow = { hopeless: false };
 /** How much there is in the picture on each way of drawing it. */
-const phone = { is: false, up: false, well: 0 };
+const phone = { is: false, up: false, well: 0, choice: 'on' };
 const seen = { full: 200, plain: 200, direct: 200 };
 
-vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => 'on', write3d: vi.fn(), rule3dOut: vi.fn(), careful3d: () => false, isTouch: () => phone.is, mark3d: (up) => { phone.up = up; }, healthy3d: () => { phone.well += 1; } }));
+vi.mock('../../src/ui/desk/render3d.js', () => ({ hasHardwareGl: () => true, read3d: () => phone.choice, write3d: (v) => { phone.choice = v; }, insist3d: () => { phone.choice = 'force'; }, drew3d: vi.fn(), rule3dOut: vi.fn(), careful3d: () => false, isTouch: () => phone.is, mark3d: (up) => { phone.up = up; }, healthy3d: () => { phone.well += 1; } }));
 vi.mock('../../src/ui/desk/stageGovernor.js', () => ({
   createGovernor: (start) => ({ rung: 0, look: { start }, frame: () => false, get hopeless() { return slow.hopeless; } }),
 }));
@@ -26,8 +26,8 @@ vi.mock('../../src/ui/world/stage.js', () => ({
     return s;
   },
 }));
-const load = { never: false };
-vi.mock('../../src/ui/desk/bakedShop.js', () => ({ loadBakedShop: (onProgress) => { onProgress(0.42); return load.never ? new Promise(() => {}) : Promise.resolve(null); } }));
+const load = { never: false, wait: /** @type {Promise<null>|null} */ (null) };
+vi.mock('../../src/ui/desk/bakedShop.js', () => ({ loadBakedShop: (onProgress) => { onProgress(0.42); return load.never ? new Promise(() => {}) : load.wait ?? Promise.resolve(null); } }));
 vi.mock('../../src/ui/desk/shopScene.js', () => ({
   shopReady: Promise.resolve(),
   buildShopScene: () => {
@@ -43,6 +43,7 @@ vi.mock('../../src/ui/desk/shopScene.js', () => ({
 
 const { useStage } = await import('../../src/ui/desk/useStage.js');
 const { ShopBackdrop } = await import('../../src/ui/desk/ShopBackdrop.jsx');
+const { Desk } = await import('../../src/ui/desk/Desk.jsx');
 
 /** @type {FrameRequestCallback[]} */
 let frames = [];
@@ -51,8 +52,8 @@ const tick = async () => { const f = frames; frames = []; await act(async () => 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => { setTimeout(r, 0); }); });
 
 beforeEach(() => {
-  phone.is = false; phone.up = false; phone.well = 0;
-  stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false; load.never = false; Object.assign(seen, { full: 200, plain: 200, direct: 200 });
+  phone.is = false; phone.up = false; phone.well = 0; phone.choice = 'on';
+  stages.length = 0; shops.length = 0; frames = []; slow.hopeless = false; load.never = false; load.wait = null; Object.assign(seen, { full: 200, plain: 200, direct: 200 });
   vi.stubGlobal('WebGLRenderingContext', class {});
   vi.stubGlobal('requestAnimationFrame', (fn) => { frames.push(fn); return frames.length; });
   vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
@@ -275,7 +276,51 @@ describe('a phone that had trouble', () => {
   });
 });
 
+describe('the player\'s own switch', () => {
+  const desk = () => render(<Desk mode="bay" app={null} onOpen={() => {}} onDesktop={() => {}} onBay={() => {}} engineSpec={{}} />);
+
+  it('off, it is the list and nothing is fetched; on again, it is drawn', async () => {
+    phone.choice = 'off';
+    const { container, findByRole, queryByRole } = desk();
+    const show = await findByRole('button', { name: 'Show the 3D shop' });
+    await settle();
+    expect(stages).toHaveLength(0);
+    await act(async () => show.click());
+    await waitFor(() => expect(shops).toHaveLength(1));
+    await tick();
+    expect(container.querySelector('canvas')).toBeTruthy();
+    expect(queryByRole('list', { name: 'The shop' })).toBeNull();
+  });
+
+  it('asked for and not there, it says why', async () => {
+    vi.stubGlobal('WebGLRenderingContext', undefined);
+    const { findByRole, queryByText } = desk();
+    const show = await findByRole('button', { name: 'Show the 3D shop' });
+    expect(queryByText(/3D graphics/)).toBeNull();
+    await act(async () => show.click());
+    await findByRole('button', { name: /^Show the 3D shop.*This browser is not giving the game 3D graphics/ });
+  });
+});
+
 describe('never a black shop', () => {
+  it('on a slow connection the places are a list after four seconds, and the 3D takes over when it comes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      /** @type {(v: null) => void} */
+      let arrive = () => {};
+      load.wait = new Promise((r) => { arrive = r; });
+      const { queryByRole } = render(<ShopBackdrop mode="bay" engineSpec={{}} rpm={0} onPick={() => {}} onLook={() => {}} />);
+      expect(queryByRole('list', { name: 'The shop' })).toBeNull();
+      await act(async () => { vi.advanceTimersByTime(4100); });
+      expect(queryByRole('list', { name: 'The shop' })).toBeTruthy();
+      vi.useRealTimers();
+      await act(async () => arrive(null));
+      await waitFor(() => expect(shops).toHaveLength(1));
+      await tick();
+      expect(queryByRole('list', { name: 'The shop' })).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
   const shop = () => render(<ShopBackdrop mode="bay" engineSpec={{}} rpm={0} onPick={() => {}} onLook={() => {}} />);
 
   it('shows the still and how far the download is until there is a picture', async () => {

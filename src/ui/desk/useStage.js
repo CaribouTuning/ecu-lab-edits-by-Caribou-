@@ -7,7 +7,7 @@
  * fetched then, so the start screen, the laptop and every table come up without them.
  */
 
-import { careful3d, hasHardwareGl, healthy3d, isTouch, mark3d, read3d, rule3dOut } from './render3d.js';
+import { careful3d, drew3d, hasHardwareGl, healthy3d, isTouch, mark3d, read3d, rule3dOut } from './render3d.js';
 import { useEffect, useRef, useState } from 'react';
 
 import { createGovernor } from './stageGovernor.js';
@@ -62,9 +62,10 @@ function saveRung(n) {
  * @param {(stage: ReturnType<typeof import('../world/stage.js').createStage>, mods: M) => {update?: (dt: number) => (boolean|void), sharpen?: () => boolean, dispose?: () => void}} setup
  * @param {{shadows?: boolean, hatch?: boolean, real?: boolean, load?: (onProgress: (share: number) => void) => Promise<M>}} [opts] `load`: the
  *   modules `setup` draws with, fetched with the stage and handed to it
- * @returns {{canvasRef: React.MutableRefObject<HTMLCanvasElement|null>, failed: boolean, stageRef: React.MutableRefObject<any>, canvasKey: number, ready: boolean, loaded: number}}
+ * @returns {{canvasRef: React.MutableRefObject<HTMLCanvasElement|null>, failed: boolean, stageRef: React.MutableRefObject<any>, canvasKey: number, ready: boolean, loaded: number, why: null|'off'|'browser'|'files'|'drawing'}}
  *   `ready`: a picture has been drawn, and the lit shop's has been looked at and is not black
  *   `loaded`: how much of what it draws with is in, 0 to 1
+ *   `why`: what stopped it, once failed: switched off, a browser that gives no 3D graphics, files that did not arrive, or the drawing
  *   `canvasKey`: the canvas's React key; a lost one is replaced, since its context cannot be had again
  */
 export function useStage(setup, opts = {}) {
@@ -72,7 +73,8 @@ export function useStage(setup, opts = {}) {
   const stageRef = useRef(/** @type {any} */ (null));
   const setupRef = useRef(setup);
   setupRef.current = setup;
-  const [failed, setFailed] = useState(false);
+  const [why, setWhy] = useState(/** @type {null|'off'|'browser'|'files'|'drawing'} */ (null));
+  const failed = why !== null;
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(0);
   const [canvasKey, setCanvasKey] = useState(0);
@@ -92,20 +94,22 @@ export function useStage(setup, opts = {}) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    if (typeof WebGLRenderingContext === 'undefined') { setFailed(true); return undefined; }
+    if (typeof WebGLRenderingContext === 'undefined') { setWhy('browser'); return undefined; }
     // The lit shop only: a player who turned the 3D off, or a start that failed last time.
     const choice = read3d();
-    if (opts.real && choice === 'off') { setFailed(true); return undefined; }
+    if (opts.real && choice === 'off') { setWhy('off'); return undefined; }
     // No hardware drawing on this machine: every 3D view stays flat, not just the shop,
     // unless the player has forced the 3D on.
-    if (choice !== 'force' && !hasHardwareGl()) { setFailed(true); return undefined; }
+    if (choice !== 'force' && !hasHardwareGl()) { setWhy('browser'); return undefined; }
     // Fetched now, once a view is to be drawn; the mount may be gone by the time they arrive.
     let gone = false;
+    let arrived = false;
     const report = stageReport(!!opts.real);
     // In twentieths: a page that redraws on every packet is no help to the download.
     const onProgress = (share) => { if (!gone) setLoaded(Math.floor(share * 20) / 20); };
     Promise.all([import('../world/stage.js'), opts.load ? opts.load(onProgress) : null]).then(([{ createStage }, mods]) => {
       if (gone) return;
+      arrived = true;
       let stage;
       try {
         // Hatching only where a scene asks for it: over the shop it read as diagonal stripes.
@@ -114,7 +118,7 @@ export function useStage(setup, opts = {}) {
         stage = createStage(canvas, { shadows: opts.shadows ?? false, sketch: true, hatch: opts.hatch ?? false, real: !!opts.real, light: !!opts.real && isTouch(), hardwareOnly: !!opts.real && choice !== 'force' });
       } catch (e) {
         report.error('start', e);
-        setFailed(true);
+        setWhy('browser');
         return;
       }
       report.stage(stage);
@@ -135,12 +139,12 @@ export function useStage(setup, opts = {}) {
         const now = Date.now();
         const inHand = opts.real && isTouch() && document.visibilityState === 'visible' && now - backAt.current > BACK_MS;
         lost.current = [...lost.current.filter((at) => now - at < LOST_WINDOW_MS), now];
-        if (lost.current.length > MAX_REVIVES || (inHand && short.current)) { setFailed(true); return; }
+        if (lost.current.length > MAX_REVIVES || (inHand && short.current)) { setWhy('drawing'); return; }
         if (inHand) short.current = true;
         document.addEventListener('visibilitychange', revive);
         revive();
       };
-      const shaderFailed = () => { report.say('shader', 'would not build'); rule3dOut(); setFailed(true); };
+      const shaderFailed = () => { report.say('shader', 'would not build'); rule3dOut(); setWhy('drawing'); };
       canvas.addEventListener('webglcontextlost', giveUp);
       if (opts.real) stage.renderer.debug.onShaderError = shaderFailed;
       stageRef.current = stage;
@@ -204,7 +208,7 @@ export function useStage(setup, opts = {}) {
           return stage.simplify();
         }
         toCheck -= 1;
-        if (!shown) { shown = true; setReady(true); }
+        if (!shown) { shown = true; drew3d(); setReady(true); }
         return true;
       };
       // At rest the picture is a still, so it is drawn at full sharpness however few frames a
@@ -236,7 +240,7 @@ export function useStage(setup, opts = {}) {
           stage.render();
           dirty = false;
           if (!opts.real) { if (!shown) { shown = true; setReady(true); } }
-          else if (toCheck > 0 && !check()) { setFailed(true); return; }
+          else if (toCheck > 0 && !check()) { setWhy('drawing'); return; }
         }
         if (opts.real && governor.frame(ms, draw)) {
           stage.setLook(governor.look); dirty = true; toCheck = 1;
@@ -244,12 +248,12 @@ export function useStage(setup, opts = {}) {
           saveRung(governor.rung);
         }
         // Forced on by the player, it stays on however slow.
-        if (opts.real && governor.hopeless && choice !== 'force') { setFailed(true); return; }
+        if (opts.real && governor.hopeless && choice !== 'force') { setWhy('drawing'); return; }
         raf = requestAnimationFrame(frame);
       };
       // An error in a frame would stop the drawing for good and leave a black canvas.
       const frame = (now) => {
-        try { step(now); } catch (e) { console.error(e); report.error('frame', e); setFailed(true); }
+        try { step(now); } catch (e) { console.error(e); report.error('frame', e); setWhy('drawing'); }
       };
       // The shaders first; a driver that is slow to say it has them does not hold the shop up.
       const begin = () => { if (!gone && stageRef.current === stage) raf = requestAnimationFrame(frame); };
@@ -266,12 +270,12 @@ export function useStage(setup, opts = {}) {
       const once = () => { if (!begun) { begun = true; report.say('shaders', 'built'); begin(); } };
       stage.warm().then(once, once);
       setTimeout(once, WARM_MS);
-    }).catch((e) => { report.error('load', e); if (!gone) setFailed(true); });
+    }).catch((e) => { report.error('load', e); if (!gone) setWhy(arrived ? 'drawing' : 'files'); });
     return () => { gone = true; teardown.current(); };
     // The stage is made once per canvas; what changes is fed through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasKey]);
   // The flat shop is showing: nothing of the 3D one is kept behind it.
   useEffect(() => { if (failed) teardown.current(); }, [failed]);
-  return { canvasRef, failed, stageRef, canvasKey, ready, loaded };
+  return { canvasRef, failed, stageRef, canvasKey, ready, loaded, why };
 }

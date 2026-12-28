@@ -22,6 +22,13 @@ const SETTLE_S = 1.5;
 /** A tap this near (px) a place's marker is a tap on it: a finger covers more than a cart does. */
 const NEAR_PX = 72;
 
+/** Why the 3D the player asked for is not there. @type {Record<string, string>} */
+const NO_3D = {
+  browser: 'This browser is not giving the game 3D graphics. Everything in the shop works from this list.',
+  files: 'The 3D shop did not download. Refresh the page to try again.',
+  drawing: 'This device could not draw the 3D shop. Everything in it works from this list.',
+};
+
 /** The shop's hotspots: what each is called and what it opens. */
 export const HOTSPOTS = [
   { id: 'dyno', label: 'Dyno', hint: 'Make a pull on the dyno' },
@@ -49,10 +56,11 @@ const SPOT_ICONS = { dyno: Gauge, build: Wrench, stand: Activity, laptop: Laptop
  * @param {(id: string) => void} props.onPick a hotspot was chosen
  * @param {() => void} props.onLook the backdrop was clicked with the laptop open: look up at the shop
  * @param {() => void} [props.on3d] the player asks for the 3D shop back
+ * @param {boolean} [props.asked] they asked for it in this visit: if it does not come, say why
  * @param {() => void} [props.onFlat] the 3D could not draw and the flat shop is showing instead
  * @returns {React.ReactElement}
  */
-export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec, rpm, dynoRpm = 0, cars, damage = null, nextSpot = null, onSurfaces, onPick, onLook, onFlat, on3d }) {
+export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec, rpm, dynoRpm = 0, cars, damage = null, nextSpot = null, onSurfaces, onPick, onLook, onFlat, on3d, asked = false }) {
   const live = useRef({ mode, rpm, dynoRpm, spec: engineSpec, specDirty: false, cars, carsDirty: false, damage, damageDirty: true, onSurfaces, onPick, covered, moving: false, next: nextSpot, nextDirty: true });
   live.current.mode = mode;
   live.current.covered = covered;
@@ -72,7 +80,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   /** @type {React.MutableRefObject<Record<string, HTMLButtonElement|null>>} */
   const spots = useRef({});
 
-  const { canvasRef, failed, canvasKey, ready, loaded } = useStage((stage, { THREE, buildShopScene, baked }) => {
+  const { canvasRef, failed, canvasKey, ready, loaded, why } = useStage((stage, { THREE, buildShopScene, baked }) => {
     const v = new THREE.Vector3();
     const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
@@ -306,7 +314,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
       {mode === 'bay' && (
         <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined} aria-hidden={bar || undefined}>
           {flat && <h2 className={styles.spotRowHead}>The shop</h2>}
-          {failed && on3d && <button type="button" className={styles.spot} onClick={on3d}><span className={`${styles.spotLabel} ink-frame`}>Show the 3D shop</span></button>}
+          {failed && on3d && <button type="button" className={styles.spot} onClick={on3d}><span className={`${styles.spotLabel} ink-frame`}>Show the 3D shop</span>{asked && why && NO_3D[why] && <span className={styles.spotHint}>{NO_3D[why]}</span>}</button>}
           {HOTSPOTS.map((h) => (
             <button
               key={h.id}

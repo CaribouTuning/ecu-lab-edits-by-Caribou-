@@ -73,6 +73,9 @@ export function careful3d() {
   try { lookBack(); return troubleSoFar() > 0; } catch { return false; }
 }
 
+/** The player asked for the 3D in this visit: it is tried whatever this machine says it can do. */
+let insisted = false;
+
 /** @returns {'on'|'off'|'force'} what the player chose, or 'off' where it keeps failing; 'force' skips the software-renderer check */
 export function read3d() {
   try {
@@ -80,16 +83,36 @@ export function read3d() {
     const v = window.localStorage.getItem(KEY);
     if (v === 'off') return v;
     if (troubleSoFar() >= TOO_MANY) return 'off';
-    return v === 'force' ? v : 'on';
-  } catch { return 'on'; }
+    return insisted || v === 'force' ? 'force' : 'on';
+  } catch { return insisted ? 'force' : 'on'; }
 }
 
 /** The player's choice, which also forgets the trouble so far. @param {'on'|'off'|'force'} v */
 export function write3d(v) {
+  insisted = false;
   try {
     window.localStorage.removeItem(TROUBLE);
     if (v === 'on') window.localStorage.removeItem(KEY);
     else window.localStorage.setItem(KEY, v);
+  } catch { /* private window: it is just for this visit */ }
+}
+
+/** The player asks for the 3D shop back. Only for this visit, until it has drawn (`drew3d`). */
+export function insist3d() {
+  write3d('on');
+  insisted = true;
+}
+
+/**
+ * The 3D has drawn a picture. Asked for on a machine that says it cannot, it did, so it is not
+ * asked again; on any other the player's asking need not outlive the visit, or a machine it is
+ * too slow for would never be given the flat shop again.
+ */
+export function drew3d() {
+  try {
+    if (!insisted && window.localStorage.getItem(KEY) !== 'force') return;
+    if (hasHardwareGl()) window.localStorage.removeItem(KEY);
+    else window.localStorage.setItem(KEY, 'force');
   } catch { /* private window: it is just for this visit */ }
 }
 
