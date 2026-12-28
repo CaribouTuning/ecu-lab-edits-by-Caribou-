@@ -14,10 +14,13 @@ import EcuLab from './ui/EcuLab.jsx';
 import { ErrorBoundary } from './ui/ErrorBoundary.jsx';
 import { parseRoute } from './ui/routing.js';
 import { StartScreen } from './ui/screens/StartScreen.jsx';
+import { fetchShopEarly } from './ui/desk/shopFiles.js';
 import { BUILD_VERSION } from './version.js';
 import { trackVisibleHeight } from './ui/visibleHeight.js';
 
 trackVisibleHeight();
+// After the start screen has drawn, so it never waits on this.
+window.setTimeout(fetchShopEarly, 600);
 
 /**
  * The start screen first, then the app. The app's store solves the default engine's breathing
@@ -43,6 +46,11 @@ function Boot() {
     return <StartScreen onCareer={go('career')} onStart={go('sandbox')} onTutorial={go('tutorial')} version={BUILD_VERSION} />;
   }
   return <EcuLab blankStart startWith={held} startShown={atStart} />;
+}
+
+// The mark the page left when it had to fetch itself past a kept copy (index.html).
+if (/[?&]fresh=/.test(window.location.search)) {
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
 }
 
 createRoot(document.getElementById('root')).render(

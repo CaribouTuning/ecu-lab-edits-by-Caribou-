@@ -19,6 +19,35 @@
       name="description"
       content="An engine management and tuning simulator. Design an engine, edit the calibration tables a real tuner edits, run a dyno pull, and read a log explaining what went right or wrong."
     />
+    <!-- A browser may keep this page for ten minutes. When a new version is published in that
+         time, the kept page asks for files that are gone, and nothing was drawn at all. So a
+         missing file fetches the page again, once, past the kept copy; if that fails too, the
+         page says so. First in the head, ahead of the files it watches. -->
+    <script>
+      (function () {
+        var failed = false;
+        function say(text) {
+          var put = function () {
+            var root = document.getElementById('root');
+            if (root) root.innerHTML = '<p class="boot-note" role="alert">' + text + '</p>';
+          };
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
+        }
+        window.addEventListener('error', function (e) {
+          var el = e.target;
+          if (failed || !el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+          if (!/\/assets\/[^/]+\.(js|css)$/.test(el.src || el.href || '')) return;
+          // Only while the page is starting: once the game is up, a missing file is its own to handle.
+          if (document.querySelector('#root > :not(.boot-note)')) return;
+          failed = true;
+          if (/[?&]fresh=/.test(location.search)) {
+            say('ECU Lab could not load. Check your connection, then refresh this page.');
+          } else {
+            location.replace(location.pathname + '?fresh=' + Date.now() + location.hash);
+          }
+        }, true);
+      })();
+    </script>
     <title>ECU Lab — Caribou Tuning</title>
     <style>
       /* The app is drawn in ink, on the dark, and is laid out for mobile first. Set the page
@@ -32,6 +61,7 @@
         outline: 2px solid #3b82f6;
         outline-offset: 2px;
       }
+      .boot-note { margin: 42vh 24px 0; text-align: center; color: #cbd5e1; font: 16px/1.5 system-ui, sans-serif; }
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
           animation-duration: 0.01ms !important;
@@ -60,7 +90,8 @@
         <path class="sw-ln" d="M0 2.5H7" />
       </pattern>
     </svg>
-    <div id="root"></div>
+    <div id="root"><p class="boot-note">Loading ECU Lab…</p></div>
+    <noscript><p class="boot-note">ECU Lab needs JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

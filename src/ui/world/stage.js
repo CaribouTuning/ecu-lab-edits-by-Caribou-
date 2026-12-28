@@ -3,6 +3,7 @@
 import { world as W } from '../tokens.js';
 
 import { SPRITE_LIGHT, THREE } from './gfx.js';
+import { createGlow, GLOW_READ } from './glow.js';
 import { makeSky } from './sky.js';
 
 /** Internal rows of pixels each quality aims for. */
@@ -12,6 +13,9 @@ const SKY = W.sky;
 /** How far you see, metres: haze start and end, and where the outlines fade out. Driving looks down the road. */
 const VIEW = { walk: { fog: [40, 130], ink: [60, 105] }, drive: { fog: [70, 250], ink: [90, 190] } };
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+
+/** The most pixels the lit shop draws, whatever the screen: about 2200 x 1450. */
+const REAL_PIXELS = 3.2e6;
 
 /**
  * @param {HTMLCanvasElement} canvas
@@ -60,25 +64,37 @@ export function createStage(canvas, opts = {}) {
   // dark line wherever the depth jumps or folds: the outline every model of a pixel-art game
   // has, on everything at once, without a line mesh per box.
   const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
-  const target = new THREE.WebGLRenderTarget(8, 8, opts.real
-    ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 }
-    : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
-  target.depthTexture = new THREE.DepthTexture(8, 8);
-  target.depthTexture.minFilter = THREE.NearestFilter;
-  target.depthTexture.magFilter = THREE.NearestFilter;
-  target.texture.colorSpace = THREE.SRGBColorSpace;
+  // No mipmaps on it: some graphics chips will not build them for a float picture and say
+  // nothing, and every pixel then reads black (Safari on a phone and a laptop). The glow makes
+  // its own smaller copies (glow.js).
+  /** @param {boolean} plain every feature a driver might not have left out */
+  const makeTarget = (plain) => {
+    const t = new THREE.WebGLRenderTarget(8, 8, opts.real
+      ? { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, type: halfFloat && !plain ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: plain ? 0 : Math.min(4, renderer.capabilities.maxSamples) }
+      : { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+    t.depthTexture = new THREE.DepthTexture(8, 8);
+    t.depthTexture.minFilter = THREE.NearestFilter;
+    t.depthTexture.magFilter = THREE.NearestFilter;
+    t.texture.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  let target = makeTarget(false);
+  const glow = opts.real ? createGlow(renderer) : null;
+  /** How the picture is made: 'full', 'plain' (no smoothing or float), or 'direct' (straight to the screen). */
+  let path = /** @type {'full'|'plain'|'direct'} */ ('full');
   const post = new THREE.ShaderMaterial({
     uniforms: {
       tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
       texel: { value: new THREE.Vector2(1, 1) }, near: { value: camera.near }, far: { value: camera.far },
-      strength: { value: opts.real ? 0.5 : 0.62 }, thresh: { value: 0.035 }, inkNear: { value: VIEW.walk.ink[0] }, inkFar: { value: VIEW.walk.ink[1] },
+      strength: { value: opts.real ? 0 : 0.62 }, thresh: { value: 0.035 }, inkNear: { value: VIEW.walk.ink[0] }, inkFar: { value: VIEW.walk.ink[1] },
       sketch: { value: opts.sketch && !opts.real ? 1 : 0 }, hatch: { value: opts.hatch === false ? 0 : 1 }, lw: { value: 1 },
       inkCol: { value: new THREE.Color(W.sketch.ink) },
       projScale: { value: 1 },
+      ...(glow ? glow.uniforms : {}),
     },
     // The shop on a desktop: contact shading where things meet (see `ao` in the shader).
     // A phone or tablet goes without; its frame rate matters more.
-    defines: opts.real && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) ? { AO: 1 } : {},
+    defines: { ...(opts.real ? { GLOW: 1 } : {}), ...(opts.real && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) ? { AO: 1 } : {}) },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel; uniform float near; uniform float far; uniform float strength; uniform float thresh; uniform float inkNear; uniform float inkFar;
@@ -117,6 +133,9 @@ export function createStage(canvas, opts = {}) {
         return occ / 32.0;
       }
       #endif
+      #ifdef GLOW
+      ${GLOW_READ}
+      #endif
       void main(){
         // The world holds still: edges are found where they are, so walls and floors stay
         // straight. (A shaking pen here made the whole room look drunk.)
@@ -145,8 +164,16 @@ export function createStage(canvas, opts = {}) {
             c.rgb *= 1.0 - 0.75 * ao(uv, w);
           #endif
           c.rgb *= 1.0 - edge * strength;
+          #ifdef GLOW
+            c.rgb += glow(uv);
+          #endif
           #ifdef TONE_MAPPING
             c.rgb = toneMapping(c.rgb);
+          #endif
+          #ifdef GLOW
+            // A lens darkens a little toward its corners.
+            vec2 q = vUv - 0.5;
+            c.rgb *= 1.0 - 0.32 * smoothstep(0.12, 0.6, dot(q, q));
           #endif
           gl_FragColor = linearToOutputTexel(vec4(c.rgb, 1.0));
           return;
@@ -192,6 +219,8 @@ export function createStage(canvas, opts = {}) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   let maxDpr = opts.maxDpr ?? 2;
+  /** Draw `before` (the floor's live reflections) at all. */
+  let mirrored = true;
   let quality = opts.quality ?? 'normal';
   let cssW = 0;
   let cssH = 0;
@@ -214,10 +243,14 @@ export function createStage(canvas, opts = {}) {
       // A sketch is drawn at full resolution: pen lines, not pixels.
       // A sketch is drawn at the screen's own resolution, retina included (to 2x): pen
       // lines, not pixels, and sharp on a phone.
-      factor = opts.sketch ? 1 / Math.min(maxDpr, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
+      // The lit shop also stops at a pixel budget: past it a big screen on a laptop's own
+      // graphics pays for pixels its smoothed edges already hide.
+      const most = opts.real ? Math.max(1, Math.sqrt(REAL_PIXELS / (cssW * cssH))) : Infinity;
+      factor = opts.sketch ? 1 / Math.min(maxDpr, most, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) : Math.max(1, Math.round(cssH / PIXEL_ROWS[quality]));
       const { w: iw, h: ih } = stage.size;
       renderer.setSize(iw, ih, false);
       target.setSize(iw, ih);
+      glow?.resize(iw, ih);
       post.uniforms.texel.value.set(1 / iw, 1 / ih);
       // The pen's width in drawn pixels: about two of the screen's own, whatever its density.
       post.uniforms.lw.value = opts.sketch ? 2 / factor : 1;
@@ -239,6 +272,27 @@ export function createStage(canvas, opts = {}) {
      * @param {number} n
      */
     setMaxDpr(n) { maxDpr = n; stage.resize(cssW, cssH); },
+
+    /**
+     * How much is drawn besides the room (stageGovernor.js, LOOKS).
+     * @param {{dpr: number, mirror: boolean, ao: boolean, glow: boolean, shadows: boolean}} look
+     */
+    setLook(look) {
+      mirrored = look.mirror && path === 'full';
+      if (!look.mirror) stage.unmirror?.();
+      for (const [name, on] of /** @type {Array<[string, boolean]>} */ ([['AO', look.ao], ['GLOW', look.glow]])) {
+        if (!on && name in post.defines) { delete post.defines[name]; post.needsUpdate = true; }
+      }
+      if (!look.shadows) {
+        scene.traverse((o) => {
+          const light = /** @type {THREE.Light} */ (o);
+          if (!light.isLight) return;
+          light.castShadow = false;
+          if (light.userData.onlyShadowed) light.intensity = 0;
+        });
+      }
+      stage.setMaxDpr(look.dpr);
+    },
 
     /**
      * Light and sky for a time of day. `t` runs 0 (noon) to 3 (the dead of night) and
@@ -300,7 +354,69 @@ export function createStage(canvas, opts = {}) {
       sun.target.updateMatrixWorld();
     },
 
+    /** Drawn before the picture itself: a mirror's view of the scene. @type {null|(() => void)} */
+    before: null,
+    /** What to do when the mirror is no longer drawn. @type {null|(() => void)} */
+    unmirror: null,
     render() { drawOutlined(); },
+    /**
+     * Have the graphics driver build every shader in the scene off the page's thread, where it
+     * can. Built by the first frame instead, they froze the page for seconds.
+     * @returns {Promise<void>}
+     */
+    async warm() {
+      renderer.setRenderTarget(target);
+      const done = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await done;
+    },
+    /** Which way the picture is made; see `simplify`. */
+    get path() { return path; },
+
+    /**
+     * How far apart the darkest and brightest values on screen are, 0 to 255, or null if the
+     * context is gone: a picture that did not draw is one flat colour. Called straight
+     * after `render`, before the browser takes the picture. A driver that cannot do a step
+     * draws black without an error: this is the only way to know.
+     * @returns {number|null}
+     */
+    contrast() {
+      const gl = renderer.getContext();
+      if (gl.isContextLost()) return null;
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const row = new Uint8Array(w * 4);
+      let most = 0;
+      let least = 255;
+      for (let i = 1; i < 8; i++) {
+        gl.readPixels(0, Math.floor((h * i) / 8), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+        for (let k = 0; k < row.length; k++) {
+          if (k % 4 !== 1) continue;
+          if (row[k] > most) most = row[k];
+          if (row[k] < least) least = row[k];
+        }
+      }
+      return most - least;
+    },
+
+    /**
+     * The picture came out black: make it with less that can go wrong. @returns {boolean} false
+     * when there is nothing simpler left.
+     */
+    simplify() {
+      if (path === 'direct') return false;
+      path = path === 'full' ? 'plain' : 'direct';
+      mirrored = false;
+      stage.unmirror?.();
+      for (const name of ['AO', 'GLOW']) delete post.defines[name];
+      post.needsUpdate = true;
+      target.dispose();
+      target = makeTarget(true);
+      post.uniforms.tColor.value = target.texture;
+      post.uniforms.tDepth.value = target.depthTexture;
+      stage.resize(cssW, cssH);
+      return true;
+    },
 
     /** A PNG of what is on screen, scaled up to the display size, for photo mode. @returns {Promise<Blob|null>} */
     snapshot() {
@@ -332,6 +448,7 @@ export function createStage(canvas, opts = {}) {
       }
       for (const t of textures) t.dispose();
       target.dispose();
+      glow?.dispose();
       post.dispose();
       renderer.dispose();
     },
@@ -340,8 +457,11 @@ export function createStage(canvas, opts = {}) {
     if (sky.group.visible) sky.follow(camera.position);
     // Drawn pixels a metre covers at a metre away: how wide the contact shading reaches.
     post.uniforms.projScale.value = target.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    if (path === 'direct') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    if (mirrored) stage.before?.();
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
+    if ('GLOW' in post.defines) glow?.draw(target.texture);
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
   }

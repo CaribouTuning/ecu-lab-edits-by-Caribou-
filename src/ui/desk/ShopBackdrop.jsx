@@ -3,15 +3,18 @@
  * shut: the dyno, the build bench, the engine stand and the laptop itself.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { useStage } from './useStage.js';
 
 import styles from './Desk.module.css';
 
 /** What the shop is drawn with, fetched when it first draws (useStage.js). */
-const loadShop = () => Promise.all([import('../world/gfx.js'), import('./shopScene.js')])
-  .then(([gfx, scene]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene }));
+const loadShop = (/** @type {(share: number) => void} */ onProgress) => Promise.all([import('../world/gfx.js'), import('./shopScene.js').then(async (m) => { await m.shopReady; return m; }), import('./bakedShop.js').then((m) => m.loadBakedShop(onProgress)).catch(() => null)])
+  .then(([gfx, scene, baked]) => ({ THREE: gfx.THREE, buildShopScene: scene.buildShopScene, baked }));
+
+/** Waiting longer than this (ms) for the 3D, the shop's places show as a list meanwhile. */
+const LONG_WAIT_MS = 4000;
 
 /** The shop's three hotspots: what each is called and what it opens. */
 export const HOTSPOTS = [
@@ -58,11 +61,17 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
   /** @type {React.MutableRefObject<Record<string, HTMLButtonElement|null>>} */
   const spots = useRef({});
 
-  const { canvasRef, failed } = useStage((stage, { THREE, buildShopScene }) => {
+  const { canvasRef, failed, canvasKey, ready, loaded } = useStage((stage, { THREE, buildShopScene, baked }) => {
     const v = new THREE.Vector3();
-    const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars });
+    const shop = buildShopScene(stage, { engineSpec: live.current.spec, cars: live.current.cars, baked });
     live.current.carsDirty = false;
+    // A shop drawn afresh (the phone took the last picture away) has yet to be told these.
+    live.current.specDirty = false;
+    live.current.damageDirty = true;
+    live.current.nextDirty = true;
     let idle = 0;
+    // Pictures drawn since the shop came to rest behind a page.
+    let still = 0;
 
     // ---- the faces the page's controls are laid on ---- Each is an ordinary page element
     // laid FLAT over where its face is on screen: placed and sized from the face's projected
@@ -133,6 +142,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
     return {
       dispose() {
+        shop.dispose();
         live.current.onSurfaces?.(null);
         layer.remove();
         stage.canvas.removeEventListener('pointermove', onMove);
@@ -143,7 +153,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         const l = live.current;
         fit();
         // The next step's station shows itself: its screen a little brighter than the rest.
-        if (l.nextDirty) { l.nextDirty = false; shop.hover(l.next); shop.mark(l.next); }
+        if (l.nextDirty) { l.nextDirty = false; still = 0; shop.hover(l.next); shop.mark(l.next); }
         // Behind a page the shop is dimmed and still, and walked up to the dyno or the stand
         // nothing moves until it runs: draw it a few times a second, not sixty, so the
         // page's own numbers have the machine to themselves.
@@ -154,6 +164,11 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
         // Wholly behind an app (a phone's app fills its screen): nothing of it shows, so it is
         // not drawn at all until it is uncovered (or the camera is still on its way).
         if (l.covered && !shop.moving()) return false;
+        // Behind a page or the laptop nothing in it moves: a few pictures once the camera has stopped, and
+        // then none, so the page (Physics draws engines of its own) has the graphics to itself.
+        const behind = l.mode === 'page' || l.mode === 'desk';
+        if (!behind || shop.moving() || l.specDirty || l.carsDirty || l.damageDirty) still = 0;
+        else if (still >= 3) return false;
         const busy = scene && (shop.moving() || shop.busy() || l.damageDirty || l.specDirty
           || (l.mode === 'dyno' && l.dynoRpm > 0) || (l.mode === 'stand' && l.rpm > 0));
         // While it runs, thirty frames a second is plenty for a turning engine or wheels,
@@ -164,6 +179,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
           dt = idle;
           idle = 0;
         }
+        if (behind) still += 1;
         if (l.specDirty) { l.specDirty = false; shop.setEngine(l.spec); }
         if (l.carsDirty) { l.carsDirty = false; shop.setCars(l.cars ?? { dyno: {}, lift: {} }); }
         if (l.damageDirty) {
@@ -227,15 +243,26 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
 
   // Settings offers to turn the 3D back on once it has fallen back to the flat shop.
   useEffect(() => { if (failed) onFlat?.(); }, [failed, onFlat]);
+  const waiting = !failed && !ready;
+  const [longWait, setLongWait] = useState(false);
+  useEffect(() => {
+    if (!waiting) { setLongWait(false); return undefined; }
+    const t = setTimeout(() => setLongWait(true), LONG_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [waiting]);
+  const flat = failed || (waiting && longWait);
   return (
     <div className={styles.backdrop} data-mode={mode}>
-      {failed ? <div className={styles.backdropFallback} /> : <canvas ref={canvasRef} className={styles.backdropCanvas} />}
+      {/* Until there is a picture the still stands in for it, never a black canvas. */}
+      {!failed && <canvas key={canvasKey} ref={canvasRef} className={styles.backdropCanvas} />}
+      {(failed || waiting) && <div className={failed ? styles.backdropFallback : `${styles.backdropFallback} ${styles.backdropWaiting}`} />}
+      {waiting && mode === 'bay' && <p className={styles.backdropLoading} role="status">{loaded > 0 && loaded < 1 ? `Loading the shop ${Math.round(loaded * 100)}%` : 'Loading the shop'}</p>}
       {mode === 'desk' && (
         <button type="button" className={styles.lookUp} onClick={onLook} aria-label="Look up at the shop" />
       )}
       {mode === 'bay' && (
-        <div className={failed ? styles.spotRow : styles.spotLayer} role={failed ? 'list' : undefined} aria-label={failed ? 'The shop' : undefined}>
-          {failed && <h2 className={styles.spotRowHead}>The shop</h2>}
+        <div className={flat ? styles.spotRow : styles.spotLayer} role={flat ? 'list' : undefined} aria-label={flat ? 'The shop' : undefined}>
+          {flat && <h2 className={styles.spotRowHead}>The shop</h2>}
           {HOTSPOTS.map((h) => (
             <button
               key={h.id}
@@ -249,7 +276,7 @@ export function ShopBackdrop({ mode, phone = false, covered = false, engineSpec,
             >
               <span className={`${styles.spotLabel} ink-frame`}>{h.id === 'laptop' && phone ? 'Pick up the phone' : h.label}</span>
               {/* With no 3D room the places are a list, each saying what it is for. */}
-              {failed && <span className={styles.spotHint} aria-hidden="true">{h.id === 'laptop' && phone ? 'Tune, messages and search' : h.hint}</span>}
+              {flat && <span className={styles.spotHint} aria-hidden="true">{h.id === 'laptop' && phone ? 'Tune, messages and search' : h.hint}</span>}
             </button>
           ))}
         </div>
