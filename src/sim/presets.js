@@ -317,11 +317,15 @@ export const ENGINE_PRESETS = [
       // Twin small turbos spool early (0.6 bar / 8.5 psi target by 2500), and a stock 335i
       // still held 8.75 psi at 5545 RPM (official.bankspower.com, '2007 BMW 335i Dyno Test').
       // The torque limit trims it to the rating, on the spark BMW runs (factorySparkTurbo.js):
-      // about 6 psi here, because the model fills a little better per psi than the real engine.
+      // about 6-7 psi here, because the model fills a little better per psi than the real engine.
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : 8.5)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // The factory intercooler, small and quickly heat soaked. Banks' stock 335i (8.75 psi, 17-20 °C
+    // day) had 124-151 °F in the manifold from 5000 to 6600 RPM, and 159-213 °F on Stage 1. Against
+    // what a 70% compressor puts out, that removes about 45% of the heat at the start of the pull and
+    // under a quarter at its end; 35% is the middle (official.bankspower.com/?p=1687).
+    mods: { intake: false, exhaust: false, headers: false, intercooler: 0.35 },
   },
   {
     id: 'b58-m0',
@@ -2120,12 +2124,12 @@ export function customEnginePatch(engine, assumed = []) {
  * engine in the catalogue has one. Taking it off left a stock N54 or Golf R logging IAT and
  * EGT protection on its next pull.
  *
- * @param {{mods?: {intercooler?: boolean}, turboOn?: boolean, blowerId?: string|null}} build
- * @returns {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean}}
+ * @param {{mods?: {intercooler?: boolean|number}, turboOn?: boolean, blowerId?: string|null}} build
+ * @returns {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean|number}}
  */
 export function stockModsOf(build) {
   const forced = !!build.turboOn || !!build.blowerId;
-  return { intake: false, exhaust: false, headers: false, intercooler: forced && !!build.mods?.intercooler };
+  return { intake: false, exhaust: false, headers: false, intercooler: forced && (build.mods?.intercooler ?? false) };
 }
 
 /**

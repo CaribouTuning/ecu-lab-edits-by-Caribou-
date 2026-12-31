@@ -52,14 +52,15 @@ const REPORT = Object.freeze({
  * @param {import('./strategy.js').EcuHardware} ctx.hw
  * @param {number} ctx.hardCut
  * @param {number} ctx.endRpm
- * @param {boolean} [ctx.intercooled] an intercooler is fitted: the iatprot fix cannot ask for one
+ * @param {boolean} [ctx.intercooled] an aftermarket intercooler is fitted: the iatprot fix cannot ask for one
+ * @param {boolean} [ctx.factoryCooler] the car's own small one is fitted: it can ask for a larger
  * @param {number} [ctx.volts] battery voltage the pull ran at
  * @param {Record<string, any>} [ctx.faults] sensors failed on LIVE, still failed on the pull
  * @param {boolean} [ctx.byBfs] the spark table is read by Nissan's base fuel schedule (loadAxis.js)
  * @param {boolean} [ctx.betterFuel] a fuel with more knock margin than this one can still be bought
  * @returns {object[]}
  */
-export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5, faults = {}, betterFuel = true, byBfs = false }) {
+export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, factoryCooler = false, volts = 13.5, faults = {}, betterFuel = true, byBfs = false }) {
   const events = [];
   if (!points.length) return events;
   const label = (run) => (run[0].rpm === run[run.length - 1].rpm ? `${run[0].rpm} RPM` : `${run[0].rpm}–${run[run.length - 1].rpm} RPM`);
@@ -281,7 +282,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       // An intercooler already fitted cannot be fitted again: the boost there is the lever.
       fix: intercooled
         ? `The intercooler is already doing its work: the charge comes out of the compressor too hot for it at this boost. Lower the boost target across ${label(run)} on TUNE → BOOST (Boost target curve)${betterFuel ? ', or run better fuel, which takes the heat with less retard' : ''}. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`
-        : 'Cool the charge: fit an intercooler on BUILD → INDUCTION, or lower the boost target on TUNE → BOOST. Raising the IAT limit on TUNE → PROTECT only removes the safety net.',
+        : `Cool the charge: fit ${factoryCooler ? 'a larger' : 'an'} intercooler on BUILD → INDUCTION, or lower the boost target on TUNE → BOOST. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`,
     });
   });
 

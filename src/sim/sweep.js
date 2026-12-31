@@ -1124,7 +1124,7 @@ export function simulateSweep({
   }
 
   if (ecu) {
-    events.push(...ecuSweepEvents(points, { byBfs: layout?.timing.loadUnit === 'ms', cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts, faults: /** @type {any} */ (ecu.cond)?.faults, betterFuel: !!fuel && OCTANE_OPTS.some((f) => f.bonus > (fuel.bonus ?? 0)) }));
+    events.push(...ecuSweepEvents(points, { byBfs: layout?.timing.loadUnit === 'ms', cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: mods?.intercooler === true, factoryCooler: typeof mods?.intercooler === 'number', volts: ecu.cond?.volts, faults: /** @type {any} */ (ecu.cond)?.faults, betterFuel: !!fuel && OCTANE_OPTS.some((f) => f.bonus > (fuel.bonus ?? 0)) }));
     if (kMakesUpFuel) for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'fueltype') events.splice(i, 1);
     // On the VVEL fail-safe the engine is not running its tables, so no fuelling entry is true of them.
     if (events.some((e) => e.type === 'vvelfault')) {

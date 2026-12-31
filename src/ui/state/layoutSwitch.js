@@ -76,7 +76,7 @@ function topFillG(build) {
   const kpa = Math.max(BARO_KPA, peakKpaOf(build));
   return trappedAirGrams({
     veActual: TOP_FILL_PCT, mapKpa: kpa, sweptM3: derived.displacementL / derived.cyl / 1000,
-    chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), !!build.mods?.intercooler),
+    chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), build.mods?.intercooler ?? false),
   });
 }
 
@@ -247,7 +247,7 @@ function airmassConversion(state) {
   const airmassAt = (rpm, kpa) => trappedAirGrams({
     veActual: readTable(tune.ve, axes, rpm, kpa),
     mapKpa: mapOf(rpm, kpa),
-    chargeK: chargeTempK(Math.max(0, (mapOf(rpm, kpa) - BARO_KPA) / PSI_TO_KPA), !!build.mods?.intercooler),
+    chargeK: chargeTempK(Math.max(0, (mapOf(rpm, kpa) - BARO_KPA) / PSI_TO_KPA), build.mods?.intercooler ?? false),
     sweptM3,
   });
   const kpaFor = (rpm, g) => solveIncreasing((kpa) => airmassAt(rpm, kpa), g, 5, 600);

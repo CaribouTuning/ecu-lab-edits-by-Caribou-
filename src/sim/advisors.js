@@ -399,7 +399,7 @@ export function reachKpaAt({ turboOn, boostCurve, pull = null }) {
  * The air the ECU believes one cylinder holds at a speed and load row, grams, from its own VE table.
  * On an engine whose valve lift meters the air a row is a load, not a pressure (ecu/airPath.js):
  * `truthAt.stateAt` gives the manifold pressure it runs that load at.
- * @param {{tables: any, truthAt?: any, mods: {intercooler?: boolean}, sweptM3: number}} input
+ * @param {{tables: any, truthAt?: any, mods: {intercooler?: boolean|number}, sweptM3: number}} input
  * @returns {(rpm: number, kpa: number) => number}
  */
 function ecuAirReader({ tables, truthAt = null, mods, sweptM3 }) {
@@ -499,7 +499,7 @@ export function calibrationAdvice({
    */
   // Kept across calls for the same engine (the same breathing function): the solve
   // depends on the hardware and the boost asked for, not on the tables being judged.
-  const hardwareKey = JSON.stringify([turbine ?? null, compressor ?? null, !!mods.intercooler]);
+  const hardwareKey = JSON.stringify([turbine ?? null, compressor ?? null, mods.intercooler || false]);
   let inductionMemo = new Map();
   if (truthAt) {
     if (!INDUCTION_MEMO.has(truthAt)) INDUCTION_MEMO.set(truthAt, new Map());
@@ -1237,7 +1237,7 @@ export const ROOM_SHARE = 0.5;
  * the table with, at the point's manifold pressure, and on an air-per-cylinder axis at the air
  * the ECU's own VE table says the cylinder holds there. The pull log and TUNE both find a
  * point's cells with this, so they always name the same ones.
- * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean}, truthAt?: any}} input
+ * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean|number}, truthAt?: any}} input
  *   `truthAt`: the engine's breathing, which a variable-lift engine's rows need
  * @returns {(p: {rpm: number, map: number, bfs?: number}) => {ri: number, ci: number, w: number}[]}
  */
@@ -1248,7 +1248,7 @@ export function pullSparkCells({ tables, derived, mods, truthAt = null }) {
 /**
  * The cells of one table a pull's point reads, with each one's share and its row's manifold
  * pressure at that speed: `pullSparkCells` for any of the three tables.
- * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean}, truthAt?: any}} input
+ * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean|number}, truthAt?: any}} input
  * @param {'ve'|'timing'|'afr'} name
  * @returns {(p: {rpm: number, map: number, bfs?: number}) => {ri: number, ci: number, w: number, rowKpa: number}[]}
  */

@@ -100,10 +100,9 @@ describe('the torque limit is what holds a stock turbo car, and the game says so
 describe('a Stage 1 tune on stock hardware makes about what the real one does', () => {
   /** Boost a Stage 1 asks for, and wheel power over stock, percent: [low, high]. */
   const STAGE_1 = /** @type {[string, number, number[], [number, number]][]} */ ([
-    // N54: COBB's own 2009 335i, 93 octane: 240 to 313 whp, +30% (cobbtuning.com). The model makes 10
-    // points more than that: it has no figure for the 335i's small intercooler, whose manifold
-    // air Banks measured at 70-100 C on a Stage 1 pull, against about 50 here.
-    ['n54', 1, [0, 13, 14.5, 14.5, 13.5, 12.5, 11, 10], [25, 45]],
+    // N54: COBB's own 2009 335i, 93 octane: 240 to 313 whp, +30% (cobbtuning.com). On the factory
+    // intercooler Banks measured (presets.js); with a 70% one here it was +42%.
+    ['n54', 1, [0, 13, 14.5, 14.5, 13.5, 12.5, 11, 10], [22, 38]],
     // B58 M0: 370-380 whp on MHD Stage 1, 93 octane (bmwtuning.co). BMW underrates the engine and the
     // game holds the rating (272 whp), so the same car reads +36 to +40% here.
     ['b58-m0', 1, [0, 15, 17, 17, 17, 17, 16.5, 16], [32, 43]],

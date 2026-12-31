@@ -65,7 +65,7 @@ export function changedParts(build, preset) {
   if (differs(['sparkPlugs']) || (build.coil ?? 'stock') !== 'stock' || (build.plugGapMm ?? 1.0) !== (preset.parts.plugGapMm ?? 1.0)) out.add('ignition');
   const ind = preset.induction;
   const factoryBoost = build.factoryInduction?.boostCurve ?? null;
-  if (!!build.turboOn !== !!ind.turboOn || !!build.blowerId || !!build.nitrous || !!mods.intercooler !== !!pm.intercooler
+  if (!!build.turboOn !== !!ind.turboOn || !!build.blowerId || !!build.nitrous || (mods.intercooler || false) !== (pm.intercooler || false)
     || (build.turboOn && (build.turbineIdx !== ind.turbineIdx || (build.turbineCount ?? 1) !== (ind.turbineCount ?? 1) || build.compressorIdx !== ind.compressorIdx))
     || (build.turboOn && factoryBoost && build.boostCurve.some((b, i) => Math.abs(b - (factoryBoost[i] ?? 0)) > 0.05))) out.add('induction');
   if (build.injIdx !== preset.parts.injectorIdx || build.octaneIdx !== preset.parts.octaneIdx) out.add('fuel');
