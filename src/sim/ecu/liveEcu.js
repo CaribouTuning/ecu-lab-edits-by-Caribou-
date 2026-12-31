@@ -41,12 +41,15 @@ import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { oilPressureKpa } from './ecuHardware.js';
 import { read1, read2 } from './ecuTables.js';
+import { ecuFilm, portFilm, rateFor, stepFilm } from './fuelFilm.js';
 import { stepKnockLearn } from './knockLearn.js';
-import { knockDetection, knockNoiseV, knockSignalPerDegV, knockThresholdAt } from './knockSensor.js';
+import { knockThresholdAt } from './knockSensor.js';
+import { stepLiveKnock } from './liveKnock.js';
+import { o2Delay, o2PipeVolumeL, stepPipe, stepShortTrim } from './o2Delay.js';
 import { nitrousFraction } from './nitrousControl.js';
 import { circuitCode, failingTests, makeDtcState, stepFaultCodes } from './faultCodes.js';
 import { readSensor, readTps } from './sensors.js';
-import { ambientNormalized, resolveEcuPoint } from './strategy.js';
+import { ambientNormalized, cylinderDistribution, resolveEcuPoint } from './strategy.js';
 import { VVT_OPTS, phaserRangeOf, veOnTheDay } from './vvt.js';
 
 /**
@@ -57,27 +60,12 @@ export function makeEcuLiveState() {
   return {
     knockRetard: 0, knockQuiet: 99, boostDuty: 0, boostI: 0, boostTargetRamped: 0,
     overboostT: 0, boostCutPsi: 0, fuelCutProt: false, limp: null,
-    camIn: 0, camEx: 0, camInVel: 0, film: 0, filmEst: 0, filmCompPct: 0, transPrev: 1, aePct: 0, prevTps: 0, sinceStart: 0,
+    camIn: 0, camEx: 0, camInVel: 0, film: 0, filmEst: 0, filmCompPct: 0, transPrev: 1, knockCyl: null, knockApplied: 0, stftI: 0, o2Pipe: null, o2Gas: 1, o2Target: 1, targetNow: 1, aePct: 0, prevTps: 0, sinceStart: 0,
     afterStartPct: 0, volts: 12.6, throttle: 0, extraFuelPct: 0, torqueRetard: 0,
     leanT: 0, oilT: 0, sMap: BARO_KPA, sIat: 25, sLambda: 1, sTps: 0, sEct: 20,
     protect: [], faultsSeen: [], railKpa: 300, oilKpa: 0, log: [],
     dtc: makeDtcState(), afrTargetF: null, highDet: false, launchCut: false, egtK: INDUCTION_REF_EXHAUST_K,
   };
-}
-
-/**
- * Wall-film fraction and evaporation time constant by coolant temperature. A direct
- * injector wets far less wall than a port injector; a port kit over direct injection
- * wets the ports in proportion to the share of fuel it carries.
- *
- * @param {number} ectC
- * @param {string} injection the engine's factory injection
- * @param {number} [portShare] share of the fuel through a port kit, 0-1
- */
-function filmParams(ectC, injection, portShare = 0) {
-  const cold = clamp((E.FILM_WARM_C - ectC) / E.FILM_COLD_SPAN_C, 0, 1);
-  const k = injection === 'direct' ? E.FILM_DIRECT_SHARE + (1 - E.FILM_DIRECT_SHARE) * portShare : 1;
-  return { X: k * (E.FILM_X_WARM + E.FILM_X_COLD_ADD * cold), tau: E.FILM_TAU_WARM_S + E.FILM_TAU_COLD_ADD_S * cold };
 }
 
 /**
@@ -117,6 +105,7 @@ export const LOG_CHANNELS = [
   { id: 'lambda', label: 'Lambda', unit: 'λ' },
   { id: 'sLambda', label: 'Lambda (wideband)', unit: 'λ' },
   { id: 'lambdaTarget', label: 'Lambda target', unit: 'λ' },
+  { id: 'o2DelayS', label: 'O2 delay', unit: 's' },
   { id: 'stft', label: 'STFT', unit: '%' },
   { id: 'ltft', label: 'LTFT', unit: '%' },
   { id: 'ae', label: 'Accel enrich', unit: '%' },
@@ -132,6 +121,9 @@ export const LOG_CHANNELS = [
   { id: 'knockRetard', label: 'Knock retard', unit: '°' },
   { id: 'knockLearn', label: 'Knock learn (to low octane)', unit: '%' },
   { id: 'knockV', label: 'Knock signal', unit: 'V' },
+  // One of each per cylinder; the logger offers as many as the engine has.
+  ...Array.from({ length: 8 }, (_, i) => ({ id: `kr${i + 1}`, label: `Knock retard, cyl ${i + 1}`, unit: '°', cyl: i + 1 })),
+  ...Array.from({ length: 8 }, (_, i) => ({ id: `kv${i + 1}`, label: `Knock signal, cyl ${i + 1}`, unit: 'V', cyl: i + 1 })),
   { id: 'camIn', label: 'Intake cam', unit: '°' },
   { id: 'camInTarget', label: 'Intake cam target', unit: '°' },
   // Only an engine with variable valve lift logs these (its `lift`).
@@ -164,6 +156,9 @@ export const LOG_CHANNELS = [
   { id: 'blowerRpm', label: 'Blower speed', unit: 'rpm' },
   { id: 'veTable', label: 'VE (table)', unit: '%' },
 ];
+
+/** The per-cylinder knock channels of a log row. */
+const cylinderChannels = (k) => (k ? Object.fromEntries(k.retard.flatMap((v, i) => [[`kr${i + 1}`, Number(v.toFixed(1))], [`kv${i + 1}`, Number(k.volts[i].toFixed(3))]])) : {});
 
 /** How much log the live engine keeps, steps (60 s at 20 Hz). */
 export const LOG_LENGTH = 1200;
@@ -208,7 +203,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   const trimResets = aux.trimResets ?? 0;
   const dtcClears = aux.dtcClears ?? 0;
   if ((s.dtcClears ?? 0) !== dtcClears) { e.dtc = makeDtcState(); s.dtcClears = dtcClears; }
-  if ((s.trimResets ?? 0) !== trimResets) { s.stft = 0; s.ltft = 0; s.trimResets = trimResets; }
+  if ((s.trimResets ?? 0) !== trimResets) { s.stft = 0; s.ltft = 0; e.stftI = 0; s.trimResets = trimResets; }
   // A nitrous bottle, carried between steps. A full one — at the heater's set point or the
   // day's temperature — the first time the engine sees the kit, whenever the driver swaps
   // in a fresh bottle, and when BUILD fits a different size. Take the kit off and the
@@ -269,8 +264,19 @@ export function liveStepEcu(st, dt, input, cfg) {
   e.sEct += (ectRd.value - e.sEct) * f(1.0);
   // A fuel cut blows straight air past the wideband; a spark cut still carries its fuel.
   const trueLambda = lastPt && s.running && !(s.fuelCut && e.cutType !== 'spark') ? (lastPt.lambdaExhaust ?? lastPt.lambda) : 1.6;
-  const wbRd = readSensor({ kind: 'wideband', value: trueLambda, part: hw.sensorHw?.wideband ?? 'lambda-0.5-1.5', scale: cal.sensors.wideband, fault: faults.wideband, fallback: 1 });
-  e.sLambda += (wbRd.value - e.sLambda) * f(cal.sensors.widebandFilterS);
+  // The gas that mixture makes reaches the sensor late: the cycle, then the pipe (o2Delay.js).
+  const o2 = o2Delay({
+    rpm: s.rpm, exhaustGps: lastPt && s.rpm > 100 ? lastPt.maf * (1 + 1 / (14.7 * Math.max(0.5, lastPt.lambda || 1))) : 0,
+    exhaustK: e.egtK, volumeL: o2PipeVolumeL({ displacementL: derived.displacementL, mods, turboOn }),
+  });
+  const seen = stepPipe(e.o2Pipe, { t: s.elapsed - dt, lambda: trueLambda, target: e.targetNow }, dt, o2.delayS);
+  e.o2Pipe = seen.pipe;
+  const lag = (tau) => (tau > 0 ? 1 - Math.exp(-dt / tau) : 1);
+  e.o2Gas += (seen.lambda - e.o2Gas) * lag(E.O2_SENSOR_TAU_S);
+  const wbRd = readSensor({ kind: 'wideband', value: e.o2Gas, part: hw.sensorHw?.wideband ?? 'lambda-0.5-1.5', scale: cal.sensors.wideband, fault: faults.wideband, fallback: 1 });
+  e.sLambda += (wbRd.value - e.sLambda) * lag(cal.sensors.widebandFilterS);
+  // The ECU knows its loop is late and compares the reading with the target that gas was made to.
+  e.o2Target += (seen.target - e.o2Target) * lag(E.O2_SENSOR_TAU_S + cal.sensors.widebandFilterS);
   const oilRd = readSensor({ kind: 'oilPressure', value: e.oilKpa, part: '100psi', scale: cal.sensors.oilPressure, fault: faults.oilPressure });
   const fuelRd = readSensor({ kind: 'fuelPressure', value: e.railKpa, part: '100psi', scale: cal.sensors.fuelPressure, fault: faults.fuelPressure });
   const faultList = [tps.fault && 'TPS', mapRd.fault && 'MAP', iatRd.fault && 'IAT', ectRd.fault && 'Coolant', wbRd.fault && 'Wideband', fuelRd.fault && 'Fuel pressure', oilRd.fault && 'Oil pressure'].filter(Boolean);
@@ -609,44 +615,42 @@ export function liveStepEcu(st, dt, input, cfg) {
     const tpsRate = (e.sTps - e.prevTps) / dt;
     e.prevTps = e.sTps;
     const cold = read1(cal.fuel.accelColdMult, e.sEct);
-    const { X, tau: filmTau } = filmParams(s.coolantC, derived.injection, lastPt?.portShare ?? 0);
     const injPerCycle = lastPt?.fuelCmd != null && !s.fuelCut ? lastPt.fuelCmd / 1000 : 0;
-    const cycles = (s.rpm / 120) * dt;
-    // The film is X of each injection laid down, evaporating over tau: the X-tau model
-    // (Aquino, SAE 810494). After a fuel cut (the limiter, the overrun) it is empty.
+    const perS = s.rpm / 120;
     const aeWant = tpsRate > 5 ? read1(cal.fuel.accel, tpsRate) * cold : 0;
     const decayed = e.aePct * Math.exp(-dt / Math.max(0.02, cal.fuel.accelDecayS));
     e.aePct = aeWant > 0 ? Math.max(decayed, aeWant) : decayed;
     if (Math.abs(e.aePct) < 0.05) e.aePct = 0;
-    // WALL-FILM COMPENSATION, the release side of the ECU's X-tau account (Aquino, SAE
-    // 810494): the ECU keeps its own estimate of the film from what it injected and its
-    // coolant sensor, and takes out of each injection what the film is giving back beyond what
-    // it is taking up, for as long as the film drains, not only while the throttle moves.
-    const est = filmParams(e.sEct, derived.injection, lastPt?.portShare ?? 0);
+    // WALL FILM (fuelFilm.js; X-tau, Aquino SAE 810494). The ECU keeps its own account of the
+    // film from what it injected, on its own tables, and works out the injection that puts what
+    // the air needs into the cylinder: more while the wall is taking fuel up (the throttle
+    // opening, the fuel coming back after a cut), less while it gives it back (a lift). The port
+    // then does what a port does.
+    const portNow = lastPt?.portShare ?? 0;
+    const est = ecuFilm(cal.fuel, { ectC: e.sEct, mapKpa: e.sMap, rpm: s.rpm, injection: derived.injection, portShare: portNow });
+    const real = portFilm({
+      coolantC: s.coolantC, mapKpa, rpm: s.rpm, injection: derived.injection, portShare: portNow,
+      ethanol: (hw.ethanolPct ?? 0) / 100, injectorRatio: hw.stockInjectorCc ? hw.injectorCc / hw.stockInjectorCc : 1,
+    });
     // Last step's command was sized for last step's air.
     const mapStep = clamp(e.sMap / Math.max(5, e.filmMapPrev ?? e.sMap), 0.25, 4);
     e.filmMapPrev = e.sMap;
-    const wanted = injPerCycle > 0 ? injPerCycle * mapStep / Math.max(0.05, 1 + (e.filmCompPct ?? 0) / 100) : 0;
-    const releaseEst = cycles > 0 ? (e.filmEst ?? 0) * clamp(dt / est.tau, 0, 1) / cycles : 0;
-    const factor = wanted > 0 ? (wanted - releaseEst) / ((1 - est.X) * wanted) : 1;
-    // Both ways: what the film gives back is taken out (its gain the decel enleanment), and
-    // after a fuel cut, when the film is empty and takes up X of every injection until it is
-    // wet again, that is put back, so the fuel's return does not misfire lean.
-    e.filmCompPct = factor < 1
-      ? Math.max(-95, (factor - 1) * 100 * (cal.fuel.decelEnlean ?? 1))
-      : e.aePct > 0.5 || pedal >= 3 ? 0 : Math.min(100, (factor - 1) * 100);
-    e.filmEst = Math.max(0, (e.filmEst ?? 0) + est.X * injPerCycle * mapStep * Math.max(0.05, 1 + (e.aePct + e.filmCompPct) / 100) / Math.max(0.05, e.transPrev ?? 1) * cycles - (e.filmEst ?? 0) * clamp(dt / est.tau, 0, 1));
+    const wanted = (injPerCycle * mapStep * perS) / Math.max(0.05, e.transPrev ?? 1);
+    const factor = wanted > 0 && !s.cranking ? rateFor(e.filmEst ?? 0, wanted, est, dt) / wanted : 1;
+    // What it takes out on a lift is scaled by the decel enleanment.
+    e.filmCompPct = factor < 1 ? Math.max(-95, (factor - 1) * 100 * (cal.fuel.decelEnlean ?? 1)) : Math.min(100, (factor - 1) * 100);
+    // The throttle-rate table can only ask for more than the film account does, not on top of it.
+    const transPct = Math.max(e.filmCompPct, e.aePct > 0 && e.filmCompPct > -1 ? e.aePct : -95);
+    e.transPct = transPct;
     // The film works on the fuel injected THIS step, which is last step's command moved by the
     // change in the transient correction since: its evaporation is a mass, not a share of the
-    // command, so sizing it on last step's command over-leaned the step a large correction
-    // came in on and over-richened the one after.
-    const transNow = 1 + (e.aePct + e.filmCompPct) / 100;
-    const injNow = injPerCycle * mapStep * Math.max(0.05, transNow) / Math.max(0.05, e.transPrev ?? 1);
-    e.transPrev = transNow;
-    const evap = e.film * clamp(dt / filmTau, 0, 1);
-    e.film = Math.max(0, e.film + X * injNow * cycles - evap);
-    const deliveredPerCycle = injNow > 0 ? (1 - X) * injNow + evap / Math.max(1e-6, cycles) : 0;
-    const filmFactor = injNow > 0 ? clamp(deliveredPerCycle / injNow, 0.2, 3) : (s.cranking ? 1 - X : 1);
+    // command.
+    e.transPrev = Math.max(0.05, 1 + transPct / 100);
+    const injNow = wanted * e.transPrev;
+    e.filmEst = stepFilm(e.filmEst ?? 0, injNow, est, dt).film;
+    const port = stepFilm(e.film, injNow, real, dt);
+    e.film = port.film;
+    const filmFactor = injNow > 0 ? clamp(port.into / injNow, 0.2, 3) : (s.cranking ? 1 - real.X : 1);
 
     // Knock control: retard in steps on each event heard, recover slowly.
     const idleSpark = s.running && idleZone && pedal < 3 && s.rpm < E.IDLE_SPARK_MAX_RPM
@@ -690,7 +694,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       cam: camStateOf(hw.cfg, { intakeAdvDeg: e.camIn, exhaustRetDeg: e.camEx }, liftX), empKpa: steady.empKpa, airLoadKpa,
       dyn: {
         sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
-        knockRetardDeg: e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.aePct + (e.filmCompPct ?? 0),
+        knockRetardDeg: e.knockApplied ?? e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.transPct ?? 0,
         afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
         cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard + deacRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
@@ -713,30 +717,32 @@ export function liveStepEcu(st, dt, input, cfg) {
       : pt.torque / 0.7376 / DRIVETRAIN_EFF;
 
     // Knock: what actually happened this step, and whether the sensor heard it.
-    const actualKnockDeg = pt.knockUnheard ?? 0;
-    const noiseV = knockNoiseV(s.rpm, derived);
-    const knockV = noiseV + actualKnockDeg * knockSignalPerDegV(pt.peakPressure);
-    const thresholdV = knockThresholdAt(cal.ignition.knockThreshold, s.rpm, derived);
-    const det = knockDetection({ rpm: s.rpm, peakBar: pt.peakPressure, thresholdV, derived, maxRetardDeg: cal.ignition.knockMaxRetard });
+    // Cylinder by cylinder (liveKnock.js): one reaches its limit before the others.
     const listening = cal.ignition.knockEnabled && s.running && s.rpm >= cal.ignition.knockMinRpm && sLoad >= cal.ignition.knockMinKpa;
-    const heard = listening && (knockV > thresholdV || det.falseRetardDeg > 0.5 && liveRandom(s) < det.falseRetardDeg / cal.ignition.knockMaxRetard);
+    const kn = stepLiveKnock(e.knockCyl, {
+      cal, dist: cylinderDistribution(derived, hw.cfg?.configuration), shut: e.deac?.shut ? hw.cfg.deac.cylinders.map((c) => c - 1) : [],
+      rpm: s.rpm, mapKpa, dt, listening, marginDeg: pt.margin, limitDeg: pt.threshold, peakBar: pt.peakPressure,
+      thresholdV: knockThresholdAt(cal.ignition.knockThreshold, s.rpm, derived), derived, random: () => liveRandom(s),
+      limitWith: (airShare, chamberK) => evaluatePoint(/** @type {any} */ ({
+        ...res.input, veActualVal: res.input.veActualVal * airShare, ecu: { ...res.input.ecu, chamberOffsetK: (res.input.ecu.chamberOffsetK ?? 0) + chamberK },
+      })).threshold,
+    });
+    e.knockCyl = kn.state;
+    // The engine makes the average cylinder's torque and suffers the worst one's knock.
+    const actualKnockDeg = kn.unheardMax;
+    pt.knockUnheard = Number(actualKnockDeg.toFixed(2));
     // Timing past what this engine tolerates at this instant — as opposed to retard
     // the controller is still giving back after an earlier event, or noise it
     // mistook for knock. That is what makes a timing gauge worth colouring.
-    e.knockNow = pt.margin < 0;
-    if (heard) {
-      e.knockRetard = Math.min(cal.ignition.knockMaxRetard, e.knockRetard + cal.ignition.knockStep);
-      e.knockQuiet = 0;
-    } else {
-      e.knockQuiet += dt;
-      if (e.knockQuiet > cal.ignition.knockRecoveryDelayS) e.knockRetard = Math.max(0, e.knockRetard - cal.ignition.knockRecoveryDegS * dt);
-    }
+    e.knockNow = kn.knocking;
+    e.knockRetard = kn.retardMax;
+    e.knockApplied = kn.retardMean;
     if (learns && s.running) {
       e.knockLearn = stepKnockLearn(e.knockLearn, { knockRetardDeg: e.knockRetard, rpm: s.rpm, mapKpa: e.sMap, ectC: e.sEct, iatC: e.sIat, dt });
       e.learnDeg = res.sensed.learnDeg;
     }
     if (actualKnockDeg > 0) s.knockCount += actualKnockDeg * dt * E.KNOCK_COUNT_PER_DEG_S;
-    e.knockV = knockV;
+    e.knockV = kn.volts;
 
     // Wear: what this step cost each part, at the dyno's own rates per second, plus what
     // only a running engine does to itself. Whoever holds the health takes it off; if it
@@ -862,18 +868,26 @@ export function liveStepEcu(st, dt, input, cfg) {
 
   // ---- CLOSED-LOOP TRIMS, on the wideband as the ECU reads it.
   const lambdaTarget = log ? log.lambdaTarget : 1;
-  const closedLoop = !!(s.running && pt && log?.closedLoopRegion && !dfco && Math.abs(e.aePct) < 1 && e.sinceStart > 2 && cutFrac === 0);
+  e.targetNow = lambdaTarget;
+  // After a fuel cut the pipe is still full of the air it pumped: wait for it to pass, or the
+  // trims would answer it as a lean mixture.
+  const o2LagS = E.O2_SENSOR_TAU_S + cal.sensors.widebandFilterS;
+  const pipeClear = e.cutQuiet > o2.delayS + 3 * o2LagS;
+  const closedLoop = !!(s.running && pt && log?.closedLoopRegion && !dfco && Math.abs(e.aePct) < 1 && e.sinceStart > 2 && cutFrac === 0 && pipeClear);
   if (closedLoop) {
-    const err = e.sLambda - lambdaTarget;
-    s.stft = clamp(s.stft + err * cal.fuel.stftGain * (dt / 0.05) * 0.25, -cal.fuel.stftLimit, cal.fuel.stftLimit);
+    const trim = stepShortTrim(e.stftI ?? s.stft, { errPct: (e.sLambda / Math.max(0.5, e.o2Target) - 1) * 100, dt, fuel: cal.fuel });
+    e.stftI = trim.integral;
+    s.stft = trim.stft;
     // Long-term learning waits for the engine to be on its base fuelling: while an
     // enrichment the ECU added on purpose is still fading (after-start, warm-up), the
     // short-term trim fights it, and learning that would store a correction the tune
     // does not need.
     const enriching = e.afterStartPct > 0.5 || read1(cal.fuel.warmup, e.sEct) > 0.5;
-    if (!enriching) s.ltft = clamp(s.ltft + s.stft * cal.fuel.ltftRate * (dt / 0.05), -cal.fuel.ltftLimit, cal.fuel.ltftLimit);
+    if (!enriching) s.ltft = clamp(s.ltft + e.stftI * cal.fuel.ltftRate * (dt / 0.05), -cal.fuel.ltftLimit, cal.fuel.ltftLimit);
   } else if (s.running) {
-    s.stft += (0 - s.stft) * 0.06;
+    // Open loop, the short-term trim fades away.
+    e.stftI = (e.stftI ?? s.stft) * Math.pow(0.94, dt / 0.05);
+    s.stft = e.stftI;
   }
 
   // ---- DISPLAY SENSORS (the gauges), as the ECU-less model shows them.
@@ -913,7 +927,11 @@ export function liveStepEcu(st, dt, input, cfg) {
     ...(e.deac ? { cylinders: (derived.cyl - e.deac.shut), blade: Number(((e.deac.blade ?? 0) * 100).toFixed(1)) } : {}),
     ...(e.lobe != null ? { lobe: e.lobe + 1, ...(hw.cfg.lift.steps[0].liftMm !== hw.cfg.lift.steps[1].liftMm ? { vvelLift: hw.cfg.lift.steps[e.lobe].liftMm } : {}) } : {}),
     stft: Number(s.stft.toFixed(1)), ltft: Number(s.ltft.toFixed(1)),
-    ae: Number((e.aePct + (e.filmCompPct ?? 0)).toFixed(1)), warm: Number(read1(cal.fuel.warmup, e.sEct).toFixed(1)), knockRetard: Number(e.knockRetard.toFixed(1)), knockV: Number((e.knockV ?? 0).toFixed(3)),
+    // How old the gas the sensor reads is, and the lag it and its filter add: to pair a reading
+    // with the point that made it, look back by both. `o2Target` is the target that gas was made to.
+    o2DelayS: Number(seen.ageS.toFixed(3)), o2LagS: Number(o2LagS.toFixed(3)), o2Target: Number(e.o2Target.toFixed(3)), closedLoop,
+    ...cylinderChannels(e.knockCyl),
+    ae: Number((e.transPct ?? 0).toFixed(1)), warm: Number(read1(cal.fuel.warmup, e.sEct).toFixed(1)), knockRetard: Number(e.knockRetard.toFixed(1)), knockV: Number((e.knockV ?? 0).toFixed(3)),
     camIn: Number(e.camIn.toFixed(1)), camInTarget: Number((e.camInTarget ?? 0).toFixed(1)), camEx: Number(e.camEx.toFixed(1)),
     idleTarget: Math.round(e.idleTarget ?? 0), idleAir: Number((e.idleAir ?? 0).toFixed(1)), iat: Math.round(e.sIat), ect: Math.round(e.sEct),
     oil: Math.round(e.oilKpa), volts: Number(e.volts.toFixed(2)), sLambda: Number(e.sLambda.toFixed(3)), cut: Math.round(cutFrac * 100),
