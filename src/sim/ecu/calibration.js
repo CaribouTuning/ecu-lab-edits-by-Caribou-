@@ -500,7 +500,7 @@ export const ECU_META = [
   { path: 'airflow.camVeCorr', section: 'airflow', group: 'VE', label: 'VE by intake cam angle', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'Intake cam °', min: -30, max: 30, step: 0.5, decimals: 1,
     help: 'Moving the intake cam changes how the cylinder fills, and the VE table does not know. This correction does: calibrated, speed-density fuelling stays right as the phaser moves.' },
   { path: 'airflow.pedalMap', section: 'airflow', group: 'Throttle', label: 'Pedal to throttle', kind: 'curve', unit: '%', xLabel: 'Pedal %', min: 0, max: 100, step: 1,
-    help: 'Electronic throttle: how far the blade opens for each pedal position. It changes how the car responds, not what it can make.' },
+    help: 'Electronic throttle: how far the blade opens for each pedal position. Its shape changes how the car responds. If it ends under 100%, full pedal is not full throttle, in LIVE and on a dyno pull. Pedal request on TORQUE can hold the blade lower at chosen engine speeds.' },
   { path: 'airflow.etbRatePctS', section: 'airflow', group: 'Throttle', label: 'Throttle slew rate', kind: 'number', unit: '%/s', min: 50, max: 2000, step: 50, pro: true,
     help: 'How fast the electronic throttle is allowed to move.' },
 

@@ -261,6 +261,7 @@ export function DataScreen() {
               <StatTile label="Unheard knock" value={(shown.knockUnheard ?? 0).toFixed(1)} unit="°" tone={shown.knockUnheard > 0.3 ? 'danger' : 'neutral'} />
               {shown.boostTarget > 0 && <StatTile label="Boost target" value={U.boost(shown.boostTarget).toFixed(U.boostDecimals)} unit={U.boostUnit} />}
               {shown.boostTarget > 0 && <StatTile label="Wastegate" value={shown.wgDuty} unit="%" />}
+              {shown.pedal != null && <StatTile label="Pedal / throttle" value={`${Math.round(shown.pedal)} / ${Math.round(shown.throttle)}`} unit="%" tone={shown.pedalAsk - shown.throttle >= 3 ? 'warn' : 'neutral'} />}
               <StatTile label="Fuel ΔP" value={shown.railDp} unit="kPa" tone={shown.fuelStarved ? 'danger' : 'neutral'} />
               <StatTile label="Misfire" value={shown.misfire} unit="%" tone={shown.misfire > 5 ? 'danger' : 'neutral'} />
               {shown.blowerRpm != null && <StatTile label="Blower" value={shown.blowerRpm.toLocaleString('en-US')} unit="rpm" tone={shown.blowerOverspeed ? 'danger' : 'neutral'} />}

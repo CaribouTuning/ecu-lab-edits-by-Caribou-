@@ -14,7 +14,6 @@
  * is what a log shows, and is a simplification.
  */
 
-import { BARO_KPA } from '../constants.js';
 import { clamp } from '../math.js';
 
 import { curve, map2, read1, read2 } from './ecuTables.js';
@@ -82,43 +81,72 @@ export function throttleTarget(cal, rpm, pedal) {
  * A dyno pull's load with the pedal tables applied. The pull's throttle setting is the driver's
  * pedal; where the tables pass it straight through, the load comes back exactly as given.
  * @param {any} cal @param {number} rpm
- * @param {number} loadKpa the pull's throttle, as sea-level kPa
+ * @param {number} loadKpa the pull's throttle setting (the app's % throttle, held as sea-level kPa)
  * @returns {{loadKpa: number, pedal: number, asked: number, target: number}}
  */
 export function pedalLoad(cal, rpm, loadKpa) {
-  const pedal = clamp(loadKpa / BARO_KPA, 0, 1) * 100;
-  // A pull "at 100%" is 100 kPa of 101.3: the pedal is on the floor, and reads the top row.
-  const at = loadKpa >= 100 ? 100 : pedal;
+  // The app's throttle setting is the pedal in percent: "100%" is 100 kPa, the pedal on the floor.
+  const at = clamp(loadKpa, 0, 100);
   const { asked, target } = throttleTarget(cal, rpm, at);
   if (Math.abs(target - at) < SAME_PCT) return { loadKpa, pedal: at, asked, target: at };
   return { loadKpa: (loadKpa * target) / Math.max(at, 1e-6), pedal: at, asked, target };
 }
 
+/** Cells of `axis` either side of a value, or the one it sits on. */
+const around = (/** @type {number[]} */ axis, /** @type {number} */ v) => {
+  const hi = axis.findIndex((x) => x >= v - 1e-6);
+  if (hi < 0) return [axis.length - 1];
+  return hi === 0 || Math.abs(axis[hi] - v) < 1e-6 ? [hi] : [hi - 1, hi];
+};
+
+const rpmText = (/** @type {number} */ v) => Math.round(v).toLocaleString('en-US');
+
 /**
- * The pull log's entry for a request table that holds the throttle shut under the driver's foot.
- * A cap no tighter than the one the engine left the factory with is a note, not a fault.
+ * The pull log's entries for a pedal table that holds the throttle shut under the driver's foot:
+ * the pedal request table (by engine speed), and a pedal curve that never reaches full throttle.
+ * A cap no tighter than the one the engine left the factory with is a note, not a fault. Limp mode
+ * holds the blade itself and has its own entry, so its points are not counted here.
  * @param {any[]} points @param {any} cal @param {string|null|undefined} factoryId
  * @param {{groupRuns: Function, span: Function, imp: Function, label: Function}} t the log's own helpers
  * @returns {object[]}
  */
 export function pedalCapEvents(points, cal, factoryId, { groupRuns, span, imp, label }) {
+  const events = [];
+  const driven = points.filter((p) => p.pedal != null && !(p.protect ?? []).includes('limp'));
+  const cause = 'On an electronic throttle the pedal is a request, and the ECU decides how far the blade goes.';
+
+  const curveY = read1(cal.airflow.pedalMap, 100);
+  const floored = driven.filter((p) => p.pedal >= 99.5);
+  if (floored.length && 100 - curveY >= PEDAL_CAP_REPORT_PCT) {
+    events.push({
+      type: 'pedalcap', severity: 2, impact: imp(24, floored), ...span(floored),
+      msg: `The pedal table is closing the throttle: 100% pedal asks for ${Math.round(curveY)}% throttle across ${label(floored)}`,
+      cause: `${cause} The Pedal to throttle curve ends at ${Math.round(curveY)}%, so the engine never gets full throttle. Nothing in the fuel, spark or VE tables can give that air back.`,
+      fix: 'On TUNE → AIRFLOW, set Pedal to throttle to 100% in the 100% pedal cell.',
+    });
+  }
+
   const table = cal.torque?.pedalRequest;
-  if (!table) return [];
+  if (!table) return events;
   const factory = factoryPedalRequest(factoryId, table.x);
-  return groupRuns(points, (p) => p.pedalAsk != null && p.pedalAsk - p.throttle >= PEDAL_CAP_REPORT_PCT).map((run) => {
-    const worst = run.reduce((a, b) => (b.pedalAsk - b.throttle > a.pedalAsk - a.throttle ? b : a));
-    const near = (axis, v) => { const hi = axis.findIndex((x) => x >= v); return hi < 0 ? [axis[axis.length - 1]] : hi === 0 || axis[hi] === v ? [axis[hi]] : [axis[hi - 1], axis[hi]]; };
-    const rows = near(table.y, worst.pedalAsk);
-    const cols = table.x.filter((x, i) => (table.x[i + 1] ?? Infinity) > run[0].rpm && (table.x[i - 1] ?? -Infinity) < run[run.length - 1].rpm
-      && rows.some((r) => table.z[table.y.indexOf(r)][i] < r - 0.5));
-    const rpmText = cols.length > 1 ? `${cols[0].toLocaleString('en-US')} to ${cols[cols.length - 1].toLocaleString('en-US')} RPM` : `${(cols[0] ?? worst.rpm).toLocaleString('en-US')} RPM`;
-    const stock = run.every((p) => p.throttle >= Math.min(p.pedalAsk, read2(factory, p.rpm, p.pedalAsk)) - 1);
-    return {
+  const gapAt = (p) => p.pedalAsk - throttleTarget(cal, p.rpm, p.pedal).target;
+  groupRuns(driven, (p) => gapAt(p) >= PEDAL_CAP_REPORT_PCT).forEach((run) => {
+    const worst = run.reduce((a, b) => (gapAt(b) > gapAt(a) ? b : a));
+    const held = throttleTarget(cal, worst.rpm, worst.pedal).target;
+    const rows = around(table.y, worst.pedalAsk);
+    // Every column the held part of the pull read, in the rows it read, where the cell is under its row.
+    const cols = [...new Set(run.flatMap((p) => around(table.x, clamp(p.rpm, table.x[0], table.x[table.x.length - 1]))))]
+      .filter((ci) => rows.some((ri) => table.z[ri][ci] < table.y[ri] - 0.5)).sort((a, b) => a - b).map((ci) => table.x[ci]);
+    const where = cols.length > 1 ? `from ${rpmText(cols[0])} to ${rpmText(cols[cols.length - 1])} RPM` : `at ${rpmText(cols[0] ?? worst.rpm)} RPM`;
+    const rowText = rows.map((ri) => `${table.y[ri]}%`).join(' and ');
+    const stock = run.every((p) => throttleTarget(cal, p.rpm, p.pedal).target >= Math.min(p.pedalAsk, read2(factory, p.rpm, p.pedalAsk)) - 1);
+    events.push({
       type: 'pedalcap', severity: stock ? 1 : 2, impact: imp(stock ? 6 : 24, run), ...span(run),
-      msg: `The pedal table is closing the throttle: ${Math.round(worst.pedal)}% pedal, ${Math.round(worst.throttle)}% throttle at ${worst.rpm.toLocaleString('en-US')} RPM (${label(run)})`,
-      cause: 'On an electronic throttle the pedal is a request. The Pedal request table caps the blade below what the pedal asks for here, so the engine gets less air. Nothing in the fuel, spark or VE tables can give that air back.',
-      fix: `If you want the full throttle, open TUNE → TORQUE and raise Pedal request in the ${rows.join('% and ')}% pedal row${rows.length > 1 ? 's' : ''} from ${rpmText} up to the row's own pedal value.${stock ? ' This is the cap the engine left the factory with, there on purpose: it softens the car off the line. Peak power is made above it.' : ''}`,
+      msg: `The pedal table is closing the throttle: ${Math.round(worst.pedal)}% pedal, ${Math.round(held)}% throttle at ${rpmText(worst.rpm)} RPM (${label(run)})`,
+      cause: `${cause} The Pedal request table holds it below what the pedal asks for here, so the engine gets less air. Nothing in the fuel, spark or VE tables can give that air back.`,
+      fix: `${stock ? 'This is the cap the engine left the factory with, there on purpose to soften the car at low speed, and peak power is made above it. For full throttle there' : 'For full throttle'}, open TUNE → TORQUE and raise Pedal request in the ${rowText} pedal row${rows.length > 1 ? 's' : ''} ${where} to ${rows.length > 1 ? 'each row\'s own number' : `${table.y[rows[0]]}`}.`,
       ...(stock ? { note: true } : {}),
-    };
+    });
   });
+  return events;
 }

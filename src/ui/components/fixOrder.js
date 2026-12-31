@@ -93,7 +93,7 @@ const CAUSED_BY = {
   misfire: ['missedmix', 'lean', 'rich'],
   missedmix: ['vvel'],
   trims: ['vvel'],
-  underboost: ['sequence'],
+  underboost: ['sequence', 'pedalcap'],
   backpressure: ['sequence'],
   knock: ['missedmix', 'pastTable', 'lean', ...SETUP, 'fueltype'],
   unheardknock: ['pastTable', 'lean', 'knock'],
