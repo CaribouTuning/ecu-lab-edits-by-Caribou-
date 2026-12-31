@@ -79,5 +79,10 @@ export const FACTORY_SPARK_TURBO = {
       'https://www.hpacademy.com/forum/general-tuning-discussion/show/rb26-r33-nissan-manufacturer-fuelignition-map'],
     note: 'An owner puts a stock RB26 at about 24 degrees at 0.9 bar.',
   },
-  '2jz-gte': { reserve: reserve(HOT_DAY_DEG), confidence: 'estimate', sources: [], note: ESTIMATED },
+  '2jz-gte': {
+    // The usual reserve to 5500 RPM. Past it FITTED: growing to 6 at the redline keeps the power peak
+    // inside 500 RPM of the 5600 Toyota rates it at. No stock timing was found to check it on.
+    reserve: { rpm: [1500, 5500, 6800], deg: [HOT_DAY_DEG, HOT_DAY_DEG, 6] },
+    confidence: 'estimate', sources: [], note: `${ESTIMATED} Past 5500 RPM it is fitted to the rated power peak.`,
+  },
 };
