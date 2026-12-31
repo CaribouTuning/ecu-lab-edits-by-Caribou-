@@ -41,8 +41,11 @@ export const mafFix = (st) => {
 /** The breakpoints one of the tune's tables sits on. @param {any} st @param {'ve'|'timing'|'afr'} t */
 const axesOf = (st, t) => S.layoutById(st.tune.layout)[t];
 
-/** The ECU told the injector size that is fitted. */
-export const scaleFix = (st) => setBuild(st, { ecuInjectorCc: S.INJECTOR_OPTS[st.build.injIdx].cc });
+/** The ECU told the injectors fitted, as TUNE → INJECTORS' button does: size and data sheet. */
+export const scaleFix = (st) => {
+  const cc = S.INJECTOR_OPTS[st.build.injIdx].cc;
+  return { ...setBuild(st, { ecuInjectorCc: cc }), tune: { ...st.tune, ecu: S.tellInjector(st.tune.ecu, cc) } };
+};
 
 /** The knock threshold raised a tenth at a time until the log reports no false knock. */
 export const quietKnock = (st) => {
@@ -211,7 +214,7 @@ export const sparkFromBelow = (st) => {
 /** How each story job is really fixed. Every one uses only controls the job's training opens. */
 export const STORY_FIXES = {
   'intake-maf': (s) => setBuild(s, { mafScalar: 1.11 }),
-  'injector-scaling': (s) => setBuild(s, { ecuInjectorCc: S.INJECTOR_OPTS[s.build.injIdx].cc }),
+  'injector-scaling': (s) => scaleFix(s),
   'headers-lean': (s) => storyVeFromLogs(s, 2),
   'idle-hunt': (s) => setCal(s, 'idle.damp', 0.025),
   // The whole file, in the order Learn teaches: the parts, the air, the mixture, the spark.
@@ -223,13 +226,13 @@ export const STORY_FIXES = {
   'cam-swap': (s) => storyVeFromLogs(s, 3),
   // The injectors the ECU is told about, then the fuelling corrected from the log on the new
   // fuel, as an E85 conversion is finished.
-  e85: (s) => storyVeFromLogs(setBuild(s, { ecuInjectorCc: S.INJECTOR_OPTS[s.build.injIdx].cc }), 2),
+  e85: (s) => storyVeFromLogs(scaleFix(s), 2),
   'retarded-timing': (s) => ({ ...s, tune: { ...s.tune, timing: customerCar({ preset: 'vq35hr' }).tune.timing } }),
   // In the order the log names them: the MAF scalar for the turbo's plumbing (it read 8%
   // low, which hid an air estimate 5% high under boost), then VE from the log, then spark
   // and fuel for the boost, as a turbo conversion is finished.
   'turbo-kit': (s) => boostSparkAndFuel(storyVeFromLogs(mafFix(s), 2)),
-  'full-session': (s) => zmul(storyVeFromLogs(setBuild(s, { ecuInjectorCc: S.INJECTOR_OPTS[s.build.injIdx].cc, mafScalar: 1.11 })), 'ignition.knockThreshold', 1.4),
+  'full-session': (s) => zmul(storyVeFromLogs(setBuild(scaleFix(s), { mafScalar: 1.11 })), 'ignition.knockThreshold', 1.4),
   'blower-power': (s) => boostSparkAndFuel(s, 3, 12.2),
   nitrous: (s) => setCal(setCal(s, 'nitrous.fuelTrimPct', getCal(s, 'nitrous.fuelTrimPct') - 25), 'nitrous.retardDeg', 12),
   // The overrun burble switched on, at the calibration's own moderate timing and length.

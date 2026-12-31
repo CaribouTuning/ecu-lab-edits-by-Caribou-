@@ -789,16 +789,15 @@ const STOCK_CHANGES = [
 
 /**
  * The dead time table of a save from before it had a pressure axis. That build gave every
- * injector the same dead time, so a curve still at its stock value was right for whatever the
- * ECU was set for and becomes that injector's own table; one the player changed keeps their
- * numbers, at every pressure, as that ECU read it.
+ * injector the same dead time, so a value still at stock was right for whatever the ECU was set
+ * for and becomes that injector's own; a voltage the player changed keeps their number, at every
+ * pressure, as that ECU read it.
  * @param {any} saved @param {any} fresh this build's table for the injector the ECU is set for
  */
 function upgradeDeadTime(saved, fresh) {
   if (!saved?.x || saved.y) return saved ?? fresh;
-  const oldStock = curve(VOLT_AXIS, (v) => injectorDeadTimeMs(v));
-  if (JSON.stringify(saved) === JSON.stringify(oldStock)) return fresh;
-  return { x: saved.x, y: [...DEADTIME_DP_AXIS], z: DEADTIME_DP_AXIS.map(() => [...saved.z]) };
+  const stock = saved.x.map((v, i) => Math.abs(saved.z[i] - injectorDeadTimeMs(v)) < 0.0051);
+  return { x: [...saved.x], y: [...DEADTIME_DP_AXIS], z: DEADTIME_DP_AXIS.map((dp) => saved.x.map((v, i) => (stock[i] ? read2(fresh, v, dp) : saved.z[i]))) };
 }
 
 /** Lays the defaults under a saved section: fills keys that did not exist when it was saved. */

@@ -103,7 +103,7 @@ export const JOBS = [
     car: { preset: 'vq35hr', build: () => ({ injIdx: 4 }) },
     needs: {}, minRep: 0, pay: 300, rep: 5,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['rich', 'injscale'], label: 'No longer drowning in fuel' },
+      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'deadtime', 'shortpulse'], label: 'No longer drowning in fuel' },
       { type: 'untouched', kind: 'request', table: 'afr', tol: 0.3, label: 'Fixed the cause, not by bending the fuel targets' },
       ...SAFE, IDLES,
     ],
@@ -155,7 +155,7 @@ export const JOBS = [
     car: { preset: 'vq35de-revup', build: (b) => ({ injIdx: 1, mods: { ...b.mods, intake: true, headers: true, exhaust: true } }), tune: startUpFile },
     needs: { training: ['spark'] }, minRep: 10, pay: 1100, rep: 10,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['injscale', 'maf', 'rich', 'misfire'], label: 'The ECU knows the injectors and the airflow sensor' },
+      { type: 'events', kind: 'complaint', types: ['injscale', 'deadtime', 'shortpulse', 'maf', 'rich', 'misfire'], label: 'The ECU knows the injectors and the airflow sensor' },
       { type: 'mixture', kind: 'complaint', pct: 3, label: 'Full-throttle mixture on the target you set' },
       { type: 'fullLambda', kind: 'complaint', min: 0.82, max: 0.9, label: 'Full throttle between lambda 0.82 and 0.90: power, and safe' },
       { type: 'cruise', kind: 'complaint', pct: 6, label: 'Cruises at lambda 1, at 80 kPa and below' },
@@ -195,7 +195,7 @@ export const JOBS = [
     car: { preset: 'vq35hr', build: () => ({ octaneIdx: 3, injIdx: 3 }) },
     needs: { equipment: ['flex'] }, minRep: 20, pay: 800, rep: 9,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['injscale', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
+      { type: 'events', kind: 'complaint', types: ['injscale', 'deadtime', 'shortpulse', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
       // Injectors told to the ECU and the fuelling corrected from the log on E85 land within
       // about 1.5% (tests/careerFixes.js 'e85'); the injector size alone leaves it 7% lean.
       { type: 'mixture', kind: 'complaint', pct: 5, label: 'Full-throttle mixture where it should be' },
@@ -249,7 +249,7 @@ export const JOBS = [
     car: { preset: null, build: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: 252, springRate: 76 }, injIdx: 3, ecuInjectorCc: 315, mods: { ...b.mods, intake: true }, octaneIdx: 1 }) },
     needs: { training: ['spark', 'knock'] }, minRep: 130, pay: 2800, rep: 20,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'maf', 'misfire'], label: 'Fuelling and sensors all correct' },
+      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'deadtime', 'shortpulse', 'maf', 'misfire'], label: 'Fuelling and sensors all correct' },
       { type: 'events', kind: 'complaint', types: ['falseknock'], label: 'Knock control not fooled by the new valvetrain' },
       { type: 'mixture', kind: 'complaint', pct: 6, label: 'Full-throttle mixture where it should be' },
       ...SAFE,

@@ -213,6 +213,7 @@ describe('a turbo bolted onto a factory engine can be tuned by following the adv
     st = reducer(st, /** @type {any} */ (layoutSwitch(st, 'engine')));
     const set = (field, value) => { st = reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value }); };
     set('turboOn', true); set('boostCurve', st.build.boostCurve.map(() => 7)); set('injIdx', 3); set('ecuInjectorCc', 650);
+    st = reducer(st, { type: ACTIONS.SET_ECU, value: S.tellInjector(st.tune.ecu, 650) });
     st = reducer(st, extendAxes(st));
     const { args, derived, veTruth, fuel, mafErrorBase } = pullInputs(st);
     const first = S.simulateSweep({ ...args, loadKpa: 100 });

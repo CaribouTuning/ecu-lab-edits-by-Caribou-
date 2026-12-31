@@ -3,7 +3,8 @@
  *
  * Intent tests, by design: they pin directions and thresholds the spec names (T1–T5 in
  * docs/superpowers/specs/2026-11-06-oversized-injector-cost-design.md; T6–T10 are in
- * tests/port-kit.test.js), not magnitudes.
+ * tests/port-kit.test.js), not magnitudes. T1–T4 are as they stand since each injector carries
+ * its own data sheet: a modern 1300 cc injector idles a six cleanly once the ECU has it.
  * Every run is a live engine settled at a hot idle with closed loop OFF, so the mixture
  * shows the metering error directly instead of a trim hiding it.
  */
@@ -31,9 +32,9 @@ function idleLambda({ preset, cc, build = {}, cal = {} }) {
   return rows.reduce((sum, r) => sum + r.lambda / r.lambdaTarget, 0) / rows.length;
 }
 
-/** A 1.4 L four: cylinders smaller than anything shipped (the smallest is about 0.5 L). */
-const SMALL_FOUR = {
-  ...S.DEFAULT_ENGINE_CONFIG, configuration: 'I4', bore: 76.5, stroke: 75.6, displacementL: 1.39,
+/** An 0.8 L four: cylinders far smaller than anything shipped (the smallest is about 0.5 L). */
+const TINY_FOUR = {
+  ...S.DEFAULT_ENGINE_CONFIG, configuration: 'I4', bore: 65, stroke: 60, displacementL: 0.796,
 };
 
 describe('ballistic threshold grows with flow rating', () => {
@@ -55,7 +56,7 @@ describe('ballistic threshold grows with flow rating', () => {
   });
 });
 
-describe('idle cost of oversized injectors (T1–T5, as they stand since injectors carry their own data)', () => {
+describe('idle cost of oversized injectors (T1–T5)', () => {
   it('T1: leaves 315–850 cc idling as they did on every shipped engine', () => {
     for (const preset of S.ENGINE_PRESETS) {
       const small = idleLambda({ preset: preset.id, cc: 315 });
@@ -77,13 +78,17 @@ describe('idle cost of oversized injectors (T1–T5, as they stand since injecto
     }
   });
 
-  it('T3: runs 850 cc lean on a 1.4 L four, whose pulses are ballistic, until the minimum pulse is set', () => {
-    const four = { build: { engineConfig: SMALL_FOUR }, cc: 850 };
-    const small = idleLambda({ ...four, cc: 315 });
-    expect(idleLambda(four) / small).toBeGreaterThan(1.04);
-    const held = idleLambda({ ...four, cal: { 'injector.minEffPwMs': S.ballisticFromMs(850) } }) / small;
-    expect(held).toBeLessThan(1.01);
-    expect(held).toBeGreaterThan(1 / 1.25);
+  it('T3: still runs lean where even the 1300s are held open for less than their shortest pulse', () => {
+    const lean = idleLambda({ build: { engineConfig: TINY_FOUR }, cc: 1300 });
+    expect(lean / idleLambda({ build: { engineConfig: TINY_FOUR }, cc: 315 })).toBeGreaterThan(1.1);
+  });
+
+  it('T4: cannot be tuned back there: the shortest pulse they repeat is past the trim limit', () => {
+    const lam = idleLambda({
+      cc: 1300, build: { engineConfig: TINY_FOUR },
+      cal: { 'injector.minEffPwMs': S.ballisticFromMs(1300) },
+    });
+    expect(lam).toBeLessThan(1 / 1.25);
   });
 
   it('T5: costs less on E85, whose pulses are longer', () => {
