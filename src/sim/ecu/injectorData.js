@@ -237,3 +237,21 @@ export function injectorDataMatches(injector, cc, dpKpa = SHEET_DP_KPA) {
     short: SHORT_PULSE_AXIS.slice(1).every((t) => Math.abs(adderAt(injector.shortPulse, t) - adderAt(own, t)) <= E.SHORT_PULSE_TOLERANCE_MS),
   };
 }
+
+/**
+ * What the ECU's injector data is doing to the fuel right now, in words, with the numbers to
+ * set; null where it is this injector's, or the pulse is long enough not to show it.
+ * @param {any} row a row of the live ECU's log
+ * @param {number|undefined} cc the injectors fitted @param {any} cal the calibration running
+ * @returns {string|null}
+ */
+export function injectorDataNote(row, cc, cal) {
+  if (!cc || !cal || !(row?.injOpenCmd > 0) || !(row.railDp > 0)) return null;
+  const open = row.injOpenCmd;
+  const d = injectorDataError({ injector: cal.injector, cc, volts: row.volts, dpKpa: row.railDp, openMs: open });
+  if (Math.abs(d.pct) < E.INJECTOR_DATA_NOTE_PCT) return null;
+  const at = [];
+  if (Math.abs(d.dead.pct) >= 2) at.push(`Dead time at ${row.volts.toFixed(1)} V and ${Math.round(row.railDp)} kPa from ${d.dead.set.toFixed(2)} to ${d.dead.right.toFixed(2)} ms`);
+  if (Math.abs(d.short.pct) >= 2) at.push(`Short pulse adder at ${open.toFixed(2)} ms open from ${d.short.set.toFixed(3)} to ${d.short.right.toFixed(3)} ms`);
+  return `The ECU's injector data is not that of the ${cc} cc injectors fitted: at this ${open.toFixed(2)} ms opening it gives ${Math.abs(Math.round(d.pct))}% too ${d.pct > 0 ? 'much' : 'little'} fuel, and the trims have to ${d.pct > 0 ? 'take it out' : 'make it up'}. On TUNE → INJECTORS, move ${at.join(', and ')}, or enter the whole data sheet there. It is worst on short pulses like this one and nearly gone at full load.`;
+}

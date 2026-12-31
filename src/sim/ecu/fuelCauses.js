@@ -170,7 +170,7 @@ export function setupEvents(points, { cal, hw, volts }) {
       type: 'shortpulse', severity: 2, impact: impact(pct),
       msg: `Short pulse adder does not match the injectors: at ${open.toFixed(2)} ms open the ECU adds ${signed(has)} ms and these need ${signed(right)} ms`,
       cause: `On a short pulse the needle spends much of the time opening and closing, so the fuel is not flow times time. The adder is the injector's own correction for that, and this one is off by ${Math.abs(has - right).toFixed(3)} ms at ${short.rpm} RPM, where the pulse is short: ${size(pct)}% ${way(pct)}.${clearMs ? ` It stops mattering once the injectors are open longer than about ${clearMs} ms, so full load looks right while idle and cruise do not.` : ''}`,
-      fix: `On TUNE → INJECTORS, set Short pulse adder from the data sheet of the ${hw.injectorCc ?? 315} cc injectors fitted: ${[0.5, 0.75, 1].map((t) => `${signed(adderAt(own, t))} ms at ${t} ms open`).join(', ')}. The sheet is on that page, with a button that enters all of it. Then pull again before touching the VE table: bent around this, it is wrong as soon as the pulse length changes.`,
+      fix: `On TUNE → INJECTORS, set Short pulse adder from the data sheet of the ${hw.injectorCc ?? 315} cc injectors fitted: ${[0.25, 0.5, 0.75, 1].map((t) => `${signed(adderAt(own, t))} ms at ${t} ms open`).join(', ')}. The sheet is on that page, with a button that enters all of it. Then pull again before touching the VE table: bent around this, it is wrong as soon as the pulse length changes.`,
     });
   }
 

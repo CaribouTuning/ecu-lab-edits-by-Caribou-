@@ -357,6 +357,8 @@ export const ECU_COEFF = Object.freeze({
   DEADTIME_TOLERANCE_MS: 0.03,
   /** A short pulse adder this close to the injector's own is right, ms. */
   SHORT_PULSE_TOLERANCE_MS: 0.015,
+  /** Fuel error from the injector data worth telling the player on the engine stand, percent. */
+  INJECTOR_DATA_NOTE_PCT: 4,
 
   // ---- Fault codes (faultCodes.js). Every maker sets its own thresholds; these are round
   // numbers in the usual range, chosen for the lesson, and touch nothing the engine does.

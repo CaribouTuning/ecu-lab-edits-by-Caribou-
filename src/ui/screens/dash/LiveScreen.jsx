@@ -11,7 +11,7 @@
 
 import React from 'react';
 
-import { INJECTOR_OPTS, clamp, injectorDataError } from '../../../sim/index.js';
+import { INJECTOR_OPTS, clamp, injectorDataNote } from '../../../sim/index.js';
 import { busiestBank } from '../../components/scrubPoint.js';
 import { useSession } from '../../state/StoreProvider.jsx';
 import { T } from '../../theme.js';
@@ -111,27 +111,6 @@ export function idleHunt(log = []) {
   return hi - lo > 150 && crossings >= 2 ? { lo: Math.round(lo), hi: Math.round(hi), target } : null;
 }
 
-/**
- * What the ECU's injector data is doing to the fuel right now, with the numbers to set, or null
- * where it is this injector's or the pulse is long enough not to show it.
- * @param {any} row the last row of the ECU's log
- * @param {{injIdx?: number}|undefined} build @param {any} cal the calibration running
- * @returns {string|null}
- */
-export function injectorDataNote(row, build, cal) {
-  const cc = INJECTOR_OPTS[build?.injIdx ?? -1]?.cc;
-  if (!cc || !cal || !(row?.injOpenCmd > 0) || !(row.railDp > 0)) return null;
-  const d = injectorDataError({ injector: cal.injector, cc, volts: row.volts, dpKpa: row.railDp, openMs: row.injOpenCmd });
-  if (Math.abs(d.pct) < INJECTOR_DATA_NOTE_PCT) return null;
-  const at = [];
-  if (Math.abs(d.dead.pct) >= 2) at.push(`Dead time at ${row.volts.toFixed(1)} V and ${row.railDp} kPa from ${d.dead.set.toFixed(2)} to ${d.dead.right.toFixed(2)} ms`);
-  if (Math.abs(d.short.pct) >= 2) at.push(`Short pulse adder at ${row.injOpenCmd.toFixed(2)} ms open from ${d.short.set.toFixed(3)} to ${d.short.right.toFixed(3)} ms`);
-  return `The ECU's injector data is not that of the ${cc} cc injectors fitted: at this ${row.injOpenCmd.toFixed(2)} ms opening it gives ${Math.abs(Math.round(d.pct))}% too ${d.pct > 0 ? 'much' : 'little'} fuel, and the trims have to take it ${d.pct > 0 ? 'out' : 'up'}. On TUNE → INJECTORS, move ${at.join(', and ')}, or enter the whole data sheet there. It is worst on short pulses like this one and nearly gone at full load.`;
-}
-
-/** Fuel error from the injector data, percent, worth telling the player at idle. */
-const INJECTOR_DATA_NOTE_PCT = 4;
-
 export function liveStatus(live, build, cal = null) {
   const inj = injectorMismatch(build);
   // A cylinder far too rich to light: the plugs are wet and it cranks without firing.
@@ -146,7 +125,7 @@ export function liveStatus(live, build, cal = null) {
   if ((live.ecu?.knockRetard ?? 0) > 0.5) return `Nothing is knocking now. The ECU is still giving back ${live.ecu.knockRetard.toFixed(1)}° it pulled for knock a moment ago, a little each second.`;
   const hunt = live.running ? idleHunt(live.ecu?.log) : null;
   // Only with the size right: the wrong size is a bigger mistake, and has its own line below.
-  const data = !inj ? injectorDataNote(live.ecu?.log?.at(-1), build, cal) : null;
+  const data = !inj ? injectorDataNote(live.ecu?.log?.at(-1), INJECTOR_OPTS[build?.injIdx ?? -1]?.cc, cal) : null;
   if (hunt && data) return `The idle is hunting: ${hunt.lo.toLocaleString('en-US')}–${hunt.hi.toLocaleString('en-US')} rpm around its ${hunt.target} rpm target. Fix the fuel before the idle controller. ${data}`;
   if (hunt) return `The idle is hunting: ${hunt.lo.toLocaleString('en-US')}–${hunt.hi.toLocaleString('en-US')} rpm around its ${hunt.target} rpm target. The idle controller is overshooting: on TUNE → IDLE raise Damping and lower both Air gain settings until it settles within a few tens of rpm (Damping and the above-target gain are under Advanced settings).`;
   // Read off the warm-up curve the ECU is running, not a fixed temperature: the player can
