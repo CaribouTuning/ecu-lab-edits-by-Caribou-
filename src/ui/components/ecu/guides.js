@@ -73,8 +73,8 @@ export const PAGE_GUIDES = {
   },
   torque: {
     does: 'Limits on how much torque the engine may make, by gear and RPM, and launch control.',
-    when: 'You want the engine held to a torque limit, or a two-step on the stand.',
-    leave: 'The factory limits sit far above anything a build here makes, so they never act.',
+    when: 'You want more than stock from a factory turbo engine: its computer holds it to its rating here. Or you want an engine held to a limit, or a two-step on the stand.',
+    leave: 'On most factory turbo engines the limit by RPM is what holds the power, and the pull log says so when it acts. On every other engine it sits far above what the build makes and never acts.',
   },
 };
 
@@ -211,7 +211,7 @@ export const FIELD_TIPS = {
   'protect.limpThrottlePct': 'Most throttle allowed in limp mode.',
   // TORQUE
   'torque.limitByGear': 'The most torque allowed in each gear, in newton-metres at the crank.',
-  'torque.limitByRpm': 'The most torque allowed at each RPM.',
+  'torque.limitByRpm': 'The most torque allowed at each RPM. A factory turbo engine leaves with it set to its rating: raise it before more boost or timing can make power.',
   'torque.method': 'How torque is taken away when a limit is hit. Spark is fastest but heats the exhaust.',
   'arc.launchEnabled': 'Holds the engine at a set RPM on the start line while you hold the throttle down.',
   'arc.launchRpm': 'The RPM launch control holds.',
