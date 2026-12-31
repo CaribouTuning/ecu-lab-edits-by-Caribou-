@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from 'react';
 
-import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
+import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, bfsAxisOf, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
 
 import { changedParts, isOwnEngine, offersBaseMap, originPreset } from './baseMap.js';
+import { movedLoadAxis } from './layoutSwitch.js';
 import { boostSteps, unsafeEntry } from './safeBaseMap.js';
 
 /** Where a signature holds the engine itself, and the boost target. */
@@ -322,6 +323,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   /** @type {{load: number, rpm: number, want: number, cannot?: boolean}[]} */
   const hotCells = [];
   const sparkAx = layoutById(tune.layout).timing;
+  const rowText = (/** @type {number} */ v) => `${Number(v.toFixed(2))} ${sparkAx.loadUnit}`;
   if (advice?.overAdvanced) {
     for (const c of advice.overAdvanced) hotCells.push({ load: sparkAx.load[c.ri], rpm: c.rpm, want: c.suggested, cannot: !!c.sparkCannotFix });
   } else {
@@ -409,6 +411,12 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
       text: `Open INJECTORS and set ECU Injector Scaling to ${fittedCc}. ${factoryCc && factoryCc !== fittedCc ? `You fitted ${fittedCc} cc/min injectors where the factory ones flowed ${factoryCc}: they are the nozzles that spray the fuel, and each now sprays ${Math.round((fittedCc / factoryCc - 1) * 100)}% more in the same time.` : `The engine has ${fittedCc} cc/min injectors (the nozzles that spray the fuel), but the computer is set for ${build.ecuInjectorCc}.`} The engine's computer (the ECU) works out how long to hold them open from their size: told the wrong size, every spray is wrong and the engine runs ${build.ecuInjectorCc != null && build.ecuInjectorCc < fittedCc ? 'rich (too much fuel), which wastes power and can hide knock' : build.ecuInjectorCc != null && build.ecuInjectorCc > fittedCc ? 'lean (too little fuel), the dangerous way' : 'rich or lean whatever the tables say'}.`,
       done: build.ecuInjectorCc === fittedCc,
     }] : []),
+    // A Nissan reads spark and mixture by the pulse that number sizes (sim/ecu/loadAxis.js).
+    ...(injStep && bfsAxisOf(tune.layout) ? [{
+      id: 'loadaxis', title: 'Put the load axis back', short: 'Load axis', go: 'spark',
+      text: 'Open SPARK and press Rescale the load axis. This computer reads the spark and mixture tables by base fuel schedule, the injector pulse in ms. The injector size you just set changes that pulse, so the same air now reads rows written for a different load. The button multiplies the rows by the same amount. Every load then reads the cells it read before, and no cell changes.',
+      done: build.ecuInjectorCc === fittedCc && movedLoadAxis({ build, tune }) === null,
+    }] : []),
     ...(mafStep ? [{
       id: 'maf', title: 'Tell the computer how to read the air meter', short: 'Air meter (MAF)', go: 'sensors',
       text: `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The MAF is the air meter in the intake: the computer measures the air with it and adds fuel to match. The ${build.mods?.intake && build.turboOn ? 'new intake and the turbo pipework change' : build.turboOn ? 'turbo pipework changes' : 'new intake changes'} how the air flows past it, so it now reads about ${Math.round((1 - 1 / mafTarget) * 100)}% less air than really goes in, and the engine would run lean (too little fuel, the dangerous way). The scalar corrects the reading. ${mafTarget.toFixed(2)} is the figure the game checked on the dyno; on a real car it comes from the intake maker, or from a wideband oxygen sensor and the fuel trims, and your first pull's fuel trims check it the same way.`,
@@ -468,10 +476,10 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
           const typeable = hotCells.filter((c) => !c.cannot);
           // Knock no spark the table holds can fix: the boost there is the problem, as the pull
           // log says, and timing typed lower would not save the engine.
-          const unfixable = cannot.length ? ` At ${cannot.length === 1 ? 'one cell' : `${cannot.length} cells`} (${cannot.slice(0, 2).map((c) => `${c.load} kPa at ${c.rpm} RPM`).join(', ')}${cannot.length > 2 ? ', …' : ''}) no timing the table can hold is safe at this boost: the knock limit sits under the most retard it allows. Lower the boost there first (TUNE → BOOST), or run a richer mixture, a cooler charge or better fuel, as the pull log says, then come back to this step.` : '';
+          const unfixable = cannot.length ? ` At ${cannot.length === 1 ? 'one cell' : `${cannot.length} cells`} (${cannot.slice(0, 2).map((c) => `${rowText(c.load)} at ${c.rpm} RPM`).join(', ')}${cannot.length > 2 ? ', …' : ''}) no timing the table can hold is safe at this boost: the knock limit sits under the most retard it allows. Lower the boost there first (TUNE → BOOST), or run a richer mixture, a cooler charge or better fuel, as the pull log says, then come back to this step.` : '';
           if (!typeable.length && cannot.length) return `${intro}${unfixable}`;
           return typeable.length
-            ? `${intro} The advisor works out where this engine knocks at every cell it runs and has marked ${typeable.length === 1 ? 'the cell' : `the ${typeable.length} cells`} past that limit, with the number to type under each: ${typeable.slice(0, 3).map((c) => `${c.load} kPa at ${c.rpm} RPM to ${Number(c.want.toFixed(1))}°`).join(', ')}${typeable.length > 3 ? `, and ${typeable.length - 3} more` : ''}. Each number sits ${KNOCK_SAFETY_DEG}° under the knock limit, the margin a tuner leaves, and it does not change when you type it: set them all, then pull.${unfixable} The rest is found later on the dyno, a degree or two at a time, watching for knock.`
+            ? `${intro} The advisor works out where this engine knocks at every cell it runs and has marked ${typeable.length === 1 ? 'the cell' : `the ${typeable.length} cells`} past that limit, with the number to type under each: ${typeable.slice(0, 3).map((c) => `${rowText(c.load)} at ${c.rpm} RPM to ${Number(c.want.toFixed(1))}°`).join(', ')}${typeable.length > 3 ? `, and ${typeable.length - 3} more` : ''}. Each number sits ${KNOCK_SAFETY_DEG}° under the knock limit, the margin a tuner leaves, and it does not change when you type it: set them all, then pull.${unfixable} The rest is found later on the dyno, a degree or two at a time, watching for knock.`
             : `${intro} Every full-throttle cell is under the knock limit with the ${KNOCK_SAFETY_DEG}° margin a tuner leaves: nothing to change here. The rest is found later on the dyno, a degree or two at a time, watching for knock.`;
         }
         return anchors.length
