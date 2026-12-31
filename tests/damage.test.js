@@ -328,7 +328,8 @@ describe('an untuned stock engine on boost it was never built for', () => {
 
   it('is badly hurt at 24 psi even when the protections cut the boost, and the log says so', async () => {
     const p = await pull(24);
-    expect(p.wear.piston).toBeGreaterThan(15);
+    // The lean limit (0.95) cuts the boost sooner than 1.02 did, so a little less is lost.
+    expect(p.wear.piston).toBeGreaterThan(10);
     expect(p.events.some((e) => /This pull alone used up about \d+% of the pistons/.test(e.cause))).toBe(true);
   });
 

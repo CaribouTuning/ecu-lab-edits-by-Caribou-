@@ -57,7 +57,7 @@ describe('the default calibration is the original model', () => {
   it.each(S.ENGINE_PRESETS.map((p) => [p.id]))('pulls the %s preset to the same power and log', (id) => {
     // With a factory turbo engine's own torque limit lifted: that limit is calibration the
     // model without an ECU does not have (it is checked on its own below).
-    const eng = makeEngine({ preset: id, cal: { ...uncapped(id), ...parked(id) } });
+    const eng = makeEngine({ preset: id, cal: { ...uncapped(id), ...parked(id), 'config.airModel': 'blend' } });
     const a = eng.pull(100, { legacy: true });
     const b = eng.pull(100);
     // Variable lift: the ECU reads its tables by the air taken, the model without one by manifold
