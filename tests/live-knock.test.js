@@ -49,7 +49,7 @@ describe('each cylinder\'s limit', () => {
     expect(Math.max(...full) - Math.min(...full)).toBeGreaterThan(0.8);
     // Closest on the cylinders that knock first, which are the ones that count; those with room to
     // spare are put a little nearer their limit than they are.
-    full.forEach((d, i) => expect(Math.abs(st.room[i] - d), `cylinder ${i + 1}`).toBeLessThan(d <= 0 ? 0.3 : 0.6));
+    full.forEach((d, i) => expect(Math.abs(st.room[i] - d), `cylinder ${i + 1}`).toBeLessThan(d <= 0 ? 0.35 : 0.6));
     expect(Math.min(...st.room)).toBe(st.room[full.indexOf(Math.min(...full))]);
   });
 

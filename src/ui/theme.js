@@ -111,7 +111,8 @@ export const utilisationColor = (v) => T[utilisationTone(v)];
  * ColorScaler.java and Settings.java); TunerStudio's cells run blue - green - yellow -
  * red (MSExtra forum, "Cell-value colors when increasing/decreasing Ign advance"). This
  * ramp is that sweep's green-to-red part, which is what a tuner reads as a table's heat.
- * Each step is dark enough that the cell's text (--ink) keeps 4.5:1 or better on it.
+ * Each step is dark enough that the cell's text (--ink) keeps 4.5:1 or better on it, and each
+ * is lighter than the one below it, so the order reads without telling red from green.
  *
  * @param {number} value cell value
  * @param {number} min low end of the scale
@@ -121,7 +122,7 @@ export const utilisationColor = (v) => T[utilisationTone(v)];
 function heat(value, min, max) {
   const t = max > min ? clamp((value - min) / (max - min), 0, 1) : 0.5;
   // [t, hue, saturation %, lightness %]: green, yellow-green, yellow, orange, red.
-  const stops = [[0, 130, 50, 26], [0.33, 85, 55, 26], [0.5, 55, 65, 25], [0.75, 28, 70, 32], [1, 0, 68, 38]];
+  const stops = [[0, 140, 62, 22], [0.33, 88, 62, 25], [0.5, 47, 82, 27], [0.75, 24, 74, 34], [1, 0, 64, 42]];
   let i = 1;
   while (i < stops.length - 1 && t > stops[i][0]) i += 1;
   const [t0, h0, s0, l0] = stops[i - 1];
@@ -145,7 +146,8 @@ function heat(value, min, max) {
  */
 function deltaHeat(delta, fullScale = 12) {
   const mag = clamp(Math.abs(delta) / fullScale, 0, 1);
-  return `hsl(${delta > 0 ? 8 : 200}, 60%, ${14 + mag * 22}%)`;
+  // Greyer as it nears nothing: a cell 0.1 out was as red as one 3 out.
+  return `hsl(${delta > 0 ? 8 : 205}, ${(14 + 56 * Math.sqrt(mag)).toFixed(0)}%, ${(17 + mag * 23).toFixed(1)}%)`;
 }
 
 // The hues of T.violet and T.cyan, so the overlay reads as the app's secondary data
@@ -190,4 +192,7 @@ function amountTint(v, full, kind) {
   return `hsl(${AMOUNT_HUE[kind]}, ${(18 + 42 * mag).toFixed(0)}%, ${(15 + mag * 20).toFixed(0)}%)`;
 }
 
-export { T, accAlpha, amountTint, deltaHeat, diffTint, heat, shadowAlpha };
+/** A cell the log reached with nothing wrong in it: a plain grey, so it reads as neither rich nor lean. */
+const LOGGED_CLEAN = 'hsl(215, 9%, 29%)';
+
+export { LOGGED_CLEAN, T, accAlpha, amountTint, deltaHeat, diffTint, heat, shadowAlpha };

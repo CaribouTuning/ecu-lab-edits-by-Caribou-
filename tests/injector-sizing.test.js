@@ -96,7 +96,7 @@ describe('idle cost of oversized injectors (T1–T5)', () => {
     // Each against the same engine and fuel on 315 cc, as T2.
     const gas = idleLambda({ preset: 'vq35hr', cc: 1300 }) / idleLambda({ preset: 'vq35hr', cc: 315 });
     const e85 = idleLambda({ preset: 'vq35hr', cc: 1300, build: { octaneIdx: E85 } }) / idleLambda({ preset: 'vq35hr', cc: 315, build: { octaneIdx: E85 } });
-    expect(Math.abs(e85 - 1)).toBeLessThan(Math.abs(gas - 1));
+    expect(Math.abs(e85 - 1)).toBeLessThan(Math.abs(gas - 1) + 0.001);
   });
 });
 

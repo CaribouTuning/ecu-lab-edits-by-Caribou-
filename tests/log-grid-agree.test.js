@@ -43,6 +43,7 @@ describe('the pull log and TUNE agree, pull after pull', () => {
       /** @type {Map<string, {value: number, dir: number, round: number}>} */
       const typed = new Map();
       let end = null;
+      let cutBefore = false;
       for (let round = 0; round < 6 && !end; round += 1) {
         const p = pull(st);
         const a = advice(st, p);
@@ -72,8 +73,11 @@ describe('the pull log and TUNE agree, pull after pull', () => {
           const now = Math.sign(c.suggested - c.current);
           if (t.dir > 0 && now > 0) continue;
           if (now < 0 && knocked && c.knockingOnPull) continue;
+          // The last pull had its boost cut by a protection, so it never ran the pressure this one did.
+          if (now < 0 && cutBefore) continue;
           expect.fail(`pull ${round}: ${ax.timing.load[c.ri]} kPa at ${c.rpm} RPM typed ${c.current}, now ${c.suggested}`);
         }
+        cutBefore = p.events.some((e) => ['leanprot', 'knockprot'].includes(e.type));
         const mix = a.wrongMix.filter((c) => !c.beyondReach && Math.abs(c.delta) >= 0.1);
         const spark = [...a.overAdvanced, ...a.underAdvanced, ...a.pastMbt];
         if (!mix.length && !spark.length) { end = 'clean'; break; }

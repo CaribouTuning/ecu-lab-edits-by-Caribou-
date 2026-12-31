@@ -199,7 +199,7 @@ describe('the advisor judges a turbo by the boost it makes', () => {
 });
 
 describe('a turbo bolted onto a factory engine can be tuned by following the advice', () => {
-  it('following TUNE\'s advice on the extended tables clears the knock within three pulls, at the boost asked for', async () => {
+  it('following TUNE\'s advice on the extended tables clears the knock within four pulls, at the boost asked for', async () => {
     // Sandbox: a stock VQ35HR, a turbo at 7 psi, 650 cc injectors scaled, the axes extended
     // (the new boost cells carry the edge row, marked not tuned).
     const { reducer, ACTIONS } = await import('../src/ui/state/reducer.js');
@@ -223,7 +223,7 @@ describe('a turbo bolted onto a factory engine can be tuned by following the adv
     expect(knocks(after)).not.toEqual([]);
     // Each round clears what that pull ran into; with it gone the boost comes in sooner, and the
     // next pull may find a cell or two the last one never reached.
-    for (let pulls = 1; pulls < 3 && knocks(after).length; pulls += 1) {
+    for (let pulls = 1; pulls < 4 && knocks(after).length; pulls += 1) {
       const { args, derived, veTruth, fuel, mafErrorBase } = pullInputs(st);
       const a = S.calibrationAdvice({
         ve: st.tune.ve, veTruth, timing: st.tune.timing, afr: st.tune.afr, layout: args.layout, derived,

@@ -74,7 +74,7 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
   const row = rows.length ? rows[at == null ? (follow ? rows.length - 1 : 0) : nearestRow(rows, x, at)] : null;
   // Following the newest row, the slider holds still: read out, it would change 20 times a second.
   const newest = follow && at == null;
-  const plot = width > 0 && width < 560 ? 42 : 54;
+  const plot = width > 0 && width < 560 ? 50 : 72;
 
   const moveCursor = (/** @type {number} */ to) => {
     if (!rows.length) return;

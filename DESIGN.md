@@ -169,7 +169,7 @@ colours out of components, keep the accent from being a status colour, and keep
 
 ## Components
 
-- **Keys** (`Seg`): capsule segmented controls, the chosen one a glass thumb. The state is
+- **Keys** (`Seg`): capsule segmented controls, the chosen one a glass thumb, in every variant. The state is
   `aria-pressed`, so the style and the meaning are one attribute. The dyno's console keys (`Consoles.module.css .key`) are
   physical and keep their own look.
 - **Sidebar rows**: an inset group, each row a coloured tile with a white glyph and the
@@ -180,10 +180,21 @@ colours out of components, keep the accent from being a status colour, and keep
   as tuning software shades a table (RomRaider's editor blends its hue from a blue minimum
   to a red maximum, through green and yellow; `heat` in theme.js has the sources). The
   selection is drawn as an outline over them, so a selected cell keeps its value's colour.
+  Each step of the heat ramp is lighter than the one below, so its order reads without telling
+  red from green. A log laid over a table has its own scale under it; a cell the log reached with
+  nothing wrong is plain grey, and one it never reached keeps no colour and no second figure.
   Each cell is its own tile in a dark tray, the axes in strips. Once any cell holds a
   fraction every cell shows its tenth, so a column reads 94.0 over 97.5.
-- **Charts**: one-pixel grid, mono ticks, power in `--ink`, torque in `--cyan`, and a
-  previous run dashed at half opacity.
+- **Charts**: one-pixel grid, round ticks whose decimals match their step, power in `--acc`,
+  torque in `--data2`, and a previous run dashed at half opacity. An event is a solid bar along
+  the top of the plot over a faint tint, never a filled block: the curve is what is read. The
+  bars are named under the chart, so a colour is never the only key. The two peaks are marked.
+- **Gauges** (`BenchScreens`): name and figure on one line, a bar, then its scale with the end
+  and middle figures. The parts to stay out of are ruled in amber or red on the scale, and a
+  reading in one says so in a word beside its name ("cold", "lean", "hot").
+- **Pick lists**: an inset group, the chosen row a lighter key with a tick.
+- **Touch**: a control may be drawn small, but on a coarse pointer it takes a tap at least 44 px
+  tall (an `::after` layer), and hover styles apply only where there is hover.
 - **The advisor**: a technical panel named in its strip. The verdict carries a tile in its
   tone (a tick, or ! for a warning), not a stripe; a cell's figures are a stat table. Arithmetic sits behind a disclosure ("How the correction is worked out").
 - **Machine consoles** (dyno, engine stand): physical controls drawn as such. They have

@@ -20,7 +20,8 @@ describe('lean on boost is never a good tune', () => {
       const st = preset(id); const stock = pull(st);
       expect(stock.points.some((p) => p.leanBoostBy > 0)).toBe(false);
       expect(advice(st, stock).wrongMix).toEqual([]);
-      const lean = at147(st); const p = pull(lean);
+      // With the lean protection off, as many a cheap tune is left: with it on, the boost is cut first.
+      const at = at147(st); const lean = { ...at, tune: { ...at.tune, ecu: S.setCal(at.tune.ecu, 'protect.leanEnabled', false) } }; const p = pull(lean);
       expect(p.events.some((e) => e.type === 'lean')).toBe(true);
       expect(S.computeTuningScore(p).score).toBeLessThan(75);
       expect(advice(lean, p).wrongMix.length).toBeGreaterThan(10);

@@ -97,7 +97,7 @@
   .appName:has(+ .menu) { display: none; }
 }
 /* A finger needs more than a pointer does. */
-@media (pointer: coarse) { .menuItem { min-height: 34px; } }
+@media (pointer: coarse) { .menuItem { min-height: 40px; } .menuItem::after { content: ''; position: absolute; inset: -2px 0; } }
 
 /*
  * A phone on its side: 390 px of height cannot hold a screen and a console docked under it

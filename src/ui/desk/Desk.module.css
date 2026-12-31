@@ -55,7 +55,7 @@
   border: 0; background: transparent; color: var(--ink); cursor: pointer; font-family: var(--sans);
 }
 .spotRow .spot {
-  position: static; transform: none; align-items: flex-start; gap: 2px; width: 100%; min-height: 56px;
+  position: static; transform: none; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; min-height: 56px;
   padding: 12px 16px; border-bottom: 1px solid var(--glass-edge); text-align: left;
   background: color-mix(in srgb, var(--mac-window) 82%, transparent);
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
@@ -536,6 +536,10 @@
 }
 /* On a touch screen, more to hit than is drawn: the buttons stay slim, their edges do not. */
 @media (pointer: coarse) {
+  .phoneBack { position: relative; }
+  .phoneBack::after { content: ''; position: absolute; inset: -5px 0; }
+  .back { position: relative; }
+  .back::after { content: ''; position: absolute; inset: -5px 0; }
   .nextGo { position: relative; }
   .nextGo::after { content: ''; position: absolute; inset: -8px -4px; }
 }
@@ -603,4 +607,14 @@
 @media (max-height: 500px) {
   .desk:has([data-first-run]) .spotBar { left: max(12px, env(safe-area-inset-left)); right: 294px; width: auto; transform: none; }
   .desk:has([data-first-run]) .spotRow { left: max(12px, env(safe-area-inset-left)); right: 294px; width: auto; transform: none; margin: 0; }
+}
+@media (max-width: 560px) {
+  /* The home screen's badge stands between the apps and the dock: it sat in the second row. */
+  .homeScreen .wallBadge { transform: translate(590px, 430px) scale(0.45); }
+  /* The next step: its tag under its tile, so the words get the width and take fewer lines. */
+  .next { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; padding-top: 6px; padding-bottom: 6px; }
+  .nextTile { justify-self: center; }
+  .nextTag { grid-column: 1; grid-row: 2; justify-self: center; font-size: 11px; color: var(--ink2); }
+  .nextText { grid-column: 2; grid-row: 1 / span 2; }
+  .nextGo { grid-column: 3; grid-row: 1 / span 2; }
 }

@@ -31,7 +31,11 @@
 
 .item:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-.item:hover { color: var(--mac-label); }
+.item { transition: background-color 0.12s ease, color 0.12s ease; }
+/* A finger leaves :hover behind on the last key it tapped, which then read as chosen. */
+@media (hover: hover) { .item:hover { color: var(--mac-label); } }
+@media (prefers-reduced-motion: reduce) { .item { transition: none; } }
+.item:active { background: var(--glass-chip); }
 .item[aria-pressed='true'] {
   background: var(--mac-selected);
   color: var(--mac-sel-ink);
@@ -58,26 +62,29 @@
 }
 
 /* --- rule, opt-in --- */
-/* No well, no raised chip: equal-width options over a hairline, the chosen one underscored.
+/* Equal options across the width it has, in the same well with the same raised key: an underlined
+   row beside capsules read as two programs. Its corners are a panel's, as a label may wrap.
    Declared last so it wins over .seg, .item and .equal at equal specificity. */
 
-.rule { display: flex; flex-wrap: nowrap; width: 100%; padding: 0; background: transparent; border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line-hi); }
+.rule { display: flex; flex-wrap: nowrap; box-sizing: border-box; width: 100%; border-radius: 11px; }
 .rule .item {
-  flex: 1 1 0; min-width: 0; justify-content: center; padding: 9px 4px 8px; margin-bottom: -1px;
-  border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink2);
+  flex: 1 1 0; min-width: 0; justify-content: center; min-height: 32px; padding: 5px 4px;
+  border-radius: 9px; background: transparent; color: var(--ink2);
   font-size: 12.5px; font-weight: 500; white-space: normal; text-align: center; line-height: 1.25;
 }
-.rule .item:hover { color: var(--ink); }
-.rule .item[aria-pressed='true'] { background: transparent; box-shadow: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--acc); }
+.rule .item[aria-pressed='true'] { background: var(--mac-selected); color: var(--mac-sel-ink); font-weight: 600; }
 .rule .item:focus-visible { outline-offset: -2px; }
 
-/* --- tabs, opt-in: the rule at the options' own width, several to a row --- */
-.tabs { display: inline-flex; flex-wrap: nowrap; width: auto; padding: 0; background: transparent; border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line-hi); }
+/* --- tabs, opt-in: the same well at the options' own width, on one line --- */
+.tabs { display: inline-flex; flex-wrap: nowrap; width: auto; }
 .tabs .item {
-  padding: 8px 10px 7px; margin-bottom: -1px; border-radius: 0; border-bottom: 2px solid transparent;
-  background: transparent; color: var(--ink2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  min-height: 28px; padding: 3px 12px; background: transparent; color: var(--ink2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
-.tabs .item:hover { color: var(--ink); }
-.tabs .item[aria-pressed='true'] { background: transparent; box-shadow: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--acc); }
+.tabs .item[aria-pressed='true'] { background: var(--mac-selected); color: var(--mac-sel-ink); font-weight: 600; }
 .tabs .item:focus-visible { outline-offset: -2px; }
-@media (pointer: coarse) { .tabs .item, .rule .item { min-height: 40px; } }
+/* A finger: taller keys, and a tap area that reaches 44 px past the drawn edge. */
+@media (pointer: coarse) {
+  .item { position: relative; min-height: 34px; }
+  .item::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  .tabs .item, .rule .item { min-height: 40px; }
+}

@@ -1,30 +1,51 @@
 /* The bench computers' own screens (BenchScreens.jsx). */
 
-.bars { display: flex; flex-direction: column; gap: 10px; }
+.bars { display: flex; flex-direction: column; gap: 14px; }
 .status { margin: 0 0 10px; font-size: var(--fs-sm); line-height: 1.45; color: var(--ink2); }
 .rpmHead { display: flex; align-items: baseline; gap: 8px; }
-.rpmNum { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 52px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; color: var(--ink); }
+.rpmNum { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 60px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; color: var(--ink); }
 .rpmNum[data-cut='true'] { color: var(--danger); }
-.rpmUnit { font-size: var(--fs-sm); font-weight: 600; color: var(--ink2); }
+.rpmUnit { font-size: var(--fs-md); font-weight: 600; color: var(--ink2); }
+.redline { margin-left: auto; font-size: var(--fs-sm); font-weight: 600; color: var(--danger-ink); }
 
 /* The digital bar: unlit segments are there, dark, the way an LED bar's are; lit, green, then
    amber near the redline and red past it, as a dash's shift lights run. */
-.segments { display: grid; grid-template-columns: repeat(40, 1fr); gap: 2px; height: 22px; }
-.seg { border-radius: 1px; background: var(--panel3); }
+.segments { display: grid; grid-template-columns: repeat(40, 1fr); gap: 2px; height: 42px; }
+.seg { border-radius: 2px; background: var(--panel3); }
 .seg[data-on='true'][data-zone='acc'] { background: var(--ok); }
 .seg[data-on='true'][data-zone='warn'] { background: var(--warn); }
 .seg[data-on='true'][data-zone='danger'] { background: var(--danger); }
 .seg[data-zone='danger']:not([data-on]) { background: var(--danger-bg); }
-.scale { display: flex; justify-content: space-between; margin-top: -4px; font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--ink2); }
+/* A tick and a figure at each thousand, where it falls on the bar. */
+.scale { position: relative; height: 18px; margin-top: -6px; font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 500; color: var(--ink2); }
+.scale span { position: absolute; top: 5px; transform: translateX(-50%); }
+.scale span::before { content: ''; position: absolute; left: 50%; top: -5px; width: 1px; height: 5px; background: var(--ink3); }
+.scale span:first-child { transform: none; }
+.scale span:first-child::before { left: 0; }
+.scale span[data-end] { transform: translateX(-100%); }
+.scale span[data-end]::before { left: 100%; }
 
-.meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+/* Each channel an instrument of its own: its name and figure on one line, the bar, and under
+   it the scale with the parts to stay out of marked. */
+.meters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .meter { min-width: 0; }
-.meterHead { display: flex; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); }
-.meterHead b { font-family: var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); }
-.meterHead small { font-size: var(--fs-micro); font-weight: 600; color: var(--ink2); }
-.meter[data-big='true'] .meterHead { font-size: var(--fs-sm); }
-.track { height: 8px; margin-top: 3px; border-radius: 4px; background: var(--panel3); overflow: hidden; }
-.meter[data-big='true'] .track { height: 16px; border-radius: var(--r-xs); }
+.meters .meter { padding: 12px 14px 9px; border-radius: 10px; background: var(--panel2); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.meterHead { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink2); }
+.meterHead b { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 28px; line-height: 1.15; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.meterHead small { margin-left: 1px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink2); }
+/* The state in a word beside the name: colour is never the only sign. */
+.meterHead em { margin-left: 6px; font-style: normal; color: var(--ink-soft); }
+.meterHead em[data-tone='warn'] { color: var(--warn-ink); }
+.meterHead em[data-tone='danger'] { color: var(--danger-ink); }
+.meter[data-big='true'] .meterHead b { font-size: var(--fs-lg); }
+.track { height: 12px; margin-top: 8px; border-radius: 3px; background: var(--input); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.meter[data-big='true'] .track { height: 14px; }
+.meterScale { position: relative; display: flex; justify-content: space-between; padding-top: 6px; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--ink2); }
+.meterScale span { flex: 1; text-align: center; }
+.meterScale span:first-of-type { text-align: left; }
+.meterScale span:last-of-type { text-align: right; }
+.meterScale i { position: absolute; top: 2px; height: 2px; background: var(--warn); opacity: 0.75; }
+.meterScale i[data-tone='danger'] { background: var(--danger); opacity: 1; }
 .fill { height: 100%; background: var(--acc); }
 .track[data-centred] { position: relative; }
 .track[data-centred]::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--ink2); }
@@ -55,7 +76,16 @@
 .veAt { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 5; }
 
 @media (max-width: 560px), (max-height: 500px) {
-  .rpmNum { font-size: 38px; }
+  .bars { gap: 10px; }
+  .rpmNum { font-size: 44px; }
   .segments { height: 30px; gap: 2px; }
+  .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .meters .meter { padding: 7px 9px 5px; }
+  .meterHead b { font-size: 17px; }
+  .meterHead small { font-size: 11px; }
+  .meterHead em { margin-left: 4px; }
+  .track { height: 7px; margin-top: 4px; }
+  /* Past nine thousand the figures would touch: every other one, the ticks all there. */
+  .scale:has(span:nth-child(10)) span[data-odd] { color: transparent; }
   .physRow { grid-template-columns: 1fr; gap: 2px; }
 }

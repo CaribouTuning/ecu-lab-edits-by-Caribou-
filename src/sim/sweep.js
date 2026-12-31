@@ -766,7 +766,8 @@ export function simulateSweep({
     const peak = run.reduce((a, b) => (b.afr > a.afr ? b : a));
     const impact = Math.max(4, Math.round(10 * (0.3 + 0.7 * rangeFrac(run))));
     events.push({
-      type: 'lean', severity: 2, impact,
+      // Under boost a lean mixture is the thing that melts pistons, so it leads the log.
+      type: 'lean', severity: run.some((p) => p.boostPsi > 3) ? 3 : 2, impact,
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
       msg: `Lean mixture (up to ${peak.afr.toFixed(1)}:1) across ${rangeLabel(run)} under load`,
       cause: peak.fuelLimited

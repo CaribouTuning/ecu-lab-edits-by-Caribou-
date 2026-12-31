@@ -1773,6 +1773,8 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   if (boost.some((b, i) => b !== preset.induction.boost[i])) {
     return factoryCalibration({ ...preset, induction: { ...preset.induction, boost } }, layout, opts);
   }
+  ecu.protect.leanLambda = factoryLeanLimit(ecu.protect, afr, L.afr.load);
+  if (METERS_BY_MAF.has(preset.stockOfId ?? preset.id)) ecu.config.airModel = 'maf';
   return { ve, timing, afr, mafScalar, layout: L, ecu, boost };
 }
 
@@ -1862,6 +1864,40 @@ export function factoryTorqueLimit(preset, torque) {
     method: 'boost',
     limitByRpm: { ...torque.limitByRpm, z: torque.limitByRpm.x.map((r) => Math.round(Math.min(tqNm, watts / ((2 * Math.PI * r) / 60)))) },
   };
+}
+
+/**
+ * Factory engines whose computer fuels from its MAF and holds no VE table to tune: Nissan's VQ
+ * V6s (MotoIQ, Project 350Z, ECU tuning with UpRev: "runs off of a Mass Airflow Meter").
+ * Tuning one is its MAF curve, K, and the fuel and spark tables. The other engines keep the
+ * default until a source says how theirs works.
+ */
+const METERS_BY_MAF = new Set(['vq35de-revup', 'vq35de', 'vq35hr', 'vq37vhr']);
+
+/**
+ * An engine's calibration on an aftermarket ECU that works its air out from a VE table with a MAF
+ * trim, which a Nissan's own computer does not. The lessons and the career's customer cars run one,
+ * so there is a VE table to teach on.
+ * @template {{ecu?: any}} T
+ * @param {T} patch an `applyPreset` patch
+ * @returns {T}
+ */
+export const onStandaloneEcu = (patch) => (patch.ecu?.config?.airModel === 'maf'
+  ? { ...patch, ecu: { ...patch.ecu, config: { ...patch.ecu.config, airModel: 'blend' } } } : patch);
+
+/** A base map loads into the ECU the car has: how it works out its air is the ECU's, not the map's. */
+export const keepAirModel = (/** @type {any} */ ecu, /** @type {any} */ from) => (from?.config?.airModel ? { ...ecu, config: { ...ecu.config, airModel: from.config.airModel } } : ecu);
+
+/**
+ * The lean protection limit a factory calibration ships with: the default, or just past the
+ * leanest mixture the maker itself runs on boost (a stoichiometric direct-injected engine).
+ * @param {{leanLambda: number, leanMinKpa: number}} protect
+ * @param {number[][]} afr
+ * @param {number[]} load kPa
+ */
+export function factoryLeanLimit(protect, afr, load) {
+  const onBoost = load.flatMap((k, ri) => (k > protect.leanMinKpa ? afr[ri] : []));
+  return onBoost.length ? Number(Math.max(protect.leanLambda, Math.max(...onBoost) / 14.7 + 0.02).toFixed(2)) : protect.leanLambda;
 }
 
 /**

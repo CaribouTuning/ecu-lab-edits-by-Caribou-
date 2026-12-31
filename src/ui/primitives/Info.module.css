@@ -11,3 +11,8 @@
   padding: 8px 10px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line);
   font-size: var(--fs-sm); line-height: 1.5; color: var(--ink2);
 }
+/* Drawn 24 px; a finger gets 44. */
+@media (pointer: coarse) {
+  .button { position: relative; }
+  .button::after { content: ''; position: absolute; inset: -10px; }
+}

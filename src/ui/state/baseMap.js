@@ -9,6 +9,12 @@ import { INJECTOR_OPTS, airMeterHw, baseMapFor, defaultEcuCalibration, deriveEng
 import { layoutFor } from './layoutSwitch.js';
 import { ACTIONS } from './reducer.js';
 
+/** The engine management's defaults for these parts, with what the tables were written against: the cam schedule and the lean limit their own targets clear. */
+function baseEcu(build, m, derived, gate) {
+  const ecu = defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc });
+  return { ...ecu, vvt: m.ecu.vvt, protect: { ...ecu.protect, leanLambda: m.ecu.protect.leanLambda } };
+}
+
 /**
  * The LOAD_BASE_MAP for the engine as built: its tables, their breakpoints, the MAF scaling
  * for the intake fitted, and the engine management's own defaults for these parts with the
@@ -23,7 +29,7 @@ export function baseMapAction(build) {
   return forMeter({
     type: /** @type {'LOAD_BASE_MAP'} */ (ACTIONS.LOAD_BASE_MAP),
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
-    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc }), vvt: m.ecu.vvt },
+    ecu: baseEcu(build, m, derived, gate),
   }, build);
 }
 
@@ -133,6 +139,6 @@ export function ownEngineBaseMap(build, layoutChoice = null) {
   const gate = ecuHardwareOf(build).gate;
   return forMeter({
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
-    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc }), vvt: m.ecu.vvt },
+    ecu: baseEcu(build, m, derived, gate),
   }, build);
 }

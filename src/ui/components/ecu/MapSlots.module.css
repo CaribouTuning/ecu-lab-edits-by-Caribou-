@@ -28,7 +28,7 @@
   font-variant-numeric: tabular-nums;
 }
 .slot + .slot { border-radius: 0; }
-@media (pointer: coarse) { .slot { min-width: 34px; height: 32px; } }
+@media (pointer: coarse) { .slot { min-width: 42px; height: 34px; } .slot::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } .select { height: 36px; border-radius: 999px; padding: 0 12px; } }
 /* One capsule well, as the segmented controls are drawn. */
 .slot:nth-of-type(1) { border-radius: 999px 0 0 999px; padding-left: 4px; }
 .slot:last-child { border-radius: 0 999px 999px 0; padding-right: 4px; margin-right: 0; }

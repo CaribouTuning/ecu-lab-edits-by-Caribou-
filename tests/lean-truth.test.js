@@ -51,17 +51,19 @@ describe('what the log says about a lean mixture is what the engine does', () =>
   });
 
   it('a VE table bent to hide a wrong MAF scalar is found out, with both halves of the fix', () => {
-    const rig = buildRig({ preset: 'vq35de', build: { mafScalar: 1.1 } });
+    // On an ECU with a VE table: a stock Nissan's has none.
+    const VE_ECU = { 'config.airModel': 'blend' };
+    const rig = buildRig({ preset: 'vq35de', cal: VE_ECU, build: { mafScalar: 1.1 } });
     rig.tables.ve = times(rig.tables.ve, 0.9);
     const maf = rig.pull().events.find((e) => e.type === 'maf');
     expect(maf.msg).toMatch(/the VE table is covering/);
     expect(maf.msg).not.toMatch(/running rich/);
     expect(maf.fix).toMatch(/runs about \d+% lean\. Raise the VE table/);
     // Injectors the ECU was never told about are not the VE table's doing.
-    const inj = buildRig({ preset: 'vq35de', build: { mafScalar: 0.9, injIdx: 1 } }).pull().events.find((e) => e.type === 'maf');
+    const inj = buildRig({ preset: 'vq35de', cal: VE_ECU, build: { mafScalar: 0.9, injIdx: 1 } }).pull().events.find((e) => e.type === 'maf');
     expect(inj.msg).not.toMatch(/covering|running lean/);
     // The scalar alone leaves it lean, as the entry warns.
-    const half = buildRig({ preset: 'vq35de' });
+    const half = buildRig({ preset: 'vq35de', cal: VE_ECU });
     half.tables.ve = times(half.tables.ve, 0.9);
     expect(half.pull().events.some((e) => e.type === 'missedmix' && /leaner/.test(e.msg))).toBe(true);
   });

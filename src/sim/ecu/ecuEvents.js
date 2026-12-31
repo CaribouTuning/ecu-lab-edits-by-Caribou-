@@ -349,6 +349,9 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     // still shows more than the limit.)
     const busiest = run.reduce((a, b) => (busiestBank(b).duty > busiestBank(a).duty ? b : a));
     const { port } = busiestBank(busiest);
+    // Told the wrong injector size, the ECU over- or under-pulses all of them: the duty means
+    // nothing until that is put right, and bigger injectors would only move the error.
+    const wrongSize = !port && hw.injectorCc && hw.ecuInjectorCc && Math.abs(hw.injectorCc / hw.ecuInjectorCc - 1) > 0.03;
     events.push({
       type: 'dutyprot', severity: 2, impact: imp(8, run), ...span(run),
       msg: `${port ? 'Port kit duty' : 'Injector duty'} protection cut boost across ${label(run)}`,
@@ -357,6 +360,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         : `Duty passed ${cal.protect.dutyLimitPct}%. Beyond it the injectors cannot add fuel as boost adds air.`,
       fix: port
         ? 'On BUILD → FUEL SYSTEM, fit a larger port injection kit (then set its ECU scaling on TUNE → INJECTORS), or lower the port share where it runs out on TUNE → INJECTORS so the direct injectors carry more. Or lower the boost target on TUNE → BOOST.'
+        : wrongSize ? `Set the injector flow rate on TUNE → INJECTORS first: the ECU is set for ${hw.ecuInjectorCc} cc and ${hw.injectorCc} cc are fitted, so this duty is not what the engine needs. Then pull again before buying anything.`
         : `On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about ${hw.directPump ? '70–75' : '80–85'}% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.`,
     });
   });
