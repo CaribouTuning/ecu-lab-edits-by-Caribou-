@@ -56,10 +56,11 @@ function PairRows({ point: p }) {
         : p.learnDeg > 0 ? `the ECU asked for ${p.learnDeg.toFixed(1)}° less than your table: knock learn is ${Math.round(p.knockLearn)}% toward the low-octane table` : 'ran your commanded value',
       ok: !p.knock },
     { id: 'mixture', k: 'Mixture', asked: `${p.afrCommanded}:1`, got: `${p.afr}:1`,
-      note: p.fuelLimited ? 'injectors out of time, so the mixture leaned out on its own'
+      note: p.hpfpLimited && p.afr > p.afrCommanded * 1.03 ? 'the high-pressure pump ran out, so the mixture leaned out on its own'
+        : p.fuelLimited ? 'injectors out of time, so the mixture leaned out on its own'
         : p.richRisk ? 'far richer than commanded: check injector scaling'
           : `lambda ${p.lambda}, best power here is ${p.bestAfr}:1`,
-      ok: !p.fuelLimited && !p.richRisk && !p.leanRisk },
+      ok: !p.fuelLimited && !p.hpfpLimited && !p.richRisk && !p.leanRisk },
   ];
   return (
     <div className={styles.cardBody}>
@@ -263,6 +264,9 @@ export function DataScreen() {
               {shown.boostTarget > 0 && <StatTile label="Wastegate" value={shown.wgDuty} unit="%" />}
               {shown.pedal != null && <StatTile label="Pedal / throttle" value={`${Math.round(shown.pedal)} / ${Math.round(shown.throttle)}`} unit="%" tone={shown.pedalAsk - shown.throttle >= 3 ? 'warn' : 'neutral'} />}
               <StatTile label="Fuel ΔP" value={shown.railDp} unit="kPa" tone={shown.fuelStarved ? 'danger' : 'neutral'} />
+              {shown.hpRail != null && <StatTile label="High-pressure rail" value={`${shown.hpRail} / ${shown.hpTarget}`} unit="bar" tone={shown.hpfpLimited ? 'danger' : 'neutral'} />}
+              {shown.hpRail != null && <StatTile label="High-pressure pump" value={shown.hpfpPct} unit="%" tone={shown.hpfpLimited ? 'danger' : shown.hpfpPct > 90 ? 'warn' : 'neutral'} />}
+              {shown.injDeg != null && <StatTile label="Injectors open" value={shown.injDeg} unit="° crank" />}
               <StatTile label="Misfire" value={shown.misfire} unit="%" tone={shown.misfire > 5 ? 'danger' : 'neutral'} />
               {shown.blowerRpm != null && <StatTile label="Blower" value={shown.blowerRpm.toLocaleString('en-US')} unit="rpm" tone={shown.blowerOverspeed ? 'danger' : 'neutral'} />}
               {shown.blowerHp != null && <StatTile label="Blower drive" value={Math.round(U.power(shown.blowerHp))} unit={U.powerUnit} />}

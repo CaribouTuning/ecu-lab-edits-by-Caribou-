@@ -17,7 +17,7 @@ import { Fuel } from 'lucide-react';
 import React from 'react';
 
 import {
-  DEFAULT_ECU_HW, INJECTION_OPTS, INJECTOR_OPTS, LINEAR_SCALES, FUEL_CHOICES, FUEL_ORDER, PUMP_OPTS, REGULATOR_OPTS, injectorLabel, portKitOf, stockInjectorIdx,
+  DEFAULT_ECU_HW, HPFP_OPTS, INJECTION_OPTS, INJECTOR_OPTS, LINEAR_SCALES, FUEL_CHOICES, FUEL_ORDER, PUMP_OPTS, REGULATOR_OPTS, ecuHardwareOf, hpfpIdxOf, injectorLabel, portKitOf, stockInjectorIdx,
 } from '../../../sim/index.js';
 import { Toggle } from '../../primitives/Toggle.jsx';
 import { BuildSection } from '../../components/BuildSection.jsx';
@@ -47,6 +47,7 @@ export function FuelSystemScreen({ active, onToggle }) {
   // The port kit as the sim reads it: null on a port engine, and the defaults for a field
   // an older kit lacks.
   const kit = portKitOf(build);
+  const directPump = ecuHardwareOf(build).directPump;
   const flexTank = !!FUEL_CHOICES[octaneIdx].flex;
   const setFs = (patch) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'fuelSystem', value: { ...fuelSystem, ...patch } });
   const setSensors = (patch) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'sensorHw', value: { ...sensorHw, ...patch } });
@@ -91,6 +92,19 @@ export function FuelSystemScreen({ active, onToggle }) {
 
       <div className={styles.labelSpaced}>Fuel injectors</div>
       <PickList options={INJECTOR_OPTS.map((o, i) => ({ label: injectorLabel(i, stockInjectorIdx(build)), value: String(i) }))} value={String(injIdx)} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'injIdx', value: Number(v) })} columns={3} />
+
+      {directPump && (
+        <>
+          <div className={styles.labelSpaced}>High-pressure fuel pump</div>
+          <PickList options={HPFP_OPTS.map((o) => ({ label: o.label, value: o.id }))} value={HPFP_OPTS[hpfpIdxOf(fuelSystem)].id} onChange={(v) => setFs({ hpfp: v })} />
+          <Note>{`This one moves ${directPump.ccPerRev.toFixed(2)} cc of fuel per turn of the cam and holds the rail at ${U.metric ? `${directPump.railBar} bar` : `${Math.round(directPump.railBar * 14.504).toLocaleString('en-US')} psi`} at full load.${directPump.basis === 'estimate' ? ' No published size was found for this engine, so that is an estimate.' : ''}`}</Note>
+          <ExpandableInfo title="The pump that runs out first on a direct-injected engine">
+            The pump in the tank only brings fuel to the engine. A second pump, worked by lobes on a camshaft, raises it to the pressure that can spray into a cylinder. It moves <b className={styles.em}>a fixed amount of fuel each time the cam turns</b>, so it is asked for the most where each cylinder burns the most: at peak torque, in the midrange, not at the redline.
+            <br /><br />Past its limit the pressure in the rail falls. The engine computer sees it and holds the injectors open longer to make up for it, but a direct injector only has about 300° of the crank to spray in. When that is used up the mixture goes lean and the computer takes boost out. On E85 or a bigger turbo this is often the first wall.
+            <br /><br />A pump with a <b className={styles.em}>bigger plunger</b> moves more on the same cam. The other way round it is a port injection kit, which is fed by the pump in the tank. The dyno shows the rail against its target at every point.
+          </ExpandableInfo>
+        </>
+      )}
 
       {build.engineConfig?.injection === 'direct' && (
         <>

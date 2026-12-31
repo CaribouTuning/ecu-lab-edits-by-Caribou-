@@ -46,6 +46,7 @@ import { hasLobes, lobeCorrection, lobeTarget, onLobe } from './lobes.js';
 import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
 import { adderAt, deadTimeOf, injectorDeadTimeMs, injectorShortPulse } from './injectorData.js';
+import { RAIL_TRIP_SHARE } from './highPressurePump.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
 import { knockDetection, knockEar, knockThresholdAt } from './knockSensor.js';
 import { readAirMeter } from './mafSensor.js';
@@ -76,6 +77,8 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {boolean} [nissanK] a 350Z, G35 or 370Z's computer, with a K fuel multiplier
  * @property {{injectorCc: number, ecuInjectorCc: number}|null} [portKit] a port injection kit
  *   staged over direct injection, when one is fitted
+ * @property {import('./highPressurePump.js').DirectPump} [directPump] a direct-injected engine's
+ *   high-pressure pump
  * @property {object} mods
  * @property {boolean} turboOn
  * @property {number[]} boostCurve
@@ -462,6 +465,7 @@ export function resolveEcuPoint({
     ...(dyn.wallFuelG != null ? { wallFuelG: dyn.wallFuelG } : {}),
     inj,
     ...(portKit ? { portKit } : {}),
+    ...(hw.directPump ? { directPump: hw.directPump } : {}),
     knock,
     cam,
     chamberOffsetK: dist?.chamberK ?? 0,
@@ -601,6 +605,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, 
   // Whether the pump had run out when a lean or fuel-pressure protection tripped: once boost is
   // out it keeps up again, so the logged point does not show it.
   let pumpTripped = false;
+  // The same for a direct engine's high-pressure pump, with the rail as it was when it tripped.
+  /** @type {{bar: number, target: number, pct: number}|null} */
+  let hpTrip = null;
   // What the lean cut on the nitrous caught, read while it still sprayed: with the spray off the
   // injectors have room again and the log blamed the bottle for them.
   /** @type {{psi: number, maxed: boolean, starved: boolean}|null} */
@@ -687,9 +694,16 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, 
     if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.loadKpa > P.leanMinKpa && mod.cutFrac === 0) {
       protect.add('lean');
       if (resolved.sensed.rail.starved) pumpTripped = true;
+      if (pt.hpfpLimited) hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget, pct: pt.hpfpPct };
       if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       changed = applyAction(P.leanAction, mod, P.boostCutPsi, hw.turboOn) || changed;
+    } else if (P.fuelPressEnabled && pt.hpfpLimited && pt.hpRail < RAIL_TRIP_SHARE * pt.hpTarget && mod.cutFrac === 0) {
+      // The rail's own sensor says the high-pressure pump has lost it: boost comes out, or the
+      // throttle closes on an engine without any, before the mixture gives out.
+      protect.add('fuelpressure');
+      hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget, pct: pt.hpfpPct };
+      changed = applyAction(hw.turboOn ? 'boost-cut' : 'torque', mod, P.boostCutPsi, hw.turboOn) || changed;
     }
     if (P.egtEnabled && pt.egt > P.egtLimitC) {
       const want = Math.min(P.egtEnrichMaxPct, mod.extraFuelPct + ((pt.egt - P.egtLimitC) / 10) * P.egtEnrichPctPer10C);
@@ -765,6 +779,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, 
     ...(knockLearnActive(cal, hw, cond) ? { knockLearn: Number((cond.knockLearn * 100).toFixed(1)), learnDeg: Number(resolved.sensed.learnDeg.toFixed(1)) } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(pumpTripped ? { pumpTripped } : {}),
+    ...(hpTrip ? { hpTripBar: hpTrip.bar, hpTripTarget: hpTrip.target, hpTripPct: hpTrip.pct } : {}),
     ...(nitrousTrip ? { nitrousTrip } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),

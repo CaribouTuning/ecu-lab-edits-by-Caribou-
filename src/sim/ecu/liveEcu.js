@@ -16,6 +16,7 @@
  * ran, unchanged.
  */
 
+import { RAIL_TRIP_SHARE } from './highPressurePump.js';
 import { STOCK_EXHAUST_DIA_IN, turbineInUse, turbosOnline } from '../hardware.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
@@ -152,6 +153,10 @@ export const LOG_CHANNELS = [
   { id: 'portDuty', label: 'Port kit duty', unit: '%' },
   { id: 'deadTime', label: 'Dead time', unit: 'ms' },
   { id: 'railDp', label: 'Fuel ΔP', unit: 'kPa' },
+  // Only a direct-injected engine has the high-pressure pump and its rail.
+  { id: 'hpRail', label: 'High-pressure rail', unit: 'bar', direct: true },
+  { id: 'hpTarget', label: 'High-pressure rail target', unit: 'bar', direct: true },
+  { id: 'hpfpPct', label: 'High-pressure pump load', unit: '%', direct: true },
   { id: 'timing', label: 'Spark (used)', unit: '°' },
   { id: 'knockRetard', label: 'Knock retard', unit: '°' },
   { id: 'knockLearn', label: 'Knock learn (to low octane)', unit: '%' },
@@ -853,6 +858,11 @@ export function liveStepEcu(st, dt, input, cfg) {
     const rail = res.sensed.rail;
     e.railKpa = rail.railGaugeKpa;
     if (P.fuelPressEnabled && rail.deltaKpa < P.fuelMinDeltaKpa && s.running) { prot.push('fuel pressure'); e.limp = e.limp ?? 'Low fuel pressure'; }
+    // The high-pressure rail lost: boost comes out, or the throttle limp closes on an engine with none.
+    if (P.fuelPressEnabled && pt.hpfpLimited && pt.hpRail < RAIL_TRIP_SHARE * pt.hpTarget && s.running) {
+      prot.push('fuel pressure');
+      if (turboOn) e.boostCutPsi = Math.max(e.boostCutPsi, P.boostCutPsi); else e.limp = e.limp ?? 'Low fuel pressure';
+    }
     e.oilKpa = oilKpa;
     // On the sensor's word, not the pump's: with its signal gone the ECU cannot tell a dry sump
     // from a broken wire, so the protection stands down and the fault code says so.
@@ -875,6 +885,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       ...(air ? { airLoad: airLoadKpa, ecuLoad: pt.ecuLoad, blade: air.blade * 100 } : {}),
       map: pt.map, boost: s.boostPsi, boostTarget: e.boostTargetRamped, boostWanted: steps.length ? target + e.boostCutPsi : 0, wgDuty: duty, lambda: pt.lambdaExhaust ?? pt.lambda,
       lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, injOpenCmd: pt.injOpenCmd ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
+      ...(pt.hpRail != null ? { hpRail: pt.hpRail, hpTarget: pt.hpTarget, hpfpPct: pt.hpfpPct, hpfpOut: pt.hpfpLimited } : {}),
       timing: pt.timing, egt: pt.egt, misfire: pt.misfire, afterfire: pt.afterfire ?? 0, filmFactor: filmFactor * 100, bfs: pt.bfs,
       torque: crankNm, breakdown: res.breakdown, boostSteps: steps, closedLoopRegion: res.sensed.closedLoopRegion,
       ...(res.sensed.meter ? { meter: meterChannels(res.sensed.meter) } : {}),
@@ -1004,6 +1015,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // clamps it where a wideband's own range ends so the trace stays readable.
     lambda: log ? Number(Math.min(2, log.lambda).toFixed(3)) : 0, lambdaTarget: log ? Number(log.lambdaTarget.toFixed(3)) : 0,
     pw: log ? log.pw : 0, injOpen: log ? log.injOpen : 0, injOpenCmd: log ? log.injOpenCmd : 0, duty: log ? log.duty : 0, portPw: log ? log.portPw : 0, portDuty: log ? log.portDuty : 0, deadTime: log ? log.deadTime : 0, railDp: log ? log.railDp : 0,
+    ...(hw.directPump ? { hpRail: log?.hpRail ?? 0, hpTarget: log?.hpTarget ?? 0, hpfpPct: log?.hpfpPct ?? 0, ...(log?.hpfpOut ? { hpfpOut: true } : {}) } : {}),
     ...(learns ? { knockLearn: Number((e.knockLearn * 100).toFixed(1)), learnDeg: Number((e.learnDeg ?? 0).toFixed(1)) } : {}),
     timing: log ? log.timing : 0, egt: log ? log.egt : 0, misfire: log ? log.misfire : 0,
     // Share of the charge lighting in the exhaust (point.js): the pops, and their heat.

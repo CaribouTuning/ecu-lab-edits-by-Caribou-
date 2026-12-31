@@ -22,6 +22,7 @@ export * from './fuelBlend.js';
 export * from './fuelCauses.js';
 export * from './fuelFilm.js';
 export * from './injectorData.js';
+export * from './highPressurePump.js';
 export * from './knockLearn.js';
 export * from './knockSensor.js';
 export * from './loadAxis.js';
