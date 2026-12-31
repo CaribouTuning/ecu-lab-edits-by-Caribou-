@@ -873,7 +873,9 @@ export function liveStepEcu(st, dt, input, cfg) {
   // trims would answer it as a lean mixture.
   const o2LagS = E.O2_SENSOR_TAU_S + cal.sensors.widebandFilterS;
   const pipeClear = e.cutQuiet > o2.delayS + 3 * o2LagS;
-  const closedLoop = !!(s.running && pt && log?.closedLoopRegion && !dfco && Math.abs(e.aePct) < 1 && e.sinceStart > 2 && cutFrac === 0 && pipeClear);
+  // The overrun burble is fuel burnt on purpose where a sensor cannot judge it, so the trims
+  // stand down for it as they do for a cut.
+  const closedLoop = !!(s.running && pt && log?.closedLoopRegion && !dfco && !burble && Math.abs(e.aePct) < 1 && e.sinceStart > 2 && cutFrac === 0 && pipeClear);
   if (closedLoop) {
     const trim = stepShortTrim(e.stftI ?? s.stft, { errPct: (e.sLambda / Math.max(0.5, e.o2Target) - 1) * 100, dt, fuel: cal.fuel });
     e.stftI = trim.integral;
