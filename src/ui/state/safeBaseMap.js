@@ -112,7 +112,7 @@ function evenedSpark(st, p) {
   for (const q of p.points) {
     if ((q.nitrousLbMin ?? 0) > 0 || !Number.isFinite(q.threshold) || !Number.isFinite(q.timing)) continue;
     const slack = Math.min(q.threshold - SAFE_SPARK_GAP_DEG, Number.isFinite(q.mbtIdeal) ? q.mbtIdeal : Infinity) - q.timing;
-    pts.push({ slack, cells: weightsAround(axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })) });
+    pts.push({ slack, cells: weightsAround(axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs })) });
   }
   if (!pts.length) return null;
   const timing = st.tune.timing.map((r) => [...r]);
@@ -177,7 +177,7 @@ function saferTables(st, p) {
     if (!(realKnock(q) > KNOCK_SEEN_DEG || hidden)) continue;
     const take = Math.ceil(realKnock(q)) + SAFE_KNOCK_MARGIN_DEG;
     const want = (q.commandedTiming ?? q.timing) - take;
-    const loads = [loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })];
+    const loads = [loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs })];
     if (hidden && sparkAxes.loadUnit === 'kPa') loads.push(...sparkAxes.load.filter((l) => l > loadOfPoint(q) && l <= top + 1));
     for (const load of loads) {
       for (const [ri, ci] of cellsAround(sparkAxes, q.rpm, load)) {
@@ -212,10 +212,10 @@ function saferTables(st, p) {
     if (spraying(q)) continue;
     const hot = (q.protect ?? []).includes?.('egt');
     const stuck = realKnock(q) > KNOCK_SEEN_DEG
-      && cellsAround(sparkAxes, q.rpm, loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })).every(([ri, ci]) => timing[ri][ci] <= SPARK_MIN_DEG + 0.05);
+      && cellsAround(sparkAxes, q.rpm, loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs })).every(([ri, ci]) => timing[ri][ci] <= SPARK_MIN_DEG + 0.05);
     if (!hot && !stuck) continue;
     const floor = SAFE_RICHEST_LAMBDA * (q.ecuStoich ?? 14.7);
-    for (const [ri, ci] of cellsAround(afrAxes, q.rpm, loadFor(afrAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 }))) {
+    for (const [ri, ci] of cellsAround(afrAxes, q.rpm, loadFor(afrAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs }))) {
       const v = Number(Math.max(floor, richer[ri][ci] - SAFE_RICHEN_STEP_AFR).toFixed(1));
       if (v < richer[ri][ci]) { richer[ri][ci] = v; moved = true; }
     }

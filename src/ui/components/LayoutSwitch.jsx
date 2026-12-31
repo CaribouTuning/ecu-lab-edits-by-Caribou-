@@ -8,11 +8,11 @@
 
 import React from 'react';
 
-import { ECU_LAYOUTS, PRESET_ECU_LAYOUT, layoutById } from '../../sim/index.js';
+import { ECU_LAYOUTS, NISSAN_BFS_PRESETS, NISSAN_LAYOUT_ID, PRESET_ECU_LAYOUT, layoutById } from '../../sim/index.js';
 import { Button } from '../primitives/Button.jsx';
 import { Seg } from '../primitives/Seg.jsx';
 import { Info } from '../primitives/Info.jsx';
-import { engineOutgrowsTables, extendAxes, layoutSwitch } from '../state/layoutSwitch.js';
+import { engineOutgrowsTables, extendAxes, layoutSwitch, movedLoadAxis, rescaleAxis } from '../state/layoutSwitch.js';
 import { useBuild, useSession, useTune } from '../state/StoreProvider.jsx';
 
 /** @returns {React.ReactElement|null} */
@@ -26,7 +26,9 @@ export function LayoutSwitch() {
   // layout itself is not the player's to choose.
   const outgrown = engineOutgrowsTables({ build, tune });
   // A base map for a built engine is TuneStart's (components/TuneStart.jsx), above the pages.
-  const extend = outgrown ? (
+  // On Nissan's load axis: K, the injector scaling or the fuel has moved what the rows stand for.
+  const moved = movedLoadAxis({ build, tune });
+  const extend = outgrown || moved ? (
     <div data-testid="extend-axes" style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '4px 0 10px' }}>
       {outgrown && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -36,10 +38,19 @@ export function LayoutSwitch() {
           </span>
         </div>
       )}
+      {moved && (
+        <div data-testid="rescale-axis" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <Button size="sm" variant="primary" onClick={() => dispatch(/** @type {any} */ (rescaleAxis({ build, tune })))}>Rescale the load axis</Button>
+          <span style={{ fontSize: 12, color: 'var(--ink2)', lineHeight: 1.5 }}>
+            Base fuel schedule now reads {Math.round(Math.abs(moved - 1) * 100)}% {moved < 1 ? 'lower' : 'higher'} than these rows were written for, so every load reads the wrong cells. Once the injector scaling is right, rescaling multiplies the BFS rows by the same amount. No cell value changes.
+          </span>
+        </div>
+      )}
     </div>
   ) : null;
   if (session.mode === 'career') return extend;
   const own = build.presetId ? PRESET_ECU_LAYOUT[build.presetId] : null;
+  const nissan = NISSAN_BFS_PRESETS.includes(build.originPresetId ?? build.presetId ?? '');
   const active = layoutById(tune.layout);
   // The game's 8 × 6 first: where every engine that fits it starts, and quick to read and tune on
   // any screen. The finer grid sized to the engine, and the engine computer's own, beside it.
@@ -49,11 +60,13 @@ export function LayoutSwitch() {
     { id: 'engine', label: 'Sized, 16 × 16' },
     ...[...new Set([own, ECU_LAYOUTS[active.id] ? active.id : null].filter(Boolean))]
       .map((id) => ({ id, label: ECU_LAYOUTS[id].ecu.split(',')[0] })),
+    ...(nissan || active.id === NISSAN_LAYOUT_ID ? [{ id: NISSAN_LAYOUT_ID, label: 'Nissan BFS' }] : []),
   ];
   // One line: the axes' size and span, the whole story behind its info button.
   const why = active.id === 'engine'
     ? `The range this engine runs, at the depth of a typical standalone or factory computer. Like a real ECU's, they never move a value you have tuned: a build that reaches past them adds rows and columns (in SANDBOX as you build; in CAREER when you extend them), and past the edge the ECU reads the edge.`
     : active.id === 'game' ? 'The game\'s 8 × 6 grid: few enough cells to read at a glance and tune on a phone. "Sized" lays 16 × 16 breakpoints over the range this engine runs, for finer control between speeds and loads.'
+      : active.id === NISSAN_LAYOUT_ID ? /** @type {string} */ (active.note)
       : `The breakpoints of ${active.ecu}, read from its own calibrations. ${active.note ?? ''}`;
   return (
     <>
@@ -64,7 +77,7 @@ export function LayoutSwitch() {
       <Info label="About the table layout" text={why}>
         <span style={{ fontSize: 12, color: 'var(--ink2)', fontVariantNumeric: 'tabular-nums' }}>
           Table layout <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{options.find((o) => o.id === active.id)?.label ?? active.ecu}</b>
-          {' · '}{active.ve.rpm[0]}–{active.ve.rpm[active.ve.rpm.length - 1].toLocaleString('en-US')} rpm, {active.ve.load[active.ve.load.length - 1]}–{active.ve.load[0]} kPa
+          {' · '}{active.ve.rpm[0]}–{active.ve.rpm[active.ve.rpm.length - 1].toLocaleString('en-US')} rpm, {active.ve.load[active.ve.load.length - 1]}–{active.ve.load[0]} kPa{active.timing.loadUnit === 'ms' ? `, spark and mixture ${Number(active.timing.load[active.timing.load.length - 1].toFixed(2))}–${Number(active.timing.load[0].toFixed(2))} ms` : ''}
         </span>
         {options.length > 1 && (
           <Button size="sm" variant="quiet" aria-expanded={picking} onClick={() => setPicking(!picking)}>{picking ? 'Done' : 'Change'}</Button>

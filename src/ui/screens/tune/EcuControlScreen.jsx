@@ -60,6 +60,7 @@ export function EcuControlScreen({ section, title, icon, liveVars }) {
     ] : null,
     torque: running ? [
       ['Crank torque', String(row.torque), 'Nm'], ['Spark', row.timing.toFixed(1), '°'],
+      ['Pedal', String(row.pedal), '%'], ['Throttle', row.throttle.toFixed(0), '%'],
     ] : null,
     nitrous: running && build.nitrous ? [
       ['Nitrous', U.massFlow(row.nitrous).toFixed(2), U.massFlowUnit], row.bottle > 0 ? ['Bottle', U.metric ? U.boost(row.bottle).toFixed(0) : String(row.bottle), U.boostUnit] : ['Bottle', 'empty', ''],

@@ -22,6 +22,8 @@ import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from
 import { trappedAirGrams } from '../cycle.js';
 import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount, turbosOnline } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
+import { bfsAxisOf, bfsMsPerG, loadShift } from './loadAxis.js';
+import { pedalLoad } from './pedalRequest.js';
 import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
 import { busiestBank, evaluatePoint } from '../point.js';
@@ -69,7 +71,9 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {string} coil coil id
  * @property {number} plugGapMm
  * @property {number} injectorCc
- * @property {number} ecuInjectorCc
+ * @property {number} ecuInjectorCc the injector flow the ECU works with, its K applied (loadAxis.js)
+ * @property {string|null} [factoryPedalId] the factory engine whose own pedal table it left with
+ * @property {boolean} [nissanK] a 350Z, G35 or 370Z's computer, with a K fuel multiplier
  * @property {{injectorCc: number, ecuInjectorCc: number}|null} [portKit] a port injection kit
  *   staged over direct injection, when one is fitted
  * @property {object} mods
@@ -259,8 +263,12 @@ export function resolveEcuPoint({
   const mafNetFactor = meterBase * hw.mafScalar * (1 + mafTrim / 100);
   const ecuLoadKpa = alphaN ? clamp(sTps, 0, 100) / 100 * BARO_KPA
     : byAir ? airLoadKpa * (airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
-  // Load-indexed corrections follow the same axis as the tables.
-  const corrKpa = byAir ? ecuLoadKpa : sMap;
+  // Nissan's load: what K, the injector scaling and the fuel make a gram of air worth in pulse
+  // (loadAxis.js), and how far that has moved off what the tables were written for.
+  const bfsAxis = bfsAxisOf(tables.layout);
+  const msPerG = bfsMsPerG(hw.ecuInjectorCc, ecuFuel);
+  // Load-indexed corrections follow the same axis as the tables, and move with it.
+  const corrKpa = (byAir ? ecuLoadKpa : sMap) * (bfsAxis ? loadShift(tables.layout, msPerG) : 1);
   // The ECU's air on that engine is the meter's, as far off as its VE table is from what the
   // engine holds at this load on the lift it was set up for. In speed density there is no meter:
   // it multiplies the VE table by the manifold pressure, and lift that is not where the tables
@@ -282,9 +290,12 @@ export function resolveEcuPoint({
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
-  const timingBase = readEcuTable(tables, 'timing', rpm, { mapKpa: ecuLoadKpa, airmassG: ecuAirG });
+  // The meter's error is in it: base fuel schedule is worked out from the flow the ECU reads.
+  const metered = cal.config.airModel === 'sd' || alphaN ? 1 : mafNetFactor;
+  const bfsMs = bfsAxis ? (cal.config.airModel === 'maf' ? airG : ecuAirG) * metered * msPerG : undefined;
+  const timingBase = readEcuTable(tables, 'timing', rpm, { mapKpa: ecuLoadKpa, airmassG: ecuAirG, bfsMs });
   const afrLoad = alphaN || byAir ? { mapKpa: ecuLoadKpa, scale: 1 } : ambientNormalized(sMap, env.baroKpa);
-  const afrBase = readEcuTable(tables, 'afr', rpm, { mapKpa: afrLoad.mapKpa, airmassG: ecuAirG * afrLoad.scale });
+  const afrBase = readEcuTable(tables, 'afr', rpm, { mapKpa: afrLoad.mapKpa, airmassG: ecuAirG * afrLoad.scale, bfsMs: bfsMs == null ? undefined : bfsMs * afrLoad.scale });
 
   // ---- SPARK: base, then every correction in the order the ECU stacks them.
   const timingSteps = [{ label: 'Base table', value: timingBase }];
@@ -435,6 +446,7 @@ export function resolveEcuPoint({
     ...(alphaN || byAir ? { ecuLoadKpa, airSumKpa } : {}),
     ...(veLoadKpa !== sMap ? { veLoadKpa } : {}),
     ...(airLoadKpa != null ? { airLoadKpa } : {}),
+    ...(bfsMs != null ? { bfsMs } : {}),
     sensedIatK: sIatC + KELVIN_OFFSET,
     airModel,
     mafNetFactor,
@@ -569,7 +581,10 @@ export function evaluateEcu(args) {
  * @param {boolean} [input.traceCycle] keep the closed cycle's pressure trace, as `cycleTrace`
  * @returns {object} the datalog record, with ECU channels and the correction breakdown
  */
-export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle = false }) {
+export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, traceCycle = false }) {
+  // The pull's throttle is the driver's pedal; the pedal tables decide the blade (pedalRequest.js).
+  const drive = pedalLoad(cal, rpm, pedalKpa);
+  const { loadKpa } = drive;
   const throttleFrac = clamp(loadKpa / BARO_KPA, 0, 1);
   const throttlePct = throttleFrac * 100;
   const gear = cond.gear ?? DYNO_GEAR;
@@ -723,6 +738,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ...liftChannels(solved.air, cal, hw),
     ...meterChannels(resolved.sensed.meter),
     ...(meterTrip && !resolved.sensed.meter?.sat && first !== pt ? { mafTrip: meterTrip } : {}),
+    // What the driver asked and what the ECU let the blade do; `pedalAsk` is the pedal curve's answer.
+    pedal: Number(drive.pedal.toFixed(1)), pedalAsk: Number(drive.asked.toFixed(1)),
+    throttle: Number((drive.target * mod.loadScale).toFixed(1)),
     boostTarget: Number(solved.target.toFixed(1)),
     wgDuty: Number(solved.gate.duty.toFixed(1)),
     wgDutyBase: Number(solved.gate.dutyBase.toFixed(1)),
@@ -910,7 +928,8 @@ const sensedLambdaOf = (pt, cal, hw, cond) => readSensor({
  * @param {number} input.loadKpa the dyno's throttle, as sea-level kPa
  * @returns {object} the datalog record of `evaluatePoint`
  */
-export function ecuDemandPoint({ cal, hw, cond, tables, rpm, loadKpa }) {
+export function ecuDemandPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa }) {
+  const { loadKpa } = pedalLoad(cal, rpm, pedalKpa);
   const throttlePct = clamp(loadKpa / BARO_KPA, 0, 1) * 100;
   return settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear: cond.gear ?? DYNO_GEAR }, NO_INTERVENTION).pt;
 }

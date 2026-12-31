@@ -26,6 +26,7 @@ import { DEADTIME_DP_AXIS, DEADTIME_VOLT_AXIS, injectorDataFor, injectorDeadTime
 import { stockFilmTables } from './fuelFilm.js';
 import { stockLowOctaneDrop } from './knockLearn.js';
 import { factoryKnockThresholdV } from './knockSensor.js';
+import { neutralPedalRequest } from './pedalRequest.js';
 
 /** Calibration format version, for saved calibrations. */
 export const ECU_CAL_VERSION = 1;
@@ -164,6 +165,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       // Only read when a port kit is fitted (BUILD → FUEL SYSTEM, direct-injected engines).
       portShare: map2(rpmAx, mapAx, (_, m) => factoryPortSharePct(m)),
       portMinPwMs: E.PORT_MIN_OPEN_MS,
+      kFuelPct: 100,
     },
     ignition: {
       iatCorr: curve(IAT_AXIS, () => 0),
@@ -334,6 +336,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       limitByGear: curve(GEAR_AXIS, () => 2000),
       limitByRpm: curve(rpmAx, () => 2000),
       method: 'spark',
+      pedalRequest: neutralPedalRequest(rpmAx),
     },
   };
 }
@@ -445,6 +448,8 @@ export const ECU_META = [
     help: 'The rail pressure the ECU sizes every pulse for: held constant across the injectors with no compensation, or at atmospheric manifold pressure on a fixed rail. Set it to the base pressure on BUILD → FUEL SYSTEM. A rail pressure sensor measures the pressure instead.' },
   { path: 'injector.maxDutyPct', section: 'injectors', group: 'Fuel pressure', label: 'Maximum duty', kind: 'number', unit: '%', min: 50, max: 100, step: 1,
     help: 'The longest pulse the ECU will command as a share of the cycle. Past about 90% an injector never fully closes between events and stops metering.' },
+  { path: 'injector.kFuelPct', section: 'injectors', group: 'K fuel multiplier', label: 'K fuel multiplier', kind: 'number', unit: '%', min: 20, max: 300, step: 0.5, decimals: 1, needs: 'nissanK',
+    help: 'Nissan\'s K: the ECU multiplies its airflow reading by it, over engine speed, to get the base fuel schedule in ms. 100% is K for the injector flow set above. The tools show the real constant instead (26,806 stock on the VQ35HR and VQ37VHR). K scales all the fuel, and base fuel schedule is also the load a Nissan reads its spark and mixture tables by, so with the tables on the Nissan BFS layout a change of K moves every cell the ECU reads. To fix a rich or lean spot, correct the airflow instead.' },
   { path: 'injector.portShare', section: 'injectors', group: 'Port injection kit', label: 'Port share', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 100, step: 1, needs: 'portKit',
     help: 'How much of each cycle\'s fuel goes through the port injectors; the direct injectors carry the rest. The factory stages the port set in only on boost. Port fuel at idle means short port pulses, deep in the ballistic region, and port fuel cools the valve rather than the charge, so every percent here gives back some of direct injection\'s knock margin.' },
   { path: 'injector.portMinPwMs', section: 'injectors', group: 'Port injection kit', label: 'Port kit minimum pulse', kind: 'number', unit: 'ms', min: 0, max: 1, step: 0.05, decimals: 2, needs: 'portKit',
@@ -525,7 +530,7 @@ export const ECU_META = [
   { path: 'airflow.camVeCorr', section: 'airflow', group: 'VE', label: 'VE by intake cam angle', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'Intake cam °', min: -30, max: 30, step: 0.5, decimals: 1,
     help: 'Moving the intake cam changes how the cylinder fills, and the VE table does not know. This correction does: calibrated, speed-density fuelling stays right as the phaser moves.' },
   { path: 'airflow.pedalMap', section: 'airflow', group: 'Throttle', label: 'Pedal to throttle', kind: 'curve', unit: '%', xLabel: 'Pedal %', min: 0, max: 100, step: 1,
-    help: 'Electronic throttle: how far the blade opens for each pedal position. It changes how the car responds, not what it can make.' },
+    help: 'Electronic throttle: how far the blade opens for each pedal position. Its shape changes how the car responds. If it ends under 100%, full pedal is not full throttle, in LIVE and on a dyno pull. Pedal request on TORQUE can hold the blade lower at chosen engine speeds.' },
   { path: 'airflow.etbRatePctS', section: 'airflow', group: 'Throttle', label: 'Throttle slew rate', kind: 'number', unit: '%/s', min: 50, max: 2000, step: 50, pro: true,
     help: 'How fast the electronic throttle is allowed to move.' },
 
@@ -736,6 +741,8 @@ export const ECU_META = [
     help: 'How much target boost a protection set to "cut boost" takes away.' },
 
   // ---- TORQUE ----
+  { path: 'torque.pedalRequest', section: 'torque', group: 'Pedal request', label: 'Pedal request', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'Pedal %', min: 0, max: 100, step: 1,
+    help: 'Electronic throttle: how far the blade may open for each pedal position at each engine speed. A cell below its own row holds the throttle partly shut even with the pedal on the floor, in LIVE and on a dyno pull. A Nissan computer does this in steps (pedal, then an air flow request it calls QH0, then a torque request, then the blade); here the steps are one table, in the opening they end in. The log shows pedal and throttle side by side.' },
   { path: 'torque.limitByGear', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by gear', kind: 'curve', unit: 'Nm', xLabel: 'Gear', min: 50, max: 2000, step: 10,
     help: 'Most torque allowed in each gear — protecting a gearbox, or keeping first gear usable. The dyno runs in 4th.' },
   { path: 'torque.limitByRpm', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by RPM', kind: 'curve', unit: 'Nm', xLabel: 'RPM', min: 50, max: 2000, step: 10,

@@ -109,6 +109,7 @@ export const FIELD_TIPS = {
   'injector.refPressureKpa': 'The fuel pressure every pulse is sized for. Must match the base pressure on BUILD → FUEL SYSTEM.',
   'injector.minEffPwMs': 'The shortest squirt the ECU will ask for. Very short pulses deliver less than expected.',
   'injector.pressureComp': 'Corrects injector flow for fuel pressure. Set "Fixed rail" if BUILD has a returnless fuel system.',
+  'injector.kFuelPct': 'Scales every pulse, and on the Nissan BFS layout moves the load axis with it. 100% when the injector flow above is right.',
   'injector.portShare': "How much of each cycle's fuel the port injectors carry, by RPM and manifold pressure. The direct injectors carry the rest. Keep it at zero at idle and light load.",
   'injector.portMinPwMs': 'The shortest squirt the ECU will give the port injectors. A smaller share of fuel goes to the direct injectors instead.',
   'injector.maxDutyPct': 'The longest the injectors may stay open each cycle. Past about 90% there is no time left, and the mixture goes lean.',
@@ -138,7 +139,7 @@ export const FIELD_TIPS = {
   'airflow.mafCurve': 'What airflow each signal from the air meter means. Load the fitted meter\'s own curve first, then shape it from logs.',
   'airflow.mafTrim': 'Corrects the airflow sensor at specific airflows, after an intake change.',
   'airflow.camVeCorr': 'Corrects the AIRFLOW table as the cam phaser moves. Needs cam phasers.',
-  'airflow.pedalMap': 'How far the throttle opens for each pedal position. Changes feel, not power.',
+  'airflow.pedalMap': 'How far the throttle opens for each pedal position. Pedal request on TORQUE can hold it lower. Under 100% at full pedal costs power.',
   // BOOST
   'boost.mode': 'Closed loop steers boost onto the target. Open loop just follows the duty table.',
   'boost.throttleScale': 'How much of the boost target you get at each throttle position.',
@@ -222,6 +223,7 @@ export const FIELD_TIPS = {
   // TORQUE
   'torque.limitByGear': 'The most torque allowed in each gear, in newton-metres at the crank.',
   'torque.limitByRpm': 'The most torque allowed at each RPM. A factory turbo engine leaves with it set to its rating: raise it before more boost or timing can make power.',
+  'torque.pedalRequest': 'The throttle opening allowed for each pedal position, by engine speed. Below the row\'s own number, full pedal is not full throttle.',
   'torque.method': 'How torque is taken away when a limit is hit. Spark is fastest but heats the exhaust.',
   'arc.launchEnabled': 'Holds the engine at a set RPM on the start line while you hold the throttle down.',
   'arc.launchRpm': 'The RPM launch control holds.',

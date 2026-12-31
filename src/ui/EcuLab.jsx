@@ -16,7 +16,7 @@
 import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 
 import {
-  DEFAULT_ENV, EXHAUST_DIA_OPTS, acousticDrive, blowerSpeedRpm, clamp, computeEngineerScore, computePullScore, computeTuningScore, cellsNotRunBy, stockCalibrationFor, evoAtdcDeg, exhaustGeometry, withShutCylinders, exhaustPowerCost, layoutById, presetById, simulateSweep, failedPart, FAILURE_MODES, defaultEcuCalibration, applyVeCorrections, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  DEFAULT_ENV, NISSAN_LAYOUT_ID, EXHAUST_DIA_OPTS, acousticDrive, blowerSpeedRpm, clamp, computeEngineerScore, computePullScore, computeTuningScore, cellsNotRunBy, stockCalibrationFor, evoAtdcDeg, exhaustGeometry, withShutCylinders, exhaustPowerCost, layoutById, presetById, simulateSweep, failedPart, FAILURE_MODES, defaultEcuCalibration, applyVeCorrections, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -54,6 +54,7 @@ import { useRoute } from './useRoute.js';
 import { ACTIONS, benchOf } from './state/reducer.js';
 import { openSandboxSave } from './state/savedBench.js';
 import { buildName } from './state/baseMap.js';
+import { layoutFor } from './state/layoutSwitch.js';
 import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
 import { turboWithoutBoost } from './state/safeBaseMap.js';
 import { redoLabel, undoLabel } from './state/history.js';
@@ -388,7 +389,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // no stock calibration: its cells stay past the table for the player to tune.
     // All three on breakpoints sized to this engine as it stands (its redline, its boost),
     // with the cam-phaser schedule they were written for.
-    const stock = stockCalibrationFor(build);
+    // A Nissan on its own base-fuel-schedule rows stays on them (state/layoutSwitch.js).
+    const stock = stockCalibrationFor(build, layout?.id === NISSAN_LAYOUT_ID ? layoutFor(build, NISSAN_LAYOUT_ID, { ...tune, ecu: null }) : null);
     dispatch({
       type: ACTIONS.RESET_TO_STOCK, ve: stock.ve, timing: stock.timing, afr: stock.afr, mafScalar: stock.mafScalar,
       layout: stock.layout,

@@ -114,6 +114,7 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   sensor's: at altitude, manifold pressure over the day's outside air
  * @property {number} [airSumKpa] the pressure the ECU's air sum runs on, when it is not
  *   the MAP sensor (alpha-N: the barometric pressure)
+ * @property {number} [bfsMs] Nissan's base fuel schedule, as the ECU read its tables by it, ms
  * @property {number} [mafNetFactor] the MAF's total reading error after the ECU's own
  *   transfer-function correction, as a multiplier on true airflow
  * @property {number} [airLoadKpa] the cylinder's true load on the tables' axis, on an engine whose
@@ -461,8 +462,9 @@ export function evaluatePoint(input) {
     // Sprayed over commanded, for the live engine's port film (ecu/liveEcu.js).
     ...(E?.wallFuelG != null ? { sprayRatio: (base.deliveredG + (portBank?.deliveredG ?? 0)) / Math.max(1e-9, (E.cylinderFuelFactor ?? 1) * fuelMassG) } : {}),
     // Base fuel schedule: the pulse the ECU would need for lambda 1 on the air it
-    // believes, before targets, corrections and dead time. Nissan logs load as this.
-    bfs: Number(((airChargeBelievedG / ecuFuel.stoich) / ecuGramsPerMs).toFixed(2)),
+    // believes, before targets, corrections and dead time. Nissan logs load as this, and on its
+    // layout (ecu/loadAxis.js) it is the number the spark and mixture tables were read by.
+    bfs: Number((E.bfsMs ?? (airChargeBelievedG / ecuFuel.stoich) / ecuGramsPerMs).toFixed(2)),
     deadTime: Number(deadEcuMs.toFixed(3)),
     deadTimeActual: Number(deadActualMs.toFixed(3)),
     // The base bank's real opening, and whether it fell inside its ballistic region:
