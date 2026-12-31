@@ -20,17 +20,17 @@ import { useTuneLogs } from './useTuneLogs.js';
  * @returns {{overlay: import('./logOverlay.js').CellOverlay|null, bar: React.ReactElement, view: import('./logOverlay.js').LogView, minHits: number}}
  */
 export function useTableLog(kind, axes, ve = null) {
-  const logs = useTuneLogs();
   const { view: asked, minHits } = useOverlayChoice();
   const view = VIEWS[kind].some((v) => v.id === asked) ? asked : 'off';
+  const logs = useTuneLogs(view !== 'off');
   const samples = ve?.samples ?? logs.fuel.samples;
   const ratio = ve?.ratio ?? null;
-  const overlay = React.useMemo(() => overlayOf({
+  const overlay = React.useMemo(() => (view === 'off' ? null : overlayOf({
     view, axes, minHits, ratio, countKnock: kind === 'timing',
     // A fuel sample is placed by the pressure VE was read at; a table on air per cylinder has no place for it.
     fuel: axes.loadUnit === 'kPa' ? mixtureFrom(samples) : [],
     knock: [...knockFromPull(logs.points, axes.loadUnit), ...knockFromLive(logs.rows, axes.loadUnit)],
-  }), [view, axes, minHits, ratio, kind, samples, logs.points, logs.rows]);
+  })), [view, axes, minHits, ratio, kind, samples, logs.points, logs.rows]);
   const used = [
     leftOutText(logs.fuel.samples.length, logs.fuel.left),
     'Knock is read from every running sample.',

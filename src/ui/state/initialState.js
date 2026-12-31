@@ -161,7 +161,6 @@ import {
  * @property {{piston: number, bearing: number, valve: number}} health component wear, percent
  * @property {number} knockLearn how far a GM computer has learned toward its low-octane spark
  *   table, 0 to 1 (sim/ecu/knockLearn.js)
- * @property {object|null} histogram the fuel-trim histogram from the last pull
  * @property {object} live the running live-engine model's state
  * @property {number} throttleInput the driver's current throttle input, PERCENT
  *   (0..100), not a 0..1 fraction: the throttle pad writes 0 or 100 and `liveStep`
@@ -352,7 +351,6 @@ export function makeInitialState({ blank = false } = {}) {
       pullCount: 0,
       health: { piston: 100, bearing: 100, valve: 100 },
       knockLearn: 0,
-      histogram: null,
       live: makeLiveState(),
       throttleInput: 0,
       loadKpa: 100,

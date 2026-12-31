@@ -10,6 +10,7 @@ import { applyVeCorrections, correctionsWithin, predictedError } from '../../../
 import { Button } from '../../primitives/Button.jsx';
 import { Seg } from '../../primitives/Seg.jsx';
 import { countLabel, rectOf } from '../selection.js';
+import { loadAxisText, ThrottleLoadContext } from '../TuningGrid.jsx';
 
 import styles from './LogHist.module.css';
 
@@ -29,6 +30,7 @@ const SHOWN = 8;
  */
 export function SelectedCorrection({ ve, ratio, samples, axes, selection, onWrite }) {
   const [share, setShare] = React.useState(50);
+  const lx = loadAxisText(axes.loadUnit, React.useContext(ThrottleLoadContext));
   const rect = selection ? rectOf(selection, { rows: axes.load.length, cols: axes.rpm.length }) : null;
   const picked = rect ? correctionsWithin(ratio, rect) : ratio;
   const next = applyVeCorrections(ve, picked, share / 100);
@@ -53,7 +55,7 @@ export function SelectedCorrection({ ve, ratio, samples, axes, selection, onWrit
               <tbody>
                 {changes.slice(0, SHOWN).map((c) => (
                   <tr key={`${c.ri}:${c.ci}`}>
-                    <th scope="row">{axes.rpm[c.ci]} rpm, {axes.load[c.ri]} kPa</th>
+                    <th scope="row">{axes.rpm[c.ci]} rpm, {lx.text(axes.load[c.ri])} {lx.unit}</th>
                     <td>{sign(c.pct)}%</td><td>{c.from.toFixed(1)}</td><td>{c.to.toFixed(1)}</td>
                   </tr>
                 ))}

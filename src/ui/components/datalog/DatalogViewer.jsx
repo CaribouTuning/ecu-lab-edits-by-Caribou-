@@ -43,9 +43,10 @@ function heldView([a, b], [lo, hi], least) {
  * @param {number|null} [props.cursor] where the cursor is, when the screen shares it
  * @param {(x: number) => void} [props.onCursor]
  * @param {React.ReactNode} [props.tools] the log's own buttons, at the end of the toolbar
+ * @param {string} [props.empty] what to say while there is nothing to draw
  * @returns {React.ReactElement}
  */
-export function DatalogViewer({ log, reference = null, follow = false, cursor, onCursor, tools }) {
+export function DatalogViewer({ log, reference = null, follow = false, cursor, onCursor, tools, empty = 'Nothing logged yet.' }) {
   const U = useUnits();
   const { rows, x, events } = log;
   const lo = rows[0]?.[x] ?? 0;
@@ -56,18 +57,23 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
   const [ownCursor, setOwnCursor] = React.useState(/** @type {number|null} */ (null));
   const [marks, setMarks] = React.useState({ a: /** @type {number|null} */ (null), b: /** @type {number|null} */ (null) });
   const [width, setWidth] = React.useState(0);
+  const [picking, setPicking] = React.useState(!rows.length);
   const canvasRef = React.useRef(/** @type {HTMLCanvasElement|null} */ (null));
   const boxRef = React.useRef(/** @type {HTMLDivElement|null} */ (null));
 
   const byId = React.useMemo(() => new Map(log.channels.map((c) => [c.id, c])), [log.channels]);
   const chosen = LOG_PRESETS.find((p) => p.id === preset) ?? LOG_PRESETS[0];
-  const ids = (picked ?? presetChannels(chosen, log)).filter((id) => byId.has(id));
+  const presetIds = React.useMemo(() => presetChannels(chosen, log), [chosen, log]);
+  const ids = (picked ?? presetIds).filter((id) => byId.has(id));
+  const idKey = ids.join(' ');
   const lanes = ids.map((id) => { const c = /** @type {any} */ (byId.get(id)); return { ...c, ...shownAs(U, c.unit), colour: c.group }; });
 
   const least = rows.length > 1 ? Math.max(1e-6, ((hi - lo) / (rows.length - 1)) * 4) : 1;
   const view = chosenView ? heldView(chosenView, [lo, hi], least) : /** @type {[number, number]} */ (follow && hi - lo > FOLLOW_S ? [hi - FOLLOW_S, hi] : [lo, Math.max(hi, lo + least)]);
   const at = cursor ?? ownCursor;
   const row = rows.length ? rows[at == null ? (follow ? rows.length - 1 : 0) : nearestRow(rows, x, at)] : null;
+  // Following the newest row, the slider holds still: read out, it would change 20 times a second.
+  const newest = follow && at == null;
   const plot = width > 0 && width < 560 ? 42 : 54;
 
   const moveCursor = (/** @type {number} */ to) => {
@@ -103,6 +109,8 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
     return () => ro.disconnect();
   }, []);
 
+  // The store writes 20 times a second while the engine stand's clock runs, and every write
+  // renders whatever reads it: drawn again only when something in the picture has changed.
   React.useEffect(() => {
     const canvas = canvasRef.current;
     // No canvas where there is no browser drawing (a test's page): the table still reads it.
@@ -120,7 +128,9 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
       // Two recordings start at different times: they are laid start on start.
       reference: reference?.rows.length ? { rows: reference.rows, shift: x === 't' ? lo - reference.rows[0].t : 0 } : null,
     });
-  });
+    // `lanes` is `idKey` in the units on screen; `view` and `lo` are numbers off the rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, x, events, reference, idKey, U.system, view[0], view[1], row, marks, width, plot]);
 
   // ---- pointer: a mouse hovers the cursor and drags the view; one finger moves the cursor,
   // two pinch and drag. A finger moving up or down still scrolls the page.
@@ -200,8 +210,8 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
   const place = (/** @type {number} */ v) => (x === 'rpm' ? `${Math.round(v).toLocaleString('en-US')} rpm` : `${v.toFixed(2)} s`);
   const ranged = marks.a != null && marks.b != null && marks.a !== marks.b;
   const span = /** @type {[number, number]} */ (ranged ? [Math.min(marks.a, marks.b), Math.max(marks.a, marks.b)] : view);
-  // A log still being written is read at the pace of the eye, not of the log.
-  const stats = lanes.map((l) => windowStats(rows, x, l.id, span[0], span[1]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stats = React.useMemo(() => ids.map((id) => windowStats(rows, x, id, span[0], span[1])), [rows, x, idKey, span[0], span[1]]);
   const num = (l, v) => (Number.isFinite(v) ? l.to(v).toFixed(l.digits) : '–');
   const here = row ? events.filter((e) => row[x] >= e.from && row[x] <= e.to) : [];
 
@@ -219,20 +229,21 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
         <canvas
           ref={canvasRef} className={styles.canvas} style={{ height: stackHeight(lanes.length, plot) }} hidden={rows.length < 2}
           tabIndex={0} role="slider" aria-label={`${log.name} log, cursor`}
-          aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={row?.[x] ?? lo}
-          aria-valuetext={row ? `${place(row[x])}: ${lanes.map((l) => `${l.label} ${num(l, row[l.id])} ${l.unit}`).join(', ')}` : 'empty'}
+          aria-valuemin={newest ? 0 : lo} aria-valuemax={newest ? 1 : hi} aria-valuenow={newest ? 1 : row?.[x] ?? lo}
+          aria-valuetext={newest ? 'The newest row. Press an arrow key to stop on one.' : row ? `${place(row[x])}: ${lanes.map((l) => `${l.label} ${num(l, row[l.id])} ${l.unit}`).join(', ')}` : 'empty'}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onPointerLeave={onPointerLeave}
           onKeyDown={onKeyDown}
         />
       </div>
 
+      {rows.length < 2 && <p className={styles.note}>{empty}</p>}
       {rows.length > 1 && (
         <>
           <div className={styles.bar} role="group" aria-label="Move through the log">
             <span className={styles.keys}>
               <button type="button" className={styles.key} aria-label="Zoom out" onClick={() => zoom(1 / 0.6)}>−</button>
               <button type="button" className={styles.key} aria-label="Zoom in" onClick={() => zoom(0.6)}>+</button>
-              <button type="button" className={styles.key} onClick={() => setView(null)} disabled={!chosenView}>{follow ? 'Latest' : 'Whole log'}</button>
+              <button type="button" className={styles.key} onClick={() => { setView(null); if (follow) setOwnCursor(null); }} disabled={!chosenView && !(follow && ownCursor != null)}>{follow ? 'Latest' : 'Whole log'}</button>
             </span>
             <span className={styles.keys}>
               <button type="button" className={styles.key} aria-pressed={marks.a != null} aria-label="Set marker A at the cursor" onClick={() => setMark('a')}>A</button>
@@ -279,7 +290,7 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
         </>
       )}
 
-      <details className={styles.picker}>
+      <details className={styles.picker} open={picking} onToggle={(e) => setPicking(e.currentTarget.open)}>
         <summary>Channels ({ids.length} of {log.channels.length})</summary>
         {GROUP_NAMES.map(([g, name]) => {
           const inGroup = log.channels.filter((c) => c.group === g);

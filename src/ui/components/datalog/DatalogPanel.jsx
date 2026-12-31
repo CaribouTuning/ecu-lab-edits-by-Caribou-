@@ -24,9 +24,10 @@ const MAX_BYTES = 40e6;
  * @param {number|null} [props.cursor]
  * @param {(x: number) => void} [props.onCursor]
  * @param {React.ReactNode} [props.tools]
+ * @param {string} [props.empty] what to say before anything is logged
  * @returns {React.ReactElement}
  */
-export function DatalogPanel({ log, follow = false, cursor, onCursor, tools }) {
+export function DatalogPanel({ log, follow = false, cursor, onCursor, tools, empty }) {
   const [file, setFile] = React.useState(/** @type {{name: string, table: import('../../../sim/logCsv.js').CsvTable, map: Record<number, string>}|null} */ (null));
   const [error, setError] = React.useState('');
   const [mapping, setMapping] = React.useState(false);
@@ -42,7 +43,9 @@ export function DatalogPanel({ log, follow = false, cursor, onCursor, tools }) {
     if (!f) return;
     setError('');
     if (f.size > MAX_BYTES) { setError('That file is over 40 MB. Export a shorter part of the log.'); return; }
-    const read = parseLogCsv(await f.text());
+    let text = '';
+    try { text = await f.text(); } catch { setError('That file could not be opened.'); return; }
+    const read = parseLogCsv(text);
     if ('error' in read) { setError(read.error); return; }
     const map = guessColumns(read.table);
     setFile({ name: f.name, table: read.table, map });
@@ -68,7 +71,7 @@ export function DatalogPanel({ log, follow = false, cursor, onCursor, tools }) {
       {error && <p className={styles.error} role="alert">{error}</p>}
       {file && (
         <p className={styles.note}>
-          {file.name}: {file.table.rows.length.toLocaleString('en-US')} rows{file.table.thinned > 1 ? `, one in ${file.table.thinned} kept` : ''}. This log is not from the engine on the bench.
+          {file.name}: {file.table.rows.length.toLocaleString('en-US')} rows{file.table.thinned > 1 ? `, one in ${file.table.thinned} kept, so a spike one row long may be missing` : ''}. This log is not from the engine on the bench.
         </p>
       )}
       {file && opened && 'error' in opened && <p className={styles.error} role="alert">{opened.error}</p>}
@@ -98,7 +101,7 @@ export function DatalogPanel({ log, follow = false, cursor, onCursor, tools }) {
         </div>
       )}
       <DatalogViewer key={file ? 'file' : 'own'} log={shown} reference={reference} follow={follow && !file}
-        cursor={file ? undefined : cursor} onCursor={file ? undefined : onCursor} tools={buttons} />
+        cursor={file ? undefined : cursor} onCursor={file ? undefined : onCursor} tools={buttons} empty={empty} />
       {imported && <ImportedHistogram log={imported} axes={layoutById(tune.layout).ve} />}
     </>
   );

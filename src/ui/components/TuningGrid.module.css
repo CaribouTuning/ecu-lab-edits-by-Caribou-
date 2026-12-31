@@ -95,7 +95,7 @@
 .log { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 10px; font-weight: 700; line-height: 1; color: var(--ink); pointer-events: none; }
 .cell[data-logged] { padding-bottom: 10px; color: var(--ink-soft); font-weight: 500; }
 .cell[data-logged='none'] { color: var(--ink2); }
-.cell[data-logged='none'] .log { color: var(--ink3); }
+.cell[data-logged='none'] .log { color: var(--ink2); }
 .grid[data-dense] .cell[data-logged] { font-size: 10px; }
 .grid[data-dense] .log { font-size: 9.5px; bottom: 2px; }
 .grid[data-dense] .want { font-size: 10px; bottom: 2px; }

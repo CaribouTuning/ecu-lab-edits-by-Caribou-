@@ -8,9 +8,8 @@
 
 import { Cpu } from 'lucide-react';
 import React from 'react';
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-import { FAULTABLE_SENSORS, LOG_CHANNELS, ecuHardwareOf } from '../../../sim/index.js';
+import { FAULTABLE_SENSORS, ecuHardwareOf } from '../../../sim/index.js';
 import { CorrectionStack } from '../../components/ecu/CorrectionStack.jsx';
 import { FaultCodes } from '../../components/ecu/FaultCodes.jsx';
 import { MapSlots } from '../../components/ecu/MapSlots.jsx';
@@ -21,16 +20,10 @@ import { StatTile } from '../../primitives/StatTile.jsx';
 import { Toggle } from '../../primitives/Toggle.jsx';
 import { ACTIONS } from '../../state/reducer.js';
 import { useBuild, useSession, useTune } from '../../state/StoreProvider.jsx';
-import { T } from '../../theme.js';
 
+import { LiveDatalog } from './LiveDatalog.jsx';
 import styles from './LiveEcuPanel.module.css';
 import { useUnits } from '../../units.js';
-
-/** Series colours for the logger's small multiples: data hues, never status colours. */
-const SERIES = ['var(--acc)', 'var(--data2)', T.violet, 'var(--ink2)'];
-const DEFAULT_CHANNELS = ['rpm', 'lambda', 'timing', 'boost'];
-/** Seconds of log the charts show. */
-const WINDOW_S = 20;
 
 /** @returns {React.ReactElement|null} */
 export function LiveEcuPanel() {
@@ -42,42 +35,16 @@ export function LiveEcuPanel() {
   const blowerFitted = !build.turboOn && !!build.blowerId;
   const ecuHw = ecuHardwareOf(build);
   const vvelFitted = !!ecuHw.vvel;
-  const sequentialFitted = !!ecuHw.sequential;
   const deacFitted = !!ecuHw.deac;
-  const lobesFitted = !!ecuHw.lobes;
-  const portKitFitted = !!ecuHw.portKit;
   const learns = !!ecuHw.gmKnockLearn && !!tune.ecu?.ignition?.knockLearnEnabled;
   const live = /** @type {Record<string, any>} */ (session.live);
   const e = live.ecu;
-  const [channels, setChannels] = React.useState(DEFAULT_CHANNELS);
-  const [frozen, setFrozen] = React.useState(/** @type {object[]|null} */ (null));
   const setSession = (field, value) => dispatch({ type: ACTIONS.SET_SESSION_FIELD, field, value });
   const aux = session.liveAux ?? { ac: false, lights: false };
   const faults = session.faults ?? {};
   const env = session.env ?? { ambientC: 25, altitudeM: 0 };
 
-  const log = frozen ?? e?.log ?? [];
-  const tEnd = log.length ? log[log.length - 1].t : 0;
-  const shown = log.filter((r) => r.t >= tEnd - WINDOW_S);
   const row = e?.log?.[e.log.length - 1];
-
-  const toggleChannel = (id) => {
-    if (channels.includes(id)) setChannels(channels.filter((c) => c !== id));
-    else setChannels([...channels, id].slice(-4));
-  };
-  const exportCsv = () => {
-    const src = e?.log ?? [];
-    if (!src.length) return;
-    const cols = LOG_CHANNELS.map((c) => c.id).filter((id) => learns || id !== 'knockLearn');
-    const text = [cols.map((id) => {
-      const c = LOG_CHANNELS.find((x) => x.id === id);
-      return `${c.label} (${c.unit})`;
-    }).join(','), ...src.map((r) => cols.map((id) => r[id] ?? '').join(','))].join('\n');
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = 'ecu-lab-live-log.csv'; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
 
   return (
     <Panel style={{ background: 'var(--panel)', marginBottom: 10 }}>
@@ -125,33 +92,8 @@ export function LiveEcuPanel() {
         )}
       </div>
 
-      <div className={styles.sectionHead}>
-        <span>Data log</span>
-        <span className={styles.flex} />
-        <button type="button" className={styles.chip} aria-pressed={!!frozen} onClick={() => setFrozen(frozen ? null : [...(e?.log ?? [])])}>{frozen ? 'Resume' : 'Pause'}</button>
-        <button type="button" className={styles.chip} onClick={exportCsv} disabled={!e?.log?.length}>Export CSV</button>
-      </div>
-      <div className={styles.channels} role="group" aria-label="Logged channels shown">
-        {LOG_CHANNELS.filter((c) => c.id !== 't' && (learns || c.id !== 'knockLearn') && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (!c.sequential || sequentialFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
-          <button key={c.id} type="button" className={styles.channel} aria-pressed={channels.includes(c.id)} onClick={() => toggleChannel(c.id)}>{c.label}</button>
-        ))}
-      </div>
-      {shown.length > 2 ? channels.map((id, i) => {
-        const c = LOG_CHANNELS.find((x) => x.id === id);
-        return (
-          <div key={id} className={styles.chart}>
-            <div className={styles.chartLabel} style={{ color: SERIES[i] }}>{c.label} <span className={styles.chartUnit}>{c.unit}</span> <span className={styles.chartNow}>{shown[shown.length - 1][id]}</span></div>
-            <ResponsiveContainer width="100%" height={64}>
-              <LineChart data={shown} margin={{ top: 2, right: 6, bottom: 0, left: 0 }}>
-                <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} hide />
-                <YAxis stroke="var(--ink2)" fontSize={10} width={36} domain={['auto', 'auto']} />
-                <Tooltip contentStyle={{ background: 'var(--panel2)', border: `1px solid var(--line)`, fontSize: 11 }} labelFormatter={(t) => `${Number(t).toFixed(1)} s`} />
-                <Line dataKey={id} stroke={SERIES[i]} strokeWidth={1.5} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        );
-      }) : <p className={styles.muted}>The logger records every channel at 20 Hz while the engine runs — the last 60 seconds are kept.</p>}
+      <div className={styles.sectionHead}><span>Data log</span></div>
+      <LiveDatalog />
 
       {e?.breakdown && live.running && live.live && (
         <>

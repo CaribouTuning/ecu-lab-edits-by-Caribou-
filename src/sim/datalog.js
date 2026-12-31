@@ -158,9 +158,12 @@ const readRows = new WeakMap();
  * was asked for when that exhaust left the cylinder.
  * @param {any[]} rows
  * @param {string} [name]
- * @returns {Datalog}
+ * @param {(c: any) => boolean} [fits] whether the engine has what a listed channel measures
+ * @returns {Datalog} before the first row, every channel that would be logged
  */
-export function liveDatalog(rows, name = 'Engine stand') {
+export function liveDatalog(rows, name = 'Engine stand', fits = () => true) {
+  const listed = LOG_CHANNELS.filter(fits);
+  if (!rows.length) return { name, x: 't', rows, channels: listed.filter((c) => c.id !== 't').map((c) => ({ id: c.id, label: c.label, unit: c.unit, group: groupOf(c) })), events: [] };
   const out = rows.map((r, i) => {
     const before = readRows.get(r);
     if (before) return before;
@@ -171,7 +174,7 @@ export function liveDatalog(rows, name = 'Engine stand') {
     readRows.set(r, read);
     return read;
   });
-  return { name, x: 't', rows: out, channels: channelsIn(out, [...LOG_CHANNELS, ...cylinderChannelsOf(out.at(-1), LOG_CHANNELS), FUEL_ERROR], 't'), events: logEvents(out) };
+  return { name, x: 't', rows: out, channels: channelsIn(out, [...listed, ...cylinderChannelsOf(out.at(-1), LOG_CHANNELS), FUEL_ERROR], 't'), events: logEvents(out) };
 }
 
 /**
