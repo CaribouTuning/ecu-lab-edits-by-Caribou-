@@ -66,7 +66,7 @@ export function makeEcuLiveState() {
     knockRetard: 0, knockQuiet: 99, boostDuty: 0, boostI: 0, boostTargetRamped: 0,
     overboostT: 0, boostCutPsi: 0, fuelCutProt: false, limp: null,
     camIn: 0, camEx: 0, camInVel: 0, film: 0, filmEst: 0, filmCompPct: 0, transPrev: 1, knockCyl: null, knockApplied: 0, stftI: 0, o2Pipe: null, o2Gas: 1, o2Target: 1, targetNow: 1, aePct: 0, prevTps: 0, sinceStart: 0,
-    afterStartPct: 0, volts: 12.6, throttle: 0, extraFuelPct: 0, torqueRetard: 0,
+    afterStartPct: 0, volts: 12.6, throttle: 0, extraFuelPct: 0, torqueRetard: 0, torqueBoostCut: 0,
     leanT: 0, oilT: 0, sMap: BARO_KPA, sIat: 25, sLambda: 1, sTps: 0, sEct: 20,
     protect: [], faultsSeen: [], railKpa: 300, oilKpa: 0, log: [],
     dtc: makeDtcState(), afrTargetF: null, highDet: false, launchCut: false, egtK: INDUCTION_REF_EXHAUST_K,
@@ -573,7 +573,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     let steps = [];
     if (turboOn) {
       const bt = boostTarget({ cal: cal.boost, baseCurve: boostCurve, rpmAxis: boostCurve.length === CURVE_RPM.length ? CURVE_RPM : RPM, rpm: rpmC, throttlePct: e.sTps, gear: DYNO_GEAR, iatC: e.sIat });
-      target = Math.max(0, bt.target - e.boostCutPsi - (limp ? E.BOOST_CUT_ALL_PSI : 0));
+      target = Math.max(0, bt.target - e.boostCutPsi - (e.torqueBoostCut ?? 0) - (limp ? E.BOOST_CUT_ALL_PSI : 0));
       steps = bt.steps;
     }
     e.boostTargetRamped = Math.min(target, e.boostTargetRamped + cal.boost.rampPsiS * dt);
@@ -871,6 +871,16 @@ export function liveStepEcu(st, dt, input, cfg) {
       prot.push('torque');
       e.torqueRetard = Math.min(E.TORQUE_RETARD_MAX_DEG, e.torqueRetard + E.TORQUE_RETARD_RATE_DEG_S * dt);
     } else if (e.leanT === 0) e.torqueRetard = Math.max(0, e.torqueRetard - E.TORQUE_RETARD_RECOVER_DEG_S * dt);
+    // Spark answers first because it can act on the next cylinder; on an engine computer that
+    // manages torque with boost, the wastegate then takes over and the spark comes back. Held on
+    // spark alone, a stock B58 sat at 180 kPa and -5 degrees where its own dyno pull runs 145 and 15.
+    if (turboOn && cal.torque.method === 'boost') {
+      const cut = e.torqueBoostCut ?? 0;
+      const slack = 1 - crankNm / limitNm;
+      if (pedal < 3) e.torqueBoostCut = 0;
+      else if (slack < 0 || e.torqueRetard > 0) e.torqueBoostCut = Math.min(E.BOOST_CUT_STACK_MAX_PSI, cut + E.TORQUE_BOOST_CUT_PSI_S * dt);
+      else if (slack > E.TORQUE_BOOST_SLACK) e.torqueBoostCut = Math.max(0, cut - E.TORQUE_BOOST_RECOVER_PSI_S * dt);
+    }
     if (pedal < 3 && e.boostCutPsi > 0 && e.boostCutPsi < E.BOOST_CUT_ALL_PSI) e.boostCutPsi = 0;
     if (e.limp) prot.push('limp');
     if (soft > 0 || s.limiterCut) prot.push('limiter');

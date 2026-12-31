@@ -161,6 +161,11 @@ export const ECU_COEFF = Object.freeze({
   LEAN_RETARD_MAX_DEG: 20,
   TORQUE_RETARD_RATE_DEG_S: 30,
   TORQUE_RETARD_MAX_DEG: 30,
+  // LIVE's slow torque path: how fast the wastegate takes boost out while torque is over the limit or
+  // spark is holding it, how fast it gives it back, and the share under the limit it waits for. ESTIMATES.
+  TORQUE_BOOST_CUT_PSI_S: 4,
+  TORQUE_BOOST_RECOVER_PSI_S: 1,
+  TORQUE_BOOST_SLACK: 0.02,
   TORQUE_RETARD_RECOVER_DEG_S: 15,
   /** Component-protection enrichment added and removed, percent per second. */
   EGT_ENRICH_RATE_PCT_S: 10,
