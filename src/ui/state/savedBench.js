@@ -56,7 +56,9 @@ export function openSandboxSave(save) {
     tune.ecu = upgradeEcuCalibration(tune.ecu);
     // A spare map that cannot run is an empty slot.
     tune.maps = fresh.tune.maps.map((none, i) => (tablesFit(tune.maps?.[i]) ? tune.maps[i] : none));
-    const car = { build: { ...fresh.build, engineReady: true, ...save.build }, tune };
+    // A car saved before its air meter was modelled goes on reading air as it did.
+    const { maf: _maf, ...sensorHw } = fresh.build.sensorHw;
+    const car = { build: { ...fresh.build, sensorHw, engineReady: true, ...save.build }, tune };
     return benchOpens(car) ? car : null;
   } catch {
     return null;

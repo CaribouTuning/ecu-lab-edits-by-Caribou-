@@ -940,7 +940,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     veTable: log ? Number(log.veTable.toFixed(2)) : 0,
     // The MAF's error the ECU applied to that fuel, so a VE correction can leave it out.
     mafPct: log ? Number(log.mafPct.toFixed(2)) : 0,
-    ...(hw.airMeter ? log?.meter ?? { mafSig: hw.airMeter.fitted.table.x[0], mafRead: 0 } : {}),
+    ...(hw.airMeter ? { ...(log?.meter ?? { mafSig: hw.airMeter.fitted.table.x[0], mafRead: 0 }), mafScalar: hw.mafScalar } : {}),
   };
   // ---- DIAGNOSTICS. The wires are watched whenever the key is on; the rest needs a running engine.
   e.dtc = stepFaultCodes(e.dtc ?? makeDtcState(), {

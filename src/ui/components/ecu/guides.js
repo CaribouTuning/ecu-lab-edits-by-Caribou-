@@ -126,6 +126,7 @@ export const FIELD_TIPS = {
   // AIRFLOW
   'config.airModel': 'How the ECU works out air: from pressure and the AIRFLOW table, from the airflow sensor, both, or from throttle position alone (Alpha-N, for a converted carburettor engine or individual throttle bodies). Leave on the default unless the engine has no usable MAP signal.',
   'config.cylinderModel': 'Works out each cylinder on its own, so they can differ. Turn on to use per-cylinder trims.',
+  'airflow.mafCurve': 'What airflow each signal from the air meter means. Load the fitted meter\'s own curve first, then shape it from logs.',
   'airflow.mafTrim': 'Corrects the airflow sensor at specific airflows, after an intake change.',
   'airflow.camVeCorr': 'Corrects the AIRFLOW table as the cam phaser moves. Needs cam phasers.',
   'airflow.pedalMap': 'How far the throttle opens for each pedal position. Changes feel, not power.',

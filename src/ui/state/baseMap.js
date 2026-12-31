@@ -4,7 +4,7 @@
  * applied by a build change (CLAUDE.md: the game never fills tables for the player).
  */
 
-import { baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById } from '../../sim/index.js';
+import { airMeterHw, baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById, setCal } from '../../sim/index.js';
 
 import { layoutFor } from './layoutSwitch.js';
 import { ACTIONS } from './reducer.js';
@@ -20,11 +20,24 @@ export function baseMapAction(build) {
   const derived = deriveEngine(build.engineConfig);
   const m = baseMapFor(/** @type {any} */ (build));
   const gate = ecuHardwareOf(build).gate;
-  return {
+  return forMeter({
     type: /** @type {'LOAD_BASE_MAP'} */ (ACTIONS.LOAD_BASE_MAP),
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
     ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing }), vvt: m.ecu.vvt },
-  };
+  }, build);
+}
+
+/**
+ * A calibration told which air meter is fitted: its own curve where it is not the factory's, and
+ * the scalar at 1, since a meter in its own housing does not care what tube is around it.
+ * @template {{mafScalar?: number, ecu: any}} T
+ * @param {T} map @param {any} build
+ * @returns {T}
+ */
+function forMeter(map, build) {
+  const m = airMeterHw(build)?.fitted;
+  if (!m?.own) return map;
+  return { ...map, mafScalar: 1, ecu: setCal(map.ecu, 'airflow.mafCurve', { x: [...m.table.x], z: [...m.table.z] }) };
 }
 
 /** The engine's own figures each part decides, by part: what "changed from stock" compares. */
@@ -116,8 +129,8 @@ export function ownEngineBaseMap(build, layoutChoice = null) {
   const m = baseMapFor(/** @type {any} */ ({ ...build, ...asCreated, blowerId: null }), layoutChoice && layoutChoice !== 'game' ? layoutFor(build, layoutChoice) : null);
   const derived = deriveEngine(build.engineConfig);
   const gate = ecuHardwareOf(build).gate;
-  return {
+  return forMeter({
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
     ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing }), vvt: m.ecu.vvt },
-  };
+  }, build);
 }

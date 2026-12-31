@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
+import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, airMeterHw, foreignCurve, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
 
 import { changedParts, isOwnEngine, offersBaseMap, originPreset } from './baseMap.js';
 import { boostSteps, unsafeEntry } from './safeBaseMap.js';
@@ -354,6 +354,11 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   const factoryMaf = preset ? 1 / mafErrorFactor(preset.mods ?? {}, !!preset.induction?.turboOn) : 1;
   const mafStep = ['blend', 'maf'].includes(getCal(tune.ecu, 'config.airModel') ?? 'blend')
     && (Math.abs(mafTarget - factoryMaf) > GUIDE_TOLERANCE.maf || Math.abs((build.mafScalar ?? 1) - mafTarget) > GUIDE_TOLERANCE.maf);
+  // The air meter itself: too small for the air the build draws, or read with another one's curve.
+  const meter = airMeterHw(build);
+  const meterShort = clean ? null : parts.find((e) => e.type === 'mafsat');
+  const wrongCurve = !!meter && ['blend', 'maf'].includes(getCal(tune.ecu, 'config.airModel') ?? 'blend') && !!foreignCurve(tune.ecu, meter);
+  const ownTube = !!meter?.fitted.own;
   // The injectors: a step where they were changed, or the ECU is not told the ones fitted.
   const factoryCc = INJECTOR_OPTS[build.factoryInjIdx ?? preset?.parts?.injectorIdx ?? build.injIdx]?.cc;
   const injStep = fittedCc != null && (fittedCc !== factoryCc || build.ecuInjectorCc !== fittedCc);
@@ -404,6 +409,16 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
         : `${maxed.msg}. ${maxed.fix} The engine runs lean (too little fuel) on them, and no table can fix that.`,
       done: false,
     }] : []),
+    ...(meterShort ? [{
+      id: 'bigger-meter', title: 'Fit a bigger air meter', short: 'Bigger air meter', go: 'build:induction',
+      text: `${meterShort.msg}. The air meter (MAF) is the sensor in the intake the computer measures the air with. This one has reached the most it can report, so near the top the engine takes in air the computer never sees and it runs lean (too little fuel), which is how pistons melt. No table can fix that. On BUILD → INDUCTION, fit a bigger air meter, or set Air-mass strategy to Speed-density on TUNE → AIRFLOW, which works without one.`,
+      done: false,
+    }] : []),
+    ...(wrongCurve ? [{
+      id: 'maf-curve', title: 'Load the air meter\'s own curve', short: 'Air meter curve', go: 'sensors',
+      text: `Open SENSORS and press Load this meter's curve. The air meter (MAF) sends the computer a signal, and the MAF curve says how much air each signal means. You fitted another meter (${meter.fitted.label}), and the computer still reads it with the old one's curve, so every airflow comes out wrong. On a real car the curve comes with the meter, from its maker.`,
+      done: false,
+    }] : []),
     ...(injStep ? [{
       id: 'injectors', title: 'Tell the computer which injectors are fitted', short: 'Injector size', go: 'injectors',
       text: `Open INJECTORS and set ECU Injector Scaling to ${fittedCc}. ${factoryCc && factoryCc !== fittedCc ? `You fitted ${fittedCc} cc/min injectors where the factory ones flowed ${factoryCc}: they are the nozzles that spray the fuel, and each now sprays ${Math.round((fittedCc / factoryCc - 1) * 100)}% more in the same time.` : `The engine has ${fittedCc} cc/min injectors (the nozzles that spray the fuel), but the computer is set for ${build.ecuInjectorCc}.`} The engine's computer (the ECU) works out how long to hold them open from their size: told the wrong size, every spray is wrong and the engine runs ${build.ecuInjectorCc != null && build.ecuInjectorCc < fittedCc ? 'rich (too much fuel), which wastes power and can hide knock' : build.ecuInjectorCc != null && build.ecuInjectorCc > fittedCc ? 'lean (too little fuel), the dangerous way' : 'rich or lean whatever the tables say'}.`,
@@ -411,7 +426,9 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
     }] : []),
     ...(mafStep ? [{
       id: 'maf', title: 'Tell the computer how to read the air meter', short: 'Air meter (MAF)', go: 'sensors',
-      text: `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The MAF is the air meter in the intake: the computer measures the air with it and adds fuel to match. The ${build.mods?.intake && build.turboOn ? 'new intake and the turbo pipework change' : build.turboOn ? 'turbo pipework changes' : 'new intake changes'} how the air flows past it, so it now reads about ${Math.round((1 - 1 / mafTarget) * 100)}% less air than really goes in, and the engine would run lean (too little fuel, the dangerous way). The scalar corrects the reading. ${mafTarget.toFixed(2)} is the figure the game checked on the dyno; on a real car it comes from the intake maker, or from a wideband oxygen sensor and the fuel trims, and your first pull's fuel trims check it the same way.`,
+      text: ownTube
+        ? `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The scalar moves every reading of the air meter (MAF) by one share. It was set for the old meter and the pipework around it; this one came in its own housing with its own curve, so there is nothing left for it to correct.`
+        : `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The MAF is the air meter in the intake: the computer measures the air with it and adds fuel to match. The ${build.mods?.intake && build.turboOn ? 'new intake and the turbo pipework change' : build.turboOn ? 'turbo pipework changes' : 'new intake changes'} how the air flows past it, so it now reads about ${Math.round((1 - 1 / mafTarget) * 100)}% less air than really goes in, and the engine would run lean (too little fuel, the dangerous way). The scalar corrects the reading. ${mafTarget.toFixed(2)} is the figure the game checked on the dyno; on a real car it comes from the intake maker, or from a wideband oxygen sensor and the fuel trims, and your first pull's fuel trims check it the same way.`,
       done: Math.abs((build.mafScalar ?? 1) - mafTarget) <= GUIDE_TOLERANCE.maf,
     }] : []),
     ...(tqStep ? [{

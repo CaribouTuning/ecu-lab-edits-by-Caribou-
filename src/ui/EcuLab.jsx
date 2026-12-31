@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import {
-  DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, EXHAUST_DIA_OPTS, INJECTOR_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbosFitted, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, EXHAUST_DIA_OPTS, INJECTOR_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbosFitted, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, mafErrorFactor, meterErrorBase, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -365,12 +365,11 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const tachFullScaleRpm = engineDerived.redline * 1.1;
   const idealExhaustDia = useMemo(() => idealExhaustDiameter(engineDerived.displacementL, turboOn ? Math.max(...boostCurve) : 0), [engineDerived, turboOn, boostCurve]);
   const exhaustDiaError = EXHAUST_DIA_OPTS[exhaustDiaIdx].dia - idealExhaustDia;
+  // The same air meter pullInputs.js prices a pull's steady error with.
   const mafErrorBase = useMemo(() => {
-    let e = 1.0;
-    if (mods.intake) e *= 0.90;
-    if (turboOn) e *= 0.92;
-    return e;
-  }, [mods.intake, turboOn]);
+    const meter = ecuHardwareOf(build).airMeter;
+    return meterErrorBase(mafErrorFactor(mods, turboOn, meter), meter, tune.ecu);
+  }, [build, mods, turboOn, tune.ecu]);
 
   // The fuel actually in the tank: a pump fuel, or whatever blend a flex tank holds.
   const fuel = useMemo(() => tankFuel(build), [build]);
@@ -1438,7 +1437,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const liveRow = liveEcu?.log?.[liveEcu.log.length - 1];
   const liveVars = live?.running && liveRow ? {
     rpm: live.rpm, map: liveEcu.sMap, ect: liveEcu.sEct, iat: liveEcu.sIat, volts: liveEcu.volts,
-    tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, camIn: liveEcu.camIn,
+    tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, mafSig: liveRow.mafSig, camIn: liveEcu.camIn,
     ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}),
     boostTarget: liveEcu.boostTargetRamped, baro: ecuBundle.cond.env.baroKpa,
   } : null;
@@ -1708,7 +1707,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
             )}
 
             {tunePage && tuneView === 'sensors' && (
-              <SensorsScreen needsMafRecal={needsMafRecal} chartData={chartData} result={result}>
+              <SensorsScreen needsMafRecal={needsMafRecal} chartData={chartData} result={result} pullFresh={pullFresh}>
                 <EcuSection embedded section="sensors" title="Sensor calibration" icon={Activity} liveVars={liveVars} />
               </SensorsScreen>
             )}

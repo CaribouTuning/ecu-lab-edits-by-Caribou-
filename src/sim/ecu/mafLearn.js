@@ -26,13 +26,14 @@ const FUELLING = ['egt', 'lean', 'fuelpressure', 'nitrous lean', 'limp'];
  * @param {any[]} rows LIVE log rows
  * @param {import('./ecuTables.js').Curve} curve the ECU's curve now
  * @param {string} [airModel]
+ * @param {number|null} [scalar] the MAF scalar now: a LIVE row logged under another is brought to it
  * @returns {{curve: import('./ecuTables.js').Curve, lo: number, hi: number, points: number, samples: number,
  *   worstPct: number, saturated: number, twice: number}|null} `curve` with the corrections in it, `lo` and
  *   `hi` the signals it was changed between, `points` how many values moved; null where no log has the meter
  *   in it. `saturated` and `twice` count the samples left out for a meter at its ceiling and for air
  *   that passed it twice
  */
-export function mafCurveCorrections(points, rows, curve, airModel = 'blend') {
+export function mafCurveCorrections(points, rows, curve, airModel = 'blend', scalar = null) {
   const samples = [];
   let saturated = 0;
   let twice = 0;
@@ -44,7 +45,8 @@ export function mafCurveCorrections(points, rows, curve, airModel = 'blend') {
     const ratio = airModel === 'maf' ? miss : 1 / (1 + (meterPct ?? 0) / 100);
     // The curve may have been corrected since this was logged.
     const now = read1(curve, p.mafSig);
-    const r = now > 0 ? (ratio * p.mafRead) / now : NaN;
+    const scaled = scalar && p.mafScalar > 0 ? p.mafScalar / scalar : 1;
+    const r = now > 0 ? (ratio * scaled * p.mafRead) / now : NaN;
     if (r > RATIO_MIN && r < RATIO_MAX) samples.push({ s: p.mafSig, r });
   };
   for (const p of points ?? []) {

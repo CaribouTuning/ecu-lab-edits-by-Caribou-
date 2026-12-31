@@ -14,7 +14,7 @@ import { pullInputs } from './pullInputs.js';
 /** Log entries a base map must not leave: the engine is hurt, or about to be. */
 const UNSAFE = new Set(['knock', 'unheardknock', 'knockprot', 'lean', 'leanprot', 'missedmix', 'egtprot']);
 /** Entries a map cannot fix: a part is the limit. The base map names them instead. */
-const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
+const PARTS = new Set(['mafsat', 'fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
 /**
  * An entry that leaves the map unsafe. A miss the pull log calls as close as the breakpoints
  * allow (`gridBound`: Correct VE from logs has nothing left there) is not one: the log says
@@ -252,6 +252,7 @@ const KNOCK_SEEN_DEG = 0.2;
  */
 function stillUnsafe(p) {
   const has = (...t) => p.events.some((e) => t.includes(e.type));
+  if (has('mafsat')) return 'runs lean past the most air its meter can report, where no map can put the fuel back: fit a bigger air meter, or run on Speed-density';
   if (p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) || has('knock', 'unheardknock', 'knockprot')) return 'knocks with the spark as low as the map can take it';
   if (sparkPastTdc(p)) return 'stays off knock only with the spark fired after top dead centre, which gives away the power the boost adds and cooks the exhaust. It needs less boost, cooler air (an intercooler), better fuel or less compression';
   if (has('lean', 'leanprot')) return 'runs lean where the map has nothing left to add';

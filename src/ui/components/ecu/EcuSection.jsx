@@ -32,7 +32,7 @@ import { PAGE_GUIDES, tipFor } from './guides.js';
 /** Which live variable each table axis is read on, for the operating-point marker. */
 const AXIS_VAR = {
   RPM: 'rpm', 'MAP kPa': 'map', 'Load kPa': 'airLoad', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts',
-  'Baro kPa': 'baro', 'Throttle %': 'tps', 'Pedal %': 'pedal', 'Airflow g/s': 'maf',
+  'Baro kPa': 'baro', 'Throttle %': 'tps', 'Pedal %': 'pedal', 'Airflow g/s': 'maf', 'MAF volts': 'mafSig', 'MAF Hz': 'mafSig',
   'Throttle rate %/s': 'tpsRate', 'Target psi': 'boostTarget', 'Intake cam °': 'camIn', Gear: 'gear',
 };
 
@@ -80,6 +80,8 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
   const fitted = (m) => !m.needs || !!hwNow[m.needs];
   const fitsKit = (m) => !m.nitrousKit || m.nitrousKit === build.nitrous?.kit;
   const fields = ECU_META.filter((m) => m.section === section && fitted(m) && (showPro || !m.pro) && fitsKit(m)).map((m) => fieldOn(m, hwNow));
+  // The air meter's curve is kept as nothing at all while it is the factory meter's own.
+  const stockOf = (m) => (m.path === 'airflow.mafCurve' ? hwNow.airMeter?.factory.table : undefined);
   const hiddenPro = ECU_META.filter((m) => m.section === section && fitted(m) && m.pro).length;
   const groups = [];
   for (const f of fields) {
@@ -137,7 +139,7 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
         <div key={g.name} className={styles.group}>
           <div className={styles.groupName}>{g.name}</div>
           {g.fields.map((m) => (
-            <Field key={m.path} meta={m} value={getCal(cal, m.path)} def={getCal(def, m.path)}
+            <Field key={m.path} meta={m} value={getCal(cal, m.path) ?? stockOf(m)} def={getCal(def, m.path) ?? stockOf(m)}
               onChange={(v) => set(m.path, v)} liveVars={liveVars} />
           ))}
         </div>
