@@ -114,6 +114,10 @@ export const ENGINE_PRESETS = [
       displacementL: 3.50,
     },
     engine: {
+      // FITTED, not measured. Owners put the stock rods at about 400 whp under boost
+      // (forums.nicoclub.com/boost-max-psi-on-a-vq35de-t451326.html); 82 bar is what this model reads
+      // there. The stock tune peaks at 65.
+      peakPressureLimitBar: 82,
       configuration: 'V6',
       // Nissan's 2006 350Z specifications publish 95.5 x 81.4 mm and 10.3:1.
       // These are also the geometry and compression the simulator's generic default
@@ -160,6 +164,8 @@ export const ENGINE_PRESETS = [
       displacementL: 3.50,
     },
     engine: {
+      // The Rev-Up's stock-rod limit (above).
+      peakPressureLimitBar: 82,
       configuration: 'V6',
       bore: 95.5, stroke: 81.4, compression: 10.3,
       blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',

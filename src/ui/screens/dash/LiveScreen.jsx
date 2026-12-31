@@ -138,7 +138,7 @@ export function liveStatus(live, build, cal = null) {
   // Read off the warm-up curve the ECU is running, not a fixed temperature: the player can
   // reshape it on TUNE → FUEL.
   const warm = live.ecu?.log?.[live.ecu.log.length - 1]?.warm ?? 0;
-  if (warm > 0.5) return `Warming up: the ECU is adding ${Math.round(warm)}% fuel for the cold engine, less as the coolant warms (warm-up enrichment, TUNE → FUEL).`;
+  if (warm > 0.5) return `Warming up: the ECU is adding ${Math.round(warm)}% fuel for the cold engine, less as the coolant warms (warm-up enrichment, TUNE → FUEL). This stand warms up in about a minute; a real engine takes several.`;
   if (inj) return `The ECU is set for ${inj.set} cc injectors and ${inj.fitted} cc are fitted, so it is ${inj.fitted > inj.set ? 'over' : 'under'}fuelling everywhere by ${Math.round(Math.abs(inj.fitted / inj.set - 1) * 100)}%. Set the injector flow on TUNE → Injectors to ${inj.fitted} cc.`;
   if (data) return data;
   const film = cal ? transientAdvice(live.ecu?.log, cal.fuel) : null;

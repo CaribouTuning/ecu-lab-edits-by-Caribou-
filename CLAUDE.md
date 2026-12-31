@@ -103,7 +103,7 @@ remaining risk is the same Node major with a different libm, which is what step 
   one cycle to the next); the runner is tuned so its torque peak lands on the published
   speed (`tunedRunnerM`). Every cell runs on the stoichiometric full-charge exhaust
   temperature (`INDUCTION_REF_EXHAUST_K`): the load-only probe correlation once starved
-  light load at high speed. One fitted constant, `BREATH_VALVE_CD` 0.61; a head with
+  light load at high speed. One constant for unbenched heads, `BREATH_VALVE_CD` 0.75 (the mean of the benched ones); a head with
   flow-bench data carries `intakePortCfm`. Bolt-ons change hardware, never add VE. Do not
   reintroduce a VE multiplier to fix a preset: the user's rule is that the air model is the
   physics. It is slow: the full suite takes over an hour on one core, so run the changed

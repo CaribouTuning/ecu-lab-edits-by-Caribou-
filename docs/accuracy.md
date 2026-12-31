@@ -161,8 +161,8 @@ closing:
 
 - **Valves** are compressible orifices (Heywood, *Internal Combustion Engine Fundamentals*,
   App. C) on their own open area: the curtain while low, the port throat once high, with one
-  discharge coefficient (`BREATH_VALVE_CD` 0.61, inside the 0.6–0.7 Heywood gives for poppet
-  valves), the model's single fitted breathing constant. A head measured on a flow bench
+  discharge coefficient (`BREATH_VALVE_CD` 0.75, the mean of the benched heads in
+  `presets.js`). A head measured on a flow bench
   carries its port's flow instead (`intakePortCfm`: the LS1's 241 casting and the LS6's 243).
 - **Cams** open on constant-velocity ramps before the flank (Norton, *Cam Design Handbook*),
   so seat duration runs about 50° past the 0.050 in figure as stock lobes do, and each lobe
@@ -268,6 +268,24 @@ Known limits of the air model, measured:
 - **A catalyst's removal pays less than test-pipe dynos claim** (about 0.4% against 1–3% on
   NA engines): the model prices the converter at about 5 kPa at full flow on a 3 in system,
   in line with measured converter drops, and its saving as pumping work and residual.
+
+## The closed cycle's energy (December 2026): a known error, open
+
+The cycle that makes every power figure does not close its energy. It integrates in 2° steps,
+which is not fine enough (halving the step raises torque 2-4%), and it leaves out the gas's
+heat capacity rising with temperature as a pressure term. Its indicated efficiency comes out
+about 7-9% high, and the ratings above were matched on it, so something else is that much too
+low to compensate.
+
+A cycle that closes was built (branch `swarm2/turbo2`: real gas energies, a second-order step,
+a solved wastegate) and held back. On it the turbo engines need boost closer to what owners log
+(the N54 7.4 psi for its rating against 5.6 here; Banks logged 7.75-8.75), but the naturally
+aspirated ones read under their rated power: VQ35HR -13%, VQ35DE and Rev-Up -12%, LQ4 -15%,
+LS1 -6%, LR4 -3%. Ruled out as the cause: the gas exchange's step, the exhaust-opening
+pressure, the Nissans' runner lengths, and pumping inside GM's friction table (rubbing friction
+alone fits it to 5%, with pumping added to 18%). A 14% shorter burn and a combustion loss
+counted once instead of twice return 4-6 points together. The rest is not found; a scale
+factor would hide it.
 
 ## Rich flames, and why enrichment cools the exhaust
 

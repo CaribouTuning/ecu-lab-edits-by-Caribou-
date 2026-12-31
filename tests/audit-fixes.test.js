@@ -55,6 +55,17 @@ describe('a turbo 350Z', { timeout: 120_000 }, () => {
     for (const e of p.events.filter((x) => x.type === 'dutyprot')) expect(e.fix).not.toMatch(/fit larger injectors/);
   });
 
+  it('past about 400 whp, is told its stock rods are overloaded; at 8 psi it is not', () => {
+    const limit = S.deriveEngine(S.presetById('vq35de-revup').engine).peakPressureLimitBar;
+    expect(limit).toBe(82);
+    expect(Math.max(...pull(turbo350z()).points.map((q) => q.peakPressure))).toBeLessThan(limit);
+    // Race fuel and a bigger turbo: no knock, just force.
+    let st = turbo350z();
+    st = setBuild(st, { compressorIdx: 2, turbineIdx: 2, octaneIdx: 3, boostCurve: st.build.boostCurve.map(() => 16) });
+    const hard = pull(mapTable({ ...st, tune: { ...st.tune, ecu: S.setCal(S.setCal(st.tune.ecu, 'protect.leanEnabled', false), 'protect.knockEnabled', false) } }, 'timing', (v, k) => (k >= 95 ? 18 : v)));
+    expect(hard.events.some((e) => e.type === 'pressure' && /rods/.test(e.fix))).toBe(true);
+  });
+
   it('fuels from its MAF: the VE table changes nothing', () => {
     const st = turbo350z();
     expect(st.tune.ecu.config.airModel).toBe('maf');

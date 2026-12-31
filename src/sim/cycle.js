@@ -9,8 +9,8 @@
  * work done: it moves when the heat arrives relative to a piston that is somewhere
  * different at every crank angle. Too early and rising pressure fights the piston still
  * coming up; too late and the burn happens into a cylinder already expanding. MBT is
- * where those two losses balance, and it falls out of the integration instead of being
- * asserted.
+ * where those two losses balance; the search for it places the 50% burn at the published
+ * 8.5 degrees after TDC (`mbtFromBurn`).
  *
  * THE MODEL. TWO ZONES sharing a pressure and carrying their own temperatures, which is
  * what lets it say anything honest about end-gas heating and exhaust temperature:

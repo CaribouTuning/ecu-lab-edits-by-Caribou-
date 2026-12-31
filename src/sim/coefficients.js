@@ -56,8 +56,9 @@ export const COEFF = {
   FMEP_BALANCE_SHAFT_FRAC: 0.06,
 
   // --- Engine cycle: geometry and integration (see cycle.js) ---
-  // Integration step, crank degrees. 133 steps over the closed period. Halving it moves
-  // indicated work under 0.2% and doubles the cost of every knock search — not worth it.
+  // Integration step, crank degrees. 133 steps over the closed period. NOT CONVERGED:
+  // halving it raises indicated work 2-4%, and the ratings were matched at this step. docs/accuracy.md
+  // ("The closed cycle's energy") says what a cycle that closes does to them.
   CYCLE_STEP_DEG: 2,
   // Rod length / crank RADIUS, which is what the slider-crank geometry (cylinderVolumeM3)
   // takes. Production petrol engines run 1.5-1.9 rod length per STROKE — 3.0-3.8 per crank
@@ -286,7 +287,7 @@ export const COEFF = {
   // scale factor for the engine it is applied to. It absorbs, in one place, what the
   // cycle does not model — chamber shape, turbulence, hot spots.
   //
-  // It sits near 1 (1.3; see the refit note below), close to the published correlation, because the two things
+  // It sits at 2.5 (see the refit note below), above the published correlation's 1, though the two things
   // that used to hide inside it are now modelled: where the injectors spray (the charge
   // cooling of FUEL_EVAP_IN_CYLINDER_*), and that pump fuel is not a reference fuel —
   // the correlation now reads the octane index RON − K·(RON − MON), with K from the
