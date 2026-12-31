@@ -30,7 +30,8 @@ describe('the overrun burble', () => {
 
   it('keeps fuelling with the spark after TDC, and charge burns in the manifold, hotter than a fuel cut', () => {
     const cut = inWindow(liftOff({}));
-    const pops = inWindow(liftOff({ 'ignition.burbleEnabled': true }));
+    // Four seconds of it: with its flywheel the engine takes over three to fall through the window.
+    const pops = inWindow(liftOff({ 'ignition.burbleEnabled': true, 'ignition.burbleSeconds': 4 }));
     expect(pops.every((r) => r.burble === 1 && !r.cut && r.timing < 0)).toBe(true);
     expect(mean(pops.map((r) => r.afterfire))).toBeGreaterThan(0.05);
     expect(mean(pops.map((r) => r.egt))).toBeGreaterThan(mean(cut.map((r) => r.egt)) + 150);

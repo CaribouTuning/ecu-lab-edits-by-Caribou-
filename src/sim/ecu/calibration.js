@@ -102,7 +102,7 @@ export function portStagingOf(cal, kit) {
  * Everything else is generic.
  *
  * @param {object} [input]
- * @param {{cyl?: number, springRate?: number, camDuration?: number, redline?: number}} [input.derived]
+ * @param {{cyl?: number, springRate?: number, camDuration?: number, redline?: number, idleRpm?: number}} [input.derived]
  * @param {{type: string, springPsi: number}} [input.gate]
  * @param {import('../layouts.js').TableAxes|null} [input.axes] the main tables' breakpoints: the
  *   RPM- and MAP-indexed tables here use the same engine speeds and (when it is manifold
@@ -114,6 +114,7 @@ export function portStagingOf(cal, kit) {
  */
 export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic', springPsi: 7 }, axes = null, injectorCc = undefined } = {}) {
   const cyl = derived.cyl ?? 6;
+  const idleRpm = derived.idleRpm ?? 800;
   const rpmAx = axes?.rpm ?? RPM;
   const mapAx = axes && axes.loadUnit === 'kPa' ? [...axes.load].reverse() : MAP_AXIS;
   return {
@@ -144,8 +145,10 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       // The port wall film as the factory measured it on this engine (fuelFilm.js).
       ...stockFilmTables(rpmAx),
       dfcoEnabled: true,
-      dfcoEnterRpm: 1850,
-      dfcoExitRpm: 1600,
+      // Fuel off and back on this far above the engine's own warm idle, so the revs fall most of
+      // the way to it on the cut. ESTIMATE.
+      dfcoEnterRpm: idleRpm + 950,
+      dfcoExitRpm: idleRpm + 600,
       dfcoMinEctC: -10,
       // Cut and return speeds raised with the engine cold (a calibration: the patents give
       // the mechanism, not this table): +600 RPM at 20 °C, nothing once warm.
@@ -234,14 +237,15 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       minOilC: 20,
     },
     idle: {
-      // Fast idle on a cold engine, down to the warm speed by 70 °C: about 1,100 RPM at 20 °C.
-      target: curve(ECT_AXIS, (t) => 800 + Math.min(500, Math.max(0, 70 - t) * 6)),
+      // The engine's own warm idle speed (presets.js `idleRpm`), raised on a cold engine and down
+      // to it by 70 °C: about 300 RPM more at 20 °C.
+      target: curve(ECT_AXIS, (t) => idleRpm + Math.min(500, Math.max(0, 70 - t) * 6)),
       // Idle air is throttle opening (throttle.js): a plate's open area grows quickly off its
       // rest, so a warm engine idles on about 3%, a cold one on a little more.
       baseAir: curve(ECT_AXIS, (t) => Math.max(2.7, 3.8 - t * 0.0135)),
       startHoldS: 0.4,
       gainUp: 0.00135,
-      gainDown: 0.00045,
+      gainDown: 0.0009, // was 0.00045, which hung a blip above idle for 7 s
       damp: 0.018,
       bleed: COEFF.IDLE_BLEED_RATE,
       // The spark a closed throttle idles on, short of MBT so the idle controller has spark

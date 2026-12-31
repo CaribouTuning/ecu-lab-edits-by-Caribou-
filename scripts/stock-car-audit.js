@@ -14,7 +14,7 @@ import * as S from '../src/sim/index.js';
 
 /** [low, high, where the range comes from] */
 export const RANGES = {
-  idleMap: [28, 45, '17-21 inHg of vacuum is 30-44 kPa absolute at sea level; engineerfix.com gives 35-50, one stock LS1 owner about 30'],
+  idleMap: [28, 45, '17-21 inHg of vacuum is 30-44 kPa absolute at sea level; engineerfix.com gives 35-50, C5 owners log 29-30 on a stock LS1'],
   idleSpark: [8, 22, 'Nissan VQ35DE service manual 15 ± 5°; GM Gen III stock tables about 20-24° (docs/realism.md)'],
   idlePw: [1.5, 3.5, 'rule of thumb, port injection with its dead time'],
   idleLambda: [0.98, 1.02, 'closed loop at stoichiometric'],

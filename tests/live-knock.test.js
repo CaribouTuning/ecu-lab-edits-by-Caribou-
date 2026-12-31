@@ -17,8 +17,9 @@ const withSpark = (eng, deg) => ({
 const wot = (eng, rpm = 3000, seconds = 8) => runLive(eng, { seconds: seconds + 3, pedal: (t) => (t < 3 ? 0 : 100), holdRpm: rpm });
 const cyls = (r, k = 'kr') => Array.from({ length: 6 }, (_, i) => r[`${k}${i + 1}`]);
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-/** Each cylinder's own retard over the last of a run. */
-const settled = (run, k) => cyls(run.rows.at(-1), k).map((_, i) => mean(run.rows.slice(-60).map((r) => cyls(r, k)[i])));
+/** Each cylinder's own retard over the last ten seconds of a run: it saws up and down, and three
+ * seconds caught different parts of the saw on different cylinders. */
+const settled = (run, k) => cyls(run.rows.at(-1), k).map((_, i) => mean(run.rows.slice(-200).map((r) => cyls(r, k)[i])));
 
 describe('each cylinder\'s limit', () => {
   it.each(['vq35de-revup', 'ls1', 'ej257'])('%s: two extra solves give what solving every cylinder gives, near enough', (preset) => {
@@ -66,7 +67,7 @@ describe('each cylinder\'s limit', () => {
 describe('knock control on the live engine', () => {
   const stock = makeEngine({ preset: 'vq35de-revup' });
   const hot = withSpark(stock, 6);
-  const run = wot(hot);
+  const run = wot(hot, 3000, 20);
   const kr = settled(run);
 
   it('a stock engine at full throttle hears nothing on any cylinder', () => {
@@ -83,10 +84,10 @@ describe('knock control on the live engine', () => {
   });
 
   it('told to retard them all together, every cylinder gives up what only the worst one needed', () => {
-    const all = wot(withSpark(makeEngine({ preset: 'vq35de-revup', cal: { 'ignition.knockPerCylinder': false } }), 6));
+    const all = wot(withSpark(makeEngine({ preset: 'vq35de-revup', cal: { 'ignition.knockPerCylinder': false } }), 6), 3000, 20);
     const last = all.rows.at(-1);
     expect(new Set(cyls(last)).size).toBe(1);
-    const spark = (x) => mean(x.rows.slice(-60).map((r) => r.timing));
+    const spark = (x) => mean(x.rows.slice(-200).map((r) => r.timing));
     expect(spark(all)).toBeLessThan(spark(run) - 0.25);
   });
 

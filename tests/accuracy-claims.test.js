@@ -231,11 +231,11 @@ describe('the known approximations are the size the pages say', () => {
     expect(S.COEFF.PEAK_PRESSURE_LIMIT_BAR).toBe(105);
   });
 
-  it('low-speed torque: the M156 makes about 30% too much at 2000 RPM, and is right at 5200', () => {
+  it('low-speed torque: the M156 makes about 25% too much at 2000 RPM, and is right at 5200', () => {
     const { pull } = PRESETS.find((x) => x.preset.id === 'm156');
     const at = (rpm) => pull.points.find((p) => p.rpm === rpm).torque / S.DRIVETRAIN_EFF;
-    expect(Math.abs(at(2000) - 479)).toBeLessThan(5);
-    expect(Math.abs(at(5200) - 481)).toBeLessThan(5);
+    expect(Math.abs(at(2000) - 461)).toBeLessThan(5);
+    expect(Math.abs(at(5200) - 478)).toBeLessThan(5);
   });
 
   it('the EJ257\'s stock ring lands: silent on its own tune, a warning near 360 whp on E85, and gone with forged parts', () => {

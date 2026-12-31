@@ -100,6 +100,14 @@ export function stepLiveKnock(st, { cal, dist, shut, rpm, mapKpa, dt, listening,
     const heard = listening && (next.volts[i] > thresholdV || noiseTrips);
     // A noise peak that tripped the threshold is what the log shows, not the noise's mean.
     if (noiseTrips) next.volts[i] = Math.max(next.volts[i], E.KNOCK_NOISE_PEAK * det.noiseV);
+    // The logged signal is never the same twice: the nearer cylinders read louder and each event
+    // rings the block a little differently. What it may trip is `noiseTrips`' to say, so a reading
+    // the ECU did not act on stays under its threshold.
+    if (!heard) {
+      const wander = (random() + random() - 1) * Math.sqrt(6) * E.KNOCK_NOISE_SCATTER;
+      const v = next.volts[i] + det.noiseV * (coupling[i] * (1 + wander) - 1);
+      next.volts[i] = next.volts[i] > thresholdV ? v : Math.min(v, 0.98 * thresholdV);
+    }
     if (heard) {
       heardAny = true;
       next.retard[i] = Math.min(ig.knockMaxRetard, prev.retard[i] + ig.knockStep);

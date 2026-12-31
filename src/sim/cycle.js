@@ -700,6 +700,8 @@ export function flameDevelopmentDeg(airG, n2oG) {
  * @param {number} input.rpm engine speed
  * @param {number} input.mapKpa manifold absolute pressure, kPa
  * @param {number} input.empKpa exhaust manifold pressure, kPa
+ * @param {number|null} [input.burnedRatio] the burned gas the gas exchange left, per unit of
+ *   fresh charge at one atmosphere of exhaust, the cams where they are (airflow.js `burnedAt`); the closed form without it
  * @param {number} input.intakeK incoming charge temperature, K
  * @param {number} input.airChargeG air actually trapped per cylinder per cycle, grams
  * @param {number} input.burnedFuelG fuel that finds oxygen to burn, grams
@@ -724,7 +726,7 @@ export function flameDevelopmentDeg(airG, n2oG) {
  * @returns {CycleInput & {residualFrac: number, trappedK: number, effectiveCr: number}}
  */
 export function cycleInputsFor({
-  rpm, mapKpa, empKpa, intakeK, airChargeG, burnedFuelG, fuelMassG, lambda, fuel, derived, cam, n2oG = 0, kitFuelG = 0,
+  rpm, mapKpa, empKpa, burnedRatio = null, intakeK, airChargeG, burnedFuelG, fuelMassG, lambda, fuel, derived, cam, n2oG = 0, kitFuelG = 0,
 }) {
   const fuelIn = fuelMassG ?? burnedFuelG;
   const sweptM3 = (derived.displacementL / derived.cyl) / 1000;
@@ -737,9 +739,14 @@ export function cycleInputsFor({
   const vIvc = cylinderVolumeM3(-180 + ivcAbdc, clearanceM3, sweptM3, COEFF.ROD_RATIO);
   const overlapDeg = Math.max(0, (cam?.overlapDeg ?? (derived.overlapDeg || 0)) + intakeAdv + exhaustRet);
 
-  const residualFrac = residualFraction({
-    mapKpa, empKpa, overlapDeg, compression: derived.compression,
-  });
+  // One gas exchange sets the filling and what it leaves behind, with both cams where they are.
+  // The closed form, for a caller with a bare VE table, has no engine speed in it: it reads high
+  // at light load off idle and low at idle.
+  // What stays is exhaust at its own density, so it follows the backpressure this point has.
+  const burned = burnedRatio == null ? null : burnedRatio * (empKpa / BARO_KPA);
+  const residualFrac = burned != null
+    ? clamp(burned / (1 + burned), 0, COEFF.RESIDUAL_SOLVED_MAX)
+    : residualFraction({ mapKpa, empKpa, overlapDeg, compression: derived.compression });
   // Fuel evaporating into the charge cools it before anything else happens to it, so a
   // richer mixture starts compression colder and a leaner one starts hotter.
   //

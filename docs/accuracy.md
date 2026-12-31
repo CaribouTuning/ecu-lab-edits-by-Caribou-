@@ -38,31 +38,31 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 
 | Engine | Rated | Simulated | Peak power RPM (rated / sim) | λ | Timing | BSFC lb/hp·h | hp per lb/min air | EGT °C | Peak cyl. bar | BMEP bar at peak torque |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Nissan VQ35DE | 287 hp / 274 lb-ft | 276 hp / 286 lb-ft | 6200 / 5900 | 0.833 | 21.6° | 0.461 | 10.6 | 738 | 69 | 13.9 |
-| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 289 hp / 278 lb-ft | 6400 / 6500 | 0.812 | 26.0° | 0.485 | 10.4 | 742 | 68 | 13.5 |
-| Nissan VQ35HR | 306 hp / 268 lb-ft | 293 hp / 275 lb-ft | 6800 / 6800 | 0.851 | 27.2° | 0.471 | 10.2 | 765 | 68 | 13.4 |
-| Nissan VQ37VHR | 332 hp / 270 lb-ft | 331 hp / 291 lb-ft | 7000 / 7100 | 0.834 | 26.8° | 0.470 | 10.4 | 744 | 69 | 13.4 |
-| BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.788 | 11.0° | 0.499 | 10.4 | 758 | 64 | 16.8 |
-| BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 5700 | 0.980 | 16.1° | 0.389 | 10.7 | 784 | 76 | 18.7 |
-| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.959 | 12.8° | 0.390 | 10.9 | 795 | 87 | 20.9 |
-| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 221 hp / 258 lb-ft | 4700–6200 / 4900 | 0.975 | 14.3° | 0.395 | 10.6 | 803 | 83 | 22.2 |
-| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 293 hp / 280 lb-ft | 5400–6500 / 5500 | 0.950 | 12.8° | 0.391 | 11.0 | 786 | 97 | 24.1 |
-| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 365 hp / 412 lb-ft | 5600 / 5500 | 0.840 | 28.0° | 0.499 | 9.7 | 739 | 68 | 12.4 |
-| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 392 hp / 412 lb-ft | 6000 / 5700 | 0.847 | 23.4° | 0.498 | 9.7 | 754 | 67 | 12.4 |
-| GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 389 lb-ft | 5200 / 4700 | 0.835 | 16.7° | 0.540 | 9.1 | 780 | 44 | 11.1 |
-| GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 304 hp / 364 lb-ft | 5200 / 5300 | 0.801 | 18.4° | 0.572 | 8.9 | 755 | 48 | 11.6 |
-| GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 309 hp / 340 lb-ft | 5200 / 5400 | 0.834 | 24.9° | 0.510 | 9.6 | 746 | 59 | 12.0 |
-| Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 488 hp / 509 lb-ft | 6100 / 5700 | 0.859 | 16.1° | 0.442 | 10.7 | 753 | 71 | 13.5 |
-| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 201 hp / 168 lb-ft | 7000 / 7300 | 0.819 | 22.7° | 0.458 | 10.9 | 696 | 71 | 14.3 |
-| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 5600 | 0.796 | 11.2° | 0.490 | 10.4 | 773 | 82 | 22.0 |
-| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 292 hp / 289 lb-ft | 6000 / 6000 | 0.770 | 23.5° | 0.541 | 9.8 | 802 | 63 | 20.1 |
-| Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 20.8° | 0.478 | 10.7 | 741 | 82 | 18.9 |
-| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 391 hp / 355 lb-ft | 5850–7000 / 7100 | 0.789 | 12.2° | 0.570 | 9.1 | 837 | 81 | 24.4 |
-| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5600 | 0.799 | 19.7° | 0.486 | 10.5 | 744 | 80 | 17.3 |
-| Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 511 hp / 506 lb-ft | 6800 / 6800 | 0.907 | 24.0° | 0.441 | 10.2 | 785 | 70 | 13.9 |
-| Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5600 | 0.798 | 12.3° | 0.495 | 10.3 | 767 | 84 | 22.0 |
-| Nissan RB26DETT (Skyline GT-R) | 316 hp measured (276 printed) / 289 lb-ft | 321 hp / 306 lb-ft | 6800 / 6600 | 0.765 | 24.1° | 0.511 | 10.5 | 748 | 91 | 20.3 |
-| Toyota 2JZ-GTE (Supra Turbo) | 320 hp / 315 lb-ft | 329 hp / 332 lb-ft | 5600 / 6000 | 0.771 | 22.0° | 0.521 | 10.2 | 767 | 74 | 18.9 |
+| Nissan VQ35DE | 287 hp / 274 lb-ft | 276 hp / 286 lb-ft | 6200 / 5900 | 0.833 | 21.6° | 0.460 | 10.6 | 738 | 68 | 13.9 |
+| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 286 hp / 276 lb-ft | 6400 / 6500 | 0.812 | 26.0° | 0.490 | 10.3 | 745 | 66 | 13.5 |
+| Nissan VQ35HR | 306 hp / 268 lb-ft | 292 hp / 272 lb-ft | 6800 / 6900 | 0.850 | 29.0° | 0.477 | 10.1 | 764 | 61 | 13.2 |
+| Nissan VQ37VHR | 332 hp / 270 lb-ft | 331 hp / 288 lb-ft | 7000 / 7100 | 0.834 | 27.0° | 0.470 | 10.4 | 744 | 64 | 13.3 |
+| BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.788 | 11.0° | 0.501 | 10.3 | 760 | 69 | 16.9 |
+| BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 5700 | 0.979 | 16.1° | 0.391 | 10.7 | 786 | 75 | 18.7 |
+| BMW B58B30M1 | 382 hp / 369 lb-ft | 381 hp / 368 lb-ft | 5800–6500 / 5900 | 0.946 | 11.9° | 0.415 | 10.4 | 809 | 77 | 21.0 |
+| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 221 hp / 258 lb-ft | 4700–6200 / 5400 | 0.963 | 18.4° | 0.403 | 10.5 | 799 | 81 | 22.2 |
+| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 282 hp / 281 lb-ft | 5400–6500 / 5900 | 0.938 | 12.3° | 0.422 | 10.3 | 796 | 85 | 24.1 |
+| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 362 hp / 412 lb-ft | 5600 / 5500 | 0.840 | 28.2° | 0.502 | 9.7 | 741 | 67 | 12.4 |
+| GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 392 hp / 412 lb-ft | 6000 / 5700 | 0.847 | 23.4° | 0.498 | 9.7 | 755 | 67 | 12.4 |
+| GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 312 hp / 389 lb-ft | 5200 / 4600 | 0.835 | 17.1° | 0.537 | 9.1 | 777 | 44 | 11.1 |
+| GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 299 hp / 364 lb-ft | 5200 / 5100 | 0.800 | 18.3° | 0.568 | 9.0 | 754 | 48 | 11.6 |
+| GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 307 hp / 340 lb-ft | 5200 / 5400 | 0.834 | 25.0° | 0.513 | 9.5 | 748 | 59 | 12.0 |
+| Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 487 hp / 509 lb-ft | 6100 / 5700 | 0.859 | 16.2° | 0.443 | 10.7 | 753 | 71 | 13.5 |
+| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 200 hp / 165 lb-ft | 7000 / 7300 | 0.819 | 24.6° | 0.460 | 10.9 | 695 | 70 | 14.0 |
+| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 262 hp / 258 lb-ft | 5600 / 5500 | 0.798 | 9.8° | 0.505 | 10.1 | 783 | 75 | 22.0 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 296 hp / 291 lb-ft | 6000 / 6000 | 0.770 | 25.2° | 0.531 | 10.0 | 798 | 67 | 20.2 |
+| Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6100 | 0.795 | 19.8° | 0.490 | 10.5 | 750 | 75 | 18.9 |
+| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 387 hp / 354 lb-ft | 5850–7000 / 7100 | 0.789 | 12.5° | 0.576 | 9.0 | 838 | 83 | 24.3 |
+| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5900 | 0.796 | 18.8° | 0.510 | 10.1 | 757 | 69 | 17.3 |
+| Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 502 hp / 504 lb-ft | 6800 / 6700 | 0.907 | 24.0° | 0.444 | 10.1 | 787 | 68 | 13.8 |
+| Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 505 hp / 515 lb-ft | 5500–6250 / 6400 | 0.791 | 13.3° | 0.546 | 9.5 | 786 | 74 | 22.0 |
+| Nissan RB26DETT (Skyline GT-R) | 316 hp measured (276 printed) / 289 lb-ft | 318 hp / 305 lb-ft | 6800 / 6500 | 0.765 | 24.0° | 0.514 | 10.4 | 748 | 88 | 20.2 |
+| Toyota 2JZ-GTE (Supra Turbo) | 320 hp / 315 lb-ft | 322 hp / 332 lb-ft | 5600 / 6000 | 0.771 | 21.3° | 0.531 | 10.0 | 770 | 73 | 18.9 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
@@ -554,8 +554,8 @@ Learn article 34. Most do not change the direction of a lesson; 6 can.
    keeps 93% of its peak volumetric efficiency at 1500 RPM, the VQ37VHR 90%, and the FA20D 97%
    at 2000, where the GM engines read from their factory maps keep 76-81%. Some of that is what
    phasing is for; how much is not known, and their low-speed torque reads high. Where a maker's
-   figure exists it is a long way out: the M156 makes 479 lb-ft at 2000 RPM against the 369
-   (500 Nm) Mercedes gave, 30% over, while at 5200 it is 3% over (481 against 465).
+   figure exists it is a long way out: the M156 makes 461 lb-ft at 2000 RPM against the 369
+   (500 Nm) Mercedes gave, 25% over, while at 5200 it is 3% over (478 against 465).
 20. **What a stock bottom end carries is one figure for almost every factory turbo engine.** They
    share a modern engine's peak-pressure limit (130 bar). The EJ257 has its own, 95 bar, and it is
    an estimate: tuners put its stock ring lands at about 350 whp
@@ -601,9 +601,10 @@ Learn article 34. Most do not change the direction of a lesson; 6 can.
    3° more than the usual 2° in hand. The N54, B58 M0 and the Nissan V6s follow logged cars.
 30. **A tune gains too much on the LM7 and LQ4 and too little on the FA20D, VQ35HR and Rev-Up**, about half
    what real dyno sheets show on those three.
-31. **Closed-throttle vacuum is too deep.** Warm idle sits at 22 to 26 kPa on 24 of the 25 engines, where
-   real ones read about 30 to 45, and overrun at 6 to 12 where about 15 to 25 is usual. The airflow at idle
-   is right; the pressure it takes is not, so idle load cells sit lower than on a car.
+31. **Closed-throttle vacuum is still at the deep end.** Warm idle sits at 25 to 31 kPa: the LS1 at 28.5 and
+   6.2 g/s, where C5 owners log 29–30 kPa at 5.8–6.7 g/s, but others measure 17–20 inHg (34–43 kPa). Overrun
+   holds about 15 to 25 kPa. That level, the gearbox drag and some idle speeds are ESTIMATES. A 236/242 cam
+   idles at about 51 kPa at 950 RPM where owners report nearer 69 on a similar one.
 32. **Nissan's base fuel schedule rows are generated.** The 350Z, G35 and 370Z can read spark and mixture by
    it, and the arithmetic and table size are Nissan's; the breakpoints were not found published.
 
@@ -636,16 +637,34 @@ at 800 RPM and 30–50 kPa against the stock LM7, LQ4 and LR4 tables, 4–6% at 
 (airflow.js; `OVERLAP_BACKFLOW_LOSS`, fitted to those tables, scaled by the cam's own
 overlap so a long cam idles on less vacuum): at 30 kPa the truck engines and the LS6 sit
 within ±4 VE points of GM's from 800 to 2400 RPM. The LS1 reads 5–9 high there, on a cam
-Pro's benchmark fits longer than its preset's. Warm idle still reads low on manifold
-pressure (November 2026, on the 15° idle spark table, `idle.sparkBase`): about 24 kPa on
-the default engine against roughly 28–35 kPa on a real V6, and 21 kPa on the LS1 against
-the 17–20 inHg (about 34–43 kPa) its owners measure. The breathing matches GM's tables at
-30 kPa and the alternator's drag is carried, so the missing idle load is not yet found.
+Pro's benchmark fits longer than its preset's.
+
+**Idle and overrun vacuum** (December 2026). Warm idle read 21–26 kPa. Every engine idled at 800 RPM, where
+the makers set 600–700 on most (Nissan's chart for the VQ35DE: 650 ± 50), and the power steering pump and
+the gearbox's drag were not carried. With both, less speed and more load, the Rev-Up went from 24 to 28 kPa
+(owners read 20 inHg of vacuum or more, 23–33 kPa) and the LS1 from 25 to 28.5. On the overrun the ECU now
+holds air by engine speed, as US patent 7,757,665 describes to keep oil from being drawn past the rings;
+the manifold used to fall to 4–9 kPa.
+
+**One residual** (December 2026). The burned gas left in the cylinder came from two models: the gas
+exchange (breathing.js), which set the filling, and a closed form with no engine speed in it, which set the
+burn, the knock limit and the idle's roughness. On the VQ35DE they read 0.21 and 0.32 at 5000 RPM and
+17 kPa. The gas exchange's figure is now used throughout, scaled to the backpressure the point has and
+solved with the exhaust cam where it is: at 6400 RPM on the EJ257, 30° of retard takes it from 18% to 9%.
+`BURN_RESIDUAL_PENALTY` went from 3.8 to 4.5 so the cruise burn it was anchored on is as long as it was.
+A big cam's lope follows from it: 236/242 on 110 swings the LS1's idle by 20–35 RPM (standard deviation)
+where the stock cam's moves by 2.
+
+**Rev speed and light-load fuel** (December 2026). The free-revving inertia is built from a 350Z's flywheel
+weight and estimated clutch, crank and damper: 0.30 kg·m² for 3.5 L, from 0.25. Neutral, 6000 to 2000 RPM
+takes 1.9 s. No measured blip was found to check it against. At 2000 RPM and 2 bar the Rev-Up burns
+0.62 lb/hp·h and the LM7 0.69; EPA measured 0.53–0.56 on newer engines, so the older truck V8s
+still read high. Nothing was changed for that: no light-load figure for these engines was found.
 
 **Best spark at light load** (November 2026). The spark table is written to the MBT rule
 (50% of the mass burned 8.5° after TDC, `mbtFromBurn`), which holds across engine types
 and dilution on real engines. The cycle's own IMEP disagrees at light load: on the default
-engine at a warm idle (800 RPM, 24 kPa, 22% residual, a 73° burn) the rule gives 37° and
+engine at the warm idle it then had (800 RPM, 24 kPa, 22% residual, a 73° burn) the rule gives 37° and
 the cycle's IMEP peaks at 24°, 50% burned about 20° after TDC, though the curve is flat
 (4% between the two). At 2500 RPM and 30 kPa the cycle peaks at 44° where the rule asks
 for its 50° ceiling. The likely cause is the Woschni wall-heat term charging an early burn

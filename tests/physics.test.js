@@ -1285,8 +1285,8 @@ describe('the spark advisor', () => {
     for (const c of knocking) expect(pastIds.has(`${c.ri}:${c.ci}`)).toBe(false);
   });
 
-  /** What the engine breathes. With variable lift a row of the table is a load, not a pressure, so the app hands over the engine's own reader. */
-  const truthOf = (preset, p) => (preset.engine.lift ? makeEngine({ preset: preset.id }).veTruth : p.ve);
+  /** What the engine breathes: its own reader, as the app hands over. A bare table has no burned gas in it. */
+  const truthOf = (preset, _p) => makeEngine({ preset: preset.id }).veTruth;
 
   /** The advice the app itself would show for a preset, wired exactly as EcuLab wires it. */
   function factoryAdvice(preset) {

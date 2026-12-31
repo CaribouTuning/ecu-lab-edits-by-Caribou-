@@ -258,9 +258,29 @@ export function hardwareVeAt(cfg, mods, hw = {}) {
   const kept = VE_READERS.get(key);
   if (kept) { VE_READERS.delete(key); VE_READERS.set(key, kept); return kept; }
   const reader = buildVeReader(cfg, mods, { turboOn, turbine, exhaustDia, fuel, intakeCamAdvanceDeg, exhaustCamRetardDeg }, key);
+  // What the exhaust cam does to the burned gas is solved too, on the same engine with that cam
+  // back: more of it at light load, less against a high backpressure at speed, where the late
+  // valve lets the cylinder empty. Nothing is solved until a retarded cam asks.
+  if (!exhaustCamRetardDeg) {
+    const parked = reader.burnedAt;
+    const back = (deg) => hardwareVeAt(cfg, mods, { ...hw, exhaustCamRetardDeg: deg }).burnedAt;
+    reader.burnedAt = (rpm, kpa, exhaustRetDeg = 0) => betweenExhaustSteps(exhaustRetDeg, (deg) => (deg ? back(deg) : parked)(rpm, kpa));
+  }
   VE_READERS.set(key, reader);
   if (VE_READERS.size > VE_READERS_KEPT) { const gone = VE_READERS.keys().next().value; VE_READERS.delete(gone); VE_NODES.delete(gone); }
   return reader;
+}
+
+/** Spacing of the exhaust cam positions the burned gas is solved at, crank degrees of retard. */
+const EXHAUST_STEP_DEG = 20;
+/**
+ * A value between the solved exhaust cam positions either side of one.
+ * @param {number} deg @param {(deg: number) => number} at
+ */
+function betweenExhaustSteps(deg, at) {
+  const x = Math.max(0, deg) / EXHAUST_STEP_DEG; const i = Math.floor(x + 1e-9); const f = Math.max(0, x - i);
+  const lo = at(i * EXHAUST_STEP_DEG);
+  return f < 1e-9 ? lo : lo + f * (at((i + 1) * EXHAUST_STEP_DEG) - lo);
 }
 
 /** Engines' breathing grids kept, most recently used last. */
@@ -314,7 +334,7 @@ const VE_UNVERIFIED = new Map();
  * to check a saved grid before it is used. */
 const VE_VERIFY_NODES = 8;
 /** How many: an engine's phases and bolt-on variants several times over, a few MB at most. */
-const VE_READERS_KEPT = 48;
+const VE_READERS_KEPT = 96;
 
 /**
  * What the gas exchange's filling becomes as the engine's VE: the head's material, the
@@ -343,7 +363,9 @@ function veFinish(cfg, fuel) {
  * @param {import('./breathing.js').BreathingGeometry} g
  * @param {{rpm: number, mapKpa: number, cyl: number, mods: any, turboOn: boolean, turbine: any, pipeDiaIn: number,
  *   stoich: number, finish: (ve: number, rpm: number) => number}} at
- * @returns {{ve: number, lossKpa: number}}
+ * @returns {{ve: number, lossKpa: number, burned: number}} and the burned gas it leaves per unit
+ *   of fresh charge, with the exhaust at one atmosphere: this solve holds a wastegate shut, so
+ *   the point scales it to the backpressure it really has (cycle.js `cycleInputsFor`)
  */
 function solveBreathingNode(g, { rpm, mapKpa, cyl, mods, turboOn, turbine, pipeDiaIn, stoich, finish }) {
   const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
@@ -365,7 +387,7 @@ function solveBreathingNode(g, { rpm, mapKpa, cyl, mods, turboOn, turbine, pipeD
   }
   // The open period's work beyond the manifold pressures' difference, which the torque side
   // charges on its own (friction.js `pumpingFmepPa`): what the valves and ports cost.
-  return { ve: finish(r.ve, rpm), lossKpa: -r.openWorkKpa - (emp - mapKpa) };
+  return { ve: finish(r.ve, rpm), lossKpa: -r.openWorkKpa - (emp - mapKpa), burned: (r.residualFrac / Math.max(0.05, 1 - r.residualFrac)) * (BARO_KPA / emp) };
 }
 
 /** Grid the variable-lift breathing is solved on: coarser than the fixed cam's, because it has
@@ -374,7 +396,7 @@ const LIFT_GRID_RPM = 250;
 const LIFT_GRID_KPA = 10;
 const LIFT_GRID_PHASE = 10;
 /** Key stride of each direction, and the valve loss's own half of the keys. */
-const LIFT_KEY = { ri: 64 * 64, pi: 64 * 64 * 64, xi: 64 * 64 * 64 * 16, loss: 2 ** 40 };
+const LIFT_KEY = { ri: 64 * 64, pi: 64 * 64 * 64, xi: 64 * 64 * 64 * 16, loss: 2 ** 40, burned: 2 ** 41, ei: 2 ** 32 };
 
 /**
  * The breathing of an engine with variable intake lift (lift.js): VE and valve loss at a speed,
@@ -404,18 +426,18 @@ export function liftVeAt(cfg, mods, hw = {}) {
   };
   const floated = (rpm) => (stepped ? finish(1, rpm) / finish(1, 0) : 1);
   const geometries = new Map();
-  const node = (ri, mi, pi, xi, part) => {
-    const n = ri * LIFT_KEY.ri + mi + pi * LIFT_KEY.pi + xi * LIFT_KEY.xi;
+  const node = (ri, mi, pi, xi, part, ex = 0) => {
+    const n = ri * LIFT_KEY.ri + mi + pi * LIFT_KEY.pi + xi * LIFT_KEY.xi + (ex / EXHAUST_STEP_DEG) * LIFT_KEY.ei;
     const hit = cache.get(n + part);
     if (hit != null) return hit;
-    const gk = pi * 1000 + xi;
-    if (!geometries.has(gk)) geometries.set(gk, breathingGeometry(cfg, { intakeCamAdvanceDeg: pi * LIFT_GRID_PHASE, headers: !!mods.headers, lift: xs[xi] }));
+    const gk = ex * 1e6 + pi * 1000 + xi;
+    if (!geometries.has(gk)) geometries.set(gk, breathingGeometry(cfg, { intakeCamAdvanceDeg: pi * LIFT_GRID_PHASE, exhaustCamRetardDeg: ex, headers: !!mods.headers, lift: xs[xi] }));
     const r = solveBreathingNode(geometries.get(gk), { ...at, rpm: ri * LIFT_GRID_RPM, mapKpa: mi * LIFT_GRID_KPA });
-    cache.set(n, r.ve); cache.set(n + LIFT_KEY.loss, r.lossKpa);
-    return part ? r.lossKpa : r.ve;
+    cache.set(n, r.ve); cache.set(n + LIFT_KEY.loss, r.lossKpa); cache.set(n + LIFT_KEY.burned, r.burned);
+    return part === LIFT_KEY.burned ? r.burned : part ? r.lossKpa : r.ve;
   };
   const split = (v) => { const i = Math.floor(v + 1e-9); return [i, Math.max(0, v - i)]; };
-  const read = (rpm, kpa, adv, x, part) => {
+  const read = (rpm, kpa, adv, x, part, ex = 0) => {
     const [ri, fr] = split(clamp(rpm, LIFT_GRID_RPM, 15000) / LIFT_GRID_RPM);
     const [mi, fm] = split(clamp(kpa, LIFT_GRID_KPA, 600) / LIFT_GRID_KPA);
     const [pi, fp] = split(Math.max(0, adv) / LIFT_GRID_PHASE);
@@ -429,7 +451,7 @@ export function liftVeAt(cfg, mods, hw = {}) {
     let sum = 0;
     for (let k = 0; k < 16; k += 1) {
       const w = (k & 1 ? fr : 1 - fr) * (k & 2 ? fm : 1 - fm) * (k & 4 ? fp : 1 - fp) * (k & 8 ? fx : 1 - fx);
-      if (w > 1e-9) sum += w * node(ri + (k & 1), mi + ((k >> 1) & 1), pi + ((k >> 2) & 1), xi + ((k >> 3) & 1), part);
+      if (w > 1e-9) sum += w * node(ri + (k & 1), mi + ((k >> 1) & 1), pi + ((k >> 2) & 1), xi + ((k >> 3) & 1), part, ex);
     }
     return sum;
   };
@@ -437,6 +459,7 @@ export function liftVeAt(cfg, mods, hw = {}) {
   const reader = {
     veAt: (rpm, kpa, adv, x) => clamp(read(rpm, kpa, adv, x, 0) * floated(rpm), 0.5, 140),
     lossAt: (rpm, kpa, adv, x) => read(rpm, kpa, adv, x, LIFT_KEY.loss),
+    burnedAt: (rpm, kpa, adv, x, exhaustRetDeg = 0) => betweenExhaustSteps(exhaustRetDeg, (deg) => read(rpm, kpa, adv, x, LIFT_KEY.burned, deg)),
   };
   VE_READERS.set(key, reader);
   if (VE_READERS.size > VE_READERS_KEPT) { const gone = VE_READERS.keys().next().value; VE_READERS.delete(gone); VE_NODES.delete(gone); }
@@ -445,7 +468,8 @@ export function liftVeAt(cfg, mods, hw = {}) {
 
 /**
  * @typedef {{veAt: (rpm: number, kpa: number, advDeg: number, x: number) => number,
- *   lossAt: (rpm: number, kpa: number, advDeg: number, x: number) => number}} LiftVeReader
+ *   lossAt: (rpm: number, kpa: number, advDeg: number, x: number) => number,
+ *   burnedAt: (rpm: number, kpa: number, advDeg: number, x: number, exhaustRetDeg?: number) => number}} LiftVeReader
  */
 
 /**
@@ -469,7 +493,8 @@ function buildVeReader(cfg, mods, hw, key = null) {
   const cache = (key != null && VE_SEEDS.get(key)) || new Map();
   if (key != null) { VE_SEEDS.delete(key); VE_NODES.set(key, cache); }
 
-  /** The gas exchange at one grid node, computed once: its VE, or with `LOSS_NODE` its loss. */
+  /** The gas exchange at one grid node, computed once: its VE, or with `LOSS_NODE` its loss,
+   * or with `BURNED_NODE` the burned gas left per unit of fresh charge. */
   const node = (ri, mi, part = 0) => {
     const key = ri * 4096 + mi;
     const hit = cache.get(key + part);
@@ -477,7 +502,8 @@ function buildVeReader(cfg, mods, hw, key = null) {
     const val = solveNode(ri, mi);
     cache.set(key, val.ve);
     cache.set(key + LOSS_NODE, val.lossKpa);
-    return part ? val.lossKpa : val.ve;
+    cache.set(key + BURNED_NODE, val.burned);
+    return part === BURNED_NODE ? val.burned : part ? val.lossKpa : val.ve;
   };
   /** The gas exchange at one grid node. */
   const solveNode = (ri, mi) => solveBreathingNode(g, {
@@ -517,6 +543,7 @@ function buildVeReader(cfg, mods, hw, key = null) {
   /** @type {VeReader} */
   const reader = (rpm, mapKpa) => Number(clamp(read(rpm, mapKpa), 5, 140).toFixed(1));
   reader.valveLossKpa = (rpm, mapKpa) => read(rpm, mapKpa, LOSS_NODE);
+  reader.burnedAt = (rpm, mapKpa) => read(rpm, mapKpa, BURNED_NODE);
   return reader;
 }
 
@@ -666,11 +693,14 @@ const FLOW_BENCH_VELOCITY_MS = Math.sqrt((2 * 28 * 249.089) / 1.204);
 /**
  * An engine's breathing at any speed and manifold pressure: calling it gives VE, percent;
  * `valveLossKpa` the gas exchange's work beyond exhaust less intake manifold pressure, as a
- * mean effective pressure, kPa.
- * @typedef {((rpm: number, mapKpa: number) => number) & {valveLossKpa?: (rpm: number, mapKpa: number) => number, stateAt?: (rpm: number, loadKpa: number) => any}} VeReader
+ * mean effective pressure, kPa; `burnedAt` the burned gas left in the cylinder per
+ * unit of fresh charge, with the exhaust at one atmosphere.
+ * @typedef {((rpm: number, mapKpa: number) => number) & {valveLossKpa?: (rpm: number, mapKpa: number) => number, burnedAt?: (rpm: number, mapKpa: number, exhaustRetDeg?: number) => number, stateAt?: (rpm: number, loadKpa: number) => any}} VeReader
  */
 /** Added to a grid node's key for its valve loss: far above any speed and pressure. */
 const LOSS_NODE = 2 ** 22;
+/** The same for its burned gas. */
+const BURNED_NODE = 2 ** 23;
 
 /** The breathing is computed on a grid this fine (RPM, kPa) and read between its nodes. */
 const VE_GRID_RPM = 100;

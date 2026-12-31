@@ -39,6 +39,21 @@ export function throttleAreaM2(frac, boreM) {
 }
 
 /**
+ * The opening that passes `times` the air of another one through a choked plate: the same bore
+ * with that many times the open area, its closed leak included.
+ * @param {number} frac opening, 0..1
+ * @param {number} times
+ * @returns {number} 0..1
+ */
+export function scaledOpening(frac, times) {
+  const psi0 = COEFF.THROTTLE_CLOSED_DEG * DEG;
+  const leak = COEFF.THROTTLE_LEAK_SHARE;
+  const open = (1 - Math.cos(psi0 + clamp(frac, 0, 1) * (90 * DEG - psi0)) / Math.cos(psi0) + leak) * times - leak;
+  const psi = Math.acos(clamp((1 - clamp(open, 0, 1)) * Math.cos(psi0), 0, 1));
+  return clamp((psi - psi0) / (90 * DEG - psi0), 0, 1);
+}
+
+/**
  * INDIVIDUAL THROTTLES (`throttles` of them, `throttleMm` across): the opening of one ordinary
  * body for this engine that would leave the same open area. Six small plates add up to far more
  * area than one body has, so the engine gets its air early in the pedal. Past the ordinary body's

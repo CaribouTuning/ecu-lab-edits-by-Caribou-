@@ -244,6 +244,9 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} [intakePortCfm] the head's peak intake port flow on a flow bench at 28
  *   inches of water, per cylinder, cfm, where it has been measured (airflow.js)
  * @property {number} [redline] rev limit, RPM
+ * @property {'hydraulic'} [powerSteering] a belt-driven steering pump; absent on an electric rack (ecu/liveEcu.js `carDragNm`)
+ * @property {'automatic'} [gearbox] an automatic's pump and drum drag instead of a manual's in neutral
+ * @property {number} [idleRpm] the factory computer's warm idle speed in neutral, RPM (800 where none is stated)
  * @property {number} [exhaustValveMm] exhaust valve head diameter, mm; absent means the usual
  *   share of the intake's
  * @property {number} [intakeLiftMm] intake valve lift at the valve (the cam card's), mm; absent
@@ -349,6 +352,9 @@ export function intakeValveAreaRatio(cfg) {
  * @property {number} springPa spring friction FMEP, Pa
  * @property {number} balanceShaftFrac fraction of rubbing friction added by balance shafts
  * @property {number} redline rev limit, RPM
+ * @property {number} [idleRpm] warm idle speed the factory computer holds, RPM
+ * @property {string} [powerSteering]
+ * @property {string} [gearbox]
  * @property {string} configuration cylinder layout id, as in the config
  * @property {'ohv'|'sohc'|'dohc'} valvetrain how the cams work the valves
  * @property {number} valvesPerCyl valves per cylinder
@@ -492,6 +498,9 @@ export function deriveEngine(cfg) {
     ...(cfg.lift?.type === 'continuous' ? { variableLift: true } : {}),
     ...(cfg.throttles > 1 ? { throttles: cfg.throttles, throttleMm: cfg.throttleMm } : {}),
     balanceShaftFrac, redline,
+    ...(cfg.idleRpm ? { idleRpm: cfg.idleRpm } : {}),
+    ...(cfg.powerSteering ? { powerSteering: cfg.powerSteering } : {}),
+    ...(cfg.gearbox ? { gearbox: cfg.gearbox } : {}),
     configuration: cfg.configuration, valvetrain, valvesPerCyl, follower,
     intakeValves: valves.intakeValves, intakeValveMm: valves.intakeValveMm, valveAreaRatio: valves.ratio,
     mainBearings: MAIN_BEARINGS[cfg.configuration],

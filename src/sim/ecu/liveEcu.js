@@ -23,7 +23,7 @@ import { COEFF } from '../coefficients.js';
 import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
 import { workScatter } from './combustionStability.js';
 import { shotScatter } from './injectorData.js';
-import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
+import { equivalentOpening, scaledOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
 import { needsAirmass, readEcuTable, truthReader } from '../layouts.js';
 import { kFuelledCc, kFuelPctOf } from './loadAxis.js';
@@ -80,12 +80,15 @@ export function makeEcuLiveState() {
 const bell = (s) => (liveRandom(s) + liveRandom(s) - 1) * Math.sqrt(6);
 
 /**
- * How far this step's shots fell from their mean, as a factor on the fuel: 1 while the injectors
- * are open long enough to repeat. Seeded, and drawn only below that, so it moves nothing else.
+ * How far this step's shots fell from their mean, as a factor on the fuel: a little on any
+ * running engine, averaged over the cylinders fired in the step, and more once the injectors are
+ * open too briefly to repeat. Seeded.
  * @param {{injOpen?: number}} e @param {number} cc @param {any} s the live state with the seed
+ * @param {number} cyl @param {number} dt
  */
-function shotFactor(e, cc, s) {
-  const sd = shotScatter(e.injOpen ?? 0, cc);
+function shotFactor(e, cc, s, cyl, dt) {
+  const each = s.running && !s.cranking ? E.MIXTURE_SCATTER / Math.sqrt(Math.max(1, cyl * (s.rpm / 120) * dt)) : 0;
+  const sd = Math.hypot(shotScatter(e.injOpen ?? 0, cc), each);
   return sd > 0 ? 1 + bell(s) * sd : 1;
 }
 
@@ -99,7 +102,10 @@ function unevenTorqueNm(pt, derived, s, dt) {
   if (!(cov > 0)) return 0;
   const fired = Math.max(1, derived.cyl * (s.rpm / 120) * dt);
   const indicatedNm = (pt.imep * 1e5 * (derived.displacementL / 1000)) / (4 * Math.PI);
-  return Math.max(0, indicatedNm) * cov * bell(s) / Math.sqrt(fired);
+  // Past the stable limit the variation is partial burns, which only ever lose work: the average
+  // drops with the spread, and the engine needs more air to hold its speed.
+  const lost = Math.max(0, cov - E.STABLE_LIMIT_COV);
+  return Math.max(0, indicatedNm) * ((cov * bell(s)) / Math.sqrt(fired) - lost);
 }
 
 /**
@@ -110,6 +116,16 @@ function unevenTorqueNm(pt, derived, s, dt) {
 export function coldFuelBurnable(coolantC, cranking) {
   const below = Math.max(0, E.COLD_FUEL_WARM_C - coolantC) / 100;
   return 1 / ((1 + below * E.COLD_FUEL_RUN_PCT_PER_C) * (cranking ? 1 + below * E.COLD_FUEL_CRANK_PCT_PER_C : 1));
+}
+
+/**
+ * What the car hangs on its running engine besides the alternator and the A/C, N·m: the steering
+ * pump, where it has one, and the gearbox turning in neutral.
+ * @param {{powerSteering?: string, gearbox?: string}} derived
+ */
+export function carDragNm(derived) {
+  return (derived.powerSteering === 'hydraulic' ? E.STEERING_PUMP_NM : 0)
+    + (derived.gearbox === 'automatic' ? E.GEARBOX_AUTO_NM : E.GEARBOX_MANUAL_NM);
 }
 
 /**
@@ -369,6 +385,9 @@ export function liveStepEcu(st, dt, input, cfg) {
   // For the first moments after the engine catches it flares on its own, and the idle
   // valve does not chase the flare down — closing the loop on it winds the controller
   // up for the dip that follows. It will still add air if the engine sags.
+  const coast = 100 * scaledOpening(read1(cal.idle.baseAir, e.sEct) / 100, Math.max(1, E.COAST_AIR_SHARE * s.rpm / idleTarget));
+  // With the pedal down the follower is already where a lift would need it.
+  if (s.running && pedal >= 3 && s.rpm > E.IDLE_CAPTURE_RPM) s.idleTrim = Math.max(s.idleTrim, coast);
   if (s.running && idleZone && pedal < 3) {
     const starting = e.sinceStart < cal.idle.startHoldS;
     const holding = starting && s.rpm > idleTarget;
@@ -382,10 +401,10 @@ export function liveStepEcu(st, dt, input, cfg) {
       // thousand RPM a second with no fuel is not about to stall, and the damping term
       // read it as one, threw the valve wide, and the returning fuel met so much air that
       // the engine surged back over the cut and chopped in and out of it.
-      // How far: the throttle follower holds the air each cycle takes at idle, scaled to the
-      // speed the engine is turning, so the fuel comes back into a manifold like the idle's
-      // — burnable even cold — and not a deep vacuum, nor a surge's worth of air.
-      const follower = read1(cal.idle.baseAir, e.sEct) * clamp(s.rpm / idleTarget, 1, E.IDLE_FOLLOWER_MAX_RATIO);
+      // How far: the throttle follower holds the air each cycle takes at idle at the speed the
+      // engine is turning, so the fuel comes back into a manifold like the idle's — burnable
+      // even cold — and not a deep vacuum, nor a surge's worth of air.
+      const follower = 100 * scaledOpening(read1(cal.idle.baseAir, e.sEct) / 100, Math.max(1, s.rpm / idleTarget));
       s.idleTrim = clamp(follower, E.IDLE_AIR_MIN_PCT, E.IDLE_AIR_MAX_PCT);
     } else if (s.rpm < captureRpm) {
       const err = idleTarget - s.rpm;
@@ -398,9 +417,11 @@ export function liveStepEcu(st, dt, input, cfg) {
         s.idleTrim = clamp(s.idleTrim + cal.idle.antiStallAir * (dt / 0.05) * E.ANTISTALL_STEP_SHARE, E.IDLE_AIR_MIN_PCT, E.IDLE_AIR_MAX_PCT);
       }
     } else {
-      // Coasting down: the idle valve bleeds back toward nearly shut so the engine can
-      // actually decelerate; it catches the engine again below 2000 RPM.
-      s.idleTrim += (E.IDLE_COAST_AIR_PCT - s.idleTrim) * cal.idle.bleed * (dt / 0.05);
+      // Coasting down: the ECU does not shut the plate. It lets the revs fall on a manifold in
+      // vacuum, but holds the air each cycle takes at a share of idle's, by engine speed, so the
+      // manifold never goes deep enough to draw oil past the rings (US 7,757,665, fuel-cut
+      // manifold pressure control; the throttle follower of a cable throttle's idle valve).
+      s.idleTrim += (coast - s.idleTrim) * cal.idle.bleed * (dt / 0.05);
     }
     // Never less than the base air while starting. The step the engine catches on is
     // still just under the target, and the damping term reads the starter's pull-up as
@@ -478,7 +499,8 @@ export function liveStepEcu(st, dt, input, cfg) {
   let pt = null;
   let log = null;
   if ((s.running || s.cranking) && s.rpm > 100) {
-    const rpmC = clamp(s.rpm, 700, redline);
+    // The cycle is solved no slower than this: a starter's few hundred RPM is not a cycle speed.
+    const rpmC = clamp(s.rpm, s.cranking ? 700 : E.CYCLE_MIN_RPM, redline);
     // Individual throttles open far more area early in the pedal; the idle air has its own valve.
     let aFrac = derived.throttles
       ? Math.max(Math.min(idleAir, effThrottle) / 100, equivalentOpening(Math.min(e.throttle, effThrottle) / 100, derived))
@@ -712,7 +734,9 @@ export function liveStepEcu(st, dt, input, cfg) {
 
     // Knock control: retard in steps on each event heard, recover slowly.
     const idleSpark = s.running && idleZone && pedal < 3 && s.rpm < E.IDLE_SPARK_MAX_RPM
-      ? clamp((idleTarget - s.rpm) * cal.idle.sparkGain, -cal.idle.sparkLimit, cal.idle.sparkLimit) : 0;
+      // Still being pulled up by the start, it takes spark off a flare but adds none: the manifold
+      // is full of air there, and advance knocks a hot engine.
+      ? clamp((idleTarget - s.rpm) * cal.idle.sparkGain, -cal.idle.sparkLimit, e.sinceStart < cal.idle.startHoldS ? 0 : cal.idle.sparkLimit) : 0;
     const veActual = heat * veOnTheDay(hw.veTruthByPhase, rpmC, mapKpa, e.camIn, env, liftX);
     // What the tables are read by: calculated load off the air meter on a variable-lift engine
     // (airPath.js), the MAP sensor on every other.
@@ -755,7 +779,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       dyn: {
         sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockApplied ?? e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.transPct ?? 0,
-        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmShare * shotFactor(e, hw.injectorCc, s) * coldFuelBurnable(s.coolantC, s.cranking), wallFuelG: wallFuelG * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
+        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmShare * shotFactor(e, hw.injectorCc, s, D.cyl, dt) * coldFuelBurnable(s.coolantC, s.cranking), wallFuelG: wallFuelG * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
         cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard + deacRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
           ? clamp((E.IDLE_SPARK_MAX_RPM - s.rpm) / Math.max(100, E.IDLE_SPARK_MAX_RPM - idleTarget - 200), 0, 1) : 0,
@@ -907,7 +931,8 @@ export function liveStepEcu(st, dt, input, cfg) {
     ? ((derived.displacementL / 1000) * (E.CRANKING_FMEP_PA + (pt ? (BARO_KPA - pt.map) * 1000 : 0))) / (4 * Math.PI)
     : 0;
   const acNm = s.running && aux.ac ? E.AC_NM : 0;
-  const netNm = crankNm + starterNm - crankDrag - altNm - acNm - (s.running ? input.load : 0);
+  const carNm = s.running ? carDragNm(derived) : 0;
+  const netNm = crankNm + starterNm - crankDrag - altNm - acNm - carNm - (s.running ? input.load : 0);
   // A real limiter decides on every firing event, which holds the engine at the cut. This
   // model steps twenty times a second, and a free-revving engine can gain several hundred
   // RPM in one step, so deciding only when the speed has crossed the line lets it sail
