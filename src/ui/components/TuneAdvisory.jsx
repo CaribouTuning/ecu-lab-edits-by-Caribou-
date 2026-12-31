@@ -93,6 +93,20 @@ function CellStats({ cell }) {
 }
 
 /**
+ * Added to the timing advice where the engine computer's torque limit held the last pull: the
+ * timing is really there, and makes no power until the limit is raised.
+ * @param {object} props
+ * @param {{fromRpm: number, toRpm: number, limitNm: number}|null} [props.held] `torqueHeldOn`
+ * @returns {React.ReactElement|null}
+ */
+function TorqueHeldNote({ held = null }) {
+  if (!held) return null;
+  return (
+    <>{` The engine computer's torque limit (up to ${held.limitNm} Nm) held the last pull from ${held.fromRpm.toLocaleString('en-US')} to ${held.toRpm.toLocaleString('en-US')} RPM, so more timing makes no more power there yet: the computer takes it back out. Raise Crank torque limit by RPM on TUNE → TORQUE first.`}</>
+  );
+}
+
+/**
  * @param {object} props
  * @param {AdvisorReport} props.report
  * @returns {React.ReactElement|null}
@@ -123,7 +137,7 @@ function TimingAdvisory({ report }) {
     case 'table-under':
       return (
         <div className={styles.prose}>
-          <b className={styles.em}>Timing left on the table.</b> {detail.count} cells are more than 3° below what this build would tolerate. Safe, but you are giving away torque — advance them a little at a time and pull between each change. A factory map looks like this on purpose: its maker leaves room for poor fuel, hot days and an ageing engine.
+          <b className={styles.em}>Timing left on the table.</b> {detail.count} cells are more than 3° below what this build would tolerate. Safe, but you are giving away torque — advance them a little at a time and pull between each change. A factory map looks like this on purpose: its maker leaves room for poor fuel, hot days and an ageing engine.<TorqueHeldNote held={detail.torqueHeld} />
         </div>
       );
     case 'table-past-mbt':
@@ -169,7 +183,7 @@ function TimingAdvisory({ report }) {
       return (
         <div className={styles.prose}>
           <CellStats cell={detail.cell} />
-          This cell is leaving advance on the table. Add it a degree at a time and run a pull between each change.
+          This cell is leaving advance on the table. Add it a degree at a time and run a pull between each change.<TorqueHeldNote held={detail.torqueHeld} />
         </div>
       );
     case 'cell-done':

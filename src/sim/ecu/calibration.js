@@ -712,7 +712,7 @@ export const ECU_META = [
   { path: 'torque.limitByGear', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by gear', kind: 'curve', unit: 'Nm', xLabel: 'Gear', min: 50, max: 2000, step: 10,
     help: 'Most torque allowed in each gear — protecting a gearbox, or keeping first gear usable. The dyno runs in 4th.' },
   { path: 'torque.limitByRpm', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by RPM', kind: 'curve', unit: 'Nm', xLabel: 'RPM', min: 50, max: 2000, step: 10,
-    help: 'Most torque allowed at each engine speed.' },
+    help: 'Most torque allowed at each engine speed. A factory turbo engine leaves with it set to its rating, and its computer trims boost to hold it there: until it is raised, more boost or timing makes no more power.' },
   { path: 'torque.method', section: 'torque', group: 'Torque limits', label: 'Reduce torque with', kind: 'enum',
     options: [{ id: 'spark', label: 'Spark retard' }, { id: 'throttle', label: 'Throttle' }, { id: 'boost', label: 'Boost' }, { id: 'fuel', label: 'Cylinder cut' }],
     help: 'Spark is instant but burns later and hotter. Throttle is clean but takes a few cycles to empty the manifold. Boost is slowest. Cutting cylinders is instant and coarse.' },

@@ -1079,7 +1079,7 @@ export function calibrationAdvice({
     const ranCell = new Set(spark.filter((c) => c.pullMargin != null).map((c) => `${c.ri}|${c.ci}`));
     const judgedSpark = boosted ? beyondReachCells(timing, T, reachFull, kpaOf, 'spark',
       advisedIn(spark.filter((c) => judged.overAdvanced.includes(c) || c.atSuggestion)), (ri, ci) => ranCell.has(`${ri}|${ci}`)) : [];
-    return { spark, fuelAdv, wrongMix: withBeyond(wrongMix, beyondAfr), missedMix, spray, ...judged, overAdvanced: withBeyond(judged.overAdvanced, judgedSpark) };
+    return { spark, fuelAdv, wrongMix: withBeyond(wrongMix, beyondAfr), missedMix, spray, torqueHeld: torqueHeldOn(pull.points), ...judged, overAdvanced: withBeyond(judged.overAdvanced, judgedSpark) };
   }
   // Nor is a cell called dangerous for knock in the idle column where no spark the table can
   // hold would protect it: full throttle at idle speed is the same tip-in as above, not a
@@ -1090,6 +1090,18 @@ export function calibrationAdvice({
     && c.current - c.mbt > PAST_MBT_TOLERANCE_DEG);
   const underAdvanced = spark.filter((c) => !c.bracketOnly && c.delta > UNDER_ADVANCED_DEG);
   return { spark, fuelAdv, overAdvanced: withBeyond(overAdvanced, beyondSpark), underAdvanced, pastMbt, wrongMix: withBeyond(wrongMix, beyondAfr) };
+}
+
+/**
+ * Where the engine computer's torque limit held a pull: more timing (or boost) there makes no more
+ * power until the limit is raised on TUNE → TORQUE, so the timing advice has to say so.
+ * @param {{rpm: number, protect?: string[], torqueLimitNm?: number}[]} points
+ * @returns {{fromRpm: number, toRpm: number, limitNm: number}|null} null where it held nothing
+ */
+export function torqueHeldOn(points) {
+  const held = (points ?? []).filter((p) => p.protect?.includes('torque'));
+  if (!held.length) return null;
+  return { fromRpm: held[0].rpm, toRpm: held[held.length - 1].rpm, limitNm: Math.max(...held.map((p) => p.torqueLimitNm ?? 0)) };
 }
 
 /** A cell carrying less than this share of a point's timing is not "in force" there. */

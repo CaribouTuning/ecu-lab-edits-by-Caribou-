@@ -312,12 +312,11 @@ export const ENGINE_PRESETS = [
       // one before it starts choking, and a pair of small compressors twice the air, which
       // is the whole reason a manufacturer fits two small turbos instead of one big one.
       turbineCount: 2,
-      // Twin small turbos spool early (0.6 bar / 8.5 psi target by 3500), but the
-      // factory ECU tapers boost above that as exhaust backpressure and heat climb
-      // toward redline — the well-documented N54 "boost taper" that trades away
-      // top-end for turbo longevity rather than chasing peak power to the limiter.
-      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : r < 4500 ? 8.5
-        : r < 5500 ? 7.2 : r < 6500 ? 6.2 : 5.2)),
+      // Twin small turbos spool early (0.6 bar / 8.5 psi target by 2500), and a stock 335i
+      // still held 8.75 psi at 5545 RPM (official.bankspower.com, '2007 BMW 335i Dyno Test').
+      // The torque limit trims it to the rating, on the spark BMW runs (factorySparkTurbo.js):
+      // about 6 psi here, because the model fills a little better per psi than the real engine.
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : 8.5)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
@@ -364,29 +363,12 @@ export const ENGINE_PRESETS = [
       // plateau is rated from 1380. It then tapers toward redline for the same reasons
       // the N54's does: backpressure and heat.
       //
-      // PEAK is the published figure — 13 psi, ~0.9 bar — and does not move. The SHAPE
-      // across RPM is not published, and it is the only thing fitted here: 13 psi held
-      // to 2500, then a taper down to about 6.75 psi at the 7000 limiter (the curve's
-      // last node, 6.5, sits at 7500 and is never reached; redline cuts the pull
-      // first). That taper is steeper than the real engine's, and deliberately so. This
-      // model was calibrated on a naturally aspirated V6, and it reports more torque per
-      // unit of manifold pressure than a real high-compression boosted six makes — hold
-      // 13 psi flat to 4500 here and the pull returns about 340 wlb-ft against a 281
-      // target. Everything above the torque peak
-      // is where that error can be absorbed without contradicting a published number,
-      // so that is where it is absorbed.
-      //
-      // WHAT THIS PRESET DOES NOT REPRODUCE: the rated torque plateau. BMW publishes
-      // 330 lb-ft flat from 1380 RPM; this preset reaches 64% of its 281 wlb-ft target
-      // at 1500 and its target by 3000 (180 / 238 / 285 / 293 wlb-ft at 1500 / 2000 /
-      // 2500 / 3000). The line above about boost "commanded from just above idle"
-      // describes the curve this preset asks for, not torque it delivers down there.
-      // The N54 above has the same gap and no test asserts torque-peak placement, so
-      // this is a shared limit of the model rather than a fault in this data — the
-      // same absent term tracked as issue #31, which costs nothing for stacking
-      // compression on boost and shows up here in the torque channel.
-      boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 13 : r < 4500 ? 11
-        : r < 5500 ? 9 : r < 6500 ? 8 : r < 7500 ? 7 : 6.5)),
+      // PEAK is the published figure — 13 psi, ~0.9 bar. The top end is what owners log on a stock
+      // car, 10.5 psi at 6500 RPM (f30.bimmerpost.com, B58 log review thread, the row the stock
+      // spark comes from too); between the two is a straight line, an ESTIMATE. The model reports
+      // more torque per unit of manifold pressure than the real engine makes, so the engine
+      // computer's torque limit, which holds the rating, runs it several psi under this target.
+      boost: [0, 13, 13, 12.4, 11.8, 11.1, 10.5, 10],
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
@@ -429,39 +411,9 @@ export const ENGINE_PRESETS = [
       // architecture — roughly 1.2 bar against 0.9. Nothing about the short block
       // changed, which is the entire lesson of shipping both.
       //
-      // Peak is the published 17 psi and does not move; as on the M0, only the taper is
-      // fitted, and it absorbs the same model error the M0's does (see that comment
-      // above) — this physics reports more torque per unit of manifold pressure than
-      // an 11.0:1 boosted six really makes, and the taper is where the excess is
-      // absorbed without contradicting a published number. It is a far gentler taper
-      // than the M0's: 17 psi held to 2500 — as on the M0, the last node carrying peak
-      // is 2500, not 3500, so the plateau is already falling by 3000 (15.5 psi) — then
-      // tapering to about 10.75 psi at the 7000 limiter (the curve's last node, 10.5,
-      // sits at 7500 and is never reached), against the M0's 13 held to the same 2500
-      // and tapering to about 6.75 at its own 7000 limiter. The two engines differ in
-      // the DEPTH of the taper, not in where it starts — but that depth is still NOT
-      // the same relationship the Golf R has to the GTI
-      // below. Each retained-boost figure is that engine's boost curve linearly
-      // interpolated at its own redline (the same way the sim samples it), divided by
-      // its peak boost — not the value written last in each curve's ternary, which
-      // sits at the 7500 breakpoint, past every one of these four engines' redlines,
-      // and so is never itself sampled: the Golf R interpolates to 15.2 psi at its
-      // 6800 limiter, 15.2/17 = 89% of peak; the GTI's 6500 limiter lands exactly on
-      // an RPM breakpoint at 8.5 psi, 8.5/14 = 61% (coincidentally the same number as
-      // that curve's final ternary clause); and the M1 interpolates to 10.75 psi at
-      // its 7000 limiter, 10.75/17 = 63% — still on the GTI's side of that split, not
-      // the Golf R's. The real reason the M1 needs a gentler taper is a fitting
-      // constraint, not a wastegate schedule: its power target is 19% above the
-      // M0's while its torque target is only 12% above, so less of the M0's curve can be
-      // cut before power falls out of tolerance. Together the two published targets
-      // give a 62 hp gap (382-320); the two simulated curves give 40 whp (320-280) —
-      // the model doesn't reproduce the full published gap, but the direction and most
-      // of the magnitude are there.
-      //
-      // WHAT THIS PRESET DOES NOT REPRODUCE: the rated torque plateau, exactly as on
-      // the M0. Published 369 lb-ft flat from 1800 RPM; this preset reaches 56% of its
-      // 314 wlb-ft target at 1500 and its target by 2500 (176 / 232 / 314 / 321 wlb-ft at
-      // 1500 / 2000 / 2500 / 3000). Same shared limit, same issue #31.
+      // Peak is the published 17 psi and does not move. The shape is fitted: no stock M1 boost log
+      // was found. 17 psi to 2500, then a taper to about 10.75 psi at the 7000 limiter, near the
+      // 10.5 owners log on a stock M0 at 6500. The torque limit trims it to the rating below that.
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 17 : r < 4500 ? 14
         : r < 6500 ? 12 : r < 7500 ? 11 : 10.5)),
     },
