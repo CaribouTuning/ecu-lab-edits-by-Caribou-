@@ -4,7 +4,7 @@ import { Flame } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import {
-  CUSTOM_ENGINE_LIMITS, EXHAUST_DIA_OPTS, MOD_INFO, TURBINE_OPTS, blowerCurve, blowerOf, catalystLossShare, deriveEngine,
+  CUSTOM_ENGINE_LIMITS, EXHAUST_DIA_OPTS, MOD_INFO, blowerCurve, blowerOf, catalystLossShare, deriveEngine,
   exhaustPowerCost, headDefaultsOf, tankFuel, turbineFitted,
 } from '../../../sim/index.js';
 import { BuildSection } from '../../components/BuildSection.jsx';

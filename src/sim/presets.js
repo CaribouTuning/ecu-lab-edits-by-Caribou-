@@ -17,7 +17,7 @@
  */
 
 import {
-  COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS, TURBINE_OPTS,
+  COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS,
   VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineFitted, factoryCompressorIdx,
   compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
@@ -1053,8 +1053,8 @@ export const ENGINE_PRESETS = [
     induction: {
       // 19.6 psi (1.35 bar) maximum, one turbo (the same programme). Peak published, shape fitted.
       turboOn: true, turbineIdx: 1, compressorIdx: factoryCompressorIdx('ea855'),
-      // Eased off past 5500, where the charge would otherwise heat into the ECU's intake limit.
-      boost: [0, 12, 17, 19.6, 19.6, 19, 17.5, 17],
+      // Held near its maximum to the limiter: the power Audi rates to 7000 RPM needs it.
+      boost: [0, 12, 17, 19.6, 19.6, 19.3, 19.3, 18.8],
     },
     parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },

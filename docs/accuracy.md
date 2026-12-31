@@ -15,7 +15,7 @@ source, and the weaker sources are marked as such.
 
 | Test | What it holds the model to |
 |---|---|
-| `tests/presets.test.js` | Each of the twenty-five factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. |
+| `tests/presets.test.js` | Each of the twenty-five factory engines makes its published power (±5%) and torque (±10%), peaks where the maker says (±500 RPM), and does not knock. Two miss and are listed there as known gaps: the LR4 (8% over on power, 15% on torque) and the FA20D (12% over on mid-range torque). |
 | `tests/benchmark.test.js` | Everything else a dyno sheet or a textbook would show about those pulls — mixture, timing, fuel per horsepower, air per horsepower, exhaust temperature, cylinder pressure, load per litre, friction — sits inside the range real gasoline engines run in, and boost pays roughly what it does on a real engine. |
 | `tests/physics-invariants.test.js` | Laws checked on 1,500 random operating points and 120 random builds: energy (no cycle beats the ideal Otto cycle), units (hp = torque × RPM ÷ 5252, airflow, mixture and mean pressures agree), and every lever pulls the right way (octane, boost, intercooling, compression, MBT, retard, mixture, knock, and boost never falling as more is asked for). |
 | `tests/consistency-fuzz.test.js` | On 40 random builds, the TUNE advisor, the dyno pull log and LIVE tell the same story, and following the advice clears the knock it reports. |
@@ -38,31 +38,31 @@ against the model by `tests/accuracy-claims.test.js`; the rated figures are the 
 
 | Engine | Rated | Simulated | Peak power RPM (rated / sim) | λ | Timing | BSFC lb/hp·h | hp per lb/min air | EGT °C | Peak cyl. bar | BMEP bar at peak torque |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Nissan VQ35DE | 287 hp / 274 lb-ft | 284 hp / 286 lb-ft | 6200 / 5900 | 0.850 | 29.0° | 0.441 | 10.9 | 728 | 70 | 13.9 |
-| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 294 hp / 278 lb-ft | 6400 / 6600 | 0.839 | 29.9° | 0.465 | 10.5 | 747 | 70 | 13.5 |
-| Nissan VQ35HR | 306 hp / 268 lb-ft | 295 hp / 275 lb-ft | 6800 / 6800 | 0.861 | 31.0° | 0.461 | 10.3 | 761 | 71 | 13.4 |
-| Nissan VQ37VHR | 332 hp / 270 lb-ft | 333 hp / 291 lb-ft | 7000 / 7200 | 0.834 | 30.6° | 0.470 | 10.4 | 739 | 72 | 13.4 |
-| BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.801 | 25.5° | 0.465 | 11.0 | 724 | 90 | 16.8 |
-| BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 6300 | 0.977 | 24.8° | 0.395 | 10.6 | 771 | 87 | 18.7 |
-| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.961 | 15.8° | 0.383 | 11.1 | 786 | 93 | 21.0 |
-| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 222 hp / 258 lb-ft | 4700–6200 / 4900 | 0.974 | 16.6° | 0.392 | 10.7 | 801 | 88 | 22.2 |
-| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 294 hp / 280 lb-ft | 5400–6500 / 5700 | 0.944 | 15.5° | 0.395 | 11.0 | 791 | 100 | 24.1 |
-| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 366 hp / 412 lb-ft | 5600 / 5600 | 0.845 | 30.1° | 0.499 | 9.7 | 740 | 69 | 12.4 |
+| Nissan VQ35DE | 287 hp / 274 lb-ft | 276 hp / 286 lb-ft | 6200 / 5900 | 0.833 | 21.6° | 0.461 | 10.6 | 738 | 69 | 13.9 |
+| Nissan VQ35DE Rev-Up | 300 hp / 260 lb-ft | 289 hp / 278 lb-ft | 6400 / 6500 | 0.812 | 26.0° | 0.485 | 10.4 | 742 | 68 | 13.5 |
+| Nissan VQ35HR | 306 hp / 268 lb-ft | 293 hp / 275 lb-ft | 6800 / 6800 | 0.851 | 27.2° | 0.471 | 10.2 | 765 | 68 | 13.4 |
+| Nissan VQ37VHR | 332 hp / 270 lb-ft | 331 hp / 291 lb-ft | 7000 / 7100 | 0.834 | 26.8° | 0.470 | 10.4 | 744 | 69 | 13.4 |
+| BMW N54 | 302 hp / 295 lb-ft | 302 hp / 294 lb-ft | 5800 / 5500 | 0.788 | 11.0° | 0.499 | 10.4 | 758 | 65 | 16.8 |
+| BMW B58B30M0 | 320 hp / 330 lb-ft | 321 hp / 329 lb-ft | 5500–6500 / 5700 | 0.980 | 16.1° | 0.389 | 10.7 | 784 | 76 | 18.7 |
+| BMW B58B30M1 | 382 hp / 369 lb-ft | 384 hp / 368 lb-ft | 5800–6500 / 5600 | 0.959 | 12.8° | 0.390 | 10.9 | 795 | 87 | 20.9 |
+| VW EA888.3 (GTI) | 220 hp / 258 lb-ft | 221 hp / 258 lb-ft | 4700–6200 / 4900 | 0.975 | 14.3° | 0.395 | 10.6 | 803 | 83 | 22.2 |
+| VW EA888.3 (Golf R) | 292 hp / 280 lb-ft | 293 hp / 280 lb-ft | 5400–6500 / 5500 | 0.950 | 12.8° | 0.391 | 11.0 | 786 | 97 | 24.1 |
+| GM LS1 (C5 Corvette) | 350 hp / 375 lb-ft | 365 hp / 412 lb-ft | 5600 / 5500 | 0.840 | 28.0° | 0.499 | 9.7 | 739 | 68 | 12.4 |
 | GM LS6 (Cadillac CTS-V) | 400 hp / 395 lb-ft | 392 hp / 412 lb-ft | 6000 / 5700 | 0.847 | 23.4° | 0.498 | 9.7 | 754 | 67 | 12.4 |
 | GM LQ4 Vortec 6000 | 325 hp / 370 lb-ft | 314 hp / 389 lb-ft | 5200 / 4700 | 0.835 | 16.7° | 0.540 | 9.1 | 780 | 44 | 11.1 |
 | GM LM7 Vortec 5300 | 295 hp / 335 lb-ft | 304 hp / 364 lb-ft | 5200 / 5300 | 0.801 | 18.4° | 0.572 | 8.9 | 755 | 48 | 11.6 |
 | GM LR4 Vortec 4800 | 285 hp / 295 lb-ft | 309 hp / 340 lb-ft | 5200 / 5400 | 0.834 | 24.9° | 0.510 | 9.6 | 746 | 59 | 12.0 |
-| Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 496 hp / 513 lb-ft | 6100 / 5700 | 0.859 | 21.8° | 0.435 | 10.9 | 741 | 81 | 13.6 |
-| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 205 hp / 169 lb-ft | 7000 / 7400 | 0.846 | 26.7° | 0.439 | 11.0 | 699 | 83 | 14.4 |
-| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 6000 | 0.795 | 15.8° | 0.485 | 10.6 | 761 | 85 | 22.0 |
-| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 294 hp / 291 lb-ft | 6000 / 5800 | 0.769 | 22.4° | 0.535 | 9.9 | 802 | 65 | 20.1 |
-| Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 23.1° | 0.479 | 10.7 | 743 | 87 | 18.9 |
-| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 395 hp / 355 lb-ft | 5850–7000 / 6400 | 0.792 | 14.4° | 0.514 | 10.0 | 795 | 96 | 24.4 |
-| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5900 | 0.796 | 23.6° | 0.495 | 10.4 | 742 | 84 | 17.3 |
-| Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 519 hp / 504 lb-ft | 6800 / 6800 | 0.843 | 32.3° | 0.467 | 10.4 | 748 | 71 | 13.8 |
-| Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5600 | 0.798 | 16.6° | 0.481 | 10.6 | 752 | 92 | 22.1 |
-| Nissan RB26DETT (Skyline GT-R) | 316 hp measured (276 printed) / 289 lb-ft | 314 hp / 298 lb-ft | 6800 / 6400 | 0.764 | 27.3° | 0.511 | 10.5 | 749 | 87 | 19.7 |
-| Toyota 2JZ-GTE (Supra Turbo) | 320 hp / 315 lb-ft | 335 hp / 333 lb-ft | 5600 / 6100 | 0.770 | 26.4° | 0.516 | 10.3 | 759 | 79 | 18.9 |
+| Chrysler 6.4 HEMI (392) | 485 hp / 475 lb-ft | 488 hp / 509 lb-ft | 6100 / 5700 | 0.859 | 16.1° | 0.442 | 10.7 | 753 | 71 | 13.5 |
+| Subaru FA20D (BRZ) | 200 hp / 151 lb-ft | 201 hp / 168 lb-ft | 7000 / 7300 | 0.819 | 22.7° | 0.458 | 10.9 | 696 | 71 | 14.3 |
+| Subaru FA20DIT (WRX) | 268 hp / 258 lb-ft | 269 hp / 258 lb-ft | 5600 / 5600 | 0.796 | 11.2° | 0.490 | 10.4 | 773 | 82 | 22.0 |
+| Subaru EJ257 (WRX STI) | 305 hp / 290 lb-ft | 292 hp / 289 lb-ft | 6000 / 6000 | 0.770 | 23.5° | 0.541 | 9.8 | 802 | 63 | 20.1 |
+| Porsche 9A2 3.0 (991.2 Carrera) | 370 hp / 331 lb-ft | 371 hp / 331 lb-ft | 6500 / 6000 | 0.795 | 20.8° | 0.478 | 10.7 | 741 | 82 | 18.9 |
+| Audi 2.5 TFSI (RS 3) | 394 hp / 354 lb-ft | 386 hp / 355 lb-ft | 5850–7000 / 7100 | 0.790 | 12.1° | 0.576 | 9.0 | 841 | 81 | 24.4 |
+| Audi 4.0 TFSI (C7 S6) | 420 hp / 406 lb-ft | 421 hp / 405 lb-ft | 5500–6400 / 5600 | 0.799 | 19.7° | 0.486 | 10.5 | 744 | 80 | 17.3 |
+| Mercedes-AMG M156 (E 63 AMG) | 507 hp / 465 lb-ft | 511 hp / 506 lb-ft | 6800 / 6800 | 0.907 | 24.0° | 0.441 | 10.2 | 785 | 70 | 13.9 |
+| Mercedes-AMG M177 (C 63 S) | 503 hp / 516 lb-ft | 504 hp / 515 lb-ft | 5500–6250 / 5600 | 0.798 | 12.3° | 0.495 | 10.3 | 767 | 84 | 22.0 |
+| Nissan RB26DETT (Skyline GT-R) | 316 hp measured (276 printed) / 289 lb-ft | 321 hp / 306 lb-ft | 6800 / 6600 | 0.765 | 24.1° | 0.511 | 10.5 | 748 | 91 | 20.3 |
+| Toyota 2JZ-GTE (Supra Turbo) | 320 hp / 315 lb-ft | 329 hp / 332 lb-ft | 5600 / 6000 | 0.771 | 22.0° | 0.521 | 10.2 | 767 | 74 | 18.9 |
 
 Cam durations are published figures where a source was found, with the source beside
 each in `src/sim/presets.js` (the LS1, LQ4, LS6, LM7, LR4, 6.4 HEMI and N54; the VQ35DE and
@@ -303,7 +303,7 @@ What it changed, measured:
 | Power from λ 0.88 to 0.70 | about the same | −11% | falls away |
 | Mixture for best power (MBT, fixed air) | flat from 14:1 to 11:1 | λ ≈ 0.94 (stoichiometric 2% under) | λ 0.86–0.91 (stoichiometric 3–5% under) |
 | Exhaust temperature peak | exactly stoichiometric | λ ≈ 0.95–0.97 | near stoichiometric, slightly lean |
-| A 100-shot wet nitrous kit | 1.0–1.35 × its rating | 0.89–0.98 × | about its rating |
+| A 100-shot wet nitrous kit | 1.0–1.35 × its rating | 0.99–1.09 × | about its rating |
 
 One of those still disagrees with real engines and is listed below: the exhaust peaks a
 little rich of stoichiometric rather than a little lean of it. Best power sat a little lean
@@ -385,7 +385,7 @@ rated low, so they read closer to their rating than a 15% loss predicts.
 ## Known approximations
 
 Each of these is measured, written down in the code where it arises, and taught in
-Learn article 34. None of them changes the direction of any lesson.
+Learn article 34. Most do not change the direction of a lesson; 6 can.
 
 1. **Air per horsepower is close; fuel per horsepower is in the real band except on the
    stoichiometric direct-injection turbo engines.** The presets burn 0.38–0.57 lb/hp·h at peak
@@ -426,8 +426,8 @@ Learn article 34. None of them changes the direction of any lesson.
    2010-09-14) against 295 rated at the crank.
 3. **Exhaust temperature reads low at full throttle.** The gauge reads about 695–785 °C (NA;
    the LQ4, on GM's retarded truck spark, the hottest, the FA20D on 12.5:1 the coolest) and
-   720–815 °C (boosted; the EJ257, port-injected on 8.2:1, the hottest, then the
-   direct-injection engines near stoichiometric) at peak power. Production turbo engines run up to about 950 °C
+   740–841 °C (boosted; the RS 3's five, working its one turbo hardest, then the
+   direct-injection engines near stoichiometric and the EJ257) at peak power. Production turbo engines run up to about 950 °C
    at the turbine inlet before enrichment holds them there (ASME source above). The
    exhaust-port cooling that sets it is fitted to the cruise and part-throttle bands, and
    one number cannot hit those and full throttle together; the rich-flame chemistry took
@@ -504,7 +504,7 @@ Learn article 34. None of them changes the direction of any lesson.
    435 to ~627 hp at 8 psi, +40–44%). It read 48% while the stock exhaust's backpressure rose
    only in proportion to flow; the exhaust system now costs pressure as the square of the gas
    speed (`exhaustSystemDropKpa`), as a real one does.
-12. **Nitrous adds about its rating.** A 50, 100 and 150 shot add 0.89–0.98 times their
+12. **Nitrous adds about its rating.** A 50, 100 and 150 shot add 0.99–1.09 times their
    rating at the crank. It read 1.0–1.35 while a rich flame was credited with all the heat its
    oxygen could release; a wet kit sprays at λ 0.75–0.80, and the smallest shot, sprayed
    richest, lands lowest.
@@ -529,15 +529,13 @@ Learn article 34. None of them changes the direction of any lesson.
    liquid, 3 W/K from wall to still air, a 250 W heater — and the liquid is one
    temperature. A real bottle cools at the liquid's surface first, where the boiling is,
    so its pressure can sag faster in the first seconds than it does here.
-16. **How fast a big injector's short-pulse region grows is fitted, not measured.** Below
-   its ballistic threshold an injector delivers less than its open time says, and the
-   threshold grows with flow rating as `(cc / 315)^BALLISTIC_FLOW_EXP`. No published curve
-   across sizes was found, so the exponent is fitted to two lessons: a 1300 cc injector
-   carrying idle on a 3.0–3.5 L six runs clearly lean, and the minimum effective pulse on
-   TUNE → INJECTORS still brings it inside the trim limit. Delivery below the threshold is
-   one smooth curve; real injectors scatter shot to shot there, and the model does not.
-17. **A port injection kit shares the direct engine's fuel model.** Both banks run off the
-   one low-pressure rail model a direct engine already has (no high-pressure pump), and
+16. **How fast a big injector's short-pulse region grows is partly fitted.** The 1050 and 1300 cc
+   injectors use their maker's 0.32 ms limit. For the smaller ones no published curve across sizes was
+   found: their threshold grows with flow rating as `(cc / 315)^BALLISTIC_FLOW_EXP`, fitted to how large
+   injectors idle. Below the shortest repeatable pulse the shots now scatter, as real ones do, and the
+   ECU's dead time (volts × fuel pressure) and short pulse adder are the tuner's to enter.
+17. **A port injection kit shares the direct engine's fuel model.** The
+   kit runs off the tank pump and the direct set off its high-pressure rail, and
    they share one dead-time table. Its share of the fuel blends charge cooling, the filling
    direct injection earns, and the port wall film in proportion; a real port set's
    targeting and spray timing are not modelled. Staging is a hard switch: where the share
@@ -548,15 +546,10 @@ Learn article 34. None of them changes the direction of any lesson.
    the fuel on boost costs E85 enough charge cooling to knock on tables written for direct
    injection alone. Both decide the switch on an estimate of the fuel the ECU commands, so
    a cell sitting exactly on it can be staged differently from the running engine.
-18. **A direct-injected engine has no high-pressure pump of its own to run out.** Fuel delivery
-   is limited by the injectors and the pump in the tank. On a real one the engine-driven pump is
-   often the first limit on E85, and it is not modelled yet. The gap is large on the B58: with a
-   bigger turbo at 20 psi on E85 the M0 makes 559 whp here with its fuel clean, and at that power it
-   wants about 1.5 times what its stock pump can move (0.95 cc per turn of the cam, from the makers
-   of its replacements, Spool and Nostrum, at the 75% they assume of it). Tuners put the stock pump
-   at 450-500 whp on pump gas and 400-425 on E30 (bmwtuning.co). It is small on the Golf R's EA888
-   and the FA20DIT, whose same builds sit at about 98% of theirs. For the other direct-injected
-   engines no pump size was found.
+18. **Most high-pressure fuel pump sizes are estimates.** The pump on a direct-injected engine is
+   modelled, and runs out on E85 or big boost as a real one does, but its size is published for only the
+   B58s and EA888s here and worked out from a replacement's figures for the FA20DIT; the other six are
+   estimates. The rail responds at once, and low rail pressure costs flow only, not spray quality.
 19. **Naturally aspirated engines with cam phasing breathe too well at low speed.** The M156
    keeps 93% of its peak volumetric efficiency at 1500 RPM, the VQ37VHR 90%, and the FA20D 97%
    at 2000, where the GM engines read from their factory maps keep 76-81%. Some of that is what
@@ -582,16 +575,12 @@ Learn article 34. None of them changes the direction of any lesson.
 23. **The surge line is drawn from one figure for each compressor, not from a measured map.** Boost
    stops there, so an oversized turbo comes on late as it should, but the exact speed is an
    estimate. The bearings are not worn for riding it.
-24. **Big single turbos come on early, and the turbine's size hardly changes when.** A 2JZ-GTE asked
-   for 18 psi from one Large compressor is there by 3200 RPM on the Small turbine and 3100 on the
-   Medium and the Large; an LS1 asked for 10 is there by 1500 on all three. Only the VQ37VHR waits
-   longer for the Large, by 300 to 600 RPM. Owners of single-turbo 2JZs report full boost at about
-   3200 RPM on a 60 mm turbo, 3800 on a 6466 and 4000 to 4500 on a T67
-   ([mkivsupra.net](https://mkivsupra.net/topic/243469-when-do-you-see-full-boost)). So the Large
-   turbine's power comes at almost no cost here, and on a real car it is paid for in lag. Two causes
-   are known: the turbine's back-pressure rises in a straight line with flow, where a nozzle's goes
-   with its square, so a big housing holds too much at low flow; and a dyno pull is worked out
-   speed by speed as if each were held, so the turbo's weight delays nothing (LIVE counts it).
+24. **Turbine size moves spool, on housings sized from their flow.** On a 2JZ-GTE asked for 18 psi from one
+   Large compressor, boost is up by 3200 RPM on the Small and Medium housings and 3900 on the Large, which
+   makes 400 whp against the Small's 313. Owners of single-turbo 2JZs report about 3200 RPM on a 60 mm
+   turbo, 3800 on a 6466 and 4000 to 4500 on a T67
+   ([mkivsupra.net](https://mkivsupra.net/topic/243469-when-do-you-see-full-boost)). Two factory hot sides
+   (the RS 3's and the Supra's) are worked out from the engines' ratings, because no turbine map was found.
 25. **The Tuning Score forgives a mixture a little off.** A target within 0.7 AFR of best power on
    average costs nothing, and a boosted engine's rich side is not scored.
 26. **Lobe separation is asked for one cam at a time.** Raise it alone on BUILD and the intake lobe
@@ -601,6 +590,22 @@ Learn article 34. None of them changes the direction of any lesson.
    it costs 1% at the peak and 2% on average, close to a 406 small-block test's 0.7% and 2.2% for
    107° to 113° ([Corvette Forum](https://www.corvetteforum.com/forums/c3-tech-performance/2273819-head-to-head-cam-lsa-comparison.html)).
    On the stock cam the 3% still reads a little high.
+27. **Turbo engines here need less boost for their rating than the real ones.** A stock N54 makes its
+   302 hp on about 6 psi where Banks logged 8.75, and a B58 on about 6 where owners log 10.5. The
+   model fills and burns a little better per psi. The rating, the logged timing and the gain from a tune are
+   held; the boost gauge is not.
+28. **Only the N54's intercooler is measured.** It removes 35% of the compressor's heat, from Banks'
+   manifold temperatures on a stock 335i. Every other one removes 70%, soaks up no heat over a pull, and
+   costs no pressure. That is kind to factory top mounts: expect real Stage 1 charge air to be hotter.
+29. **Eight of the turbo engines' factory timing is an estimate** (`factorySparkTurbo.js`, marked there):
+   3° more than the usual 2° in hand. The N54, B58 M0 and the Nissan V6s follow logged cars.
+30. **A tune gains too much on the LM7 and LQ4 and too little on the FA20D, VQ35HR and Rev-Up**, about half
+   what real dyno sheets show on those three.
+31. **Closed-throttle vacuum is too deep.** Warm idle sits at 22 to 26 kPa on 24 of the 25 engines, where
+   real ones read about 30 to 45, and overrun at 6 to 12 where about 15 to 25 is usual. The airflow at idle
+   is right; the pressure it takes is not, so idle load cells sit lower than on a car.
+32. **Nissan's base fuel schedule rows are generated.** The 350Z, G35 and 370Z can read spark and mixture by
+   it, and the arithmetic and table size are Nissan's; the breakpoints were not found published.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
 pressure ratio ~1.8, up to 75% efficient), Whipple (W175AX 2.9 L: 18,000 rpm, peak
@@ -810,8 +815,8 @@ so; the tutorials, missions and the career always run on it.
   6000 RPM could not be made to knock at all. Real 10-11:1 engines on pump fuel are
   knock-limited at full load through the low and middle revs and reach MBT only near
   peak power. The one fitted number, `KNOCK_TAU_SCALE`, had grown to 2.0 because two real
-  effects were missing; with both modelled it is 1.1, within a tenth of the published
-  Douaud & Eyzat correlation:
+  effects were missing; with both modelled it fell to 1.1. It is 2.5 now, set again on GM's own spark
+  tables (coefficients.js), so it is a fitted number and not the published Douaud & Eyzat one:
   - *Where the injectors spray.* Every engine carries its real injection system
     (`injection` on the engine: the VQ35DE and VQ35HR sequential multi-port; the N54
     piezo direct; the B58s solenoid direct; the North American EA888.3 GTI and Golf R
@@ -836,8 +841,8 @@ so; the tutorials, missions and the career always run on it.
     on DI engines (Kalghatgi, Princeton CEFRC lecture 2018). Boosted, sensitive pump
     fuel resists knock better than its RON says; at part load, worse.
 
-  The stock V6 on 91 is now knock-limited 3.7-4.1° below MBT from 1500 to 4500 RPM, 1°
-  at 5500 and at MBT from 6000; 93 buys about a degree, in line with Kalghatgi's 0.6-1°
+  The stock V6 on 91 is knock-limited 9° below MBT at 1500 RPM, 2.6° at 2500 and not at
+  all from 4000; 93 buys about a degree, in line with Kalghatgi's 0.6-1°
   per octane-index point. Every preset still makes its published power and torque
   knock-free (the EA888.3's unpublished cam duration was refitted from 210 to 200 for
   the direct injection's extra filling), and the turbo presets' factory spark at peak
