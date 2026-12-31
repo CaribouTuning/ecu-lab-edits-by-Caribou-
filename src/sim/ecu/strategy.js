@@ -68,7 +68,9 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {string} coil coil id
  * @property {number} plugGapMm
  * @property {number} injectorCc
- * @property {number} ecuInjectorCc
+ * @property {number} ecuInjectorCc the injector flow the ECU works with, its K applied (loadAxis.js)
+ * @property {string|null} [factoryPedalId] the factory engine whose own pedal table it left with
+ * @property {boolean} [nissanK] a 350Z, G35 or 370Z's computer, with a K fuel multiplier
  * @property {{injectorCc: number, ecuInjectorCc: number}|null} [portKit] a port injection kit
  *   staged over direct injection, when one is fitted
  * @property {object} mods

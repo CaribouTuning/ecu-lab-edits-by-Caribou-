@@ -19,7 +19,7 @@ import React from 'react';
 
 import { Fuel } from 'lucide-react';
 
-import { INJECTOR_OPTS, FUEL_CHOICES, portKitOf } from '../../../sim/index.js';
+import { INJECTOR_OPTS, FUEL_CHOICES, NISSAN_BFS_PRESETS, kFuelPctOf, kFuelledCc, portKitOf, shownK } from '../../../sim/index.js';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
 import { Bar } from '../../primitives/Bar.jsx';
 import { Button } from '../../primitives/Button.jsx';
@@ -28,7 +28,8 @@ import { Note } from '../../primitives/Note.jsx';
 import { Panel } from '../../primitives/Panel.jsx';
 import { Seg } from '../../primitives/Seg.jsx';
 import { ACTIONS } from '../../state/reducer.js';
-import { useBuild, useSession } from '../../state/StoreProvider.jsx';
+import { originPreset } from '../../state/baseMap.js';
+import { useBuild, useSession, useTune } from '../../state/StoreProvider.jsx';
 import { T, utilisationColor } from '../../theme.js';
 
 import styles from './InjectorsScreen.module.css';
@@ -50,6 +51,11 @@ export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, child
   const [session] = useSession();
   const { turboOn, octaneIdx, ecuInjectorCc } = build;
   const fuel = FUEL_CHOICES[octaneIdx];
+  // A Nissan's K scales the pulse on top of the flow set here (sim/ecu/loadAxis.js).
+  const [tune] = useTune();
+  const origin = originPreset(build);
+  const kPct = origin && NISSAN_BFS_PRESETS.includes(origin.id) ? kFuelPctOf(tune.ecu) : null;
+  const kShown = kPct == null ? null : shownK(origin.id, { stockCc: INJECTOR_OPTS[origin.parts.injectorIdx].cc, ecuInjectorCc, kFuelPct: kPct });
   const dutyDangerous = utilisationColor(dutyPreview) === T.danger;
 
   return (
@@ -76,6 +82,12 @@ export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, child
         </div>
       ) : (
         <div className={styles.matchNote}>ECU scaling matches the fitted injectors.</div>
+      )}
+      {kPct != null && (
+        <div className={styles.matchNote}>
+          K fuel multiplier {kPct}%{kShown != null ? `, ${kShown.toLocaleString('en-US')} as the tuning tools show it` : ''}: the ECU meters for {Math.round(kFuelledCc(ecuInjectorCc, kPct))} cc/min injectors.
+          {Math.abs(kFuelledCc(ecuInjectorCc, kPct) / injectorCc - 1) > 0.02 && ecuInjectorCc === injectorCc ? ' That is not what is fitted: K is below, and 100% matches.' : ''}
+        </div>
       )}
       {portKitOf(build) && <PortKitScaling build={build} dispatch={dispatch} />}
       <ExpandableInfo quiet title="Injector scaling — the step everyone forgets">

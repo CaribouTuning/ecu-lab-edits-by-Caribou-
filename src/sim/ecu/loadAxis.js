@@ -64,6 +64,16 @@ export const kFuelPctOf = (cal) => cal?.injector?.kFuelPct ?? 100;
 export const kFuelledCc = (ecuInjectorCc, kFuelPct = 100) => (kFuelPct === 100 ? ecuInjectorCc : (ecuInjectorCc * 100) / kFuelPct);
 
 /**
+ * K as the tuning tools show it, on an engine whose stock constant was found: the stock number,
+ * scaled by the injector flow and the K set here. Null for the others.
+ * @param {string|null|undefined} presetId @param {{stockCc: number, ecuInjectorCc: number, kFuelPct: number}} set
+ */
+export function shownK(presetId, { stockCc, ecuInjectorCc, kFuelPct }) {
+  const stock = STOCK_K[/** @type {'vq35hr'} */ (presetId ?? '')];
+  return stock ? Math.round((stock * stockCc) / kFuelledCc(ecuInjectorCc, kFuelPct)) : null;
+}
+
+/**
  * Base fuel schedule per gram of air in a cylinder, ms/g: K's own arithmetic, with no rail pressure
  * correction, target, trim or dead time in it.
  * @param {number} ecuCc injector flow the ECU works with (`kFuelledCc`)

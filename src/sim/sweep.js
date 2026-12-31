@@ -279,7 +279,13 @@ export function simulateSweep({
 
   // On Nissan's load axis, what a gram of air is worth in ms on this injector scaling, K and fuel;
   // the tables' rows are then placed by it, air meter error and all (ecu/loadAxis.js).
-  const msNow = bfsAxisOf(layout) ? bfsMsPerG(ecuInjectorCc, ecu ? ecuFuelBelief(ecu.cal, { ...ecu.hw, fuel }, ecu.hw.sensorHw?.flex ? ecu.hw.ethanolPct ?? 0 : null) : fuel) : null;
+  const ecuFuel = ecu ? ecuFuelBelief(ecu.cal, { ...ecu.hw, fuel }, ecu.hw.sensorHw?.flex ? ecu.hw.ethanolPct ?? 0 : null) : fuel;
+  const msNow = bfsAxisOf(layout) ? bfsMsPerG(ecuInjectorCc, ecuFuel) : null;
+  // K raised for a fuel the ECU is not told about, the way a Nissan is tuned for E85: the injector
+  // flow and the fuel are each wrong, and together they come out right.
+  const kMakesUpFuel = kFuelPct !== 100 && Math.abs(bfsMsPerG(ecuInjectorCc, ecuFuel) / bfsMsPerG(injectorCc, fuel) - 1) <= 0.05;
+  /** The scaling the mixture entries judge: right where K makes up for the fuel. */
+  const judgedCc = kMakesUpFuel ? injectorCc : ecuInjectorCc;
   if (msNow != null) layout = bindLoadAxis(layout, msNow * (['sd', 'alphan'].includes(ecu?.cal.config.airModel) ? 1 : mafErrorBase * mafScalar));
 
   const points = [];
@@ -447,7 +453,7 @@ export function simulateSweep({
   };
   /** The ECU's injector flow rate is not the fitted injector's: its own entry, and the
    *  first thing to fix when the mixture is off. */
-  const injMismatch = Math.abs(injectorCc / ecuInjectorCc - 1) > 0.05;
+  const injMismatch = Math.abs(injectorCc / judgedCc - 1) > 0.05;
 
   // WHILE NITROUS SPRAYS the mixture is not the base tune's alone: a wet kit's jet brings
   // fuel of its own, a dry kit's rides on the injectors, and the vapour takes room the air
@@ -540,7 +546,7 @@ export function simulateSweep({
   // Only where the air estimate is the cause, as FUEL reads it: an injector scaling, a MAF, maxed
   // injectors or a starved rail each has its own entry, and its fix comes first.
   const afterFloat = (run, peak) => peak.rpm >= floatFromRpm && !run.some(spraying)
-    && missedMixCause(run, { injectorCc, ecuInjectorCc }) === 've';
+    && missedMixCause(run, { injectorCc, ecuInjectorCc: judgedCc }) === 've';
   const floatMixFix = () => `This follows the valve float above ${Math.round(floatRpmOf(derived))} RPM (Hardware, in this log): the cylinder's filling falls off a cliff there, more steeply than the VE table can bend between its breakpoints, so no VE edit settles it and Correct VE from logs cannot either. Fix the float first. ${floatFix(derived, endRpm)} Then pull again, and correct what is left with Correct VE from logs.`;
   const veFit = veDone.fit;
   // Cells the pull crossed too briefly for Correct VE from logs to trust (a boost rise climbs
@@ -567,7 +573,7 @@ export function simulateSweep({
     const lean = deliveryLean > 0;
     const pct = Math.max(1, Math.round(Math.abs(peak.afr / peak.afrCommanded - 1) * 100));
     const where = `${tableRowsAt(loadOfPoint(peak), veRowsOf(layout), peak.airCharge)} around ${peak.rpm} RPM`;
-    const cause = missedMixCause(run, { injectorCc, ecuInjectorCc });
+    const cause = missedMixCause(run, { injectorCc, ecuInjectorCc: judgedCc });
     switch (cause) {
       case 'injectors': return `Fuel first: the injectors are at their limit here, so the table's mixture cannot be delivered. On BUILD → FUEL SYSTEM fit larger injectors, then set their flow on TUNE → INJECTORS.`;
       case 'pump': return `Fuel first: the pump cannot hold rail pressure at this demand. Fit a bigger pump on BUILD → FUEL SYSTEM.`;
@@ -758,7 +764,7 @@ export function simulateSweep({
         : spraying(peak)
           ? baseVeOff(peak) < -0.08 ? baseFuelFix(peak) : nitrousFuelFix(peak, 'more')
           : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR && afterFloat(run, peak) ? floatMixFix()
-          : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR && missedMixCause(run, { injectorCc, ecuInjectorCc }) !== 've'
+          : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR && missedMixCause(run, { injectorCc, ecuInjectorCc: judgedCc }) !== 've'
           ? deliveryFix(peak, run, peak.afr - peak.afrCommanded)
           : peak.afrCommanded <= COEFF.LEAN_DAMAGE_AFR
           ? `Fuel delivery isn't hitting the target, so don't ask for a richer number to make up for it. Correct the VE table in this range on TUNE → AIRFLOW (Correct VE from logs, then Apply all), then check the injector flow rate on TUNE → INJECTORS and the MAF and sensor scaling on TUNE → SENSORS match the parts on BUILD.`
@@ -792,7 +798,7 @@ export function simulateSweep({
       && missesTarget(p) && (lean ? p.afr > p.afrCommanded : p.afr < p.afrCommanded)).forEach((run) => {
       // Only where the air estimate is the cause: a mis-scaled MAF, a mis-set injector, maxed
       // injectors or a starved rail each has its own entry in this log already.
-      if (missedMixCause(run, { injectorCc, ecuInjectorCc }) !== 've') return;
+      if (missedMixCause(run, { injectorCc, ecuInjectorCc: judgedCc }) !== 've') return;
       const peak = run.reduce((a, b) => (Math.abs(b.afr - b.afrCommanded) > Math.abs(a.afr - a.afrCommanded) ? b : a));
       const miss = peak.afr - peak.afrCommanded;
       // Grid-bound: as well tuned as these breakpoints can be, so it costs the score little.
@@ -817,7 +823,7 @@ export function simulateSweep({
   const trimOf = (p) => ((1 + (p.stft ?? 0) / 100) * (1 + (p.ltft ?? 0) / 100) - 1) * 100;
   for (const add of [true, false]) {
     groupRuns(points, (p) => p.stft != null && !spraying(p) && (add ? trimOf(p) : -trimOf(p)) >= ECU_COEFF.TRIM_REPORT_PCT).forEach((run) => {
-      if (missedMixCause(run, { injectorCc, ecuInjectorCc }) !== 've') return;
+      if (missedMixCause(run, { injectorCc, ecuInjectorCc: judgedCc }) !== 've') return;
       const peak = run.reduce((a, b) => (Math.abs(trimOf(b)) > Math.abs(trimOf(a)) ? b : a));
       const pct = Math.round(Math.abs(trimOf(peak)));
       const railed = missesTarget(peak);
@@ -1017,7 +1023,7 @@ export function simulateSweep({
     });
   });
 
-  const injRatio = injectorCc / ecuInjectorCc;
+  const injRatio = injectorCc / judgedCc;
   if (Math.abs(injRatio - 1) > 0.05) {
     const richLean = injRatio > 1 ? 'rich' : 'lean';
     events.push({
@@ -1106,6 +1112,7 @@ export function simulateSweep({
 
   if (ecu) {
     events.push(...ecuSweepEvents(points, { byBfs: layout?.timing.loadUnit === 'ms', cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts, faults: /** @type {any} */ (ecu.cond)?.faults, betterFuel: !!fuel && OCTANE_OPTS.some((f) => f.bonus > (fuel.bonus ?? 0)) }));
+    if (kMakesUpFuel) for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'fueltype') events.splice(i, 1);
     // On the VVEL fail-safe the engine is not running its tables, so no fuelling entry is true of them.
     if (events.some((e) => e.type === 'vvelfault')) {
       const about = ['trims', 'missedmix', 'rich', 'lean', 'leanprot'];

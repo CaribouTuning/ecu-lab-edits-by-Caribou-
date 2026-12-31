@@ -13,9 +13,9 @@ import { tablesFit } from '../src/ui/state/savedBench.js';
 import { at, runLive } from './ecuHarness.js';
 import { advice, pull, round, setCal } from './guidedPlayer.js';
 
-const field = (/** @type {any} */ st, /** @type {string} */ f, /** @type {any} */ value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field: f, value });
-const preset = (/** @type {string} */ id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) });
-const nissan = (/** @type {any} */ st) => reducer(st, layoutSwitch(st, S.NISSAN_LAYOUT_ID));
+const field = /** @type {(st: any, f: string, value: any) => any} */ ((st, f, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field: f, value }));
+const preset = /** @type {(id: string) => any} */ ((id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) }));
+const nissan = /** @type {(st: any) => any} */ ((st) => reducer(st, layoutSwitch(st, S.NISSAN_LAYOUT_ID)));
 const injectors = (/** @type {any} */ st, /** @type {number} */ cc) => field(field(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === cc)), 'ecuInjectorCc', cc);
 const problems = (/** @type {any} */ p) => p.events.filter((/** @type {any} */ e) => !e.note).map((/** @type {any} */ e) => e.type);
 /** The largest difference between two pulls in one channel. */
@@ -135,6 +135,27 @@ describe('the lesson: scaling the injectors moves the load, and the load moves t
     const e = p.events.find((/** @type {any} */ x) => x.type === 'injscale');
     expect(e.fix).toMatch(/set K fuel multiplier back to 100%/);
     expect(p.events.some((/** @type {any} */ x) => x.type === 'loadaxis')).toBe(false);
+  });
+
+  it('K raised for E85 the ECU is not told about fuels the engine right, moves the load, and is not called a mistake', () => {
+    const e85 = S.FUEL_CHOICES.findIndex((o) => o.stoich < 12 && !(/** @type {any} */ (o).flex));
+    const [gas, eth] = [S.OCTANE_OPTS[1], S.FUEL_CHOICES[e85]];
+    const k = Math.round((1000 * gas.stoich * gas.density) / (eth.stoich * eth.density)) / 10;
+    let st = field(field(stock, 'octaneIdx', e85), 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === 550));
+    st = setCal(setCal(field(st, 'ecuInjectorCc', 550), 'config.stoichMode', 'gasoline'), 'injector.kFuelPct', k);
+    const p = pull(st);
+    const q = at(p, 4000);
+    expect(q.afr / q.afrCommanded).toBeCloseTo(1, 1);
+    expect(q.bfs / at(stockPull, 4000).bfs).toBeCloseTo((315 / 550) * (k / 100), 2);
+    expect(p.events.map((/** @type {any} */ e) => e.type)).toContain('loadaxis');
+    expect(p.events.filter((/** @type {any} */ e) => ['injscale', 'fueltype'].includes(e.type))).toEqual([]);
+  });
+
+  it('shows K as the tuning tools do, where the stock constant is known', () => {
+    expect(S.shownK('vq35hr', { stockCc: 315, ecuInjectorCc: 315, kFuelPct: 100 })).toBe(26806);
+    // An HP Academy thread's own sum for a 335 to 384 change: 23,385.
+    expect(S.shownK('vq35hr', { stockCc: 335, ecuInjectorCc: 384, kFuelPct: 100 })).toBe(23385);
+    expect(S.shownK('vq35de', { stockCc: 315, ecuInjectorCc: 315, kFuelPct: 100 })).toBeNull();
   });
 
   it('a wrong air meter moves the load too: it reads low, so the ECU looks up a lower load', () => {
