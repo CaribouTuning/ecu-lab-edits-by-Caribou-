@@ -552,8 +552,6 @@ function baseReducer(state, action) {
           untuned: action.untuned ?? null,
           selection: null,
         },
-        // A datalog histogram is binned onto the old grid's cells.
-        session: { ...state.session, histogram: null },
       };
 
     case ACTIONS.SET_ECU:
@@ -845,7 +843,7 @@ function baseReducer(state, action) {
         tune: car.tune,
         session: {
           ...state.session,
-          result: null, pullScores: null, histogram: null, logFocusRpm: null, revealCount: 0,
+          result: null, pullScores: null, logFocusRpm: null, revealCount: 0,
           health: { piston: 100, bearing: 100, valve: 100 }, knockLearn: 0,
           mission: null, running: false, live: makeLiveState(),
           // The challenge's own conditions: where its car lives, and nothing switched on.
@@ -1213,7 +1211,7 @@ function labelFor(action) {
  * pull never lands in SANDBOX's run log or its saved stats.
  */
 const SANDBOX_SESSION_FIELDS = [
-  'result', 'runs', 'pinnedRunId', 'pullScores', 'histogram', 'logFocusRpm', 'health', 'knockLearn',
+  'result', 'runs', 'pinnedRunId', 'pullScores', 'logFocusRpm', 'health', 'knockLearn',
   'pullCount', 'bestScore', 'totalScore', 'mission', 'revealCount',
   'env', 'faults', 'liveAux', 'challenge', 'challengeGrade',
 ];
@@ -1259,7 +1257,7 @@ function onTheBay(state, career) {
     tune: lift ? lift.car.tune : fresh.tune,
     session: {
       ...state.session,
-      result: null, runs: [], pinnedRunId: null, pullScores: null, histogram: null, logFocusRpm: null,
+      result: null, runs: [], pinnedRunId: null, pullScores: null, logFocusRpm: null,
       health: { piston: 100, bearing: 100, valve: 100 }, knockLearn: 0, pullCount: 0, bestScore: 0, totalScore: 0,
       mission: null, revealCount: 0, running: false, live: makeLiveState(),
       // A customer's car is never a sandbox challenge's.

@@ -239,7 +239,7 @@ describe('ResultScreen ghost curve', () => {
 
 describe('DataScreen', () => {
   it('reads the pull result off the store, not a prop — DataScreen takes none', () => {
-    mountWithResult(<DataScreen />, { result: FAKE_RESULT, histogram: null });
+    mountWithResult(<DataScreen />, { result: FAKE_RESULT });
     expect(screen.getByText('Datalog')).toBeTruthy();
     expect(screen.getByText('1,500 rpm')).toBeTruthy();
     // `veTable` (80) and `ve` (84) deliberately differ in FAKE_POINT, which is what
@@ -248,31 +248,27 @@ describe('DataScreen', () => {
     expect(screen.getByText(/table says 80% VE, engine actually flowed 84%/)).toBeTruthy();
   });
 
-  it('builds a histogram from the store\'s own result and applies it to the store\'s own VE table', () => {
-    // The sign convention buildHistogram/applyHistogram carry (afr richer than
-    // commanded -> table under-reads airflow -> VE goes UP) moved here verbatim
-    // from EcuLab.jsx's doRun-adjacent code; this proves it still lands correctly
-    // now that it runs off store reads instead of shell-scoped closures.
-    // FAKE_POINT: the wideband read 13.0 vs afrCommanded 12.5 -> ran leaner than
-    // commanded by (13.0/12.5 - 1) * 100 = 4%, so the VE cell at 100 kPa / 1500 RPM
-    // should be multiplied by 1.04. It runs on the same engine as TUNE > AIRFLOW, so a
-    // point has to be open-loop wideband data, and a cell needs more than one of them.
+  it('shows the fuel error of the store\'s own result on the VE table\'s cells, and corrects the store\'s own table', () => {
+    // FAKE_POINT: the wideband read 13.0 vs afrCommanded 12.5, 4% leaner than commanded, so the
+    // VE cell at 100 kPa / 1500 RPM goes up by it. The figures are TUNE > AIRFLOW's, so a point
+    // has to be open-loop wideband data, and a cell needs more than a brush from one.
     const logged = { ...FAKE_POINT, openLoop: true, sensedLambda: 13.0 / 14.7, sensedMap: 100 };
-    mountWithResult(<DataScreen />, { result: { ...FAKE_RESULT, points: [logged, logged, logged] }, histogram: null });
+    mountWithResult(<DataScreen />, { result: { ...FAKE_RESULT, points: [logged, logged, logged] } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Build histogram from this pull' }));
-    expect(screen.getByText('+4.0')).toBeTruthy();
+    const hist = within(screen.getByRole('region', { name: 'Log histogram' }));
+    const cell = () => hist.getByRole('button', { name: /^1500 RPM, 100 kPa/ });
+    expect(cell().textContent).toContain('+4.0');
+    const before = parseFloat(cell().textContent);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Apply corrections to VE' }));
-    // The histogram controls put themselves away once applied.
-    expect(screen.queryByRole('button', { name: 'Apply corrections to VE' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Build histogram from this pull' })).toBeTruthy();
+    fireEvent.click(within(hist.getByRole('group', { name: 'Share of the error to apply' })).getByRole('button', { name: '100%' }));
+    fireEvent.click(hist.getByRole('button', { name: /^Apply 100% to 1 cell/ }));
+    expect(parseFloat(cell().textContent)).toBeCloseTo(before * 1.04, 0);
   });
 
   it('opens on peak power and shows that point, not the first or the last', () => {
     // Which end. 5200 is neither end of the array, so a first-point or
     // last-point implementation lands somewhere visibly different.
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     expect(screen.getByText('5,200 rpm')).toBeTruthy();
     expect(screen.queryByText('4,500 rpm')).toBeNull();
     expect(screen.queryByText('6,500 rpm')).toBeNull();
@@ -281,7 +277,7 @@ describe('DataScreen', () => {
   it('opens on the focus RPM a chart band set, rather than on peak power', () => {
     // The other branch of the seeding rule, asserted through the rendered screen
     // rather than only through the pure function.
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: 6500 });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: 6500 });
     expect(screen.getByText('6,500 rpm')).toBeTruthy();
     expect(screen.queryByText('5,200 rpm')).toBeNull();
   });
@@ -297,7 +293,7 @@ describe('DataScreen', () => {
     // would have passed against the old code too, because it renders nothing for
     // an axis entry with no matching point. A negative assertion has to name what
     // the bug actually produces.
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     const headings = [...document.querySelectorAll('span')]
       .map((el) => el.textContent)
       .filter((t) => /^[\d,]+ rpm$/.test(t));
@@ -306,7 +302,7 @@ describe('DataScreen', () => {
 
   it('renders exactly the eight gauges, and nothing that belongs in a row', () => {
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null },
     );
     // Scoped to the gauge grid itself, not the whole document: "EGT" and
     // "Peak pressure" are now also, verbatim, bold words in the "How to read a
@@ -331,7 +327,7 @@ describe('DataScreen', () => {
     // Asserted as the RULE, not as a list of three names: a test that counted
     // three rows would pass an implementation that picked the wrong three.
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null },
     );
     const asked = [...container.querySelectorAll('[data-pair-asked]')];
     expect(asked.map((el) => el.getAttribute('data-pair-asked')).sort())
@@ -343,7 +339,7 @@ describe('DataScreen', () => {
 
   it('keeps the cylinder-filling row\'s teaching note', () => {
     // FAKE_POINT deliberately differs: veTable 80, ve 84.
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     expect(screen.getByText(/table says 80% VE, engine actually flowed 84%/)).toBeTruthy();
   });
 
@@ -351,7 +347,7 @@ describe('DataScreen', () => {
     // 6500 is the point carrying egtRisk. 5200 is not. Seeding the focus there
     // proves the tone follows the SHOWN point rather than the pull as a whole.
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: 6500 },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: 6500 },
     );
     const egt = container.querySelector('[data-gauge="egt"]');
     expect(egt.getAttribute('data-tone')).toBe('danger');
@@ -362,7 +358,7 @@ describe('DataScreen', () => {
     // A gauge's colour is the only trace of a fault a colour-blind or
     // screen-reader user gets otherwise, so the sentence has to be prose.
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: 6500 },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: 6500 },
     );
     const heat = container.querySelector('[data-risk-note="heat"]');
     expect(heat).toBeTruthy();
@@ -377,7 +373,7 @@ describe('DataScreen', () => {
     // built from the wrong point, or from the pull's peak duty, gets different
     // numbers and fails here.
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: 6500 },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: 6500 },
     );
     const inj = container.querySelector('[data-risk-note="injectors"]');
     expect(inj).toBeTruthy();
@@ -389,7 +385,7 @@ describe('DataScreen', () => {
     // the sentence must quote the kit's pulse width, not the direct injectors' (#39).
     const portBound = { ...FAKE_POINT, rpm: 6500, duty: 20, pw: 2.4, portDuty: 96, portPw: 17.7 };
     const { container } = mountWithResult(
-      <DataScreen />, { result: { points: [portBound], events: [], peakHp: 111, peakTq: 222 }, histogram: null, logFocusRpm: 6500 },
+      <DataScreen />, { result: { points: [portBound], events: [], peakHp: 111, peakTq: 222 }, logFocusRpm: 6500 },
     );
     const inj = container.querySelector('[data-risk-note="injectors"]');
     expect(inj.textContent).toBe('Port injectors at the limit: 17.7 ms of the 18.5 ms available.');
@@ -401,7 +397,7 @@ describe('DataScreen', () => {
       events: [], peakHp: 111, peakTq: 222,
     };
     const { container } = mountWithResult(
-      <DataScreen />, { result: PRESSURE_RISK_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: PRESSURE_RISK_RESULT, logFocusRpm: null },
     );
     const pressure = container.querySelector('[data-risk-note="pressure"]');
     expect(pressure).toBeTruthy();
@@ -413,7 +409,7 @@ describe('DataScreen', () => {
     // FAKE_POINT clears every risk flag and sits well under the duty danger
     // band, so nothing beneath the gauge grid should render.
     const { container } = mountWithResult(
-      <DataScreen />, { result: FAKE_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: FAKE_RESULT, logFocusRpm: null },
     );
     expect(container.querySelectorAll('[data-risk-note]')).toHaveLength(0);
   });
@@ -422,7 +418,7 @@ describe('DataScreen', () => {
     // SWEEP_START_RPM is 1500 and SWEEP_END_RPM is 7500. This pull is 4500-6500.
     // A track built from the constants would let the player scrub 40 positions
     // past the true range of the data.
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     const track = screen.getByRole('slider', { name: 'Scrub the pull by RPM' });
     expect(track.getAttribute('min')).toBe('4500');
     expect(track.getAttribute('max')).toBe('6500');
@@ -431,13 +427,13 @@ describe('DataScreen', () => {
   it('steps by the sweep step, so every position is a real point', () => {
     // Asserted as a VALUE. "has a step attribute" would pass step="1", which
     // puts 99 of every 100 positions between two points.
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     const track = screen.getByRole('slider', { name: 'Scrub the pull by RPM' });
     expect(track.getAttribute('step')).toBe(String(SWEEP_STEP_RPM));
   });
 
   it('moves the readout when the track moves', () => {
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     expect(screen.getByText('5,200 rpm')).toBeTruthy();
     fireEvent.change(screen.getByRole('slider', { name: 'Scrub the pull by RPM' }), {
       target: { value: '4500' },
@@ -450,7 +446,7 @@ describe('DataScreen', () => {
     // The readout is the point of the feature. A track wired to the heading
     // alone would pass the test above.
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null },
     );
     const track = screen.getByRole('slider', { name: 'Scrub the pull by RPM' });
     expect(container.querySelector('[data-gauge="egt"]').getAttribute('data-tone')).toBe('neutral');
@@ -468,14 +464,14 @@ describe('DataScreen', () => {
   });
 
   it('announces the RPM rather than a bare number', () => {
-    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null });
+    mountWithResult(<DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null });
     const track = screen.getByRole('slider', { name: 'Scrub the pull by RPM' });
     expect(track.getAttribute('aria-valuetext')).toBe('5200 RPM');
   });
 
   it('draws a band on the track for a locatable event, positioned by RPM', () => {
     const { container } = mountWithResult(
-      <DataScreen />, { result: BANDED_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: BANDED_RESULT, logFocusRpm: null },
     );
     const bands = /** @type {HTMLElement[]} */ ([...container.querySelectorAll('[data-track-band]')]);
     expect(bands).toHaveLength(1);
@@ -498,7 +494,7 @@ describe('DataScreen', () => {
     // whatever the bug generates proves nothing. This is the vacuous-negative
     // shape 5b shipped and had to fix.
     const { container } = mountWithResult(
-      <DataScreen />, { result: BANDED_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: BANDED_RESULT, logFocusRpm: null },
     );
     const ids = [...container.querySelectorAll('[data-track-band]')]
       .map((el) => el.getAttribute('data-track-band'));
@@ -507,7 +503,7 @@ describe('DataScreen', () => {
 
   it('draws no bands at all for a clean pull', () => {
     const { container } = mountWithResult(
-      <DataScreen />, { result: SCRUB_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: SCRUB_RESULT, logFocusRpm: null },
     );
     expect(container.querySelectorAll('[data-track-band]')).toHaveLength(0);
   });
@@ -522,7 +518,7 @@ describe('DataScreen', () => {
       events: [{ type: 'knock', severity: 3, msg: 'Single-point knock', rpmStart: 5200, rpmEnd: 5200 }],
     };
     const { container } = mountWithResult(
-      <DataScreen />, { result: SINGLE_POINT_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: SINGLE_POINT_RESULT, logFocusRpm: null },
     );
     const band = /** @type {HTMLElement} */ (container.querySelector('[data-track-band]'));
     expect(band.style.width).toBe('0%');
@@ -539,7 +535,7 @@ describe('DataScreen', () => {
     // order follows document order for positioned siblings without a z-index,
     // so the input is on top. A band moved after the input fails this.
     const { container } = mountWithResult(
-      <DataScreen />, { result: BANDED_RESULT, histogram: null, logFocusRpm: null },
+      <DataScreen />, { result: BANDED_RESULT, logFocusRpm: null },
     );
     const wrap = container.querySelector('[data-track-band]').parentElement;
     const kids = [...wrap.children];

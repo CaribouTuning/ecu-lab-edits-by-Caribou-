@@ -380,11 +380,9 @@ describe('running a dyno pull', () => {
     }, DYNO_PULL_MS + 6000);
   });
 
-  it('puts the histogram controls away once the correction is applied', async () => {
-    // `applyHistogram` clears `histogram` after writing the VE table. Drop that write
-    // and the APPLY/DISCARD pair stays on screen, inviting the player to apply the same
-    // correction to the same table over and over. build-store.test.jsx covers the VE
-    // write itself but stops before the clear.
+  it('puts the correction away once it is applied: the pull no longer describes the table', async () => {
+    // Left on screen, it would invite the player to apply the same correction to the same
+    // table over and over. build-store.test.jsx covers the VE write itself.
     launch();
     goTo('DYNO');
     fireEvent.click(screen.getByRole('button', { name: 'Run a pull' }));
@@ -394,13 +392,10 @@ describe('running a dyno pull', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Build histogram from this pull' }));
-    // Guard: the APPLY/DISCARD pair only exists while `histogram` is set, so this also
-    // proves the build-side write landed before the clear is asserted below.
-    fireEvent.click(screen.getByRole('button', { name: 'Apply corrections to VE' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Apply 50% to/ }));
 
-    expect(screen.queryByRole('button', { name: 'Apply corrections to VE' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Build histogram from this pull' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Apply 50% to/ })).toBeNull();
+    expect(screen.getByText(/You have changed VE table since this pull/)).toBeTruthy();
   }, DYNO_PULL_MS + 4000);
 
   it('resets the tach to the start of the sweep when a second pull begins', async () => {

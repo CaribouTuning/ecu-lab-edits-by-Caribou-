@@ -120,7 +120,7 @@ describe('1050 cc injectors on a VQ35DE Rev-Up: the size set, their data sheet n
     expect(e.fix).toMatch(/TUNE → INJECTORS, set Short pulse adder from the data sheet of the 1050 cc/);
     const typed = [...e.fix.matchAll(/([+-]?[0-9.]+) ms at ([0-9.]+) ms open/g)].map((m) => [Number(m[2]), Number(m[1])]);
     expect(typed.length).toBe(4);
-    const t = structuredClone(wrong.cal.injector.shortPulse);
+    const t = JSON.parse(JSON.stringify(wrong.cal.injector.shortPulse));
     t.x.forEach((x, i) => { const hit = typed.find(([at]) => at === x); t.z[i] = hit ? hit[1] : S.interp1(typed.map((q) => q[0]), typed.map((q) => q[1]), x); });
     const after = fitted('vq35de-revup', 1050, 315, { 'injector.shortPulse': t }).pull(15).points.at(-1);
     expect(Math.abs(after.stft + after.ltft)).toBeLessThan(20);
@@ -186,7 +186,7 @@ describe('an old save', () => {
   /** The dead time as every calibration held it before: one curve, whatever the injector. */
   const oldCurve = () => S.curve(S.VOLT_AXIS, (v) => S.injectorDeadTimeMs(v));
   const oldCal = (deadTime) => {
-    const cal = structuredClone(S.defaultEcuCalibration({}));
+    const cal = JSON.parse(JSON.stringify(S.defaultEcuCalibration({})));
     cal.injector.deadTime = deadTime; delete cal.injector.shortPulse;
     return cal;
   };

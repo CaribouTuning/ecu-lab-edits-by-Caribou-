@@ -100,6 +100,7 @@ export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, child
 
       <ExpandableInfo quiet title="Why injector duty cycle limits everything">
         Injectors flow a rated amount of fuel, and the ECU controls delivery by varying how long each stays open per cycle. As RPM and airflow rise, more fuel is needed in less time, and eventually the injector is open almost the whole cycle — that is duty cycle nearing 100%. Past about 90%, there is no more room to add fuel even if the AFR table calls for it, so the mixture leans out on its own regardless of what you commanded.
+        {build.engineConfig?.injection === 'direct' && ' A direct injector has less time still: it can only spray while the intake and compression strokes allow, so it runs out at about 82%. Size direct injectors for 70 to 75%.'}
       </ExpandableInfo>
 
       <Panel tight className={styles.dutyPanel} data-tour="inj-duty">

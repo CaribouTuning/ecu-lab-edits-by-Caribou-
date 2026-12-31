@@ -184,6 +184,8 @@ const THROTTLE_NEAR_PCT = 10;
 const FULL_THROTTLE_PCT = 95;
 /** The duty injectors are sized to at peak, %: the pull log's own figure (sweep.js, 80 to 85). */
 const SIZED_DUTY_PCT = 85;
+/** A direct injector sprays inside a crank window, not the whole cycle: it is out at about 82 (highPressurePump.js). */
+const SIZED_DUTY_DIRECT_PCT = 75;
 /** How far over a boost step a pull may ask and still be that step, psi. */
 const STEP_NEAR_PSI = 1;
 
@@ -389,7 +391,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   // full pull the guide goes on to ask for. The size is the log's rule, from the duty it measured.
   const maxed = clean ? null : parts.find((e) => e.type === 'fuel' && /fit (a )?larger/.test(e.fix));
   const maxedDuty = maxed && fittedCc && /^Injectors/.test(maxed.msg) ? Number(/up to (\d+)% duty/.exec(maxed.msg)?.[1]) || null : null;
-  const wantCc = maxedDuty ? INJECTOR_OPTS.find((o) => o.cc >= (fittedCc * maxedDuty) / SIZED_DUTY_PCT)?.cc ?? INJECTOR_OPTS[INJECTOR_OPTS.length - 1].cc : null;
+  const wantCc = maxedDuty ? INJECTOR_OPTS.find((o) => o.cc >= (fittedCc * maxedDuty) / (build.engineConfig?.injection === 'direct' ? SIZED_DUTY_DIRECT_PCT : SIZED_DUTY_PCT))?.cc ?? INJECTOR_OPTS[INJECTOR_OPTS.length - 1].cc : null;
   // The part-throttle pulls still to run clean, and whether knock is what holds the last one.
   const nearThrottle = (/** @type {number} */ t) => (/** @type {GuidePull} */ p) => Math.abs(p.throttle - t) <= THROTTLE_NEAR_PCT;
   const partLeft = pulls ? PART_THROTTLES.filter((t) => !pulls.some((p) => p.clean && nearThrottle(t)(p))) : [];

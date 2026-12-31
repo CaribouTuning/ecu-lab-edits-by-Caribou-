@@ -46,7 +46,7 @@ import { factoryPedalRequest } from './ecu/pedalRequest.js';
 import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
-import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
+import { clamp, curveAt, interp1 } from './math.js';
 import { portKitBlend, stagedPortShare } from './point.js';
 import { inductionAtFullThrottle, inductionAtMap } from './turbo.js';
 import { FACTORY_SPARK, factorySparkAt } from './factorySpark.js';

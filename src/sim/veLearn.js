@@ -25,6 +25,7 @@
  */
 
 import { COEFF } from './coefficients.js';
+import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { readTable } from './layouts.js';
 import { interp2 } from './math.js';
 import { LOAD, RPM } from './tables.js';
@@ -41,6 +42,9 @@ const MAX_MAP_STEP_KPA = 3;
 const SETTLE_S = 3;
 /** Warm-up fuel is on below this coolant temperature. */
 const MIN_ECT_C = 75;
+/** How far from the moment the exhaust left the cylinder a logged row may be and still stand
+ *  for it, seconds: two steps of the 20 Hz log. A wider gap is a hole in the log. */
+const MAX_PAIR_GAP_S = 0.1;
 
 /**
  * @typedef {object} VeSample
@@ -71,6 +75,42 @@ const sample = (parts) => ({ ...parts, ratio: parts.lambdaRatio * parts.trim * p
 const fuelledByProtection = (protect) => (protect ?? []).some((k) => k === 'egt' || k === 'fuelpressure' || k === 'nitrous lean');
 
 /**
+ * Why a logged row says nothing about the VE table, for the count the screens show beside a
+ * histogram. A row is counted once, under the first reason that applies.
+ * @typedef {'off'|'cold'|'cut'|'enrich'|'protection'|'nitrous'|'misfire'|'limit'|'transient'|'unpaired'|'closed'|'range'} LeftOut
+ */
+
+/** @param {Record<string, number>} left @param {LeftOut} why */
+const leaveOut = (left, why) => { left[why] = (left[why] ?? 0) + 1; };
+
+/**
+ * A pull's points sorted into samples, and what was left out and why.
+ *
+ * @param {object[]} points the pull's points
+ * @returns {{samples: VeSample[], left: Record<string, number>}}
+ */
+export function readPull(points) {
+  const samples = [];
+  /** @type {Record<string, number>} */
+  const left = {};
+  for (const p of points ?? []) {
+    if ((!p.openLoop && p.stft == null) || !(p.sensedLambda > 0) || !(p.afrCommanded > 0)) { leaveOut(left, 'closed'); continue; }
+    if ((p.nitrousLbMin ?? 0) > 0) { leaveOut(left, 'nitrous'); continue; }
+    if (p.fuelLimited || p.fuelStarved || p.hpfpLimited) { leaveOut(left, 'limit'); continue; }
+    if (fuelledByProtection(p.protect)) { leaveOut(left, 'protection'); continue; }
+    if ((p.cutPct ?? 0) > 0) { leaveOut(left, 'cut'); continue; }
+    if ((p.misfire ?? 0) > 0) { leaveOut(left, 'misfire'); continue; }
+    const s = sample({
+      rpm: p.rpm, mapKpa: p.ecuLoad ?? p.sensedMap ?? p.map, lambdaRatio: p.sensedLambda / (p.afrCommanded / 14.7),
+      trim: (1 + (p.stft ?? 0) / 100) * (1 + (p.ltft ?? 0) / 100), maf: 1 + (p.trimPct ?? 0) / 100, rescale: 1, source: 'pull',
+    });
+    if (!(s.ratio > 0.6 && s.ratio < 1.6)) { leaveOut(left, 'range'); continue; }
+    samples.push(s);
+  }
+  return { samples, left };
+}
+
+/**
  * Samples from a dyno pull. At full throttle, open loop, its mixture error is all the ECU's air
  * estimate; in closed loop the error is in the trims the point logged, as it is on LIVE. Only valid while the tables it was taken with are
  * the ones on screen — the caller drops a stale pull.
@@ -78,20 +118,86 @@ const fuelledByProtection = (protect) => (protect ?? []).some((k) => k === 'egt'
  * @param {object[]} points the pull's points
  * @returns {VeSample[]}
  */
-export function veSamplesFromPull(points) {
-  const out = [];
-  for (const p of points ?? []) {
-    if ((!p.openLoop && p.stft == null) || !(p.sensedLambda > 0) || !(p.afrCommanded > 0)) continue;
-    if ((p.nitrousLbMin ?? 0) > 0 || p.fuelLimited || p.fuelStarved || p.hpfpLimited || fuelledByProtection(p.protect)) continue;
-    if ((p.cutPct ?? 0) > 0 || (p.misfire ?? 0) > 0) continue;
+export const veSamplesFromPull = (points) => readPull(points).samples;
+
+/**
+ * The row whose exhaust the wideband was reading at row `i`.
+ *
+ * Exhaust takes time to reach the sensor, so the lambda on a row belongs to the speed, load,
+ * target and trims of a moment before it. A row that carries `o2DelayS` says how long its gas
+ * took, and `o2LagS` how far the sensor and its filter then trail; one without them is read as
+ * it stands. Sorted without this, a mixture error lands in the cell the engine had already
+ * moved on to.
+ *
+ * @param {object[]} rows LIVE log rows, in time order
+ * @param {number} i
+ * @returns {number} the index of that earlier row, or -1 where the log does not reach back to it
+ */
+export function operatingRowOf(rows, i) {
+  const d = (rows[i].o2DelayS ?? 0) + (rows[i].o2LagS ?? 0);
+  if (!(d > 0)) return i;
+  const at = rows[i].t - d;
+  let j = i;
+  while (j > 0 && rows[j].t > at) j -= 1;
+  if (j < i && Math.abs(rows[j + 1].t - at) < Math.abs(rows[j].t - at)) j += 1;
+  return Math.abs(rows[j].t - at) <= MAX_PAIR_GAP_S ? j : -1;
+}
+
+/** The load the ECU read VE by: manifold pressure, or on alpha-N the throttle opening. */
+export const ecuLoadOf = (/** @type {any} */ r) => r.ecuLoad ?? r.sMap;
+
+/**
+ * A LIVE log sorted into samples, and what was left out and why.
+ *
+ * @param {object[]} rows LIVE log rows
+ * @param {number[][]} ve the VE table now
+ * @param {import('./layouts.js').TableAxes} [axes] its breakpoints, when not the ECU Lab grid
+ * @returns {{samples: VeSample[], left: Record<string, number>}}
+ */
+export function readLive(rows, ve, axes) {
+  const log = rows ?? [];
+  const samples = [];
+  /** @type {Record<string, number>} */
+  const left = {};
+  // What each row was doing, first: the wideband's reading on a later row is sorted by this.
+  let startedAt = -Infinity;
+  let cutAt = -Infinity;
+  const state = log.map((r, i) => {
+    const prev = log[i - 1];
+    if (r.running && prev && !prev.running) startedAt = r.t;
+    if ((r.cut ?? 0) > 0) cutAt = r.t;
+    /** @type {LeftOut|null} */
+    let why = null;
+    if (!r.running || r.t - startedAt < SETTLE_S || r.rpm < 600) why = 'off';
+    else if (r.ect < MIN_ECT_C) why = 'cold';
+    else if ((r.cut ?? 0) > 0) why = 'cut';
+    else if (Math.abs(r.ae ?? 0) >= 1) why = 'enrich';
+    else if (r.hpfpOut) why = 'limit';
+    else if (fuelledByProtection(r.protect)) why = 'protection';
+    else if ((r.nitrous ?? 0) > 0) why = 'nitrous';
+    else if ((r.misfire ?? 0) > 0) why = 'misfire';
+    else if (!prev || Math.abs(ecuLoadOf(r) - ecuLoadOf(prev)) > MAX_MAP_STEP_KPA) why = 'transient';
+    // The air a fuel cut passed is still washing out of the wideband's filter.
+    else if (r.t - cutAt < ECU_COEFF.CUT_SETTLE_S) why = 'cut';
+    return why;
+  });
+  for (let i = 0; i < log.length; i += 1) {
+    const j = operatingRowOf(log, i);
+    if (j < 0) { leaveOut(left, 'unpaired'); continue; }
+    if (state[j]) { leaveOut(left, state[j]); continue; }
+    const r = log[j];
+    const measured = log[i].sLambda;
+    if (!(r.veTable > 0) || !(r.lambdaTarget > 0) || !(measured > 0)) { leaveOut(left, 'off'); continue; }
+    const load = ecuLoadOf(r);
     const s = sample({
-      rpm: p.rpm, mapKpa: p.ecuLoad ?? p.sensedMap ?? p.map, lambdaRatio: p.sensedLambda / (p.afrCommanded / 14.7),
-      trim: (1 + (p.stft ?? 0) / 100) * (1 + (p.ltft ?? 0) / 100), maf: 1 + (p.trimPct ?? 0) / 100, rescale: 1, source: 'pull',
+      rpm: r.rpm, mapKpa: load, lambdaRatio: measured / r.lambdaTarget,
+      trim: (1 + (r.stft ?? 0) / 100) * (1 + (r.ltft ?? 0) / 100), maf: 1 + (r.mafPct ?? 0) / 100,
+      rescale: r.veTable / Math.max(1, axes ? readTable(ve, axes, r.rpm, load) : interp2(ve, r.rpm, load)), source: 'live',
     });
-    if (!(s.ratio > 0.6 && s.ratio < 1.6)) continue;
-    out.push(s);
+    if (!(s.ratio > 0.6 && s.ratio < 1.6)) { leaveOut(left, 'range'); continue; }
+    samples.push(s);
   }
-  return out;
+  return { samples, left };
 }
 
 /**
@@ -103,32 +209,10 @@ export function veSamplesFromPull(points) {
  * @param {import('./layouts.js').TableAxes} [axes] its breakpoints, when not the ECU Lab grid
  * @returns {VeSample[]}
  */
-export function veSamplesFromLive(rows, ve, axes) {
-  const out = [];
-  let prev = null;
-  let startedAt = -Infinity;
-  for (const r of rows ?? []) {
-    // The load the ECU read VE by: manifold pressure, or on alpha-N the throttle opening.
-    const load = r.ecuLoad ?? r.sMap;
-    const steady = prev && Math.abs(load - (prev.ecuLoad ?? prev.sMap)) <= MAX_MAP_STEP_KPA;
-    if (r.running && prev && !prev.running) startedAt = r.t;
-    prev = r;
-    if (!steady || !r.running || r.t - startedAt < SETTLE_S || r.rpm < 600 || r.ect < MIN_ECT_C) continue;
-    if (Math.abs(r.ae ?? 0) >= 1 || (r.cut ?? 0) > 0 || (r.nitrous ?? 0) > 0 || (r.misfire ?? 0) > 0) continue;
-    if (r.hpfpOut || fuelledByProtection(r.protect) || !(r.veTable > 0) || !(r.lambdaTarget > 0) || !(r.sLambda > 0)) continue;
-    const s = sample({
-      rpm: r.rpm, mapKpa: load, lambdaRatio: r.sLambda / r.lambdaTarget,
-      trim: (1 + (r.stft ?? 0) / 100) * (1 + (r.ltft ?? 0) / 100), maf: 1 + (r.mafPct ?? 0) / 100,
-      rescale: r.veTable / Math.max(1, axes ? readTable(ve, axes, r.rpm, load) : interp2(ve, r.rpm, load)), source: 'live',
-    });
-    if (!(s.ratio > 0.6 && s.ratio < 1.6)) continue;
-    out.push(s);
-  }
-  return out;
-}
+export const veSamplesFromLive = (rows, ve, axes) => readLive(rows, ve, axes).samples;
 
 /** Where a value sits between two breakpoints of an axis, clamped at its ends. */
-function bracket(axis, v) {
+export function bracket(axis, v) {
   const asc = axis[0] < axis[axis.length - 1];
   for (let i = 0; i < axis.length - 1; i += 1) {
     const [a, b] = [axis[i], axis[i + 1]];
@@ -237,11 +321,15 @@ function solveDense(A, y) {
  * @param {VeSample[]} samples
  * @param {import('./layouts.js').TableAxes} [axes] the VE table's breakpoints, when not the
  *   ECU Lab grid (a layout's VE is always on manifold pressure)
+ * @param {number} [minHits] the least data a cell is corrected on, in samples sitting right on
+ *   it; never below what a cell has always needed. A tuner raises it to leave out cells the
+ *   car only brushed past.
  * @returns {{ratio: (number|null)[][], weight: number[][], cell: (VeCell|null)[][], cells: number}}
  *   `ratio[row][col]` the mean factor for a cell with enough data, else null; `cell`
  *   the same cell with the parts it was worked out from
  */
-export function veCorrections(samples, axes) {
+export function veCorrections(samples, axes, minHits = 0) {
+  const need = Math.max(MIN_CELL_WEIGHT, minHits);
   const keys = ['ratio', 'lambdaRatio', 'trim', 'maf', 'rescale'];
   const rows = axes?.load ?? LOAD;
   const cols = axes?.rpm ?? RPM;
@@ -263,7 +351,7 @@ export function veCorrections(samples, axes) {
   }
   let cells = 0;
   const cell = acc.map((row) => row.map((a) => {
-    if (a.weight < MIN_CELL_WEIGHT) return null;
+    if (a.weight < need) return null;
     cells += 1;
     /** @type {any} */
     const out = { weight: a.weight, samples: a.samples };
@@ -325,4 +413,40 @@ export function applyVeCorrections(ve, ratio, share, { min = 10, max = 130 } = {
     if (r == null) return v;
     return Number(Math.min(max, Math.max(min, v * (1 + share * (r - 1)))).toFixed(1));
   }));
+}
+
+/**
+ * The part of a correction that lands in one block of cells: the rest of the table is left as
+ * it is. The factors stay the ones solved for every logged cell together. Solved for the block
+ * alone, one cell would be asked to make up its neighbours' errors as well as its own.
+ *
+ * @param {(number|null)[][]} ratio from `veCorrections`
+ * @param {import('./tables.js').Rect} rect ordered
+ * @returns {(number|null)[][]}
+ */
+export function correctionsWithin(ratio, rect) {
+  return ratio.map((row, ri) => row.map((r, ci) => (ri >= rect.r1 && ri <= rect.r2 && ci >= rect.c1 && ci <= rect.c2 ? r : null)));
+}
+
+/**
+ * What the same log would have shown on a changed VE table: the mean size of the fuel error
+ * over its samples, now and after, percent. Arithmetic on the log, not a run of the engine:
+ * it shows what the correction would do before it is applied, and only a new log proves it.
+ *
+ * @param {VeSample[]} samples
+ * @param {number[][]} ve the table now
+ * @param {number[][]} next the table after
+ * @param {import('./layouts.js').TableAxes} axes
+ * @returns {{before: number, after: number}|null} null with no samples
+ */
+export function predictedError(samples, ve, next, axes) {
+  if (!samples.length) return null;
+  let before = 0; let after = 0;
+  for (const s of samples) {
+    const now = readTable(ve, axes, s.rpm, s.mapKpa);
+    const then = readTable(next, axes, s.rpm, s.mapKpa);
+    before += Math.abs(s.ratio - 1);
+    after += Math.abs(s.ratio * (now / Math.max(1, then)) - 1);
+  }
+  return { before: (before / samples.length) * 100, after: (after / samples.length) * 100 };
 }
