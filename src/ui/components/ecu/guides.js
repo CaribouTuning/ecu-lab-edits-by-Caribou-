@@ -74,7 +74,7 @@ export const PAGE_GUIDES = {
   torque: {
     does: 'Limits on how much torque the engine may make, by gear and RPM, and launch control.',
     when: 'You want the engine held to a torque limit, or a two-step on the stand.',
-    leave: 'The factory limits sit far above anything a build here makes, so they never act.',
+    leave: 'Most factory turbo engines here are held to their rated torque by these limits, so raise them before asking for more boost. On other engines they sit far above what the engine makes and never act.',
   },
 };
 
