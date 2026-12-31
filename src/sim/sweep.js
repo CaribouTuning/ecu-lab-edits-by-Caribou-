@@ -288,6 +288,10 @@ export function simulateSweep({
   const learns = !!ecu && knockLearnActive(ecu.cal, ecuHw, ecu.cond);
   let learn = learns ? ecu.cond.knockLearn : 0;
   const learned = [];
+  // The turbo's shaft, carried along the ramp: held at full throttle at the first speed until its
+  // boost settles, as an operator loads the engine, then the ramp gives each point only its share
+  // of the time to spin the shaft further (turboShaft.js).
+  const spoolFrom = (/** @type {{boostPsi: number}|undefined} */ p) => (turboOn && p ? { spool: { boostPsi: p.boostPsi, dtS: dtPerPoint } } : {});
   for (let rpm = SWEEP_START_RPM; rpm <= endRpm; rpm += SWEEP_STEP_RPM) {
     // One speed only (the Physics page's cylinder at the speed it shows): the rest are skipped.
     if (onlyRpm != null && rpm !== onlyRpm) continue;
@@ -297,7 +301,7 @@ export function simulateSweep({
       const cond = bottle
         ? { ...ecu.cond, nitrous: { ...nc, armed: nc.armed && bottle.massKg > 0, bottleK: bottle.tempK } }
         : ecu.cond;
-      const pt = ecuSteadyPoint({ cal: ecu.cal, hw: ecuHw, cond: learns ? { ...cond, knockLearn: learn } : cond, tables: { ve, timing, afr, layout }, rpm, loadKpa, traceCycle: rpm === traceRpm });
+      const pt = ecuSteadyPoint({ cal: ecu.cal, hw: ecuHw, cond: { ...cond, ...(learns ? { knockLearn: learn } : {}), ...spoolFrom(points.at(-1)) }, tables: { ve, timing, afr, layout }, rpm, loadKpa, traceCycle: rpm === traceRpm });
       points.push(pt);
       if (learns) {
         learn = stepKnockLearn(learn, { knockRetardDeg: pt.knockPull, rpm, mapKpa: pt.sensedMap ?? pt.map, ectC: pt.sensedEct, iatC: pt.sensedIat, dt: dtPerPoint });
@@ -324,6 +328,7 @@ export function simulateSweep({
       exhaust: { pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods },
       intakeKAtEff: (b, eta) => chargeTempK(b, mods.intercooler, undefined, eta),
       ...(blower ? { blower, blowerRatio } : {}),
+      ...spoolFrom(points.at(-1)),
     });
     // Tables are indexed by ACTUAL manifold pressure, so adding boost walks the
     // calibration up into the high-MAP rows automatically.
@@ -347,6 +352,7 @@ export function simulateSweep({
       }),
       ...(turboOn ? { boostTarget: Number(boostTarget.toFixed(1)) } : {}),
       ...(man.surgeLimited ? { surgeLimited: true } : {}),
+      ...(man.spooling ? { spooling: true } : {}),
     });
   }
 

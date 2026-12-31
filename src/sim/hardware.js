@@ -283,7 +283,7 @@ export const TURBINE_OPTS = [
  */
 export function turbineWithCount(base, count = 1) {
   if (!base || count === 1) return base;
-  return { ...base, effectiveAreaM2: base.effectiveAreaM2 * count };
+  return { ...base, effectiveAreaM2: base.effectiveAreaM2 * count, count };
 }
 
 /**
@@ -342,7 +342,7 @@ export function turbineInUse(turbine, rpm = null) {
   if (!t?.sequential || rpm == null || turbosOnline(t, rpm) === 2) return turbine;
   const { prespoolRpm, changeoverRpm } = t.sequential;
   const bypass = COEFF.SEQ_BYPASS_AREA_SHARE * clamp((rpm - prespoolRpm) / Math.max(1, changeoverRpm - prespoolRpm), 0, 1);
-  return { ...t, effectiveAreaM2: (t.effectiveAreaM2 / 2) * (1 + bypass), turbineEff: t.turbineEff / (1 + bypass), inertiaScale: t.inertiaScale / 2 };
+  return { ...t, effectiveAreaM2: (t.effectiveAreaM2 / 2) * (1 + bypass), turbineEff: t.turbineEff / (1 + bypass), count: (t.count ?? 2) / 2 };
 }
 
 /** The compressor the air goes through at this speed: one of a sequential pair, or both.
@@ -438,10 +438,12 @@ export const turboAirflowNeedKgS = (displacementL, rpm, boostPsi = 0) =>
  */
 /** Inlet air density Mitsubishi's volume flows are read at: 20 °C, 101.325 kPa, kg/m³. */
 const MITSUBISHI_INLET_DENSITY = 1.204;
+/** Factory turbos with a twin-scroll turbine housing. */
+const TWIN_SCROLL = new Set(['b58', 'mgt2259s', 'ea824']);
 
 /**
  * @typedef {{label: string, size: string, id?: string, factory?: boolean, boostCeiling: number,
- *   etaMax: number, pkFlowKgS: number, pkPr: number, surgeSlope: number, chokeFlowKgS: number}} CompressorOpt
+ *   etaMax: number, pkFlowKgS: number, pkPr: number, surgeSlope: number, chokeFlowKgS: number, scrolls?: number}} CompressorOpt
  */
 
 /** @type {CompressorOpt[]} */
@@ -497,11 +499,15 @@ export const COMPRESSOR_OPTS = [
     ['Garrett T28 type (RB26DETT, each)', 'rb26', (39.6 / 35.6) ** 2, 24, 1],
     ['Toyota CT12B (2JZ-GTE, each)', 'ct12b', (37 / 35.6) ** 2, 24, 1],
   ]).map(([label, id, area, ceiling, surgeScale]) => {
+    // A twin-scroll housing keeps the cylinders in two groups up to the wheel, so their exhaust
+    // pulses do not run into each other (turbo.js pulseManifoldKpa): BMW's B58 (its maker's word),
+    // Subaru's FA20DIT and Audi's 4.0 TFSI.
+    const scrolls = TWIN_SCROLL.has(id) ? 2 : 1;
     const surgeKgS = 0.034 * area * MITSUBISHI_INLET_DENSITY * surgeScale;
     const chokeKgS = 0.13 * area * MITSUBISHI_INLET_DENSITY;
     return {
       label, size: 'small', id, factory: true, boostCeiling: ceiling,
-      etaMax: 0.76, pkFlowKgS: chokeKgS * 0.57, pkPr: 2.0, surgeSlope: surgeKgS, chokeFlowKgS: chokeKgS,
+      etaMax: 0.76, pkFlowKgS: chokeKgS * 0.57, pkPr: 2.0, surgeSlope: surgeKgS, chokeFlowKgS: chokeKgS, ...(scrolls > 1 ? { scrolls } : {}),
     };
   }),
 ];
