@@ -14,12 +14,14 @@ import * as S from '../src/sim/index.js';
 
 /** [low, high, where the range comes from] */
 export const RANGES = {
-  idleMap: [28, 45, 'rule of thumb: 17-21 inHg of vacuum on a healthy warm engine at sea level is 30-44 kPa absolute'],
+  idleMap: [28, 45, '17-21 inHg of vacuum is 30-44 kPa absolute at sea level; engineerfix.com gives 35-50, one stock LS1 owner about 30'],
   idleSpark: [8, 22, 'Nissan VQ35DE service manual 15 ± 5°; GM Gen III stock tables about 20-24° (docs/realism.md)'],
   idlePw: [1.5, 3.5, 'rule of thumb, port injection with its dead time'],
   idleLambda: [0.98, 1.02, 'closed loop at stoichiometric'],
   trim: [-5, 5, 'rule of thumb: a healthy stock car holds its trims within about ±5%'],
-  cruiseBsfc: [0.54, 0.68, 'about 330-415 g/kWh at 2000 RPM and 2 bar BMEP: an ESTIMATE, a commonly quoted band for spark-ignition engines, no source opened'],
+  cruiseBsfc: [0.50, 0.64, 'EPA-measured engines at 2000 RPM and 2 bar BMEP: 0.53-0.56 lb/hp·h (data/realism/epa: LCV 323, LV3 about 341, SKYACTIV-G about 335 g/kWh). The top is widened for older engines by an ESTIMATE'],
+  overrunMap: [12, 35, 'rule of thumb: a closed throttle at speed pulls about 15-25 kPa. No source opened'],
+  freeRev: [0.5, 1.5, 'ESTIMATE: seconds from 2000 to 6000 RPM in neutral at full throttle'],
   cruiseSpark: [25, 45, 'rule of thumb; GM trucks 28-45° at a light cruise (docs/realism.md)'],
   wotLambda: [0.76, 0.98, 'tests/benchmark.test.js'],
   wotSpark: [8, 32, 'rule of thumb: 8-20° on boost, 22-32° without'],
@@ -80,6 +82,10 @@ export function auditPreset(id) {
   const tip = live(rig, { seconds: 30, holdRpm: 2000, from: idleRun.state, pedal: (t) => (t < 25 ? 12 : 100) });
   const steady = tip.rows.slice(400, 500);
   const after = tip.rows.slice(500, 560);
+  // Out of gear: flat out from idle for two seconds, then the pedal shut.
+  const blip = live(rig, { seconds: 6, from: idleRun.state, pedal: (t) => (t < 2 ? 100 : 0) }).rows;
+  const from = blip.findIndex((r) => r.rpm > 2000); const to = blip.findIndex((r) => r.rpm > 6000);
+  const overrun = blip.slice(44).filter((r) => r.rpm > 2500 && r.rpm < 5000);
   const off = after.map((r) => r.lambda / r.lambdaTarget);
   const peakBoost = Math.max(...wot.map((p) => p.boostPsi));
   const r1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
@@ -92,6 +98,7 @@ export function auditPreset(id) {
     cruiseBsfc: crz.bsfc, cruiseBmep: r1(crz.bmep), cruiseMap: crz.map, cruiseSpark: crz.timing, cruiseEgt: crz.egt, cruiseMaf: crz.maf,
     liveMap: r1(mean(steady, 'map')), trim: r1(mean(steady, 'stft') + mean(steady, 'ltft')),
     wotLambda: peak.lambda, wotSpark: peak.timing, wotEgt: peak.egt, wotBsfc: peak.bsfc, duty: peak.duty, peakRpm: peak.rpm,
+    freeRev: to > 0 ? r3((to - from) * 0.05) : null, overrunMap: overrun.length ? r1(mean(overrun, 'map')) : null,
     knock: Math.max(...wot.map((p) => p.knockPull)), minMargin: Math.min(...wot.map((p) => p.margin)),
     tipLean: r3(Math.max(...off)), tipRich: r3(Math.min(...off)),
     lowSpark: at(wot, 2000).timing, midSpark: at(wot, 3500).timing,
@@ -108,7 +115,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (args.includes('--json')) { console.log(JSON.stringify(row)); continue; }
     const outside = Object.entries(RANGES).flatMap(([k, [lo, hi]]) => {
       const vals = k === 'tipIn' ? [['tipLean', row.tipLean], ['tipRich', row.tipRich]] : [[k, row[k]]];
-      return vals.filter(([, v]) => v < lo || v > hi).map(([n, v]) => `${n} ${v} (${lo}-${hi})`);
+      return vals.filter(([, v]) => v != null && (v < lo || v > hi)).map(([n, v]) => `${n} ${v} (${lo}-${hi})`);
     });
     console.log(`${id}: ${outside.length ? outside.join(', ') : 'inside every range'}`);
   }
