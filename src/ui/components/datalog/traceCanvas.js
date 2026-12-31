@@ -27,19 +27,54 @@ export function niceTicks(a, b, count) {
   return out;
 }
 
-/** The rows inside a view, with the one either side so a line runs to the edge. */
+/** The rows inside a view, with the one either side so a line runs to the edge. Rows ascend along `x`. */
 function visible(rows, x, [a, b]) {
-  let i = 0; let j = rows.length;
-  while (i < j && rows[i][x] < a) i += 1;
-  while (j > i && rows[j - 1][x] > b) j -= 1;
-  return [Math.max(0, i - 1), Math.min(rows.length, j + 1)];
+  const first = (/** @type {(v: number) => boolean} */ past) => { let i = 0; let j = rows.length; while (i < j) { const m = (i + j) >> 1; if (past(rows[m][x])) j = m; else i = m + 1; } return i; };
+  return [Math.max(0, first((v) => v >= a) - 1), Math.min(rows.length, first((v) => v > b) + 1)];
+}
+
+/**
+ * One channel of a log as it falls on the screen's columns, half a pixel wide: the first, least,
+ * greatest and last value in each, null where the channel has a gap.
+ * @typedef {{lo: number, hi: number, cols: (number[]|null)[]}} Columns
+ */
+
+/** The last view worked out for each channel of a log, so moving the cursor redraws lines, not rows. */
+/** @type {WeakMap<any[], Map<string, {key: string, made: Columns}>>} */
+const seen = new WeakMap();
+
+/** @returns {Columns} */
+function columnsOf(rows, x, id, view, width) {
+  let byId = seen.get(rows);
+  if (!byId) { byId = new Map(); seen.set(rows, byId); }
+  const key = `${view[0]} ${view[1]} ${width}`;
+  const had = byId.get(id);
+  if (had?.key === key) return had.made;
+  const [i, j] = visible(rows, x, view);
+  const scale = (2 * (width - LANE.left - LANE.right)) / Math.max(1e-9, view[1] - view[0]);
+  const cols = []; let lo = Infinity; let hi = -Infinity; let at = NaN; let cur = null;
+  for (let k = i; k < j; k += 1) {
+    const v = rows[k][id];
+    if (typeof v !== 'number' || v - v !== 0) { if (cur) cols.push(null); cur = null; at = NaN; continue; }
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+    const c = Math.round((rows[k][x] - view[0]) * scale);
+    if (c !== at) { at = c; cur = [LANE.left + c / 2, v, v, v, v]; cols.push(cur); } else { if (v < cur[2]) cur[2] = v; if (v > cur[3]) cur[3] = v; cur[4] = v; }
+  }
+  const made = { lo, hi, cols };
+  byId.set(id, { key, made });
+  return made;
+}
+
+/** The least and the most of some channels on screen: `[Infinity, -Infinity]` with nothing there. */
+function extent(rows, x, view, ids, width) {
+  const all = ids.map((id) => columnsOf(rows, x, id, view, width));
+  return [Math.min(...all.map((c) => c.lo)), Math.max(...all.map((c) => c.hi))];
 }
 
 /** A lane's scale: what is on screen in it, with a little room, and never a scale of zero. */
-export function laneRange(rows, x, view, ids, digits) {
-  let lo = Infinity; let hi = -Infinity;
-  const [i, j] = visible(rows, x, view);
-  for (let k = i; k < j; k += 1) for (const id of ids) { const v = rows[k][id]; if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+export function laneRange(rows, x, view, ids, digits, width = 400) {
+  let [lo, hi] = extent(rows, x, view, ids, width);
   if (lo > hi) return null;
   // Flat to its last written digit: a scale a few digits tall, so rounding is not drawn as a swing.
   const least = 4 * 10 ** -digits;
@@ -48,23 +83,30 @@ export function laneRange(rows, x, view, ids, digits) {
   return [lo - pad, hi + pad];
 }
 
+/** Events as spans of one tone each, joined where they overlap: two at once are not twice as bad. */
+export function eventSpans(events) {
+  /** @type {{tone: string, from: number, to: number}[]} */
+  const out = [];
+  for (const e of [...events].sort((a, b) => a.from - b.from)) {
+    const last = out.findLast?.((s) => s.tone === e.tone) ?? [...out].reverse().find((s) => s.tone === e.tone);
+    if (last && e.from <= last.to) last.to = Math.max(last.to, e.to); else out.push({ tone: e.tone, from: e.from, to: e.to });
+  }
+  return out;
+}
+
 /**
  * One channel's line. Where rows are closer than pixels, each column is drawn from its lowest
  * to its highest row, so a one-row spike still shows when a whole log is in view.
  */
 function line(ctx, rows, x, id, view, width, y) {
-  const [i, j] = visible(rows, x, view);
   ctx.beginPath();
-  let pen = false; let col = NaN; let first = 0; let lo = 0; let hi = 0; let last = 0;
-  const flush = () => { if (Number.isNaN(col)) return; if (pen) ctx.lineTo(col, y(first)); else ctx.moveTo(col, y(first)); if (hi !== lo) { ctx.lineTo(col, y(lo)); ctx.lineTo(col, y(hi)); ctx.lineTo(col, y(last)); } pen = true; };
-  for (let k = i; k < j; k += 1) {
-    const v = rows[k][id];
-    if (!Number.isFinite(v)) { flush(); pen = false; col = NaN; continue; }
-    const px = Math.round(pxAt(rows[k][x], width, view) * 2) / 2;
-    if (px !== col) { flush(); col = px; first = v; lo = v; hi = v; } else { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    last = v;
+  let pen = false;
+  for (const c of columnsOf(rows, x, id, view, width).cols) {
+    if (!c) { pen = false; continue; }
+    if (pen) ctx.lineTo(c[0], y(c[1])); else ctx.moveTo(c[0], y(c[1]));
+    if (c[2] !== c[3]) { ctx.lineTo(c[0], y(c[2])); ctx.lineTo(c[0], y(c[3])); ctx.lineTo(c[0], y(c[4])); }
+    pen = true;
   }
-  flush();
   ctx.stroke();
 }
 
@@ -99,12 +141,13 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
   ctx.clearRect(0, 0, width, height);
   ctx.lineJoin = 'round';
   const inPlot = (/** @type {() => void} */ f, top, h) => { ctx.save(); ctx.beginPath(); ctx.rect(LANE.left, top, right - LANE.left, h); ctx.clip(); f(); ctx.restore(); };
+  const spans = eventSpans(events).filter((e) => e.to >= view[0] && e.from <= view[1]);
   const ticks = niceTicks(view[0], view[1], Math.max(2, Math.floor((width - LANE.left) / 80)));
 
   lanes.forEach((lane, n) => {
     const top = n * (LANE.title + plot + LANE.gap) + LANE.title;
     const ids = lane.target ? [lane.id, lane.target] : [lane.id];
-    const range = laneRange(rows, x, view, ids, lane.digits);
+    const range = laneRange(rows, x, view, ids, lane.digits, width);
     // The lane's name with its own colour's key, and the value at the cursor.
     ctx.textBaseline = 'middle';
     ctx.font = `600 11px ${font}`;
@@ -123,9 +166,9 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
     ctx.fillStyle = colours.well; ctx.fillRect(LANE.left, top, right - LANE.left, plot);
     // Events tint the lanes from top to bottom, so a knock lines up with what every channel did.
     inPlot(() => {
-      for (const e of events) {
+      for (const e of spans) {
         const p = pxAt(e.from, width, view); const q = pxAt(e.to, width, view);
-        ctx.globalAlpha = 0.16; ctx.fillStyle = colours[e.tone] ?? colours.warn;
+        ctx.globalAlpha = 0.14; ctx.fillStyle = colours[e.tone] ?? colours.warn;
         ctx.fillRect(p, top, Math.max(2, q - p), plot);
       }
     }, top, plot);
@@ -137,11 +180,19 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
     const shown = [lane.to(range[0]), lane.to(range[1])];
     // The scale is picked in the unit on screen, and placed back in the log's own.
     const perUnit = (range[1] - range[0]) / Math.max(1e-9, shown[1] - shown[0]);
-    for (const t of niceTicks(shown[0], shown[1], plot > 70 ? 3 : 2)) {
+    // The least and the most on screen, written where they are, so every lane has its scale; then
+    // the round steps between, lettered where there is room.
+    const [least, most] = extent(rows, x, view, ids, width);
+    const short = (/** @type {number} */ n) => (Math.abs(n) >= 10000 ? `${Number((n / 1000).toFixed(1))}k` : n.toFixed(Math.min(lane.digits, 2)));
+    const taken = [];
+    for (const v of lane.to(least).toFixed(lane.digits) === lane.to(most).toFixed(lane.digits) ? [least] : [most, least]) {
+      taken.push(y(v)); ctx.fillText(short(lane.to(v)), LANE.left - 5, y(v));
+    }
+    for (const t of niceTicks(shown[0], shown[1], plot > 70 ? 4 : 3)) {
       const py = y(range[0] + (t - shown[0]) * perUnit);
       if (py < top + 4 || py > top + plot - 3) continue;
       ctx.beginPath(); ctx.moveTo(LANE.left, Math.round(py) + 0.5); ctx.lineTo(right, Math.round(py) + 0.5); ctx.stroke();
-      ctx.fillText(Math.abs(t) >= 10000 ? `${t / 1000}k` : String(t), LANE.left - 5, py);
+      if (taken.every((p) => Math.abs(p - py) >= 12)) ctx.fillText(Math.abs(t) >= 10000 ? `${t / 1000}k` : String(t), LANE.left - 5, py);
     }
     inPlot(() => {
       if (reference) {

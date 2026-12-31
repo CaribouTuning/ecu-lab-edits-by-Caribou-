@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
-import { laneRange, niceTicks, stackHeight, xAt } from '../src/ui/components/datalog/traceCanvas.js';
+import { drawTraces, eventSpans, laneRange, niceTicks, stackHeight, xAt } from '../src/ui/components/datalog/traceCanvas.js';
 
 import { makeEngine, runLive } from './ecuHarness.js';
 import { seedRandomPerTest } from './seededRandom.js';
@@ -39,6 +39,14 @@ describe('channels', () => {
     const picked = S.presetChannels(S.LOG_PRESETS.find((p) => p.id === 'knock'), log);
     expect(picked).toEqual(['rpm', 'sMap', 'timing', 'knockRetard', 'kr5', 'kr10', 'knockV', 'knockCount']);
     expect(picked.length).toBeLessThanOrEqual(S.MAX_TRACES);
+  });
+
+  it('a preset gives no lane to a turbo the engine has not got', () => {
+    const boost = S.LOG_PRESETS.find((p) => p.id === 'boost');
+    const na = S.presetChannels(boost, S.liveDatalog(rowsOf(5, () => ({ boost: 0, wgDuty: 0, throttle: 50 }))));
+    expect(na).toEqual(expect.arrayContaining(['sMap']));
+    expect(na).not.toContain('wgDuty');
+    expect(S.presetChannels(boost, S.liveDatalog(rowsOf(5, (i) => ({ boost: i, wgDuty: 30 }))))).toEqual(expect.arrayContaining(['boost', 'wgDuty']));
   });
 
   it('a preset takes what a file has in a channel\'s place', () => {
@@ -91,6 +99,19 @@ describe('events', () => {
     expect(events[1].label).toMatch(/12% off target/);
   });
 
+  it('a limiter\'s cut is the limiter\'s, and a lifted throttle\'s is the overrun, not a fault', () => {
+    const rows = rowsOf(200, (i) => ({
+      pedal: i >= 100 ? 0 : 100, cut: (i >= 20 && i < 40) || i >= 110 ? 100 : 0, misfire: i >= 20 && i < 40 ? 100 : 0,
+      protect: i >= 20 && i < 40 ? ['limiter'] : [], sLambda: 0.85,
+    }));
+    expect(S.liveDatalog(rows).events.map((e) => [e.label, e.tone])).toEqual([['Protection: limiter', 'warn'], ['Fuel cut on the overrun', 'quiet']]);
+  });
+
+  it('two of a tone at once are shaded once', () => {
+    const e = (from, to, tone) => ({ kind: 'x', label: '', from, to, tone });
+    expect(eventSpans([e(4, 6, 'warn'), e(1, 3, 'warn'), e(2, 5, 'warn'), e(2, 3, 'danger')])).toEqual([{ tone: 'warn', from: 1, to: 6 }, { tone: 'danger', from: 2, to: 3 }]);
+  });
+
   it('a gap shorter than the eye is one event, and a fuel cut\'s air is not a lean', () => {
     const rows = rowsOf(100, (i) => ({ knockRetard: i === 10 || i === 14 ? 1 : 0, cut: i >= 50 && i < 60 ? 100 : 0, sLambda: i >= 50 && i < 63 ? 1.6 : 0.85 }));
     expect(S.liveDatalog(rows).events.map((e) => e.kind)).toEqual(['knock', 'cut']);
@@ -124,6 +145,20 @@ describe('the drawing\'s sums', () => {
     expect(xAt(392, 400, [10, 20])).toBe(20);
     expect(stackHeight(0, 54)).toBeLessThan(stackHeight(1, 54));
   });
+  it('a one-row spike still shows with a whole long log in view, and a gap in a channel is a gap in its line', () => {
+    const rows = Array.from({ length: 20000 }, (_, i) => ({ t: i * 0.05, v: i === 12345 ? 9 : 1, g: i > 5000 && i < 9000 ? null : 1 }));
+    const drawn = [];
+    const ctx = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : (...a) => { if (k === 'moveTo' || k === 'lineTo') drawn.push([k, ...a]); }), set: () => true });
+    const lane = (id) => ({ id, label: id, unit: '', colour: 'fuel', digits: 1, to: (v) => v });
+    const draw = (id) => { drawn.length = 0; drawTraces(ctx, { width: 360, plot: 54, rows, x: 't', lanes: [lane(id)], view: [0, 999.95], at: null, marks: { a: null, b: null }, events: [], colours: {}, font: 'x', reference: null }); return drawn.filter(([, px]) => px > 40); };
+    const top = Math.min(...draw('v').filter(([k]) => k === 'lineTo').map(([, , y]) => y));
+    // The spike's column reaches the top of its lane; the picture has columns, not rows.
+    expect(top).toBeLessThan(18 + 54 * 0.1);
+    expect(drawn.length).toBeLessThan(3000);
+    const jump = draw('g').filter(([k, px]) => k === 'moveTo' && px > 41 && Number.isInteger(px * 2));
+    expect(jump.some(([, px]) => Math.abs(px - (40 + (450 / 999.95) * 312)) < 1.5)).toBe(true);
+  });
+
   it('a flat trace is drawn flat: its scale is a few of its last digits, not none', () => {
     const flat = [{ t: 0, v: 14 }, { t: 1, v: 14.1 }];
     const [lo, hi] = laneRange(flat, 't', [0, 1], ['v'], 1);

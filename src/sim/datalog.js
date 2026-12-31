@@ -27,7 +27,7 @@ import { operatingRowOf } from './veLearn.js';
  * @property {string} label
  * @property {number} from on the log's axis
  * @property {number} to
- * @property {'danger'|'warn'|'violet'} tone
+ * @property {'danger'|'warn'|'violet'|'quiet'} tone `quiet`: ordinary running worth finding, not a problem
  */
 
 /**
@@ -141,8 +141,12 @@ export function logEvents(rows) {
   for (const name of named) {
     for (const r of runsOf(rows, 't', (x) => (x.protect ?? []).includes(name), gap)) out.push({ kind: 'protection', label: `Protection: ${name}`, from: r.from, to: r.to, tone: 'warn' });
   }
-  for (const r of runsOf(rows, 't', (r) => running(r) && (r.cut ?? 0) > 0, gap)) out.push({ kind: 'cut', label: 'Fuel or spark cut', from: r.from, to: r.to, tone: 'warn' });
-  for (const r of runsOf(rows, 't', (r) => running(r) && (r.misfire ?? 0) > COEFF.LOG_MISFIRE_PCT, gap)) out.push({ kind: 'misfire', label: `Misfire, ${peak(r, 'misfire').toFixed(0)}%`, from: r.from, to: r.to, tone: 'warn' });
+  // A cut under a named protection is that protection's; on a closed throttle it is the overrun.
+  const cut = (r) => running(r) && (r.cut ?? 0) > 0 && !r.protect?.length;
+  const lifted = (r) => (r.pedal ?? r.throttle ?? 100) < 3;
+  for (const r of runsOf(rows, 't', (r) => cut(r) && lifted(r), gap)) out.push({ kind: 'cut', label: 'Fuel cut on the overrun', from: r.from, to: r.to, tone: 'quiet' });
+  for (const r of runsOf(rows, 't', (r) => cut(r) && !lifted(r), gap)) out.push({ kind: 'cut', label: 'Fuel or spark cut', from: r.from, to: r.to, tone: 'warn' });
+  for (const r of runsOf(rows, 't', (r) => running(r) && !((r.cut ?? 0) > 0) && (r.misfire ?? 0) > COEFF.LOG_MISFIRE_PCT, gap)) out.push({ kind: 'misfire', label: `Misfire, ${peak(r, 'misfire').toFixed(0)}%`, from: r.from, to: r.to, tone: 'warn' });
   return out.sort((a, b) => a.from - b.from);
 }
 
@@ -215,6 +219,8 @@ export const MAX_TRACES = 8;
 
 /** What a log may hold in a channel's place: a file has the sensor's reading, not the blade's. */
 const STANDS_IN = /** @type {Record<string, string>} */ ({ throttle: 'tps', sMap: 'map', sLambda: 'lambda', boost: 'sMap' });
+/** Channels that say nothing in a log where they never leave zero: boost on an engine with no turbo. */
+const IDLE_AT_ZERO = new Set(['boost', 'wgDuty', 'ae', 'knockCount']);
 /** How many of a preset's own channels are kept before its cylinder-by-cylinder ones. */
 const KEPT_BEFORE_CYLINDERS = 4;
 
@@ -227,6 +233,7 @@ const KEPT_BEFORE_CYLINDERS = 4;
  */
 export function presetChannels(preset, log) {
   const have = new Set(log.channels.map((c) => c.id));
+  if (log.rows.length) for (const id of IDLE_AT_ZERO) if (have.has(id) && !log.rows.some((r) => r[id])) have.delete(id);
   const own = [...new Set(preset.channels.flatMap((id) => (have.has(id) ? [id] : have.has(STANDS_IN[id]) ? [STANDS_IN[id]] : [])))];
   if (!preset.also) return own.slice(0, MAX_TRACES);
   const re = new RegExp(preset.also, 'i');

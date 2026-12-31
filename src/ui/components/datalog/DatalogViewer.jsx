@@ -22,7 +22,7 @@ import { drawTraces, LANE, stackHeight, xAt } from './traceCanvas.js';
 /** @typedef {import('../../../sim/datalog.js').Datalog} Datalog */
 
 /** Each family keeps one colour whichever channels are on: read off the canvas as tokens. */
-const COLOURS = { engine: '--ink-soft', air: '--acc', fuel: '--data2', spark: '--violet', other: '--ink2', ink: '--ink', inkSoft: '--ink-soft', ink2: '--ink2', ink3: '--ink3', line: '--line', well: '--input', well2: '--bg', danger: '--danger', warn: '--warn', violet: '--violet' };
+const COLOURS = { engine: '--ink-soft', air: '--acc', fuel: '--data2', spark: '--violet', other: '--ink2', ink: '--ink', inkSoft: '--ink-soft', ink2: '--ink2', ink3: '--ink3', line: '--line', well: '--input', well2: '--bg', danger: '--danger', warn: '--warn', quiet: '--ink3', violet: '--violet' };
 const GROUP_NAMES = /** @type {[string, string][]} */ ([['engine', 'Engine'], ['air', 'Air and boost'], ['fuel', 'Fuel'], ['spark', 'Spark and knock'], ['other', 'Other']]);
 /** Seconds of a running log kept in view. */
 const FOLLOW_S = 20;
