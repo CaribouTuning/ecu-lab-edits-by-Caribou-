@@ -254,6 +254,15 @@ remaining risk is the same Node major with a different libm, which is what step 
   (tests, jsdom) `warm` returns null and callers run at once. The player can change car while it
   works: an action that carries the answer also carries the bench it was asked for on (`bench`,
   `benchOf` in reducer.js) and is dropped on another (tests/ui/late-answers.test.jsx).
+- **Stock turbo timing comes from `factorySparkTurbo.js`, and its light-boost rows are estimates.** After
+  any change to turbines, intercoolers or charge heat, run "never contradicts the factory calibration" in
+  tests/physics.test.js: those rows end up past the engine's own knock limit first. It stops at the first
+  engine it finds, so list them all before fixing one.
+- **A protection that cuts boost trips while the turbo spools**, below the boost asked for. The log names the
+  rows from where it tripped (`leanTripKpa`, `knockTripKpa`); naming only the target sends the player to rows
+  the engine never reached.
+- **LIVE holds a torque limit as the pull does**: spark first, then boost (`torqueBoostCut` in liveEcu.js),
+  when the calibration's method is boost (tests/live-torque-limit.test.js).
 - **Live noise is seeded** (`liveCore.js liveRandom`, mulberry32 in `s.rng`), so a LIVE run
   replays exactly; do not call `Math.random` in the simulation.
 - **The overrun burble is physics, not a sound effect.** `ignition.burble*` keeps fuel on
