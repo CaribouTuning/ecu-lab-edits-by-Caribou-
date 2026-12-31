@@ -21,9 +21,9 @@ export const TUNE_START_KEY = 'ecu-lab-tune-start-1';
  * @returns {string}
  */
 export function buildSignature(build) {
-  const { engineConfig, mods, turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx } = build;
+  const { engineConfig, mods, turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx, sensorHw } = build;
   // The engine and the boost target sit where SIG_ENGINE and SIG_BOOST say.
-  return JSON.stringify([engineConfig, mods, turboOn, turboOn ? boostCurve : null, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx]);
+  return JSON.stringify([engineConfig, mods, turboOn, turboOn ? boostCurve : null, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx, ...((sensorHw?.maf ?? 'stock') === 'stock' ? [] : [sensorHw.maf])]);
 }
 
 /**
@@ -275,6 +275,7 @@ export function buildChanges(build) {
   if (changed.has('block')) out.push((build.engineConfig?.compression ?? 0) > (preset.engine?.compression ?? 0) ? 'higher compression' : 'block changes');
   if (changed.has('head')) out.push('a different head or cam');
   if (changed.has('boltons')) out.push(['intake', 'exhaust', 'headers'].filter((k) => build.mods?.[k] && !preset.mods?.[k]).join(', ') || 'exhaust changes');
+  if (changed.has('meter')) out.push('another air meter');
   return out;
 }
 

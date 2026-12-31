@@ -51,7 +51,7 @@ export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, 
     return (
       <section className={styles.panel} aria-label="Correct VE from logs">
         <div className={styles.head}>Correct VE from logs</div>
-        <Note>The ECU is running on the MAF, so the VE table is not in the fuel path. Mixture error on a MAF car belongs in the MAF calibration: the MAF transfer correction on this page and the MAF scalar on TUNE › SENSORS.</Note>
+        <Note>The ECU is running on the MAF, so the VE table is not in the fuel path. Mixture error on a MAF car belongs in the MAF calibration: the MAF transfer correction on this page and the MAF scalar and curve on TUNE › SENSORS.</Note>
       </section>
     );
   }

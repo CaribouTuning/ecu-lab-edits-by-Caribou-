@@ -51,7 +51,7 @@ const HEAD_KEYS = ['camDuration', 'exhaustCamDuration', 'springRate', 'valvetrai
  * Which of the engine's parts differ from the factory engine it started as: none on a stock
  * engine, the changed ones on a modified one.
  * @param {any} build @param {any} preset the factory engine, or null for one of the player's own
- * @returns {Set<string>} part ids: block, head, ignition, induction, fuel, boltons
+ * @returns {Set<string>} part ids: block, head, ignition, induction, fuel, boltons, meter
  */
 export function changedParts(build, preset) {
   const out = new Set();
@@ -70,6 +70,8 @@ export function changedParts(build, preset) {
     || (build.turboOn && factoryBoost && build.boostCurve.some((b, i) => Math.abs(b - (factoryBoost[i] ?? 0)) > 0.05))) out.add('induction');
   if (build.injIdx !== preset.parts.injectorIdx || build.octaneIdx !== preset.parts.octaneIdx) out.add('fuel');
   if (build.exhaustDiaIdx !== preset.parts.exhaustDiaIdx || !!mods.exhaust !== !!pm.exhaust || !!mods.headers !== !!pm.headers || !!mods.intake !== !!pm.intake) out.add('boltons');
+  // Another air meter in the intake (none on a car saved before they were modelled).
+  if ((build.sensorHw?.maf ?? 'stock') !== 'stock') out.add('meter');
   return out;
 }
 

@@ -113,6 +113,33 @@ describe('the guided base map', () => {
   }, 120_000);
 });
 
+describe('a build that draws more air than its meter can report', () => {
+  const boosted = () => {
+    let st = preset('vq35de-revup');
+    st = set(set(st, 'turboOn', true), 'boostCurve', [0, 5, 14, 14, 14, 14, 14, 14]);
+    return set(set(set(st, 'mods', { ...st.build.mods, intercooler: true }), 'compressorIdx', 2), 'injIdx', 6);
+  };
+  it('the safe base map is not called safe, and the guide starts with the meter', () => {
+    const st = boosted();
+    const m = safeBaseMap(st);
+    expect(m.clean).toBe(false);
+    expect(m.still).toMatch(/air meter|meter can report/);
+    expect(m.parts.map((e) => e.type)).toContain('mafsat');
+    const steps = guidedSteps({ build: st.build, tune: st.tune, target: m.action, samples: m.samples, clean: m.clean, parts: m.parts });
+    expect(steps[0]).toMatchObject({ id: 'bigger-meter', go: 'build:induction', done: false });
+  }, 300_000);
+  it('with a bigger meter fitted, the guide has its curve loaded and its scalar at 1', () => {
+    const st = set(boosted(), 'sensorHw', { ...boosted().build.sensorHw, maf: 'hfm82' });
+    const m = safeBaseMap(st);
+    expect(m.parts.map((e) => e.type)).not.toContain('mafsat');
+    expect(m.action.mafScalar).toBe(1);
+    expect(buildChanges(st.build)).toContain('another air meter');
+    const ids = guidedSteps({ build: st.build, tune: st.tune, target: m.action, samples: m.samples, clean: m.clean, parts: m.parts }).map((x) => x.id);
+    expect(ids).toContain('maf-curve');
+    expect(ids).not.toContain('bigger-meter');
+  }, 300_000);
+});
+
 describe('the guide on a turbo VQ35DE on 550 cc injectors (a player found it stuck on its first step)', () => {
   it('takes the injector scaling and the MAF scaling one step at a time, in order', () => {
     let st = preset('vq35de-revup');
