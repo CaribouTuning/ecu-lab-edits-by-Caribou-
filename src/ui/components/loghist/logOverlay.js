@@ -4,7 +4,7 @@
  */
 
 import { binSamples } from '../../../sim/index.js';
-import { amountTint, deltaHeat } from '../../theme.js';
+import { LOGGED_CLEAN, amountTint, deltaHeat } from '../../theme.js';
 
 /** @typedef {'off'|'hits'|'error'|'knock'|'knockMax'} LogView */
 
@@ -27,8 +27,6 @@ export const VIEWS = /** @type {Record<'ve'|'afr'|'timing', {id: LogView, label:
 /** Least data a cell needs, in samples sitting right on it. 0 is the program's own floor. */
 export const HIT_STEPS = [0, 1, 3, 10, 25, 50];
 
-/** Measured, and nothing wrong: a slate a step off the unlogged cell, no hue at all. */
-const LOGGED_CLEAN = 'var(--mac-control-hi)';
 /** Percent of fuel error at which the tint is full. */
 const ERROR_FULL_PCT = 12;
 const FIVE = [0, 0.25, 0.5, 0.75, 1];

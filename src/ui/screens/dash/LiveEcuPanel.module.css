@@ -34,10 +34,9 @@
   align-items: center;
   gap: 6px;
   margin: var(--sp-lg) 0 var(--sp-sm);
-  font-size: var(--fs-micro);
+  font-size: 12.5px;
   font-weight: 600;
-
-  color: var(--ink2);
+  color: var(--ink);
 }
 
 .chip {

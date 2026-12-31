@@ -265,7 +265,7 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             {peaks.map((p) => (
               <ReferenceDot
                 key={p.k} x={p.d.rpm} y={p.d[p.k]} r={3} fill="var(--panel2)" stroke={p.colour} strokeWidth={1.5}
-                label={{ value: `${Math.round(p.d[p.k])} ${p.unit}`, position: 'top', offset: 9, fill: p.colour, fontSize: 12, fontWeight: 700, stroke: 'var(--panel2)', strokeWidth: 4, paintOrder: 'stroke' }}
+                label={{ value: `${Math.round(p.d[p.k])} ${p.unit}`, position: 'top', offset: 9, fill: p.colour, fontSize: 12, fontWeight: 700, ...(at?.rpm === p.d.rpm ? { dx: -36 } : {}) }} // beside the cursor's line, not under it
               />
             ))}
             {at && <ReferenceDot x={at.rpm} y={at.hp} r={4.5} fill="var(--acc)" stroke="var(--bg)" strokeWidth={2} />}

@@ -189,12 +189,17 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
         const p = pxAt(e.from, width, view); const q = pxAt(e.to, width, view);
         ctx.globalAlpha = 0.08; ctx.fillStyle = colours[e.tone] ?? colours.warn;
         ctx.fillRect(p, top, Math.max(2, q - p), plot);
-        // A solid bar along the top says where it starts and stops; the tint alone fought the trace.
-        ctx.globalAlpha = 0.95; ctx.fillRect(p, top, Math.max(2, q - p), 3);
       }
     }, top, plot);
     ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = colours.line;
     for (const t of ticks) { const px = Math.round(pxAt(t, width, view)) + 0.5; if (px > LANE.left && px < right) { ctx.beginPath(); ctx.moveTo(px, top); ctx.lineTo(px, top + plot); ctx.stroke(); } }
+    // A solid bar along the top says where an event starts and stops; the tint alone fought the trace.
+    inPlot(() => {
+      for (const e of spans) {
+        const p = pxAt(e.from, width, view);
+        ctx.fillStyle = colours[e.tone] ?? colours.warn; ctx.fillRect(p, top, Math.max(2, pxAt(e.to, width, view) - p), 3);
+      }
+    }, top, plot);
     if (!range) return;
     const y = (/** @type {number} */ val) => top + plot - ((val - range[0]) / (range[1] - range[0])) * plot;
     ctx.fillStyle = colours.ink2; ctx.font = `10px ${font}`; ctx.textAlign = 'right';

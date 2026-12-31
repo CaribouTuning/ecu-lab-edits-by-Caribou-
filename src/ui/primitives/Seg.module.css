@@ -31,7 +31,10 @@
 
 .item:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-.item:hover { color: var(--mac-label); }
+.item { transition: background-color 0.12s ease, color 0.12s ease; }
+/* A finger leaves :hover behind on the last key it tapped, which then read as chosen. */
+@media (hover: hover) { .item:hover { color: var(--mac-label); } }
+@media (prefers-reduced-motion: reduce) { .item { transition: none; } }
 .item:active { background: var(--glass-chip); }
 .item[aria-pressed='true'] {
   background: var(--mac-selected);
@@ -69,7 +72,6 @@
   border-radius: 9px; background: transparent; color: var(--ink2);
   font-size: 12.5px; font-weight: 500; white-space: normal; text-align: center; line-height: 1.25;
 }
-.rule .item:hover { color: var(--ink); }
 .rule .item[aria-pressed='true'] { background: var(--mac-selected); color: var(--mac-sel-ink); font-weight: 600; }
 .rule .item:focus-visible { outline-offset: -2px; }
 
@@ -78,7 +80,6 @@
 .tabs .item {
   min-height: 28px; padding: 3px 12px; background: transparent; color: var(--ink2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
-.tabs .item:hover { color: var(--ink); }
 .tabs .item[aria-pressed='true'] { background: var(--mac-selected); color: var(--mac-sel-ink); font-weight: 600; }
 .tabs .item:focus-visible { outline-offset: -2px; }
 /* A finger: taller keys, and a tap area that reaches 44 px past the drawn edge. */
