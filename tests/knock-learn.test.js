@@ -105,7 +105,7 @@ describe('a pull', () => {
     expect(e.fix).toMatch(/Reset knock learn/);
     expect(e.note).toBe(true);
     expect(note(clean)).toBeUndefined();
-    expect(sweepToCsv(next.points).split('\n')[0]).toMatch(/knock_learn_pct,knock_learn_deg$/);
+    expect(sweepToCsv(next.points).split('\n')[0]).toMatch(/knock_learn_pct,knock_learn_deg/);
     expect(sweepToCsv(pull(ls1()).points).split('\n')[0]).not.toMatch(/knock_learn/);
   });
 

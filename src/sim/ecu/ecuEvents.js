@@ -297,8 +297,13 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     // The row that boost reads: its pressure, or on a BFS axis the pulse its air would make, scaled
     // from the boost the point did run.
     const worst = cut.reduce((a, b) => (request(b) > request(a) ? b : a));
-    const row = byBfs && worst.map > 0 ? `${((worst.bfs * asked) / worst.map).toFixed(1)} ms` : `${asked} kPa`;
-    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${row} across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
+    const at = (kpa) => (byBfs && worst.map > 0 ? `${((worst.bfs * kpa) / worst.map).toFixed(1)} ms` : `${kpa} kPa`);
+    // While the turbo spools the knock was met on the way up: naming only the boost asked for sent
+    // the player to rows the engine never reached, pull after pull, and the cells that knocked kept
+    // their spark (a VQ35DE at 14 psi on a big turbine never came clean).
+    const from = Math.min(asked, ...cut.map((p) => p.knockTripKpa).filter((k) => k > 0));
+    const rows = asked - from > 8 ? `in the rows from ${at(from)} up to ${at(asked)}` : `in the rows around ${at(asked)}`;
+    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° ${asked - from > 8 ? `at about ${from} kPa, on the way to the ${asked} kPa asked for` : `asking for about ${asked} kPa`}: on TUNE → SPARK take about ${take}° out of the cells ${rows} across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
   };
   groupRuns(points, (p) => has(p, 'knock')).forEach((run) => {
     // Point at the entry that is actually driving it: noise, the spray, or real knock.

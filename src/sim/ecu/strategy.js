@@ -618,6 +618,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, 
   // The knock retard that tripped the knock protection's boost cut: after the cut the pull
   // logs the engine at less boost, where it may not knock at all.
   let knockTripDeg = 0;
+  // And the pressure it was at, which while the turbo spools is under the boost it asked for.
+  let knockTripKpa = 0;
   const mod = { ...NO_INTERVENTION };
   // The pump's delivery against how freely the system leaks: a weak pump or low oil, and
   // worn crank bearings (damage.js `oilConductance`).
@@ -714,7 +716,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, 
       mod.highDet = true; changed = true; protect.add('highdet');
     }
     if (P.knockEnabled && hw.turboOn && pt.knockPull > P.knockRetardDeg && mod.boostCutPsi < E.BOOST_CUT_STACK_MAX_PSI) {
-      mod.boostCutPsi += P.knockBoostCutPsi; changed = true; protect.add('knock'); knockTripDeg = Math.max(knockTripDeg, pt.knockPull);
+      mod.boostCutPsi += P.knockBoostCutPsi; changed = true; protect.add('knock');
+      if (pt.knockPull > knockTripDeg) knockTripKpa = resolved.sensed.mapKpa;
+      knockTripDeg = Math.max(knockTripDeg, pt.knockPull);
     }
     if (P.dutyEnabled && hw.turboOn && busiestBank(pt).duty > P.dutyLimitPct && mod.boostCutPsi < E.BOOST_CUT_STACK_MAX_PSI) {
       mod.boostCutPsi += P.boostCutPsi; changed = true; protect.add('duty');
@@ -782,7 +786,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, 
     ...(hpTrip ? { hpTripBar: hpTrip.bar, hpTripTarget: hpTrip.target, hpTripPct: hpTrip.pct } : {}),
     ...(nitrousTrip ? { nitrousTrip } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
-    ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
+    ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)), ...(knockTripKpa > 0 ? { knockTripKpa: Math.round(knockTripKpa) } : {}) } : {}),
     breakdown: { ...resolved.breakdown, boost: solved.steps },
     // The closed cycle's pressure trace at the settled point, for the Physics page: the same
     // resolved inputs evaluated once more with the trace kept.

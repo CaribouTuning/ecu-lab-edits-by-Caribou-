@@ -118,7 +118,7 @@ its rating. Where the model still misses, measured (KNOWN_GAPS in `tests/presets
   estimated schedule. It reaches its rated torque by about 2100 RPM, where Audi rates it from 1700. The M156 is the E 63's 507 hp version: on its stock cams the model makes
   that, not the 451 hp Mercedes held the C 63 to.
 - **The Japanese straight sixes.** Neither has a factory torque limit: their computers steered boost
-  only, so the torque is the physics' own, 3% and 6% over.
+  only, so the torque is the physics' own, 6% and 5% over.
 
   | | RB26DETT (R34, 1999-2002) | 2JZ-GTE (US, 1993-1998, no VVT-i) |
   |---|---|---|
@@ -463,9 +463,9 @@ Learn article 34. Most do not change the direction of a lesson; 6 can.
    cylinder is trapped exhaust, the hot residual sets the end-gas temperature and an
    intercooler barely lowers it, so the denser charge can knock slightly sooner. With any
    sensible turbine the intercooler buys margin, as it does on a real engine.
-7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 65–100 bar
-   (the EJ257 on 8.2:1 the lowest; NA presets 43–83: the LQ4 on GM's retarded truck spark the
-   lowest, the FA20D on 12.5:1 the highest) against about 100–120 bar quoted for production turbo engines (the weakest source
+7. **Peak cylinder pressure, close under boost.** The turbo presets peak at 63–97 bar
+   (the EJ257 on 8.2:1 the lowest; NA presets 44–71: the LQ4 on GM's retarded truck spark the
+   lowest, the FA20D and Hemi the highest) against about 100–120 bar quoted for production turbo engines (the weakest source
    here); they read 69–82 before the knock model was anchored to real calibrations. The model's mechanical limit, `PEAK_PRESSURE_LIMIT_BAR`
    (105), is set on the model's own scale, so its warnings are consistent with each other.
 8. **Compressor heat comes from the map, since November 2026.** A turbo's charge used to

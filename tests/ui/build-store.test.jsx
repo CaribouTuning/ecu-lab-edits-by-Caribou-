@@ -624,7 +624,8 @@ describe('every segmented control', () => {
     //     Scaling, and the ECU's Pressure Compensation.
     //   DYNO 1 — the manifold-pressure picker.
     //   (BUILD › ENGINE also has Pistons and rods, the bottom-end picker.)
-    expect(total).toBe(28);
+    //   BUILD › Induction also has the intercooler: none, factory or larger.
+    expect(total).toBe(29);
   });
 });
 

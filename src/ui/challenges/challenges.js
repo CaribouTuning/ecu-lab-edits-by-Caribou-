@@ -92,14 +92,14 @@ export const CHALLENGES = [
   {
     id: 'mile-high',
     title: 'A mile high',
-    carName: 'BMW N54',
-    goal: 'The car lives at 1,600 m, where the air is thinner. Get it back to the 255 wheel horsepower it makes at sea level.',
-    car: { preset: 'n54', env: { altitudeM: 1600 } },
+    carName: 'Toyota 2JZ-GTE',
+    goal: 'The car lives at 1,600 m, where the air is thinner. Get it back to the 275 wheel horsepower it makes at sea level.',
+    car: { preset: '2jz-gte', env: { altitudeM: 1600 } },
     checks: [
       ...SAFE,
-      { type: 'minHp', kind: 'complaint', hp: 255, label: '255 wheel horsepower' },
+      { type: 'minHp', kind: 'complaint', hp: 275, label: '275 wheel horsepower' },
     ],
-    teaches: 'Thinner air puts less of it in every cylinder, turbo or not. A turbo car can win it back with boost: a psi or two more restores what the altitude took, as long as the compressor has room.',
+    teaches: 'Boost is measured from the air outside, so the same psi a mile up is less air in the cylinder. A turbo car can win it back with 2 to 3 psi more, as long as the compressor has room. Newer turbo cars, such as the BMW N54, do this by themselves: their computers aim for torque, not boost.',
   },
 ];
 
