@@ -26,6 +26,11 @@ const HPT_PE = 'HP Tuners, VCM Editor help: GM > Engine > Fuel Control > Power E
 /** @param {string} v @param {number} n */
 const GM_STOCK = (v, n) => `Stock GM P01/P59 calibrations (${n} ${v} ${n === 1 ? 'image' : 'images'}) from BoredTruckOwner/LS_Based_Engine_Repository (rev aab180f), read through TunerPro definitions matched by each image's own OS number: median Power Enrichment lambda by rpm (ECU Lab Pro, data/calibrations/gm-benchmark.json; docs/CALIBRATION-DATA.md)`;
 const MY350Z_AFR = 'my350z.com, "What is normal Air Fuel ratio?", "Perfect N/A Air/Fuel", "My adventures in tuning the vq35de": stock VQ35 WOT about 12.0-12.5, rich up top; tuners lean it toward 12.8-13.2';
+const REVUP_AFR = 'my350z.com, "Baseline dyno 06 Z": a 2006 car on the dyno starts about 13, falls to 11, comes back to 12.5 and ends at 11.5';
+const TS_AFR = 'my350z.com, "ECU reflash: TS says 350Zs run rich, AAM says lean": Technosquare measured 10.5:1 near the limiter on stock cars and wrote 12.5; another tuner disagreed';
+const FA20_AFR = 'hpacademy.com, "Questions on AFR tuning for BRZ/GR86 during WOT": factory full-throttle target 12.2-11.9, logged about 11.5';
+const FA20_ECUTEK = 'EcuTek, BRZ/FR-S/GT86 ProECU Tuning Guide: open-loop mixtures as rich as 10.5:1 depending on the model';
+const M156_AFR = 'mbworld.org, "AFR and timing advance figures": three C 63 owners (two 2012 cars and a 507 Edition) read 13.1-13.5 at full throttle to redline';
 const JB4_N54 = 'BMW Tuning, "BMW N54 Ultimate Data Logging Guide" (JB4): healthy N54 lambda about 11.5-12 AFR under heavy load and high rpm';
 const COBB_N54 = 'COBB Tuning, BMW N54 Tuning Guide: lambda targets are closed-loop targets on two wideband sensors';
 const B58_LOGS = 'Bimmerpost, "B58 Log Review Thread" and "Ultimate b58/b48 jb4 guide": stock B58 targets lambda 1 in most situations, low to mid 14s at WOT, into the 13s at high rpm or with heat';
@@ -70,24 +75,24 @@ const EJ257_STI = {
 export const FACTORY_FUEL = {
   vq35de: {
     ...NA_PORT,
-    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.85], [6000, 0.84], [7000, 0.82]],
+    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.85], [6000, 0.82], [7000, 0.785]],
     confidence: 'family',
-    sources: [UPREV, MY350Z_AFR],
-    note: 'The Rev-Up\'s, the same engine family on the same ECU: no log of a stock 2003-2005 car was read separately.',
+    sources: [UPREV, MY350Z_AFR, TS_AFR],
+    note: 'The Rev-Up\'s, the same engine family on the same ECU: tuners disagree about stock 2003-2005 cars, and none posted figures by rpm.',
   },
   'vq35de-revup': {
     ...NA_PORT,
-    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.85], [6000, 0.84], [7000, 0.82]],
+    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.85], [6000, 0.82], [7000, 0.785]],
     confidence: 'reported',
-    sources: [UPREV, MY350Z_AFR],
-    note: 'Closed loop at 14.7 through cruise; full throttle about 12.8 at low speed going to about 12.1 at the 7000 limit, the rich top end owners log on stock cars.',
+    sources: [UPREV, MY350Z_AFR, REVUP_AFR],
+    note: 'Closed loop at 14.7 through cruise; full throttle about 12.8 at low speed going to about 11.5 at the 7000 limit, the rich top end owners log on stock cars.',
   },
   vq35hr: {
     ...NA_PORT,
-    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.86], [7500, 0.85]],
+    wot: [[1000, 0.88], [3000, 0.87], [5000, 0.86], [7500, 0.835]],
     confidence: 'reported',
     sources: [UPREV, MY350Z_AFR],
-    note: 'The DE Rev-Up strategy taken to the HR\'s 7500 limit, held at 0.85 (12.5:1) at the top rather than the DE\'s 0.82, the lean end of what owners log, so the factory injectors keep their margin with the bolt-ons owners fit.',
+    note: 'The VQ35\'s usual strategy taken to the HR\'s 7500 limit: 12.3:1 at the top, the middle of the 12.0-12.5 owners log on stock VQ35s. No stock HR log with figures was found.',
   },
   vq37vhr: {
     ...NA_PORT,
@@ -187,6 +192,20 @@ export const FACTORY_FUEL = {
     confidence: 'reported',
     sources: [ZACK_HEMI, SRT_FORUM],
     note: 'Open loop at full throttle on a modelled target, about 12.6 falling to 12.1 at the top.',
+  },
+  fa20d: {
+    ...NA_PORT,
+    wot: [[1000, 0.88], [3000, 0.84], [5000, 0.82], [7450, 0.8]],
+    confidence: 'reported',
+    sources: [FA20_AFR, FA20_ECUTEK],
+    note: 'About 12.0 through the middle and 11.8 at the top, between the factory target and what is logged against it. The post covers both generations of the car.',
+  },
+  m156: {
+    ...NA_PORT,
+    wot: [[1000, 0.9], [7200, 0.9]],
+    confidence: 'family',
+    sources: [M156_AFR],
+    note: 'Lean for full throttle, 13.2 all the way, inside the 13.1-13.5 read: the C 63\'s, the same engine and computer. No E 63 log was found.',
   },
   ej257: EJ257_STI,
   rb26dett: {

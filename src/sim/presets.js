@@ -47,6 +47,7 @@ import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
 import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
 import { portKitBlend, stagedPortShare } from './point.js';
 import { inductionAtFullThrottle, inductionAtMap } from './turbo.js';
+import { FACTORY_SPARK, factorySparkAt } from './factorySpark.js';
 import { compressorMap } from './compressorMap.js';
 import {
   CURVE_RPM, effectiveMafFactor, IDLE_COLUMN_MAX_RPM, interpolationRoomDeg, OPEN_LOOP_KPA, RPM, SPARK_MAX_DEG,
@@ -58,7 +59,8 @@ import {
  *
  * Manufacturers leave margin for fuel quality, altitude, heat soak and engine
  * wear — they do not calibrate to the edge the way a dyno tune can. This margin is
- * why the factory tune is beatable, which is the whole exercise.
+ * one reason the factory tune is beatable; the rest is the maker's own full-load
+ * spark and mixture, engine by engine (factorySpark.js, factoryFuel.js).
  *
  * Exported deliberately, not because anything outside this module currently imports
  * it: it is part of this module's documented interface (the number a reader or a
@@ -1685,6 +1687,18 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       const f = clamp((airAt(rpm, kpa) - G.gPerCyl[0]) / (G.gPerCyl[1] - G.gPerCyl[0]), 0, 1);
       const gm = (1 - f) * interp1(G.rpm, gmWot[0], rpm) + f * interp1(G.rpm, gmWot[1], rpm);
       if (gm < timing[ri][ci]) timing[ri][ci] = Number(clamp(gm, SPARK_MIN_DEG, SPARK_MAX_DEG).toFixed(1));
+    }));
+  }
+  // THE MAKER'S OWN FULL-LOAD SPARK on every other factory engine (factorySpark.js): what its stock
+  // calibration leaves under the physics' best. Only the stock engine's, as GM's above; it only
+  // ever lowers a cell, so the knock walk below still has the last word.
+  const sparkPlan = FACTORY_SPARK[/** @type {string} */ (preset.stockOfId ?? preset.id)];
+  if (sparkPlan) {
+    T.load.forEach((v, ri) => T.rpm.forEach((rpm, ci) => {
+      const kpa = kpaOf(T, rpm, v);
+      if (rpm <= IDLE_COLUMN_MAX_RPM || kpa < OPEN_LOOP_KPA) return;
+      const deg = factorySparkAt(sparkPlan, rpm, kpa, timing[ri][ci]);
+      if (deg < timing[ri][ci]) timing[ri][ci] = Number(clamp(deg, SPARK_MIN_DEG, SPARK_MAX_DEG).toFixed(1));
     }));
   }
   // IDLE SPARK RESERVE: the idle columns held under best power, at the engine's own MBT at
