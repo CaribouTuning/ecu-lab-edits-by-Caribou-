@@ -268,11 +268,15 @@ export const ECU_COEFF = Object.freeze({
   /** Injection to exhaust: one four-stroke cycle, the 120/N seconds Grizzle and others' "Dual UEGO"
    * paper (University of Michigan) gives a four-cylinder engine, before the pipe. */
   O2_CYCLE_DEG: 720,
-  /** Exhaust volume from the ports to the sensor, litres per litre of engine: a cast manifold and
-   * the downpipe's first stretch, and long-tube headers with their collector. ESTIMATES: on a 3.5
-   * litre V6 1.2 L a bank, and 2.6 L (three 0.76 m primaries of 42 mm bore, less what is shared). */
-  O2_VOLUME_PER_L: 0.7,
-  O2_VOLUME_PER_L_HEADERS: 1.4,
+  /** Exhaust volume from the ports to the sensor, litres per litre of engine at the port's gas
+   * temperature. The long-tube figure is set by a measurement: on a 1971 Volvo B20E (2.0 L) with a
+   * wideband after its header, a tuner fitted delay = 0.068 s + 0.1405 s x 120,000 / (MAP kPa x RPM)
+   * (msefi.com, "Estimating O2 transport delay"), sensor lag included; tests/live-o2-delay.test.js
+   * holds this model to it. It is more than the pipe's own volume (about 1.4) because the gas cools
+   * and slows on the way, which is not modelled. A cast manifold and the first of the downpipe is
+   * half of it: an ESTIMATE. A Link ECU user logged about 0.6 s at idle (forums.linkecu.com). */
+  O2_VOLUME_PER_L: 1,
+  O2_VOLUME_PER_L_HEADERS: 2,
   /** A turbine housing and its outlet before the sensor, litres. ESTIMATE. */
   O2_VOLUME_TURBO_L: 0.6,
   /** Exhaust pressure at the sensor, Pa: about atmospheric. */
@@ -288,7 +292,7 @@ export const ECU_COEFF = Object.freeze({
   STFT_GAIN_TO_PER_S: 0.05,
   /** Stock gains: slow enough to settle at every preset's idle, where the delay is longest
    * (tests/o2-delay.test.js runs them all). */
-  STFT_GAIN_STOCK: 18,
+  STFT_GAIN_STOCK: 14,
   STFT_P_STOCK: 0.2,
   /** A proportional part above this can set the loop swinging on its own once the delay is longer
    * than the sensor's lag (it must stay under 1). */

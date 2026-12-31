@@ -22,6 +22,19 @@ describe('the delay', () => {
     expect(S.o2PipeVolumeL({ displacementL: 3.5, mods: { headers: true } })).toBeGreaterThan(S.o2PipeVolumeL({ displacementL: 3.5, mods: {} }) * 1.5);
   });
 
+  it('agrees with a delay measured on a real car, from idle to full throttle', () => {
+    // A 2.0 L Volvo B20E, wideband after its header: 0.068 + 0.1405 x 120000 / (MAP x RPM) s, from
+    // the change in pulse width to the change in reading (msefi.com, "Estimating O2 transport delay").
+    for (const [rpm, mapKpa, ve, exhaustK] of [[900, 32, 0.6, 800], [2200, 45, 0.75, 900], [3000, 95, 0.85, 1050], [5000, 95, 0.9, 1100]]) {
+      const airGps = 2 * (rpm / 120) * ve * ((mapKpa * 1000) / (S.R_AIR * 300));
+      const at = S.o2Delay({ rpm, exhaustGps: airGps * 1.068, exhaustK, volumeL: S.o2PipeVolumeL({ displacementL: 2, mods: { headers: true } }) });
+      const real = 0.068 + (0.1405 * 120000) / (mapKpa * rpm);
+      const ours = at.delayS + S.ECU_COEFF.O2_SENSOR_TAU_S;
+      expect(ours / real, `${rpm} RPM, ${mapKpa} kPa: ${ours.toFixed(3)} s against ${real.toFixed(3)} s`).toBeGreaterThan(0.75);
+      expect(ours / real, `${rpm} RPM, ${mapKpa} kPa: ${ours.toFixed(3)} s against ${real.toFixed(3)} s`).toBeLessThan(1.25);
+    }
+  });
+
   it('is kept to a fraction of a step, at 20 Hz and at 100 Hz', () => {
     for (const dt of [0.05, 0.01]) {
       let pipe = null; let out = null;
@@ -82,6 +95,14 @@ describe('on the live engine', () => {
     }
     expect(idle.rows.at(-1).closedLoop).toBe(true);
     expect(idle.rows.at(-1).o2DelayS).toBeGreaterThan(slow.rows.at(-1).o2DelayS * 2);
+  });
+
+  it.each(['vq35de-revup', 'ls1', 'n54'])('%s with long-tube headers, whose sensor sits further down, still settles on the factory gains', (id) => {
+    const { build } = makeEngine({ preset: id });
+    const eng = makeEngine({ preset: id, build: { mods: { ...build.mods, headers: true } } });
+    const { rows, state } = runLive(eng, { seconds: 22 });
+    expect(swing(rows.slice(-100))).toBeLessThan(5);
+    expect(S.trimHunt(state.ecu.log, eng.cal.fuel)).toBeNull();
   });
 
   it('a gain raised too far swings for ever at idle but not at a cruise, and is named with the delay and the gain that cures it', () => {
