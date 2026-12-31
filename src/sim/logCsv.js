@@ -9,7 +9,7 @@
  * cannot read is empty.
  */
 
-import { BARO_KPA, GASOLINE_STOICH, KELVIN_OFFSET, PSI_TO_KPA } from './constants.js';
+import { BARO_KPA, GASOLINE_STOICH, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from './constants.js';
 import { LOG_CHANNELS } from './ecu/liveEcu.js';
 import { FUEL_ERROR, groupOf, logEvents } from './datalog.js';
 
@@ -43,23 +43,30 @@ function splitLine(line, d) {
  * @param {string} text @param {boolean} comma the file writes decimals with a comma
  */
 export function readCell(text, comma = false) {
-  let s = text.trim();
+  // A date before the clock is dropped: the log runs on its own time.
+  let s = text.trim().replace(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.]\d{1,2}[/.]\d{4})[ T](?=\d{1,2}:)/, '').replace(/(:\d{1,2}(?:\.\d+)?)Z$/, '$1');
   if (!s) return null;
   const clock = /^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:[.,]\d+)?)$/.exec(s);
   if (clock) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number(clock[3].replace(',', '.'));
   if (/^(on|true|yes)$/i.test(s)) return 1;
   if (/^(off|false|no)$/i.test(s)) return 0;
   if (comma) s = s.replace(',', '.');
+  else if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
   // A unit after the figure ("14.7 psi") is dropped.
   const m = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?(?=\s|%|°|$)/i.exec(s);
   return m ? Number(m[0]) : null;
 }
 
-/** "Engine RPM (rpm)", "MAP [kPa]" split into the name and the unit. */
+/** "Engine RPM (rpm)", "MAP [kPa]", "map_kpa" split into the name and the unit. */
 function nameAndUnit(text) {
   const m = /^(.*?)\s*[([]([^)\]]*)[)\]]\s*$/.exec(text);
-  return m && m[1] ? { name: m[1], unit: m[2].trim() } : { name: text, unit: '' };
+  if (m && m[1]) return { name: m[1], unit: m[2].trim() };
+  const tail = /^(.+)_(kpa|psi|bar|mbar|inhg|pct|deg|gps|ms|hp|lbft|c|f|v)$/i.exec(text);
+  return tail ? { name: tail[1], unit: { pct: '%', deg: '°', gps: 'g/s', lbft: 'lb-ft' }[tail[2].toLowerCase()] ?? tail[2] } : { name: text, unit: '' };
 }
+
+/** What to say of a file written with commas for both jobs: its columns cannot be told apart. */
+const BOTH_COMMAS = 'The numbers in this file are written with decimal commas and separated by commas too, so its columns cannot be told apart. Export it again with a point as the decimal separator, or with semicolons between columns.';
 
 /**
  * A CSV file as a table of numbers, or why it could not be read.
@@ -70,12 +77,16 @@ export function parseLogCsv(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).filter((l) => l.trim());
   if (lines.length < 3) return { error: 'This file has fewer than three lines, so there is no log in it.' };
   const sample = lines.slice(0, 60);
-  // The delimiter that splits the most lines into the same, largest number of columns.
+  // The delimiter that splits the most lines into the same, largest number of columns. Tabs and
+  // semicolons are tried first, and win if they split half the lines: where every value has a
+  // decimal comma, commas split the rows into one column more.
   let best = { d: ',', width: 0, score: 0 };
-  for (const d of [',', ';', '\t']) {
+  for (const d of ['\t', ';', ',']) {
     const counts = new Map();
     for (const l of sample) { const n = splitLine(l, d).length; if (n > 1) counts.set(n, (counts.get(n) ?? 0) + 1); }
-    for (const [width, lined] of counts) if (lined * width > best.score) best = { d, width, score: lined * width };
+    let lines2 = 0;
+    for (const [width, lined] of counts) if (lined * width > best.score) { best = { d, width, score: lined * width }; lines2 = lined; }
+    if (lines2 >= sample.length / 2) break;
   }
   if (best.width < 2) return { error: 'No columns found. The log must be a text file with its values separated by commas, semicolons or tabs.' };
   const comma = best.d !== ',' && sample.some((l) => splitLine(l, best.d).some((c) => /^[+-]?\d+,\d+$/.test(c)));
@@ -90,6 +101,12 @@ export function parseLogCsv(text) {
   for (let i = 0; i < Math.min(cells.length - 1, 200) && h < 0; i += 1) {
     if (!isNames(cells[i])) continue;
     if (isData(cells[i + 1]) || (isNames(cells[i + 1]) && isData(cells[i + 2]))) h = i;
+  }
+  // Names split into fewer columns than the numbers under them: each number was split in two.
+  if (best.d === ',') {
+    const all = sample.map((l) => splitLine(l, ','));
+    const at = all.findIndex((r, i) => r.length > 1 && isNames(r) && isData(all[i + 1]) && all[i + 1].length > r.length + 1 && all[i + 1].length <= r.length * 2);
+    if (at >= 0 && (h < 0 || cells[h].length >= best.width - 1)) return { error: BOTH_COMMAS };
   }
   if (h < 0) return { error: 'No header found: the log needs a line naming its columns above the numbers.' };
   const named = cells[h].map(nameAndUnit);
@@ -117,15 +134,18 @@ const ALIASES = /** @type {[string, RegExp][]} */ ([
   ['sLambda', /wideband|lambda|\bafr\b|a\/?f (sens|ratio)|air.?fuel|\baf ratio|\bafr?1\b/i],
   ['boostTarget', /(target|desired|request|command).*boost|boost.*(target|desired|request|command)/i],
   ['wgDuty', /waste ?gate|\bwgdc\b|boost.*duty/i],
-  ['boost', /\bboost\b|manifold.*(relative|gauge)/i],
+  // "TD Boost Error" is a difference, not the boost.
+  ['boost', /^(?!.*error).*\bboost\b|manifold.*(relative|gauge)/i],
   ['sMap', /\bmap\b|manifold.*press|intake.*press/i],
   ['mafV', /(maf|mass ?air ?flow|air ?flow).*volt|maf \(?v\)?$/i],
   ['mafGps', /\bmaf\b|mass ?air ?flow|air ?flow/i],
   ['pedal', /pedal|accel.*pos|\bapp\b/i],
   ['tps', /\btps\b|throttle/i],
-  ['knockRetard', /knock.*(ret|corr|pull|learn)|(feedback|fine).*knock|\bkr\b|retard/i],
-  ['knockV', /knock/i],
-  ['timing', /timing|spark|ignition|\bign\b|advance/i],
+  ['knockRetard', /knock.*(ret|corr|pull)|(feedback|fine).*knock|\bkr\b|retard/i],
+  ['knockV', /knock.*(volt|level|signal|sensor|noise|\bv\b)|^knock$/i],
+  // The spark that ran, not the table's or the target's.
+  ['timing', /^(?!.*(command|target|desired|table|base|mbt|knock)).*(timing|spark|ignition|\bign\b|advance)/i],
+  ['timingAsked', /(command|target|desired|table|base).*(timing|spark|ignition|\bign\b|advance)|(timing|spark|ignition|\bign\b|advance).*(command|target|desired|table|base)/i],
   ['duty', /inj.*(duty|dc|%)|\bidc\b|duty ?cycle/i],
   ['pw', /inj.*(pulse|pw|ms|width|time)|pulse ?width|\bipw\b/i],
   ['bfs', /base fuel sch|\bbfs\b/i],
@@ -135,16 +155,22 @@ const ALIASES = /** @type {[string, RegExp][]} */ ([
   ['oil', /oil.*press/i],
   ['volts', /batt|\bvolt(s|age)?\b/i],
   ['camIn', /(intake|vvt|vtc).*(cam|angle|advance|phase)/i],
+  ['hp', /\b(w?hp|horse ?power)\b|^power$/i],
+  ['torqueLbft', /\btorque\b/i],
 ]);
 
-const EXTRA = [{ id: 'mafV', label: 'MAF voltage', unit: 'V' }, { id: 'mafGps', label: 'Airflow', unit: 'g/s' }];
+const EXTRA = [
+  { id: 'mafV', label: 'MAF voltage', unit: 'V' }, { id: 'mafGps', label: 'Airflow', unit: 'g/s' },
+  { id: 'timingAsked', label: 'Spark (table)', unit: '°' }, { id: 'hp', label: 'Power', unit: 'hp' }, { id: 'torqueLbft', label: 'Torque', unit: 'lb-ft' },
+];
 
 /** Every channel a column can be given to, with the unit the rows hold it in. */
 export const IMPORT_CHANNELS = [...LOG_CHANNELS, ...EXTRA.filter((x) => !LOG_CHANNELS.some((c) => c.id === x.id))];
 
 /**
- * The first guess at which column is which: a column's index to a channel's id. A name this
- * program wrote itself is matched exactly.
+ * The first guess at which column is which: a column's index to a channel's id. A log this
+ * program wrote is matched name for name; its "MAP" is the manifold's own pressure and "MAP
+ * (read)" the sensor's, where any other tool's "MAP" is the sensor's.
  * @param {CsvTable} table
  * @returns {Record<number, string>}
  */
@@ -153,7 +179,7 @@ export function guessColumns(table) {
   const map = {};
   const taken = new Set();
   const give = (/** @type {number} */ i, /** @type {string} */ id) => { map[i] = id; taken.add(id); };
-  table.header.forEach((name, i) => {
+  if (table.header.includes('MAP (read)')) table.header.forEach((name, i) => {
     const own = IMPORT_CHANNELS.find((c) => c.label.toLowerCase() === name.toLowerCase());
     if (own && !taken.has(own.id)) give(i, own.id);
   });
@@ -203,9 +229,26 @@ export function conversionFor(id, unit, values) {
     if (/f$/.test(u) && !/^c/.test(u)) return as((v) => ((v + 459.67) * 5) / 9 - KELVIN_OFFSET, 'Fahrenheit');
     return as((v) => v, 'Celsius');
   }
+  if (id === 'torqueLbft') return /^n[·.*]?m$/.test(u) ? as((v) => v / NM_PER_LBFT, 'newton metres') : as((v) => v, 'lb-ft');
+  if (id === 'hp') return u === 'kw' ? as((v) => v / 0.745699872, 'kilowatts') : as((v) => v, 'hp');
   // Tools disagree on the sign of retard. Here it is how much was taken out, never negative.
   if (id === 'knockRetard') return values.some((v) => v < 0) && !values.some((v) => v > 0) ? as((v) => -v, 'degrees, written negative') : as((v) => v, 'degrees');
   return as((v) => v, unit);
+}
+
+/** One cell of a file: quoted where it holds a comma, a quote or a line break; empty for no value. */
+const csvCell = (/** @type {any} */ v) => { const s = v == null || (typeof v === 'number' && !Number.isFinite(v)) ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/**
+ * A log as a file, its axis first, that opens again here channel for channel and in any
+ * spreadsheet or log viewer.
+ * @param {any[]} rows
+ * @param {{id: string, label: string, unit: string}[]} channels
+ * @returns {string}
+ */
+export function logToCsv(rows, channels) {
+  const head = channels.map((c) => csvCell(`${c.label} (${c.unit})`)).join(',');
+  return `${[head, ...rows.map((r) => channels.map((c) => csvCell(r[c.id])).join(','))].join('\n')}\n`;
 }
 
 /**
@@ -283,7 +326,7 @@ export function importedSamples(log) {
   /** @type {import('./logBins.js').BinSample[]} */
   const knock = [];
   log.rows.forEach((r, i) => {
-    if (!(r.rpm >= 500) || r.sMap == null) return;
+    if (!(r.rpm >= 600) || r.sMap == null) return;
     if (r.knockRetard != null) knock.push({ rpm: r.rpm, load: r.sMap, value: r.knockRetard });
     const p = log.rows[i - 1];
     // Manifold pressure moving faster than the program's own logs allow (3 kPa in 50 ms).

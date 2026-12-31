@@ -125,15 +125,16 @@ export const veSamplesFromPull = (points) => readPull(points).samples;
  *
  * Exhaust takes time to reach the sensor, so the lambda on a row belongs to the speed, load,
  * target and trims of a moment before it. A row that carries `o2DelayS` says how long its gas
- * took; one without it is read as it stands. Sorted without this, a mixture error lands in
- * the cell the engine had already moved on to.
+ * took, and `o2LagS` how far the sensor and its filter then trail; one without them is read as
+ * it stands. Sorted without this, a mixture error lands in the cell the engine had already
+ * moved on to.
  *
  * @param {object[]} rows LIVE log rows, in time order
  * @param {number} i
  * @returns {number} the index of that earlier row, or -1 where the log does not reach back to it
  */
 export function operatingRowOf(rows, i) {
-  const d = rows[i].o2DelayS;
+  const d = (rows[i].o2DelayS ?? 0) + (rows[i].o2LagS ?? 0);
   if (!(d > 0)) return i;
   const at = rows[i].t - d;
   let j = i;

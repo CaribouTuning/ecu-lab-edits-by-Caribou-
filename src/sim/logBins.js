@@ -68,16 +68,17 @@ export function knockFromPull(points, unit = 'kPa') {
 }
 
 /**
- * The knock retard on every running row of a LIVE log. A LIVE row does not log the air each
- * cylinder took, so a table indexed by that has nothing from it.
+ * The knock retard on every running row of a LIVE log. A table indexed by the air each cylinder
+ * took has nothing from a row that does not log it (`airCharge`, grams).
  * @param {object[]} rows
  * @param {string} [unit] the table's load unit
  * @returns {BinSample[]}
  */
 export function knockFromLive(rows, unit = 'kPa') {
-  if (unit !== 'kPa') return [];
-  return (rows ?? []).flatMap((/** @type {any} */ r) => (!r.running || r.rpm < 600 || (r.cut ?? 0) >= 100
-    ? [] : [{ rpm: r.rpm, load: ecuLoadOf(r), value: r.knockRetard ?? 0 }]));
+  return (rows ?? []).flatMap((/** @type {any} */ r) => {
+    const load = unit === 'kPa' ? ecuLoadOf(r) : pullLoad(r, unit);
+    return !r.running || r.rpm < 600 || (r.cut ?? 0) >= 100 || load == null ? [] : [{ rpm: r.rpm, load, value: r.knockRetard ?? 0 }];
+  });
 }
 
 /**

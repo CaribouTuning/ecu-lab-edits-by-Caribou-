@@ -84,6 +84,21 @@ function channelsIn(rows, known, axis) {
 }
 
 /**
+ * Channels a row carries for each cylinder that the logger's own list does not name: the knock
+ * control's retard and its signal, `kr3` and `kv3` for cylinder 3.
+ * @param {any} row
+ * @param {{id: string}[]} known
+ */
+function cylinderChannelsOf(row, known) {
+  const named = new Set(known.map((c) => c.id));
+  return Object.keys(row ?? {}).flatMap((id) => {
+    const m = /^k([rv])(\d+)$/.exec(id);
+    if (!m || named.has(id)) return [];
+    return [{ id, label: `${m[1] === 'r' ? 'Knock retard' : 'Knock signal'}, cylinder ${m[2]}`, unit: m[1] === 'r' ? '°' : 'V' }];
+  }).sort((a, b) => a.id.slice(0, 2).localeCompare(b.id.slice(0, 2)) || Number(a.id.slice(2)) - Number(b.id.slice(2)));
+}
+
+/**
  * Runs of rows where something held, as events. Two runs closer than `gap` are one.
  * @param {any[]} rows @param {string} x
  * @param {(r: any, i: number) => boolean} on
@@ -132,6 +147,13 @@ export function logEvents(rows) {
 }
 
 /**
+ * A row read once. The stand's log is written to 20 times a second and never rewritten, so only
+ * the newest row is worked out each time, not the whole minute.
+ * @type {WeakMap<object, any>}
+ */
+const readRows = new WeakMap();
+
+/**
  * The engine stand's log. The fuel error on each row is the wideband against the mixture that
  * was asked for when that exhaust left the cylinder.
  * @param {any[]} rows
@@ -140,12 +162,16 @@ export function logEvents(rows) {
  */
 export function liveDatalog(rows, name = 'Engine stand') {
   const out = rows.map((r, i) => {
+    const before = readRows.get(r);
+    if (before) return before;
     const j = operatingRowOf(rows, i);
     const target = j < 0 ? 0 : rows[j].lambdaTarget;
     const ok = r.running !== false && target > 0 && r.sLambda > 0;
-    return { ...r, fuelErr: ok ? Number(((r.sLambda / target - 1) * 100).toFixed(1)) : null };
+    const read = { ...r, fuelErr: ok ? Number(((r.sLambda / target - 1) * 100).toFixed(1)) : null };
+    readRows.set(r, read);
+    return read;
   });
-  return { name, x: 't', rows: out, channels: channelsIn(out, [...LOG_CHANNELS, FUEL_ERROR], 't'), events: logEvents(out) };
+  return { name, x: 't', rows: out, channels: channelsIn(out, [...LOG_CHANNELS, ...cylinderChannelsOf(out.at(-1), LOG_CHANNELS), FUEL_ERROR], 't'), events: logEvents(out) };
 }
 
 /**
@@ -176,7 +202,7 @@ export function pullDatalog(points, events = [], name = 'Dyno pull') {
 /** Groups a tuner opens together. The first ones a log carries are shown, up to the viewer's limit. */
 export const LOG_PRESETS = Object.freeze([
   { id: 'fuel', label: 'Fuel', channels: ['rpm', 'sMap', 'sLambda', 'fuelErr', 'stft', 'ltft', 'duty', 'pw'] },
-  { id: 'knock', label: 'Knock', channels: ['rpm', 'sMap', 'timing', 'knockRetard', 'knockV', 'knockCount', 'iat', 'fuelErr'], also: 'knock' },
+  { id: 'knock', label: 'Knock', channels: ['rpm', 'sMap', 'timing', 'knockRetard', 'knockV', 'knockCount', 'iat', 'fuelErr'], also: '^kr\\d+$' },
   { id: 'boost', label: 'Boost', channels: ['rpm', 'throttle', 'boost', 'wgDuty', 'sLambda', 'knockRetard', 'egt', 'hp'] },
   { id: 'transient', label: 'Transients', channels: ['rpm', 'pedal', 'throttle', 'sMap', 'sLambda', 'fuelErr', 'ae', 'filmFactor'] },
 ]);
@@ -184,20 +210,27 @@ export const LOG_PRESETS = Object.freeze([
 /** How many traces fit one stack before each is too thin to read. */
 export const MAX_TRACES = 8;
 
+/** What a log may hold in a channel's place: a file has the sensor's reading, not the blade's. */
+const STANDS_IN = /** @type {Record<string, string>} */ ({ throttle: 'tps', sMap: 'map', sLambda: 'lambda', boost: 'sMap' });
+/** How many of a preset's own channels are kept before its cylinder-by-cylinder ones. */
+const KEPT_BEFORE_CYLINDERS = 4;
+
 /**
- * A preset's channels in this log. A channel another part of the ECU has added under the
- * preset's own name (a knock channel for one cylinder, say) fills the places left.
+ * A preset's channels in this log. Channels logged cylinder by cylinder come after the first
+ * few of the preset's own, those that retarded most, in cylinder order: with one cylinder
+ * knocking, the trace worth a lane is that one.
  * @param {{channels: string[], also?: string}} preset @param {Datalog} log
  * @returns {string[]}
  */
 export function presetChannels(preset, log) {
   const have = new Set(log.channels.map((c) => c.id));
-  const picked = preset.channels.filter((id) => have.has(id));
-  if (preset.also) {
-    const re = new RegExp(preset.also, 'i');
-    for (const c of log.channels) if (!picked.includes(c.id) && (re.test(c.id) || re.test(c.label))) picked.push(c.id);
-  }
-  return picked.slice(0, MAX_TRACES);
+  const own = [...new Set(preset.channels.flatMap((id) => (have.has(id) ? [id] : have.has(STANDS_IN[id]) ? [STANDS_IN[id]] : [])))];
+  if (!preset.also) return own.slice(0, MAX_TRACES);
+  const re = new RegExp(preset.also, 'i');
+  const most = (/** @type {string} */ id) => log.rows.reduce((m, r) => Math.max(m, r[id] ?? 0), 0);
+  const cyl = log.channels.filter((c) => re.test(c.id)).map((c, i) => ({ id: c.id, i, most: most(c.id) })).filter((c) => c.most > 0)
+    .sort((a, b) => b.most - a.most).slice(0, MAX_TRACES - KEPT_BEFORE_CYLINDERS).sort((a, b) => a.i - b.i).map((c) => c.id);
+  return [...own.slice(0, KEPT_BEFORE_CYLINDERS), ...cyl, ...own.slice(KEPT_BEFORE_CYLINDERS)].slice(0, MAX_TRACES);
 }
 
 /**
