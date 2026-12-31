@@ -95,7 +95,9 @@ export function stepLiveKnock(st, { cal, dist, shut, rpm, mapKpa, dt, listening,
     const ear = knockEar(ig, rpm, i);
     const det = knockDetection({ rpm, peakBar, thresholdV, derived, maxRetardDeg: ig.knockMaxRetard, noiseGain: ear.noise, ringGain: ear.ring * coupling[i] });
     next.volts[i] = det.noiseV + ringing * det.perDegV;
-    const noiseTrips = det.falseRetardDeg > 0.5 && random() < det.falseRetardDeg / ig.knockMaxRetard;
+    // Each cylinder answers for its own noise. Retarding them all together, the engine as one
+    // trips as often as one does.
+    const noiseTrips = det.falseRetardDeg > 0.5 && random() < det.falseRetardDeg / ig.knockMaxRetard / (ig.knockPerCylinder ? 1 : n);
     const heard = listening && (next.volts[i] > thresholdV || noiseTrips);
     // A noise peak that tripped the threshold is what the log shows, not the noise's mean.
     if (noiseTrips) next.volts[i] = Math.max(next.volts[i], E.KNOCK_NOISE_PEAK * det.noiseV);

@@ -72,14 +72,31 @@ export function ecuFilm(fuel, { ectC, mapKpa, rpm, injection, portShare = 0 }) {
 }
 
 /**
+ * How far the ECU's film tables are from the port as built: what each would be multiplied by to
+ * be right at one temperature. Both 1 on the car as it left the factory.
+ * @param {any} fuel the calibration's fuel section
+ * @param {{coolantC: number, mapKpa?: number, rpm?: number, injection?: string, ethanol?: number, injectorRatio?: number}} at
+ * @returns {{x: number, tau: number}}
+ */
+export function filmScale(fuel, { coolantC, mapKpa = 60, rpm = E.FILM_REF_RPM, injection = 'port', ethanol = 0, injectorRatio = 1 }) {
+  const real = portFilm({ coolantC, mapKpa, rpm, injection, ethanol, injectorRatio });
+  const said = ecuFilm(fuel, { ectC: coolantC, mapKpa, rpm, injection });
+  return { x: real.X / Math.max(1e-3, said.X), tau: real.tau / said.tau };
+}
+
+/**
  * The film after `dt` with `rate` injected throughout, and what reached the cylinder on average.
  * @param {number} film @param {number} rate per second @param {{X: number, tau: number}} f @param {number} dt
- * @returns {{film: number, into: number}} `into` per second, in the unit of `rate`
+ * @returns {{film: number, into: number, share: number, evap: number}} `into` per second, in the
+ *   unit of `rate`: `share` of what was injected plus `evap`, what the wall gives back. The two
+ *   are apart because the wall still feeds the cylinder with the injectors shut.
  */
 export function stepFilm(film, rate, { X, tau }, dt) {
   const keep = Math.exp(-dt / tau);
   const next = film * keep + X * rate * tau * (1 - keep);
-  return { film: next, into: Math.max(0, rate + (film - next) / dt) };
+  const evap = (film * (1 - keep)) / dt;
+  const share = 1 - (X * tau * (1 - keep)) / dt;
+  return { film: next, into: share * rate + evap, share, evap };
 }
 
 /**
@@ -89,4 +106,54 @@ export function stepFilm(film, rate, { X, tau }, dt) {
 export function rateFor(film, want, { X, tau }, dt) {
   const gone = 1 - Math.exp(-dt / tau);
   return Math.max(0, (want - (film * gone) / dt) / Math.max(0.1, 1 - (X * tau * gone) / dt));
+}
+
+const times = (v) => `×${v.toFixed(2)}`;
+
+/**
+ * A throttle move whose mixture went wrong because of the port wall film, off the live log, with
+ * the setting that is wrong and the number that puts it right.
+ *
+ * `filmMiss` on a row is the fuel that reached the cylinder against what the ECU meant to put
+ * there, so an air estimate that is off (a job for the VE table) is not blamed on the film.
+ * @param {object[]} [log] newest last
+ * @param {any} [fuel] the calibration's fuel section
+ * @returns {{path: string, side: 'lean'|'rich', opening: boolean, missPct: number, x?: number, tau?: number, text: string}|null}
+ */
+export function transientAdvice(log = [], fuel = null) {
+  const end = log.at(-1)?.t;
+  if (!fuel || !(end > 0)) return null;
+  const bad = log.filter((r) => r.t > end - E.TRANSIENT_WINDOW_S && r.running && !((r.cut ?? 0) > 0) && r.filmMiss != null
+    && Math.abs(r.filmMiss) >= E.TRANSIENT_MISS_PCT && (r.lambdaTarget / r.lambda - 1) * r.filmMiss > 0);
+  for (const side of /** @type {('lean'|'rich')[]} */ (['lean', 'rich'])) {
+    const rows = bad.filter((r) => (side === 'lean' ? r.filmMiss < 0 : r.filmMiss > 0));
+    if (rows.length < E.TRANSIENT_ROWS) continue;
+    const w = rows.reduce((a, r) => (Math.abs(r.filmMiss) > Math.abs(a.filmMiss) ? r : a));
+    // The throttle opening (or the fuel coming back after a cut) wets the wall; a lift dries it.
+    const opening = w.filmComp > 1 || w.aeTable > 1;
+    const missPct = Math.abs(w.filmMiss);
+    const what = `${opening ? 'Opening the throttle' : 'Closing the throttle'} sent the mixture ${missPct.toFixed(0)}% ${side}`;
+    const held = w.filmXScale * w.filmTauScale;
+    // More film than the ECU allows for: lean as it builds, rich as it drains. Less: the reverse.
+    if ((held > 1) === ((side === 'lean') === opening) && Math.abs(held - 1) >= E.FILM_OFF_BY) {
+      return {
+        path: 'fuel.filmX', side, opening, missPct, x: w.filmXScale, tau: w.filmTauScale,
+        text: `${what}. The port wall holds ${held > 1 ? 'more' : 'less'} fuel than the ECU's wall film tables say, as ${held > 1 ? 'bigger injectors and E85 make it do' : 'it does on smaller injectors or less ethanol than they were set for'}. On TUNE → FUEL, under Wall film, scale Fuel landing on the port wall by ${times(w.filmXScale)} and Wall film evaporation time by ${times(w.filmTauScale)}, then check it again with the engine cold: those numbers are for ${Math.round(w.ect)} °C coolant.`,
+      };
+    }
+    if (side === 'rich' && opening && w.aeTable > w.filmComp) {
+      const to = Math.max(0, w.filmComp) / w.aeTable;
+      return {
+        path: 'fuel.accel', side, opening, missPct,
+        text: `${what}. Acceleration enrichment asked for ${w.aeTable.toFixed(0)}% more fuel where the port wall took up ${Math.max(0, w.filmComp).toFixed(0)}%. On TUNE → FUEL, scale Acceleration enrichment by ${times(to)}.`,
+      };
+    }
+    if (!opening && fuel.decelEnlean !== 1 && (fuel.decelEnlean < 1) === (side === 'rich')) {
+      return {
+        path: 'fuel.decelEnlean', side, opening, missPct,
+        text: `${what}. The ECU took out ${fuel.decelEnlean < 1 ? 'only part' : 'more than all'} of the fuel the port wall gave back. On TUNE → FUEL, set Decel enleanment from ${fuel.decelEnlean} to 1.`,
+      };
+    }
+  }
+  return null;
 }

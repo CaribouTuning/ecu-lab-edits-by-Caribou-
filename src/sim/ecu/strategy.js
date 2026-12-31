@@ -431,6 +431,7 @@ export function resolveEcuPoint({
     ecuFuel,
     fuelMult,
     cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1, vapourShare: dyn.vapourShare ?? 1,
+    ...(dyn.wallFuelG != null ? { wallFuelG: dyn.wallFuelG } : {}),
     inj,
     ...(portKit ? { portKit } : {}),
     knock,

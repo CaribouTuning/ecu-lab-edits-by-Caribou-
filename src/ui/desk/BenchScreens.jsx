@@ -7,7 +7,7 @@
 import React from 'react';
 
 import { KELVIN_OFFSET, R_AIR, airDensityKgM3, measuredVePct } from '../../sim/index.js';
-import { useBuild, useSession } from '../state/StoreProvider.jsx';
+import { useBuild, useSession, useTune } from '../state/StoreProvider.jsx';
 import { liveStatus } from '../screens/dash/LiveScreen.jsx';
 import { busiestBank } from '../components/scrubPoint.js';
 
@@ -80,6 +80,7 @@ function Bar({ label, value, unit = '', pct, tone = 'acc', big = false, centred 
 export function LiveBars({ fullScaleRpm, redline }) {
   const [session] = useSession();
   const [build] = useBuild();
+  const [tune] = useTune();
   const live = /** @type {Record<string, any>} */ (session.live);
   const off = !live.running && !live.cranking;
   const lam = off ? NaN : live.sensedLambda;
@@ -100,7 +101,7 @@ export function LiveBars({ fullScaleRpm, redline }) {
   ];
   return (
     <>
-      <p className={styles.status}>{liveStatus(live, build)}</p>
+      <p className={styles.status}>{liveStatus(live, build, tune.ecu)}</p>
       <BarGraph rpm={live.sensedRpm} fullScaleRpm={fullScaleRpm} redline={redline} throttle={live.effThrottle ?? 0} cut={!!live.fuelCut} meters={meters} />
     </>
   );

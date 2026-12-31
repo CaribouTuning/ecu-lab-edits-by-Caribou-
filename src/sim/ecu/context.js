@@ -105,6 +105,7 @@ export function ecuHardwareOf(build) {
     portKit: portKitOf(build),
     /** The injectors it left the factory with, cc/min: bigger ones wet the port more (fuelFilm.js). */
     stockInjectorCc: INJECTOR_OPTS[stockInjectorIdx(build) ?? -1]?.cc ?? null,
+    fittedInjectorCc: INJECTOR_OPTS[build.injIdx ?? -1]?.cc ?? null,
     /** A GM Gen III computer, which holds a high- and a low-octane spark table (knockLearn.js). */
     gmKnockLearn: PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3',
   };

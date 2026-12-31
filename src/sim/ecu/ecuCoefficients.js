@@ -297,9 +297,15 @@ export const ECU_COEFF = Object.freeze({
   TRIM_HUNT_SWING_PCT: 2,
 
   // ---- Naming a film the ECU has wrong (transientAdvice in fuelFilm.js).
-  /** Mixture this far off target on a throttle move, for this many log rows, is worth saying. */
+  /** Mixture this far off target on a throttle move, for this many log rows in the last so many
+   * seconds, is worth saying. */
   TRANSIENT_MISS_PCT: 8,
   TRANSIENT_ROWS: 3,
+  TRANSIENT_WINDOW_S: 10,
+  /** The film the wall holds (X times tau) this far from what the ECU's tables make it, as a
+   * share, before the tables are named; and before TUNE flags them on a build. */
+  FILM_OFF_BY: 0.12,
+  FILM_FLAG_BY: 0.25,
 
   // ---- Cylinder-to-cylinder spread (runner flow and neighbour heat).
   CYL_AIR_END_GAIN: 0.035,

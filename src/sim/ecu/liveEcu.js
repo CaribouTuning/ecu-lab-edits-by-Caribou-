@@ -110,6 +110,7 @@ export const LOG_CHANNELS = [
   { id: 'ltft', label: 'LTFT', unit: '%' },
   { id: 'ae', label: 'Accel enrich', unit: '%' },
   { id: 'filmFactor', label: 'Fuel reaching cylinder', unit: '%' },
+  { id: 'filmMiss', label: 'Wall film fuel error', unit: '%' },
   { id: 'pw', label: 'Pulse width', unit: 'ms' },
   { id: 'injOpen', label: 'Injector open time', unit: 'ms' },
   { id: 'duty', label: 'Injector duty', unit: '%' },
@@ -641,6 +642,9 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.filmCompPct = factor < 1 ? Math.max(-95, (factor - 1) * 100 * (cal.fuel.decelEnlean ?? 1)) : Math.min(100, (factor - 1) * 100);
     // The throttle-rate table can only ask for more than the film account does, not on top of it.
     const transPct = Math.max(e.filmCompPct, e.aePct > 0 && e.filmCompPct > -1 ? e.aePct : -95);
+    // What the injectors spray for a command, off the last ordinary pulse: one cut right down is
+    // too short to judge by.
+    if (lastPt?.sprayRatio != null && (e.transPct ?? 0) > -30) e.spray = clamp(lastPt.sprayRatio, 0.1, 10);
     e.transPct = transPct;
     // The film works on the fuel injected THIS step, which is last step's command moved by the
     // change in the transient correction since: its evaporation is a mass, not a share of the
@@ -648,9 +652,21 @@ export function liveStepEcu(st, dt, input, cfg) {
     e.transPrev = Math.max(0.05, 1 + transPct / 100);
     const injNow = wanted * e.transPrev;
     e.filmEst = stepFilm(e.filmEst ?? 0, injNow, est, dt).film;
-    const port = stepFilm(e.film, injNow, real, dt);
+    // The port sees what the injectors really spray, which is the command only where the ECU has
+    // their size and dead time right. What the wall gives back is its own mass, not a share of
+    // this pulse: it feeds the cylinder even with the injectors all but shut.
+    const sprayed = injNow * (e.spray ?? 1);
+    const port = stepFilm(e.film, sprayed, real, dt);
     e.film = port.film;
-    const filmFactor = injNow > 0 ? clamp(port.into / injNow, 0.2, 3) : (s.cranking ? 1 - real.X : 1);
+    const wet = injNow > 0 && !s.fuelCut;
+    const filmShare = wet ? port.share : s.cranking ? 1 - real.X : 1;
+    const wallFuelG = wet ? port.evap / Math.max(1e-6, perS) : 0;
+    const filmFactor = wet && sprayed > 0 ? clamp(port.into / sprayed, 0, 10) : filmShare;
+    // What reached the cylinder against what the ECU meant to put there, for the log.
+    e.filmLog = wet && !s.cranking && e.sinceStart > 2 ? {
+      filmMiss: Number((100 * (port.into / (wanted * (e.spray ?? 1)) - 1)).toFixed(1)), filmComp: Number(e.filmCompPct.toFixed(1)), aeTable: Number(e.aePct.toFixed(1)),
+      filmXScale: Number((real.X / Math.max(1e-3, est.X)).toFixed(3)), filmTauScale: Number((real.tau / est.tau).toFixed(3)),
+    } : null;
 
     // Knock control: retard in steps on each event heard, recover slowly.
     const idleSpark = s.running && idleZone && pedal < 3 && s.rpm < E.IDLE_SPARK_MAX_RPM
@@ -695,7 +711,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       dyn: {
         sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockApplied ?? e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.transPct ?? 0,
-        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
+        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmShare * coldFuelBurnable(s.coolantC, s.cranking), wallFuelG: wallFuelG * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
         cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard + deacRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
           ? clamp((E.IDLE_SPARK_MAX_RPM - s.rpm) / Math.max(100, E.IDLE_SPARK_MAX_RPM - idleTarget - 200), 0, 1) : 0,
@@ -933,6 +949,8 @@ export function liveStepEcu(st, dt, input, cfg) {
     // with the point that made it, look back by both. `o2Target` is the target that gas was made to.
     o2DelayS: Number(seen.ageS.toFixed(3)), o2LagS: Number(o2LagS.toFixed(3)), o2Target: Number(e.o2Target.toFixed(3)), closedLoop,
     ...cylinderChannels(e.knockCyl),
+    // The wall film's part in the mixture, and how far the ECU's film tables are from the port (transientAdvice).
+    filmMiss: 0, ...(log ? e.filmLog : null),
     ae: Number((e.transPct ?? 0).toFixed(1)), warm: Number(read1(cal.fuel.warmup, e.sEct).toFixed(1)), knockRetard: Number(e.knockRetard.toFixed(1)), knockV: Number((e.knockV ?? 0).toFixed(3)),
     camIn: Number(e.camIn.toFixed(1)), camInTarget: Number((e.camInTarget ?? 0).toFixed(1)), camEx: Number(e.camEx.toFixed(1)),
     idleTarget: Math.round(e.idleTarget ?? 0), idleAir: Number((e.idleAir ?? 0).toFixed(1)), iat: Math.round(e.sIat), ect: Math.round(e.sEct),

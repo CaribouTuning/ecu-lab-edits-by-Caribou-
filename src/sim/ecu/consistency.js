@@ -11,6 +11,8 @@
  * when the player asks.
  */
 
+import { ECU_COEFF as E } from './ecuCoefficients.js';
+import { filmScale } from './fuelFilm.js';
 import { sensorMismatches } from './sensors.js';
 
 /**
@@ -25,9 +27,9 @@ import { sensorMismatches } from './sensors.js';
 /**
  * @param {{fuelSystem: {regulator: string, basePressureKpa?: number}, sensorHw: {map?: string, wideband?: string, iat?: string,
  *   ect?: string, flex?: boolean}, flexTank?: boolean,
- *   ethanolPct?: number}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
+ *   ethanolPct?: number, stockInjectorCc?: number|null, fittedInjectorCc?: number|null, cfg?: any}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
  * @param {{config: {stoichMode: string, flexEnabled: boolean}, injector: {pressureComp: string, refPressureKpa: number},
- *   sensors: Record<string, any>}} cal
+ *   fuel?: any, sensors: Record<string, any>}} cal
  * @returns {SetupMismatch[]}
  */
 export function setupMismatches(hw, cal) {
@@ -99,6 +101,23 @@ export function setupMismatches(hw, cal) {
         section: 'fuel', path: 'config.stoichMode',
         text: `The ECU is set for ${saysE85 ? 'E85' : 'gasoline'}, but the tank holds ${hw.flexTank ? `a flex blend (E${Math.round(hw.ethanolPct ?? 0)})` : e85Tank ? 'E85' : 'gasoline'}. Every cylinder gets the wrong amount of fuel.`,
         fix: { label: 'Match the tank', value: 'auto' },
+      });
+    }
+  }
+
+  // The wall film tables describe the factory injectors on gasoline. A direct injector wets no
+  // port to speak of.
+  const film = { ethanol: (hw.ethanolPct ?? 0) / 100, injectorRatio: hw.stockInjectorCc && hw.fittedInjectorCc ? hw.fittedInjectorCc / hw.stockInjectorCc : 1 };
+  if (cal.fuel?.filmX && hw.cfg?.injection !== 'direct') {
+    const warm = filmScale(cal.fuel, { coolantC: 90, ...film });
+    const cold = filmScale(cal.fuel, { coolantC: 0, ...film });
+    const held = warm.x * warm.tau;
+    if (Math.abs(held - 1) >= E.FILM_FLAG_BY) {
+      const by = (/** @type {'x'|'tau'} */ k) => `×${warm[k].toFixed(2)} warm and ×${cold[k].toFixed(2)} at 0 °C`;
+      out.push({
+        section: 'fuel', path: 'fuel.filmX',
+        text: `The wall film tables do not describe these injectors and this fuel: the port wall holds ${held > 1 ? 'more' : 'less'} than they say, so opening the throttle goes ${held > 1 ? 'lean and closing it goes rich' : 'rich and closing it goes lean'}. A cold start can catch and die for the same reason. Steady running is not affected. Scale Fuel landing on the port wall by ${by('x')}, and Wall film evaporation time by ${by('tau')}.`,
+        fix: null,
       });
     }
   }
