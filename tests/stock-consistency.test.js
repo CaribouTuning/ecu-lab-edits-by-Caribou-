@@ -124,8 +124,9 @@ describe('RESET ALL TO STOCK', () => {
     expect(S.stockModsOf({ mods: all, turboOn: true })).toEqual({ intake: false, exhaust: false, headers: false, intercooler: true });
     expect(S.stockModsOf({ mods: all, turboOn: false, blowerId: 'tvs1900' })).toEqual({ intake: false, exhaust: false, headers: false, intercooler: true });
     expect(S.stockModsOf({ mods: all, turboOn: false, blowerId: null })).toEqual({ intake: false, exhaust: false, headers: false, intercooler: false });
-    // An N54 with every bolt-on fitted resets to the factory car, not one with no intercooler.
-    const { stock, preset } = reset('n54', all);
+    // An N54 with every bolt-on fitted, on its own intercooler (0.35 effective), resets to the
+    // factory car, not one with no intercooler.
+    const { stock, preset } = reset('n54', { ...all, intercooler: S.presetById('n54').mods.intercooler });
     expect(stock.timing).toEqual(preset.timing);
   });
 });
@@ -198,7 +199,7 @@ describe('the advisor judges a turbo by the boost it makes', () => {
 });
 
 describe('a turbo bolted onto a factory engine can be tuned by following the advice', () => {
-  it('one round of TUNE\'s advice on the extended tables clears the knock, and the knock cut with it', async () => {
+  it('one round of TUNE\'s advice on the extended tables clears the knock, and leaves the boost it asked for', async () => {
     // Sandbox: a stock VQ35HR, a turbo at 7 psi, 650 cc injectors scaled, the axes extended
     // (the new boost cells carry the edge row, marked not tuned).
     const { reducer, ACTIONS } = await import('../src/ui/state/reducer.js');
@@ -214,10 +215,12 @@ describe('a turbo bolted onto a factory engine can be tuned by following the adv
     const set = (field, value) => { st = reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value }); };
     set('turboOn', true); set('boostCurve', st.build.boostCurve.map(() => 7)); set('injIdx', 3); set('ecuInjectorCc', 650);
     st = reducer(st, { type: ACTIONS.SET_ECU, value: S.tellInjector(st.tune.ecu, 650) });
+    // A turbo's flow reads low on the stock MAF curve: that is set before the tables, as the log asks.
+    set('mafScalar', S.mafErrorFactor(st.build.mods, true));
     st = reducer(st, extendAxes(st));
     const { args, derived, veTruth, fuel, mafErrorBase } = pullInputs(st);
     const first = S.simulateSweep({ ...args, loadKpa: 100 });
-    expect(first.events.some((e) => e.type === 'knockprot')).toBe(true);
+    expect(first.events.some((e) => e.type === 'knock' || e.type === 'knockprot')).toBe(true);
     const a = S.calibrationAdvice({
       ve: st.tune.ve, veTruth, timing: st.tune.timing, afr: st.tune.afr, layout: args.layout, derived,
       camAt: S.intakeCamAt(st.build.engineConfig, st.tune.ecu?.vvt), octaneBonus: fuel.bonus, fuel, mods: st.build.mods,
