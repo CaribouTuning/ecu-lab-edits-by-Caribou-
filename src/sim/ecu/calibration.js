@@ -23,6 +23,7 @@ import { dutyForHold } from './boost.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { curve, map2, read2 } from './ecuTables.js';
 import { DEADTIME_DP_AXIS, DEADTIME_VOLT_AXIS, injectorDataFor, injectorDeadTimeMs } from './injectorData.js';
+import { stockFilmTables } from './fuelFilm.js';
 import { stockLowOctaneDrop } from './knockLearn.js';
 import { factoryKnockThresholdV } from './knockSensor.js';
 
@@ -128,7 +129,8 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       clMinEctC: 45,
       stftLimit: COEFF.TRIM_LIMIT,
       ltftLimit: COEFF.TRIM_LIMIT,
-      stftGain: COEFF.STFT_GAIN,
+      stftGain: E.STFT_GAIN_STOCK,
+      stftP: E.STFT_P_STOCK,
       ltftRate: COEFF.LTFT_LEARN_RATE,
       warmup: curve(ECT_AXIS, (t) => Math.max(0, (80 - t) * 0.4)),
       afterStart: curve(ECT_AXIS, (t) => Math.max(3, 15 - t * 0.15)),
@@ -138,6 +140,8 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       accelColdMult: curve(ECT_AXIS, (t) => Math.max(1, 2.0 - t * 0.0125)),
       accelDecayS: 0.35,
       decelEnlean: 1,
+      // The port wall film as the factory measured it on this engine (fuelFilm.js).
+      ...stockFilmTables(rpmAx),
       dfcoEnabled: true,
       dfcoEnterRpm: 1850,
       dfcoExitRpm: 1600,
@@ -183,6 +187,9 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       knockRecoveryDegS: 1.5,
       knockRecoveryDelayS: 0.8,
       knockPerCylinder: true,
+      knockGain: Array.from({ length: cyl }, () => 0),
+      knockWindowFrom: E.KNOCK_WINDOW_FROM_ATDC,
+      knockWindowLength: E.KNOCK_WINDOW_LENGTH_DEG,
       knockThreshold: curve(rpmAx, (r) => factoryKnockThresholdV(r, derived)),
       knockMinRpm: 0,
       knockMinKpa: 0,
@@ -373,8 +380,10 @@ export const ECU_META = [
     help: 'The most the fast trim may correct. An error bigger than the trims can reach is left in the mixture.' },
   { path: 'fuel.ltftLimit', section: 'fuel', group: 'Closed loop', label: 'Long-term trim limit', kind: 'number', unit: '%', min: 0, max: 40, step: 1, pro: true,
     help: 'The most the learned trim may correct.' },
-  { path: 'fuel.stftGain', section: 'fuel', group: 'Closed loop', label: 'Short-term trim gain', kind: 'number', min: 0, max: 150, step: 1, pro: true,
-    help: 'How hard the trim reacts to a lambda error. Too high and the mixture oscillates around target instead of settling on it.' },
+  { path: 'fuel.stftGain', section: 'fuel', group: 'Closed loop', label: 'Short-term trim gain', kind: 'number', min: 0, max: 150, step: 1,
+    help: 'How fast the trim builds up a correction while the O2 sensor reads off target: at 20, 1% of trim every second for each 1% of error. The exhaust takes time to reach the sensor, most of a second at idle, so the ECU always acts on old news. Too high for that delay and it corrects the same error twice, overshoots, and the mixture swings back and forth for ever.' },
+  { path: 'fuel.stftP', section: 'fuel', group: 'Closed loop', label: 'Short-term trim proportional', kind: 'number', unit: '×', min: 0, max: 2, step: 0.05, decimals: 2,
+    help: 'The part of the trim that answers the error at once: 0.2 adds 0.2% of fuel for each 1% lean. It steadies the slower gain above. Near 1 it swings by itself, because the correction it makes is not seen until the exhaust reaches the sensor.' },
   { path: 'fuel.ltftRate', section: 'fuel', group: 'Closed loop', label: 'Long-term learn rate', kind: 'number', min: 0, max: 0.05, step: 0.001, decimals: 3, pro: true,
     help: 'How fast the short-term trim is learned into the long-term one.' },
   { path: 'fuel.clMinEctC', section: 'fuel', group: 'Closed loop', label: 'Closed loop from', kind: 'number', unit: '°C', min: 0, max: 90, step: 1, pro: true,
@@ -388,13 +397,19 @@ export const ECU_META = [
   { path: 'fuel.cranking', section: 'fuel', group: 'Enrichment', label: 'Cranking fuel', kind: 'curve', unit: '%', xLabel: 'Coolant °C', min: 0, max: 400, step: 5,
     help: 'Fuel on top of the base calculation while cranking. Too little and nothing lights; too much and the plugs wet and it floods.' },
   { path: 'fuel.accel', section: 'fuel', group: 'Transient', label: 'Acceleration enrichment', kind: 'curve', unit: '%', xLabel: 'Throttle rate %/s', min: 0, max: 80, step: 1,
-    help: 'Fuel added when the throttle opens fast. A sudden rise in manifold pressure deposits fuel on the port walls instead of in the cylinder, so without this a tip-in goes lean and stumbles.' },
+    help: 'Fuel added when the throttle opens fast, before the pressure sensor has seen the air. The wall-film tables below work out what the port wall takes; the ECU uses whichever of the two is larger, so this only does something where it asks for more than they do.' },
   { path: 'fuel.accelColdMult', section: 'fuel', group: 'Transient', label: 'Accel enrichment, cold multiplier', kind: 'curve', unit: '×', xLabel: 'Coolant °C', min: 0.5, max: 4, step: 0.1, decimals: 1, pro: true,
     help: 'Cold walls hold more fuel and release it slower, so a cold tip-in needs more.' },
   { path: 'fuel.accelDecayS', section: 'fuel', group: 'Transient', label: 'Accel enrichment decay', kind: 'number', unit: 's', min: 0.05, max: 2, step: 0.05, decimals: 2, pro: true,
     help: 'How long the added fuel lasts. It should match how long the wall film takes to build.' },
-  { path: 'fuel.decelEnlean', section: 'fuel', group: 'Transient', label: 'Decel enleanment', kind: 'number', unit: '×', min: 0, max: 2, step: 0.05, decimals: 2, pro: true,
+  { path: 'fuel.decelEnlean', section: 'fuel', group: 'Transient', label: 'Decel enleanment', kind: 'number', unit: '×', min: 0, max: 2, step: 0.05, decimals: 2,
     help: 'How much of the port wall film\'s returning fuel the ECU takes out of its injections, for as long as the film drains: 1 is all of what its film model estimates. The film gives its fuel back as the manifold empties after a lift, most of all on a cold engine, so with less a lift goes rich, and a cold overrun goes rich enough to misfire and pop in the exhaust.' },
+  { path: 'fuel.filmX', section: 'fuel', group: 'Wall film', label: 'Fuel landing on the port wall', kind: 'map', unit: '%', xLabel: 'Coolant °C', yLabel: 'MAP kPa', min: 0, max: 90, step: 1, decimals: 1,
+    help: 'The share of each injection the ECU thinks lands on the port wall instead of going in with the air. When the throttle opens it adds this much more so the cylinder is not left short. It describes the injectors and fuel, not a wish: bigger injectors wet the wall more, and so does E85. Too low and every throttle opening goes lean; too high and it goes rich. A direct-injected engine uses a quarter of it.' },
+  { path: 'fuel.filmTau', section: 'fuel', group: 'Wall film', label: 'Wall film evaporation time', kind: 'map', unit: 's', xLabel: 'Coolant °C', yLabel: 'MAP kPa', min: 0.05, max: 4, step: 0.05, decimals: 2,
+    help: 'How long the ECU thinks the fuel on the wall takes to come back. It sets how long the extra fuel lasts after the throttle opens, and how long fuel is held back after it closes. E85 evaporates slower than gasoline, most of all cold. Too short and the mixture recovers, then sags lean again; too long and it ends up rich.' },
+  { path: 'fuel.filmTauRpm', section: 'fuel', group: 'Wall film', label: 'Evaporation time by RPM', kind: 'curve', unit: '×', xLabel: 'RPM', min: 0.2, max: 3, step: 0.05, decimals: 2, pro: true,
+    help: 'Faster air dries the wall sooner. Multiplies the evaporation time above.' },
   { path: 'fuel.dfcoEnabled', section: 'fuel', group: 'Transient', label: 'Overrun fuel cut', kind: 'bool', options: onOff,
     help: 'Closed throttle above idle, the injectors switch off entirely: engine braking, no fuel burned.' },
   { path: 'fuel.dfcoEnterRpm', section: 'fuel', group: 'Transient', label: 'Fuel cut above', kind: 'number', unit: 'RPM', min: 1000, max: 4000, step: 50, pro: true,
@@ -468,6 +483,12 @@ export const ECU_META = [
     help: 'Off, the ECU never retards for knock — whatever timing it commands is what the engine gets, knock or not.' },
   { path: 'ignition.knockThreshold', section: 'spark', group: 'Knock control', label: 'Knock threshold', kind: 'curve', unit: 'V', xLabel: 'RPM', min: 0.05, max: 2, step: 0.01, decimals: 2,
     help: 'Signal level the ECU calls knock. The sensor hears the valvetrain too, louder with RPM and with stiffer springs. Too low and valve noise is "knock" at high RPM; too high and real knock goes unheard.' },
+  { path: 'ignition.knockGain', section: 'spark', group: 'Knock control', label: 'Knock gain by cylinder', kind: 'cyl', unit: '%', min: -80, max: 200, step: 5,
+    help: 'Turns up or down how loudly the ECU hears one cylinder. At zero every cylinder is heard alike. The ones at the ends of the bank sit furthest from the sensor, so their knock reads fainter and has to go a little further before it is heard. A gain raises that cylinder\'s valve noise along with its knock, so too much makes the ECU pull timing from a cylinder that is not knocking, more the faster the engine turns.' },
+  { path: 'ignition.knockWindowFrom', section: 'spark', group: 'Knock control', label: 'Listen from', kind: 'number', unit: '° ATDC', min: -20, max: 90, step: 1,
+    help: 'Where in the cycle the ECU starts listening to each cylinder, after top dead centre. Knock rings soon after TDC, so a window that opens late misses the loudest part.' },
+  { path: 'ignition.knockWindowLength', section: 'spark', group: 'Knock control', label: 'Listen for', kind: 'number', unit: '°', min: 5, max: 180, step: 5,
+    help: 'How long the ECU listens to each cylinder. Too short and it misses knock; too long and it lets in more of the noise of valves closing on the other cylinders.' },
   { path: 'ignition.knockMinRpm', section: 'spark', group: 'Knock control', label: 'Knock window from', kind: 'number', unit: 'RPM', min: 0, max: 6000, step: 100, pro: true,
     help: 'Knock control only listens above this speed. Below it the ECU trusts the table — which is why a tune that knocks low down gets no help.' },
   { path: 'ignition.knockMinKpa', section: 'spark', group: 'Knock control', label: 'Knock window above', kind: 'number', unit: 'kPa', min: 0, max: 150, step: 5, pro: true,
@@ -485,7 +506,7 @@ export const ECU_META = [
   { path: 'ignition.knockMaxRetard', section: 'spark', group: 'Knock control', label: 'Maximum retard', kind: 'number', unit: '°', min: 0, max: 25, step: 1, pro: true,
     help: 'The most knock control may pull.' },
   { path: 'ignition.knockPerCylinder', section: 'spark', group: 'Knock control', label: 'Per-cylinder knock control', kind: 'bool', options: onOff, pro: true,
-    help: 'Retard only the cylinder that knocked, rather than all of them. Needs cylinder modelling on to make a difference.' },
+    help: 'Retard only the cylinder that knocked, rather than all of them. On the engine stand this always shows; on the dyno it needs cylinder modelling on.' },
   { path: 'ignition.knockLearnEnabled', section: 'spark', group: 'High and low octane tables', label: 'Low-octane table', kind: 'bool', options: onOff, needs: 'gmKnockLearn',
     help: 'GM Gen III computers hold two spark tables and run a blend of them. The table at the top of this page is the high-octane one. Each time knock control pulls more than about 2°, the ECU learns toward the low-octane table; running without knock brings it slowly back. The learned value is kept between pulls, so a pull can run less spark than you typed long after the knock has gone. Off, the ECU always runs the table you typed, less whatever knock control pulls at that moment.' },
   { path: 'ignition.lowOctaneDrop', section: 'spark', group: 'High and low octane tables', label: 'Low-octane table, below main', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 20, step: 0.5, decimals: 1, needs: 'gmKnockLearn',
@@ -785,6 +806,8 @@ export function setCal(cal, path, value) {
 const STOCK_CHANGES = [
   ['fuel.dfcoMinEctC', 45, -10],
   ['fuel.decelEnlean', 0.6, 1],
+  // The O2 loop had no delay in it; with one, the old gain swings.
+  ['fuel.stftGain', COEFF.STFT_GAIN, E.STFT_GAIN_STOCK],
 ];
 
 /**

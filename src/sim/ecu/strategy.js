@@ -45,7 +45,7 @@ import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
 import { adderAt, deadTimeOf, injectorDeadTimeMs, injectorShortPulse } from './injectorData.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
-import { knockDetection, knockThresholdAt } from './knockSensor.js';
+import { knockDetection, knockEar, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { LIMP_SENSORS, deadSensors, readSensor } from './sensors.js';
 import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
@@ -140,7 +140,8 @@ export function ecuFuelBelief(cal, hw, sensedEthanol) {
  *
  * @param {{cyl: number}} derived
  * @param {string} [configuration]
- * @returns {{air: number, chamberK: number, bank: number}[]}
+ * @returns {{air: number, chamberK: number, bank: number, x: number}[]} `x` is where it sits
+ *   along its bank, -1 to 1
  */
 export function cylinderDistribution(derived, configuration) {
   const n = derived.cyl;
@@ -158,6 +159,7 @@ export function cylinderDistribution(derived, configuration) {
     air: 1 + E.CYL_AIR_END_GAIN * (c.x * c.x - meanSq) - E.CYL_AIR_SKEW * c.x,
     chamberK: E.CYL_CHAMBER_MID_K * ((1 - c.x * c.x) - (1 - meanSq)),
     bank: c.bank,
+    x: c.x,
   }));
 }
 
@@ -384,8 +386,9 @@ export function resolveEcuPoint({
 
   // ---- KNOCK CONTROL.
   const peakEst = E.PEAK_BAR_PER_KPA * (airLoadKpa ?? mapKpa);
+  const ear = knockEar(cal.ignition, rpm, cylIdx ?? null);
   const det = knockDetection({
-    rpm, peakBar: peakEst, thresholdV: knockThresholdAt(cal.ignition.knockThreshold, rpm, hw.derived),
+    noiseGain: ear.noise, ringGain: ear.ring, rpm, peakBar: peakEst, thresholdV: knockThresholdAt(cal.ignition.knockThreshold, rpm, hw.derived),
     derived: hw.derived, maxRetardDeg: cal.ignition.knockMaxRetard,
   });
   // Outside its window the knock controller is not listening at all.
@@ -432,6 +435,7 @@ export function resolveEcuPoint({
     ecuFuel,
     fuelMult,
     cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1, vapourShare: dyn.vapourShare ?? 1,
+    ...(dyn.wallFuelG != null ? { wallFuelG: dyn.wallFuelG } : {}),
     inj,
     ...(portKit ? { portKit } : {}),
     knock,

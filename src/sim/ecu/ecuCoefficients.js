@@ -16,15 +16,46 @@
  */
 
 export const ECU_COEFF = Object.freeze({
-  // ---- Port wall film (X-τ, Aquino SAE 810494). Fraction of each injection that lands
-  // on the wall, and how long the film takes to evaporate back, fully warm; both grow
-  // as the port cools, over the span below the warm reference.
-  FILM_X_WARM: 0.12,
-  FILM_X_COLD_ADD: 0.4,
-  FILM_TAU_WARM_S: 0.12,
-  FILM_TAU_COLD_ADD_S: 0.7,
+  // ---- Port wall film (fuelFilm.js; the X-tau model, Aquino SAE 810494, whose paper we could
+  // not open). X is the share of each injection that lands on the port wall, tau how long the
+  // film takes to evaporate back, s. The four curves are the ones in rusEFI's
+  // firmware/controllers/algo/defaults/default_fuel.cpp, which says they are "derived from the
+  // GM factory tune for a gen3 LS engine": X and tau on coolant temperature, each times a curve
+  // on manifold pressure. They are a calibration of a real engine, not a measurement of its film.
+  // A check from elsewhere: Hendricks and Sorenson's 1.1 L Ford fits tau 0.25 s and X 0.2 near
+  // 45 kPa and 3,380 RPM (mean value modelling paper, TU Eindhoven copy, scanned text); these give
+  // X 0.18 and tau 0.5 s there. That engine sprays above the throttle, so only the size compares.
+  FILM_ECT_C: [-40, -20, 0, 20, 40, 60, 80, 100],
+  FILM_X_ECT: [0.73, 0.66, 0.57, 0.46, 0.38, 0.31, 0.24, 0.19],
+  FILM_TAU_ECT_S: [1.45, 1.30, 1.17, 1.05, 0.90, 0.82, 0.75, 0.70],
+  FILM_MAP_KPA: [10, 20, 30, 40, 50, 60, 70, 80],
+  FILM_X_MAP: [0.21, 0.40, 0.60, 0.79, 0.85, 0.90, 0.95, 1.00],
+  FILM_TAU_MAP: [0.38, 0.55, 0.69, 0.86, 0.90, 0.95, 0.97, 1.00],
+  // Engine speed: air moving over the film carries its vapour off, faster as it moves faster.
+  // Mass transfer in a pipe goes with flow to about the 0.8 power; only part of the film dries
+  // that way (the rest boils off a hot valve), so this is half that. ESTIMATE, as is the speed
+  // the GM figures are taken to hold at.
+  FILM_REF_RPM: 2000,
+  FILM_TAU_RPM_EXP: 0.4,
+  FILM_TAU_RPM_MIN: 0.5,
+  FILM_TAU_RPM_MAX: 1.6,
+  // Ethanol. Gasoline has light ends that flash off a cold wall; ethanol boils at one temperature,
+  // 78 °C, and takes about 2.5 times the heat to evaporate, so more of it stays as film and it
+  // goes slower, far more so on a cold port. That E85 needs its own X and tau is in Ford's
+  // US 8,042,518, which makes both depend on ethanol content but prints no numbers. The sizes
+  // here are ESTIMATES: added share for pure ethanol, warm, and the extra fully cold.
+  FILM_X_ETHANOL_WARM: 0.35,
+  FILM_X_ETHANOL_COLD: 0.35,
+  FILM_TAU_ETHANOL_WARM: 0.5,
+  FILM_TAU_ETHANOL_COLD: 1.0,
   FILM_WARM_C: 80,
   FILM_COLD_SPAN_C: 100,
+  // Bigger injectors: fewer, larger holes and bigger drops, which follow the air round the bend
+  // less well and hit the wall. X grows as the flow over the factory injector's to this power.
+  // ESTIMATE: a doubled injector lands about a fifth more.
+  FILM_X_INJECTOR_EXP: 0.3,
+  /** The most of an injection that can land on the wall. */
+  FILM_X_MAX: 0.9,
   // A direct-injected engine has no port wall to wet: its spray goes into the cylinder
   // and only what reaches the piston crown and liner films, mostly when cold. The share
   // of the port's film it keeps is a modelling choice; that DI needs far less transient
@@ -204,6 +235,82 @@ export const ECU_COEFF = Object.freeze({
   PEAK_BAR_PER_KPA: 0.62,
   /** How much a logged knock event adds to the running knock count, per degree-second. */
   KNOCK_COUNT_PER_DEG_S: 8,
+
+  // ---- Knock by crank angle and by cylinder (knockSensor.js, liveKnock.js).
+  /** The factory's listening window, degrees after TDC. Ecumaster's knock guide starts one about
+   * 5-15° after TDC and shows a user's 30° long window from 10°; the length here is an ESTIMATE
+   * that lets most of a ring in at high speed. */
+  KNOCK_WINDOW_FROM_ATDC: 10,
+  KNOCK_WINDOW_LENGTH_DEG: 60,
+  /** Where the end gas goes off, degrees after TDC, and how long its ring takes to die to a third,
+   * ms. ESTIMATES: near peak pressure, and a few cycles of a 6-7 kHz bore mode. */
+  KNOCK_ONSET_ATDC: 12,
+  KNOCK_RING_MS: 1,
+  /** A longer window lets in more of the valve noise, as its length to this power. ESTIMATE. */
+  KNOCK_WINDOW_NOISE_EXP: 0.5,
+  /** How much fainter the cylinder at the end of the bank is than the one beside the sensor:
+   * 1 / (1 + this). ESTIMATE. That the signal falls with distance is in US
+   * 10,774,770, by a search summary; we did not open the patent. */
+  KNOCK_DISTANCE_LOSS: 0.5,
+  // The perturbations the live engine takes each cylinder's knock limit from, and how near the
+  // limit it has to be, and how far it has to move, before it spends the two solves. Numerical
+  // choices: tests/live-knock.test.js holds them to the full solve.
+  KNOCK_SLOPE_AIR: 0.1,
+  KNOCK_SLOPE_HEAT_K: 20,
+  KNOCK_SLOPE_HEAT_START: -0.1,
+  KNOCK_NEAR_DEG: 6,
+  KNOCK_SLOPE_RPM: 250,
+  KNOCK_SLOPE_KPA: 6,
+  /** At or past this a knock limit means "cannot knock" (KNOCK_UNBOUNDED_BTDC in COEFF). */
+  KNOCK_LIMIT_UNBOUNDED_DEG: 80,
+
+  // ---- The O2 sensor's delay (o2Delay.js).
+  /** Injection to exhaust: one four-stroke cycle, the 120/N seconds Grizzle and others' "Dual UEGO"
+   * paper (University of Michigan) gives a four-cylinder engine, before the pipe. */
+  O2_CYCLE_DEG: 720,
+  /** Exhaust volume from the ports to the sensor, litres per litre of engine at the port's gas
+   * temperature. The long-tube figure is set by a measurement: on a 1971 Volvo B20E (2.0 L) with a
+   * wideband after its header, a tuner fitted delay = 0.068 s + 0.1405 s x 120,000 / (MAP kPa x RPM)
+   * (msefi.com, "Estimating O2 transport delay"), sensor lag included; tests/live-o2-delay.test.js
+   * holds this model to it. It is more than the pipe's own volume (about 1.4) because the gas cools
+   * and slows on the way, which is not modelled. A cast manifold and the first of the downpipe is
+   * half of it: an ESTIMATE. A Link ECU user logged about 0.6 s at idle (forums.linkecu.com). */
+  O2_VOLUME_PER_L: 1,
+  O2_VOLUME_PER_L_HEADERS: 2,
+  /** A turbine housing and its outlet before the sensor, litres. ESTIMATE. */
+  O2_VOLUME_TURBO_L: 0.6,
+  /** Exhaust pressure at the sensor, Pa: about atmospheric. */
+  O2_EXHAUST_PA: 1.03e5,
+  /** The longest delay kept: an engine barely turning passes almost nothing. */
+  O2_DELAY_MAX_S: 2,
+  /** A wideband's own response, s, first order. ESTIMATE: no datasheet we could open gives the LSU
+   * 4.9's; figures quoted second hand run from under 50 ms to under 100 ms. */
+  O2_SENSOR_TAU_S: 0.06,
+
+  // ---- The closed loop on it.
+  /** Percent of trim per second for each percent of error, per unit of the gain setting. */
+  STFT_GAIN_TO_PER_S: 0.05,
+  /** Stock gains: slow enough to settle at every preset's idle, where the delay is longest
+   * (tests/o2-delay.test.js runs them all). */
+  STFT_GAIN_STOCK: 14,
+  STFT_P_STOCK: 0.2,
+  /** A proportional part above this can set the loop swinging on its own once the delay is longer
+   * than the sensor's lag (it must stay under 1). */
+  STFT_P_SAFE: 0.5,
+  /** Naming a hunting trim: over this long, turning round at least this far, percent. */
+  TRIM_HUNT_WINDOW_S: 8,
+  TRIM_HUNT_SWING_PCT: 2,
+
+  // ---- Naming a film the ECU has wrong (transientAdvice in fuelFilm.js).
+  /** Mixture this far off target on a throttle move, for this many log rows in the last so many
+   * seconds, is worth saying. */
+  TRANSIENT_MISS_PCT: 8,
+  TRANSIENT_ROWS: 3,
+  TRANSIENT_WINDOW_S: 10,
+  /** The film the wall holds (X times tau) this far from what the ECU's tables make it, as a
+   * share, before the tables are named; and before TUNE flags them on a build. */
+  FILM_OFF_BY: 0.12,
+  FILM_FLAG_BY: 0.25,
 
   // ---- Cylinder-to-cylinder spread (runner flow and neighbour heat).
   CYL_AIR_END_GAIN: 0.035,

@@ -128,6 +128,7 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   enrichments, trims, per-cylinder trim. Commanded, so it changes pulse width
  * @property {number} [vapourShare] the share of that fuel that is vapour while cranking, 0-1 (the
  *   rest is liquid, and enough of it wets the plug)
+ * @property {number} [wallFuelG] fuel evaporating off the port wall into the cylinder this cycle, g
  * @property {number} [cylinderFuelFactor] fraction of the injected fuel that actually
  *   reaches the cylinder this cycle — the port wall film on a transient. Physical, so the
  *   ECU cannot see it
@@ -289,7 +290,7 @@ export function evaluatePoint(input) {
     : null;
   const { ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs, dutyPct } = base;
   const fuelLimited = base.fuelLimited || !!portBank?.fuelLimited;
-  const deliveredFuelG = Math.max(1e-6, base.deliveredG + (portBank?.deliveredG ?? 0));
+  const deliveredFuelG = Math.max(1e-6, base.deliveredG + (portBank?.deliveredG ?? 0) + (E?.wallFuelG ?? 0));
   // A wet kit's fuel arrives through its own nozzle, beside the injectors. The nitrous
   // brings oxygen worth 1.57 times its mass in air, so lambda counts it: this is what the
   // flame and the wideband both see.
@@ -457,6 +458,8 @@ export function evaluatePoint(input) {
     sensedIat: Number(((E.sensedIatK ?? chargeK) - KELVIN_OFFSET).toFixed(0)),
     fuelMass: Number((deliveredFuelG * 1000).toFixed(2)),
     fuelCmd: Number((fuelMassG * 1000).toFixed(2)),
+    // Sprayed over commanded, for the live engine's port film (ecu/liveEcu.js).
+    ...(E?.wallFuelG != null ? { sprayRatio: (base.deliveredG + (portBank?.deliveredG ?? 0)) / Math.max(1e-9, (E.cylinderFuelFactor ?? 1) * fuelMassG) } : {}),
     // Base fuel schedule: the pulse the ECU would need for lambda 1 on the air it
     // believes, before targets, corrections and dead time. Nissan logs load as this.
     bfs: Number(((airChargeBelievedG / ecuFuel.stoich) / ecuGramsPerMs).toFixed(2)),

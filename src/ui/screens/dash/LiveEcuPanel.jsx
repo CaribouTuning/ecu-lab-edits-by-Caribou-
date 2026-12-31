@@ -60,6 +60,8 @@ export function LiveEcuPanel() {
   const tEnd = log.length ? log[log.length - 1].t : 0;
   const shown = log.filter((r) => r.t >= tEnd - WINDOW_S);
   const row = e?.log?.[e.log.length - 1];
+  // A per-cylinder channel is there for the cylinders this engine has.
+  const hasCyl = (c) => !c.cyl || row?.[c.id] != null;
 
   const toggleChannel = (id) => {
     if (channels.includes(id)) setChannels(channels.filter((c) => c !== id));
@@ -68,7 +70,7 @@ export function LiveEcuPanel() {
   const exportCsv = () => {
     const src = e?.log ?? [];
     if (!src.length) return;
-    const cols = LOG_CHANNELS.map((c) => c.id).filter((id) => learns || id !== 'knockLearn');
+    const cols = LOG_CHANNELS.filter(hasCyl).map((c) => c.id).filter((id) => learns || id !== 'knockLearn');
     const text = [cols.map((id) => {
       const c = LOG_CHANNELS.find((x) => x.id === id);
       return `${c.label} (${c.unit})`;
@@ -132,7 +134,7 @@ export function LiveEcuPanel() {
         <button type="button" className={styles.chip} onClick={exportCsv} disabled={!e?.log?.length}>Export CSV</button>
       </div>
       <div className={styles.channels} role="group" aria-label="Logged channels shown">
-        {LOG_CHANNELS.filter((c) => c.id !== 't' && (learns || c.id !== 'knockLearn') && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (!c.sequential || sequentialFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
+        {LOG_CHANNELS.filter((c) => c.id !== 't' && hasCyl(c) && (learns || c.id !== 'knockLearn') && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (!c.sequential || sequentialFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
           <button key={c.id} type="button" className={styles.channel} aria-pressed={channels.includes(c.id)} onClick={() => toggleChannel(c.id)}>{c.label}</button>
         ))}
       </div>
