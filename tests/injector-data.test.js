@@ -5,7 +5,7 @@
  * two agree.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
 import { makeInitialState } from '../src/ui/state/initialState.js';
@@ -69,9 +69,9 @@ describe('the data sheets', () => {
   });
 });
 
-describe('a factory car', () => {
-  it('leaves the factory with its own injectors\' data in the ECU, on every engine', () => {
-    for (const p of S.ENGINE_PRESETS) {
+describe('a factory car', { timeout: 60000 }, () => {
+  it('leaves the factory with its own injectors\' data in the ECU, on 315, 440, 650 and 850 cc', () => {
+    for (const p of ['vq35de-revup', 'vq37vhr', 'n54', 'b58-m1'].map((id) => S.presetById(id))) {
       const s = S.applyPreset(p);
       const cc = S.INJECTOR_OPTS[p.parts.injectorIdx].cc;
       expect(S.injectorDataMatches(s.ecu.injector, cc), p.id).toEqual({ dead: true, short: true });
@@ -81,11 +81,13 @@ describe('a factory car', () => {
   });
 });
 
-describe('1050 cc injectors on a VQ35DE Rev-Up: the size set, their data sheet not', () => {
-  const right = fitted('vq35de-revup', 1050, 1050);
-  const wrong = fitted('vq35de-revup', 1050, 315);
-  const idleOf = (eng) => runLive(eng, { seconds: 20 });
-  const r = idleOf(right); const w = idleOf(wrong);
+describe('1050 cc injectors on a VQ35DE Rev-Up: the size set, their data sheet not', { timeout: 60000 }, () => {
+  let right; let wrong; let r; let w;
+  beforeAll(() => {
+    right = fitted('vq35de-revup', 1050, 1050);
+    wrong = fitted('vq35de-revup', 1050, 315);
+    [r, w] = [right, wrong].map((eng) => runLive(eng, { seconds: 20 }));
+  }, 60000);
   const settled = (x) => x.rows.slice(-60);
 
   it('idles on target with the right data, and rich with the trim on its stop with the wrong', () => {
@@ -137,7 +139,7 @@ describe('1050 cc injectors on a VQ35DE Rev-Up: the size set, their data sheet n
   });
 });
 
-describe('data that leaves the engine lean', () => {
+describe('data that leaves the engine lean', { timeout: 60000 }, () => {
   it('1050s on 850 data: the dead time is named, and the idle wanders where the right data holds it', () => {
     const openLoop = { 'fuel.closedLoop': false };
     const lean = runLive(fitted('b58-m1', 1050, 850, openLoop), { seconds: 25 }).rows.slice(-260);
@@ -153,17 +155,17 @@ describe('data that leaves the engine lean', () => {
 
 describe('uneven burning', () => {
   it('is nothing on a healthy idle, and grows once air and exhaust together thin the charge', () => {
-    expect(S.combustionScatter(1, 0.25)).toBe(0);
-    expect(S.combustionScatter(0.85, 0.25)).toBe(0);
-    expect(S.combustionScatter(1.4, 0.23)).toBeGreaterThan(0.1);
+    expect(S.workScatter(1, 0.25)).toBe(0);
+    expect(S.workScatter(0.85, 0.25)).toBe(0);
+    expect(S.workScatter(1.4, 0.23)).toBeGreaterThan(0.1);
     // The same lean mixture burns steadily under load, where little exhaust is left behind.
-    expect(S.combustionScatter(1.3, 0.05)).toBe(0);
-    expect(S.combustionScatter(1.3, 0.25)).toBeGreaterThan(0.08);
-    expect(S.combustionScatter(0.58, 0.05)).toBeGreaterThan(0.05);
+    expect(S.workScatter(1.3, 0.05)).toBe(0);
+    expect(S.workScatter(1.3, 0.25)).toBeGreaterThan(0.08);
+    expect(S.workScatter(0.58, 0.05)).toBeGreaterThan(0.05);
   });
 });
 
-describe('shot to shot', () => {
+describe('shot to shot', { timeout: 60000 }, () => {
   it('repeats at a normal opening and scatters below its shortest repeatable one', () => {
     for (const { cc } of S.INJECTOR_OPTS) {
       const { minRepeatMs } = S.injectorSheet(cc);

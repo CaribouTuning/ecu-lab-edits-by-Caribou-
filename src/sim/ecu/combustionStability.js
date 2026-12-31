@@ -37,7 +37,7 @@ export function gasFuelRatio(lambda, residualFrac) {
  * @param {number} lambda @param {number} residualFrac
  * @returns {number}
  */
-export function combustionScatter(lambda, residualFrac) {
+export function workScatter(lambda, residualFrac) {
   const thin = gasFuelRatio(lambda, residualFrac) - E.STABLE_GFR_LIMIT;
   const rich = E.STABLE_RICH_AFR_LIMIT - 14.7 * lambda;
   const past = Math.max(thin / E.STABLE_GFR_SPAN, rich / E.STABLE_RICH_AFR_SPAN);

@@ -20,7 +20,7 @@ import { STOCK_EXHAUST_DIA_IN, turbineInUse, turbosOnline } from '../hardware.js
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
 import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
-import { combustionScatter } from './combustionStability.js';
+import { workScatter } from './combustionStability.js';
 import { shotScatter } from './injectorData.js';
 import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
@@ -101,7 +101,7 @@ function shotFactor(e, cc, s) {
  * @param {any} pt the solved point @param {any} derived @param {any} s the live state with the seed @param {number} dt
  */
 function unevenTorqueNm(pt, derived, s, dt) {
-  const cov = s.running && !s.cranking ? combustionScatter(pt.lambda, pt.residualFrac) : 0;
+  const cov = s.running && !s.cranking ? workScatter(pt.lambda, pt.residualFrac) : 0;
   if (!(cov > 0)) return 0;
   const fired = Math.max(1, derived.cyl * (s.rpm / 120) * dt);
   const indicatedNm = (pt.imep * 1e5 * (derived.displacementL / 1000)) / (4 * Math.PI);
