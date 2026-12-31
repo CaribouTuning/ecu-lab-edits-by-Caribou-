@@ -238,13 +238,9 @@ export const ECU_COEFF = Object.freeze({
   /**
    * How the ballistic region grows with flow rating: open time scales as (cc / ref) to
    * this power. A higher-flow injector has a larger seat and a heavier armature to lift,
-   * so it takes longer to reach full lift. FITTED, not published: it is the value that
-   * leaves 850 cc untouched at a hot idle on every shipped engine, puts 1300 cc carrying
-   * idle on a 3.0–3.5 L six at least 4% lean, and still lets the minimum effective pulse
-   * bring that six back inside the 25% trim limit (#39, targets T1–T3). The untuned error
-   * is modest because the idle controller adds air as the mixture weakens, which lengthens
-   * the pulse and pulls it partly back out of the ballistic region. T2 on the VQ35HR bounds
-   * it below and T3 on the B58 above, to about 0.15–0.165.
+   * so it takes longer to reach full lift. ESTIMATE: fitted when every size shared one data
+   * sheet, so that 850 cc idles every shipped engine without falling into it. Sizes whose maker
+   * publishes a shortest pulse use that instead (`ballisticMs` in injectorData.js).
    */
   BALLISTIC_FLOW_EXP: 0.15,
   /**
@@ -263,7 +259,7 @@ export const ECU_COEFF = Object.freeze({
    * for less goes to the direct injectors instead. Staging rises from nothing at
    * PORT_STAGE_START_KPA, so just above it the kit would otherwise be asked for slivers
    * of fuel, deep in its ballistic region. Set to clear that region for the largest
-   * injector BUILD offers (1300 cc, about 0.433 ms), rounded up to the field's step, so a
+   * injector BUILD offers without its maker's own limit (850 cc, 0.406 ms), with room, so a
    * kit of any size is clean on factory staging; a test holds it there.
    */
   PORT_MIN_OPEN_MS: 0.45,
