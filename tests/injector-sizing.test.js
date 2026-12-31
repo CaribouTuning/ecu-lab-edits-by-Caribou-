@@ -26,8 +26,9 @@ function idleLambda({ preset, cc, build = {}, cal = {} }) {
     build: { injIdx: idx(cc), ecuInjectorCc: cc, ...build },
     cal: { 'fuel.closedLoop': false, ...cal },
   });
-  const r = runLive(eng, { seconds: 8 }).rows.at(-1);
-  return r.lambda / r.lambdaTarget;
+  // Averaged over the last second: a big injector's shots differ a little from one to the next.
+  const rows = runLive(eng, { seconds: 8 }).rows.slice(-20);
+  return rows.reduce((sum, r) => sum + r.lambda / r.lambdaTarget, 0) / rows.length;
 }
 
 /** A 1.4 L four: cylinders smaller than anything shipped (the smallest is about 0.5 L). */
@@ -36,10 +37,11 @@ const SMALL_FOUR = {
 };
 
 describe('ballistic threshold grows with flow rating', () => {
-  it('is 0.35 ms at the reference size and longer for a bigger injector', () => {
+  it('is 0.35 ms at the reference size and longer for a bigger injector, but where the maker gives its own', () => {
     expect(S.ballisticFromMs(315)).toBe(0.35);
-    expect(S.ballisticFromMs(1300)).toBeGreaterThan(S.ballisticFromMs(850));
     expect(S.ballisticFromMs(850)).toBeGreaterThan(S.ballisticFromMs(315));
+    // Injector Dynamics gives the ID1300-XDS a minimum effective pulse of 0.32 ms.
+    expect(S.ballisticFromMs(1300)).toBe(0.32);
   });
 
   it('delivers the reference injector exactly as before', () => {
@@ -48,12 +50,12 @@ describe('ballistic threshold grows with flow rating', () => {
   });
 
   it('puts the same opening deeper into the ballistic region on a bigger injector', () => {
-    expect(S.ballisticOpenMs(0.4, 1300)).toBeLessThan(0.4);
+    expect(S.ballisticOpenMs(0.4, 850)).toBeLessThan(0.4);
     expect(S.ballisticOpenMs(0.4, 315)).toBe(0.4);
   });
 });
 
-describe('idle cost of oversized injectors (T1–T5)', () => {
+describe('idle cost of oversized injectors (T1–T5, as they stand since injectors carry their own data)', () => {
   it('T1: leaves 315–850 cc idling as they did on every shipped engine', () => {
     for (const preset of S.ENGINE_PRESETS) {
       const small = idleLambda({ preset: preset.id, cc: 315 });
@@ -65,26 +67,23 @@ describe('idle cost of oversized injectors (T1–T5)', () => {
   // Measured against the same engine on 315 cc: the injector's cost, apart from how close the
   // engine's own open-loop idle sits to its target (a factory B58 idles a few percent rich of it
   // with the trims off, on any injector).
-  it('T2: runs 1300 cc carrying idle on a six at least 4% lean untuned', () => {
+  it('T2: idles a six on 1300 cc with their data sheet entered, and not with the size alone', () => {
+    const { deadTime, shortPulse } = S.injectorDataFor(315);
     for (const preset of ['vq35hr', 'b58-m1']) {
-      expect(idleLambda({ preset, cc: 1300 }) / idleLambda({ preset, cc: 315 }), preset).toBeGreaterThan(1.04);
+      const small = idleLambda({ preset, cc: 315 });
+      expect(Math.abs(idleLambda({ preset, cc: 1300 }) / small - 1), preset).toBeLessThan(0.02);
+      const sizeOnly = idleLambda({ preset, cc: 1300, cal: { 'injector.deadTime': deadTime, 'injector.shortPulse': shortPulse } });
+      expect(Math.abs(sizeOnly / small - 1), preset).toBeGreaterThan(0.1);
     }
   });
 
-  it('T3: brings it back within the trim limit with the minimum pulse set', () => {
-    for (const preset of ['vq35hr', 'b58-m1']) {
-      const lam = idleLambda({ preset, cc: 1300, cal: { 'injector.minEffPwMs': S.ballisticFromMs(1300) } }) / idleLambda({ preset, cc: 315 });
-      expect(lam, preset).toBeLessThan(1);
-      expect(lam, preset).toBeGreaterThan(1 / 1.25);
-    }
-  });
-
-  it('T4: cannot be tuned back on a 1.4 L four', () => {
-    const lam = idleLambda({
-      cc: 1300, build: { engineConfig: SMALL_FOUR },
-      cal: { 'injector.minEffPwMs': S.ballisticFromMs(1300) },
-    });
-    expect(lam).toBeLessThan(1 / 1.25);
+  it('T3: runs 850 cc lean on a 1.4 L four, whose pulses are ballistic, until the minimum pulse is set', () => {
+    const four = { build: { engineConfig: SMALL_FOUR }, cc: 850 };
+    const small = idleLambda({ ...four, cc: 315 });
+    expect(idleLambda(four) / small).toBeGreaterThan(1.04);
+    const held = idleLambda({ ...four, cal: { 'injector.minEffPwMs': S.ballisticFromMs(850) } }) / small;
+    expect(held).toBeLessThan(1.01);
+    expect(held).toBeGreaterThan(1 / 1.25);
   });
 
   it('T5: costs less on E85, whose pulses are longer', () => {
