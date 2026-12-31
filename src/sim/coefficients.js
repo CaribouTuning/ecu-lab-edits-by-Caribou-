@@ -712,6 +712,16 @@ export const COEFF = {
   // for them by hand pull after pull on custom engines whose full-throttle line ran between two
   // load rows.
   VE_FIT_MIN_CELL_WEIGHT: 0.2,
+  // The datalog viewer's events (datalog.js). ESTIMATES: what a tuner would stop to look at,
+  // not limits the simulation acts on. Runs of the same thing closer than this are one event, s.
+  LOG_EVENT_GAP_S: 0.3,
+  // Lean is called out from this manifold pressure up, kPa: at cruise the trims are still
+  // working and a few percent is routine; near full load the same few percent is heat.
+  LOG_LEAN_MIN_KPA: 70,
+  // And from this far off the target, %: more than a wideband's own error of 1-2 %.
+  LOG_LEAN_PCT: 5,
+  // Misfire worth an event, %: the figure the pull's datalog already turns red at.
+  LOG_MISFIRE_PCT: 5,
   // Idle spark reserve. A production calibration holds spark in the idle columns below best
   // power, so idle control has torque to add by advancing it, and does not run the column's
   // lighter cells (overrun, coming off idle) at the 40-50 degrees MBT asks there. GM's Gen III

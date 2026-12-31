@@ -16,6 +16,7 @@ import { SelectModeBar } from '../../components/SelectModeBar.jsx';
 import { SelectionDock } from '../../components/SelectionDock.jsx';
 import { LayoutSwitch } from '../../components/LayoutSwitch.jsx';
 import { TuneAdvisory } from '../../components/TuneAdvisory.jsx';
+import { useTableLog } from '../../components/loghist/TableLog.jsx';
 import { TuningGrid, advisedMarks } from '../../components/TuningGrid.jsx';
 import { GridOrSurface } from '../../components/surface/GridOrSurface.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
@@ -68,6 +69,7 @@ export function SparkScreen({ calAdvice, children }) {
   // hot path — plainly on every render, not memoised.
   // Cell advice is on the table's own breakpoints, so a selection names the cell it advises.
   const report = sparkReport(calAdvice, selection);
+  const log = useTableLog('timing', axes);
 
   return (
     <>
@@ -80,8 +82,9 @@ export function SparkScreen({ calAdvice, children }) {
               <LayoutSwitch />
               <SelectModeBar rangeMode={rangeMode} setRangeMode={setRangeMode} setSelection={setSelection} diffView={diffView} setDiffView={setDiffView} dims={dims} />
             </div>
+            {log.bar}
             <GridOrSurface data={timing} min={SPARK_MIN_DEG} max={SPARK_MAX_DEG} decimals={0} unit="°" title="Ignition timing" commanded={{ label: 'Spark the ECU commanded', read: (p) => p.commandedTiming }} axes={axes}>
-              <TuningGrid data={timing} min={SPARK_MIN_DEG} max={SPARK_MAX_DEG} decimals={0} selection={selection} setSelection={setSelection} rangeMode={rangeMode} setData={setTable} baseline={baseline.timing} diffView={diffView} diffScale={6} axes={axes} untuned={tune.untuned?.timing ?? null} unreached={unreached} marks={advisedMarks(calAdvice.overAdvanced)} />
+              <TuningGrid data={timing} min={SPARK_MIN_DEG} max={SPARK_MAX_DEG} decimals={0} selection={selection} setSelection={setSelection} rangeMode={rangeMode} setData={setTable} baseline={baseline.timing} diffView={diffView} diffScale={6} axes={axes} untuned={tune.untuned?.timing ?? null} unreached={unreached} marks={advisedMarks(calAdvice.overAdvanced)} overlay={log.overlay} />
             </GridOrSurface>
           </Panel>
           {/* The advisor reads this table: right under it, where the eye is, not after the settings. */}

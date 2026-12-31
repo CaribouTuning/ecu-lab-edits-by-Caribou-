@@ -171,4 +171,23 @@ function diffTint(delta, fullScale) {
   return `hsl(${delta > 0 ? DIFF_UP_HUE : DIFF_DOWN_HUE}, 55%, ${(20 + mag * 20).toFixed(0)}%)`;
 }
 
-export { T, accAlpha, deltaHeat, diffTint, heat, shadowAlpha };
+/** One hue each: a count is data (the cyan of T.cyan), knock is a fault (the red of T.danger). */
+const AMOUNT_HUE = { count: 192, trouble: 4 };
+
+/**
+ * Tint for an amount that starts at nothing: one hue, brighter with more of it.
+ *
+ * Zero keeps a trace of the hue, so a cell that was logged and read zero is told from one
+ * never logged, which has no tint at all.
+ *
+ * @param {number} v
+ * @param {number} full the amount at which the colour stops brightening
+ * @param {'count'|'trouble'} kind
+ * @returns {string} an hsl() colour
+ */
+function amountTint(v, full, kind) {
+  const mag = clamp(v / Math.max(1e-9, full), 0, 1);
+  return `hsl(${AMOUNT_HUE[kind]}, ${(18 + 42 * mag).toFixed(0)}%, ${(15 + mag * 20).toFixed(0)}%)`;
+}
+
+export { T, accAlpha, amountTint, deltaHeat, diffTint, heat, shadowAlpha };
