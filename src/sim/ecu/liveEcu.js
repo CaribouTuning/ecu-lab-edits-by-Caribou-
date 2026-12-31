@@ -20,6 +20,7 @@ import { STOCK_EXHAUST_DIA_IN, turbineInUse, turbosOnline } from '../hardware.js
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
 import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
+import { combustionScatter } from './combustionStability.js';
 import { shotScatter } from './injectorData.js';
 import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
@@ -81,6 +82,9 @@ function filmParams(ectC, injection, portShare = 0) {
   return { X: k * (E.FILM_X_WARM + E.FILM_X_COLD_ADD * cold), tau: E.FILM_TAU_WARM_S + E.FILM_TAU_COLD_ADD_S * cold };
 }
 
+/** A seeded draw near enough a bell: two uniform ones added, standard deviation 1. @param {any} s */
+const bell = (s) => (liveRandom(s) + liveRandom(s) - 1) * Math.sqrt(6);
+
 /**
  * How far this step's shots fell from their mean, as a factor on the fuel: 1 while the injectors
  * are open long enough to repeat. Seeded, and drawn only below that, so it moves nothing else.
@@ -88,8 +92,20 @@ function filmParams(ectC, injection, portShare = 0) {
  */
 function shotFactor(e, cc, s) {
   const sd = shotScatter(e.injOpen ?? 0, cc);
-  // Two uniform draws added: a bell near enough, with that standard deviation.
-  return sd > 0 ? 1 + (liveRandom(s) + liveRandom(s) - 1) * Math.sqrt(6) * sd : 1;
+  return sd > 0 ? 1 + bell(s) * sd : 1;
+}
+
+/**
+ * The torque an unstable mixture's uneven burning adds or takes this step, N·m at the crank:
+ * nothing on a healthy one, and the more cylinders fired in the step the more it averages out.
+ * @param {any} pt the solved point @param {any} derived @param {any} s the live state with the seed @param {number} dt
+ */
+function unevenTorqueNm(pt, derived, s, dt) {
+  const cov = s.running && !s.cranking ? combustionScatter(pt.lambda, pt.residualFrac) : 0;
+  if (!(cov > 0)) return 0;
+  const fired = Math.max(1, derived.cyl * (s.rpm / 120) * dt);
+  const indicatedNm = (pt.imep * 1e5 * (derived.displacementL / 1000)) / (4 * Math.PI);
+  return Math.max(0, indicatedNm) * cov * bell(s) / Math.sqrt(fired);
 }
 
 /**
@@ -722,7 +738,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // that actually lights adds to it.
     crankNm = s.cranking
       ? Math.max(0, (pt.imep * 1e5 * (derived.displacementL / 1000)) / (4 * Math.PI))
-      : pt.torque / 0.7376 / DRIVETRAIN_EFF;
+      : pt.torque / 0.7376 / DRIVETRAIN_EFF + unevenTorqueNm(pt, derived, s, dt);
 
     // Knock: what actually happened this step, and whether the sensor heard it.
     const actualKnockDeg = pt.knockUnheard ?? 0;

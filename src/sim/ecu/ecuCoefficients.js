@@ -298,6 +298,19 @@ export const ECU_COEFF = Object.freeze({
   FLAME_LEAN_SPREAD: 0.25,
   FLAME_RICH_SPREAD: 0.15,
   /**
+   * Combustion stability (combustionStability.js has the source): the gas-fuel ratio at the
+   * stable limit, and the air-fuel ratio at the rich one, where work varies STABLE_LIMIT_COV from
+   * cycle to cycle. ESTIMATES: it starts one SPAN inside each limit, grows UNSTABLE_COV_GROWTH
+   * times as fast once past it, and tops out at half the work, where the misfires above take over.
+   */
+  STABLE_GFR_LIMIT: 24,
+  STABLE_GFR_SPAN: 2,
+  STABLE_RICH_AFR_LIMIT: 9,
+  STABLE_RICH_AFR_SPAN: 1,
+  STABLE_LIMIT_COV: 0.1,
+  UNSTABLE_COV_GROWTH: 3,
+  UNSTABLE_COV_MAX: 0.5,
+  /**
    * Flooding: the mixture of ALL the fuel in a cranking cylinder, liquid and vapour, under which
    * the plugs wet and stop sparking. A correct start at -15 °C puts in about three times the
    * fuel that burns (lambda about 0.3); no measured threshold was found, so this sits under it.

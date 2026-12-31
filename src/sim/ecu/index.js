@@ -11,6 +11,7 @@ export * from './consistency.js';
 export * from './airPath.js';
 export * from './lobes.js';
 export * from './deac.js';
+export * from './combustionStability.js';
 export * from './context.js';
 export * from './ecuCoefficients.js';
 export * from './ecuEvents.js';
