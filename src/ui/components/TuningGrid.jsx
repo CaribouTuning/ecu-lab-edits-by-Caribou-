@@ -48,10 +48,10 @@ const NUDGE = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1 };
 const NUDGE_BY_KEY = { '=': 1, '+': 1, '-': -1, _: -1 };
 
 /** What a load axis measures, for its header. */
-export const LOAD_UNIT_LABEL = Object.freeze({ kPa: 'MAP kPa', 'g/cyl': 'AIR g/cyl', 'mg/cyl': 'AIR mg/cyl' });
+export const LOAD_UNIT_LABEL = Object.freeze({ kPa: 'MAP kPa', 'g/cyl': 'AIR g/cyl', 'mg/cyl': 'AIR mg/cyl', ms: 'BFS ms' });
 
 /** A load breakpoint as its axis writes it. */
-export const loadText = (unit, v) => (unit === 'g/cyl' ? v.toFixed(2) : String(v));
+export const loadText = (unit, v) => (unit === 'g/cyl' ? v.toFixed(2) : unit === 'ms' ? String(Number(v.toFixed(2))) : String(v));
 
 /**
  * 'load' on an engine whose valve lift meters the air: its rows are calculated load, in the same
@@ -71,7 +71,7 @@ export const ThrottleLoadContext = React.createContext(/** @type {boolean|'load'
 export function loadAxisText(unit, throttle) {
   if (throttle === 'load' && unit === 'kPa') return { label: 'LOAD kPa', unit: 'kPa', word: ' load', text: (v) => loadText(unit, v) };
   if (!(throttle && unit === 'kPa')) {
-    return { label: LOAD_UNIT_LABEL[unit] ?? unit, unit: unit === 'kPa' ? 'kPa' : unit, word: unit === 'kPa' ? ' MAP' : ' air', text: (v) => loadText(unit, v) };
+    return { label: LOAD_UNIT_LABEL[unit] ?? unit, unit: unit === 'kPa' ? 'kPa' : unit, word: unit === 'kPa' ? ' MAP' : unit === 'ms' ? ' BFS' : ' air', text: (v) => loadText(unit, v) };
   }
   // Past a wide-open throttle the ECU reads the top row it can reach: rows above it are
   // boost rows, which a throttle-indexed table cannot address.

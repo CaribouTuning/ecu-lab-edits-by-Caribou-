@@ -76,7 +76,7 @@ export function inFixOrder(events) {
 }
 
 /** The entries for a constant that does not describe the part fitted: each moves every pulse. */
-const SETUP = ['injscale', 'portscale', 'maf', 'mapsensor', 'vvelfault', 'vvel', 'deac', 'tempsensor', 'fuelpress', 'deadtime'];
+const SETUP = ['injscale', 'loadaxis', 'portscale', 'maf', 'mapsensor', 'vvelfault', 'vvel', 'deac', 'tempsensor', 'fuelpress', 'deadtime'];
 
 /**
  * What can cause what, among the pull log's own entries: for each kind of entry, the kinds

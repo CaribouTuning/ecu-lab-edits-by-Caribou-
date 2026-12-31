@@ -222,7 +222,7 @@ function cellsOver({ mine, want, axes, wantAxes, points, slack }) {
   };
   const out = new Map();
   for (const q of points) {
-    const load = loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge });
+    const load = loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge, bfsMs: q.bfs });
     if (readTable(mine, axes, q.rpm, load) <= readTable(want, wantAxes, q.rpm, load) + slack) continue;
     // The rows above as well: boost creeps up into them, and a table is filled past where it ran.
     const rows = new Set([...near(axes.load, load), ...axes.load.flatMap((/** @type {number} */ l, /** @type {number} */ ri) => (l > load ? [ri] : []))]);
@@ -301,7 +301,7 @@ function stretches(cols) {
 export function guidedSteps({ build, tune, target, samples, advice = null, pulls = null, clean = true, parts = [] }) {
   const at = (table, layout, name, q) => {
     const axes = layoutById(layout)[name];
-    return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge }));
+    return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge, bfsMs: q.bfs }));
   };
   const mine = (name, q) => at(tune[name === 'timing' ? 'timing' : name], tune.layout, name, q);
   const theirs = (name, q) => at(target[name], target.layout, name, q);

@@ -32,7 +32,8 @@ import { loadOfPoint } from './ecu/airPath.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { knockLearnActive, stepKnockLearn } from './ecu/knockLearn.js';
 import { setupCause, setupFixText } from './ecu/fuelCauses.js';
-import { ecuDemandPoint, ecuSteadyPoint } from './ecu/strategy.js';
+import { ecuDemandPoint, ecuFuelBelief, ecuSteadyPoint } from './ecu/strategy.js';
+import { NISSAN_LAYOUT_ID, bfsAxisOf, bfsMsPerG, bindLoadAxis, injectorScaleText, kFuelledCc, kFuelPctOf, loadAxisEvents } from './ecu/loadAxis.js';
 import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
 
 /** Exhaust over intake pressure past which a turbo engine's turbine is logged as choking it. */
@@ -126,8 +127,8 @@ function tableRowsAt(mapKpa, layout = null, airmassG = 0) {
   const axes = layout?.timing ?? { load: LOAD, loadUnit: 'kPa' };
   const v = loadFor(/** @type {any} */ (axes), { mapKpa, airmassG });
   const u = axes.loadUnit;
-  const fmt = (x) => (u === 'g/cyl' ? x.toFixed(2) : String(Math.round(x)));
-  const near = u === 'kPa' ? 3 : u === 'g/cyl' ? 0.01 : 10;
+  const fmt = (x) => (u === 'g/cyl' ? x.toFixed(2) : u === 'ms' ? String(Number(x.toFixed(2))) : String(Math.round(x)));
+  const near = u === 'kPa' ? 3 : u === 'g/cyl' ? 0.01 : u === 'ms' ? 0.15 : 10;
   const rows = [...axes.load].sort((a, b) => a - b);
   const on = rows.find((r) => Math.abs(r - v) <= near);
   if (on !== undefined) return `the ${fmt(on)} ${u} load row`;
@@ -137,6 +138,9 @@ function tableRowsAt(mapKpa, layout = null, airmassG = 0) {
   const lo = [...rows].reverse().find((r) => r < v);
   return `the ${fmt(lo)} and ${fmt(hi)} ${u} load rows (it ran at ${fmt(v)} ${u}, between them)`;
 }
+
+/** The VE table's own rows, for an entry that sends the player to it: they are not the spark table's on every ECU. */
+const veRowsOf = (/** @type {any} */ layout) => (layout ? { ...layout, timing: layout.ve } : layout);
 
 /** While the nitrous sprays, richer than this is fuel the spray does not need (a wet kit is held near 11.5:1). */
 const SPRAY_RICHEST_LAMBDA = 0.75;
@@ -155,7 +159,7 @@ function pullEcuHardware({
 }) {
   return {
     ...ecu.hw, mafErrorBase: mafErrorFactor(mods, turboOn), derived, mods, turboOn, boostCurve, turbine, compressor,
-    injectorCc, ecuInjectorCc, mafScalar, fuel, blower, blowerRatio, nitrous, exhaustDia,
+    injectorCc, ecuInjectorCc: kFuelledCc(ecuInjectorCc, kFuelPctOf(ecu.cal)), mafScalar, fuel, blower, blowerRatio, nitrous, exhaustDia,
     veTruthByPhase: ecu.hw.veTruthByPhase ?? [pullBreathing({ ve, veTruth, timing, afr, layout }).flowAt],
     ...(wear ? { wear } : {}),
   };
@@ -260,22 +264,30 @@ export function dutyPreviewRpm(derived) {
  */
 export function simulateSweep({
   loadKpa, ve, veTruth, timing, afr, turboOn, boostCurve, octaneLabel,
-  fuel, injectorCc, ecuInjectorCc, injectorLabel, mods, mafScalar, derived,
+  fuel, injectorCc, ecuInjectorCc: setCc, injectorLabel, mods, mafScalar, derived,
   turbine, compressor, ecu = null, blower = null, blowerRatio = 1, nitrous = null, layout = null, health = null,
   exhaustDia = null, traceRpm = null, onlyRpm = null,
 }) {
+  // The injector flow the ECU works with is the size it is set for over its K (ecu/loadAxis.js).
+  const kFuelPct = ecu ? kFuelPctOf(ecu.cal) : 100;
+  const ecuInjectorCc = kFuelledCc(setCc, kFuelPct);
   const wearFx = health ? wearEffects(health, derived.cyl) : null;
   if (turboOn) assertBoostCurve(boostCurve);
   const mafErrorBase = mafErrorFactor(mods, turboOn);
   const needsMafRecal = mods.intake || turboOn;
   const modsWithTurbo = { ...mods, turboFitted: turboOn };
 
+  // On Nissan's load axis, what a gram of air is worth in ms on this injector scaling, K and fuel;
+  // the tables' rows are then placed by it, air meter error and all (ecu/loadAxis.js).
+  const msNow = bfsAxisOf(layout) ? bfsMsPerG(ecuInjectorCc, ecu ? ecuFuelBelief(ecu.cal, { ...ecu.hw, fuel }, ecu.hw.sensorHw?.flex ? ecu.hw.ethanolPct ?? 0 : null) : fuel) : null;
+  if (msNow != null) layout = bindLoadAxis(layout, msNow * (['sd', 'alphan'].includes(ecu?.cal.config.airModel) ? 1 : mafErrorBase * mafScalar));
+
   const points = [];
   const { tables, truthAt, flowAt } = pullBreathing({ ve, veTruth, timing, afr, layout });
   const endRpm = derived.redline ?? SWEEP_END_RPM;
   const hardCut = ecu ? (derived.redline ?? SWEEP_END_RPM) + ecu.cal.limiter.offsetRpm : Infinity;
   const ecuHw = ecu ? pullEcuHardware({
-    ecu, ve, veTruth, timing, afr, layout, turboOn, boostCurve, fuel, injectorCc, ecuInjectorCc, mods, mafScalar,
+    ecu, ve, veTruth, timing, afr, layout, turboOn, boostCurve, fuel, injectorCc, ecuInjectorCc: setCc, mods, mafScalar,
     derived, turbine, compressor, blower, blowerRatio, nitrous, exhaustDia, wear: wearFx,
   }) : null;
   // A nitrous bottle through the pull: what each point sprays makes the liquid left boil
@@ -404,7 +416,7 @@ export function simulateSweep({
   // The FUEL cells a point reads whose target TUNE marks, with the number it marks: judged by the
   // same rule (advisors.js afrTargetVerdict), on cells at or under the pressure the point ran, at
   // full load, past the idle column and inside the redline, as TUNE grades them.
-  const afrCellsOf = pullTableCells({ tables, derived, mods }, 'afr');
+  const afrCellsOf = pullTableCells({ tables, derived, mods, truthAt }, 'afr');
   const afrAxesOf = (tables.layout ?? null)?.afr ?? { rpm: RPM, load: LOAD, loadUnit: 'kPa' };
   const pastRedlineCol = (ci) => derived.redline != null && (afrAxesOf.rpm[ci] > derived.redline || (ci > 0 && afrAxesOf.rpm[ci - 1] >= derived.redline));
   /** @type {Map<string, any>|null} the spark cells' pull limits, once worked out (the knock entry) */
@@ -554,7 +566,7 @@ export function simulateSweep({
   const deliveryFix = (peak, run, deliveryLean) => {
     const lean = deliveryLean > 0;
     const pct = Math.max(1, Math.round(Math.abs(peak.afr / peak.afrCommanded - 1) * 100));
-    const where = `${tableRowsAt(loadOfPoint(peak), layout, peak.airCharge)} around ${peak.rpm} RPM`;
+    const where = `${tableRowsAt(loadOfPoint(peak), veRowsOf(layout), peak.airCharge)} around ${peak.rpm} RPM`;
     const cause = missedMixCause(run, { injectorCc, ecuInjectorCc });
     switch (cause) {
       case 'injectors': return `Fuel first: the injectors are at their limit here, so the table's mixture cannot be delivered. On BUILD → FUEL SYSTEM fit larger injectors, then set their flow on TUNE → INJECTORS.`;
@@ -584,7 +596,7 @@ export function simulateSweep({
           if (both.length) {
             return `Correct VE from logs has done what this pull can around ${peak.rpm} RPM. ${both.length === 1 ? 'One cell the engine reads here' : 'The cells the engine reads here that it could not fit'} (${both.map(cellName).join(' and ')}) ${both.length === 1 ? 'was' : 'were'} crossed too briefly to fit, and the misses either side pull ${both.length === 1 ? 'it' : 'them'} opposite ways (lean one side, rich the other), so a hand edit only trades one miss for the other. What is left (${pct}% ${lean ? 'lean' : 'rich'} at ${peak.rpm} RPM) is inside what a tuner accepts at full throttle and costs the score next to nothing. To take it further, log ${both.length === 1 ? 'that cell' : 'those cells'} on the engine stand, holding the engine at that speed and load, and use Correct VE from logs again.`;
           }
-          return `The VE table already matches this pull as closely as its breakpoints allow: Correct VE from logs finds less than ${MIXTURE_TOLERANCE_PCT / 2}% to change in any cell around ${peak.rpm} RPM. This engine's air flow bends ${below != null && above != null && below !== peak.rpm ? `between the ${below} and ${above} RPM columns` : `around the ${below ?? peak.rpm} RPM column`} faster than the straight lines the ECU reads between its breakpoints, so the speeds between miss (${pct}% ${lean ? 'lean' : 'rich'} at ${peak.rpm} RPM), and moving a cell by hand only moves the miss to the speed beside it. ${layout?.id === 'engine' ? 'These are already the Sized 16 × 16 breakpoints, the finest this ECU offers: this is as close as they go, within what a tuner accepts at full throttle, and it costs the score next to nothing.' : 'On TUNE, set the Table layout to Sized, 16 × 16, whose breakpoints sit closer together, then use Correct VE from logs again. A CAREER shop\'s tables keep their breakpoints: there this is as close as they go, and a job does not count it against you.'}`;
+          return `The VE table already matches this pull as closely as its breakpoints allow: Correct VE from logs finds less than ${MIXTURE_TOLERANCE_PCT / 2}% to change in any cell around ${peak.rpm} RPM. This engine's air flow bends ${below != null && above != null && below !== peak.rpm ? `between the ${below} and ${above} RPM columns` : `around the ${below ?? peak.rpm} RPM column`} faster than the straight lines the ECU reads between its breakpoints, so the speeds between miss (${pct}% ${lean ? 'lean' : 'rich'} at ${peak.rpm} RPM), and moving a cell by hand only moves the miss to the speed beside it. ${layout?.id === 'engine' || layout?.id === NISSAN_LAYOUT_ID ? 'These are already the Sized 16 × 16 breakpoints, the finest this ECU offers: this is as close as they go, within what a tuner accepts at full throttle, and it costs the score next to nothing.' : 'On TUNE, set the Table layout to Sized, 16 × 16, whose breakpoints sit closer together, then use Correct VE from logs again. A CAREER shop\'s tables keep their breakpoints: there this is as close as they go, and a job does not count it against you.'}`;
         }
         const thin = unlogged ? [] : thinCells(peak);
         // The column past the redline carries only `share` of the blend at this speed, so it
@@ -598,7 +610,7 @@ export function simulateSweep({
   };
   // The cells each knock reaches, read the way TUNE reads the pull (advisors.js
   // pullCellLimits): the numbers this entry gives are the numbers marked on the grid.
-  const sparkCellsOf = pullSparkCells({ tables, derived, mods });
+  const sparkCellsOf = pullSparkCells({ tables, derived, mods, truthAt });
   const cellLimits = timing ? pullCellLimits(points, timing, sparkCellsOf) : new Map();
   sparkLimitsForFuel = cellLimits;
   const sparkAxesOf = (tables.layout ?? null)?.timing ?? { rpm: RPM, load: LOAD, loadUnit: 'kPa' };
@@ -814,7 +826,7 @@ export function simulateSweep({
         rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
         msg: `Fuel trims are ${add ? 'adding' : 'pulling'} ${pct}% across ${rangeLabel(run)} to ${railed ? 'chase the target, and have run out of range' : 'hold the target'} (short-term ${peak.stft > 0 ? '+' : ''}${peak.stft}%, long-term ${peak.ltft > 0 ? '+' : ''}${peak.ltft}%)`,
         cause: `In closed loop the ECU corrects its fuel until the wideband reads the target, so ${railed ? 'even its full correction does not reach it' : 'the mixture looks right'} and the trims show what the base tune is off by. Healthy trims sit within a few percent. The VE table here says ${add ? 'less' : 'more'} air than the engine takes in, and with the throttle open far enough for open loop nothing covers for it.`,
-        fix: `On TUNE → AIRFLOW, use Correct VE from logs, which reads the trims of this pull, or ${add ? 'raise' : 'lower'} the VE cells in ${tableRowsAt(loadOfPoint(peak), layout, peak.airCharge)} around ${peak.rpm} RPM by about ${pct}%.`,
+        fix: `On TUNE → AIRFLOW, use Correct VE from logs, which reads the trims of this pull, or ${add ? 'raise' : 'lower'} the VE cells in ${tableRowsAt(loadOfPoint(peak), veRowsOf(layout), peak.airCharge)} around ${peak.rpm} RPM by about ${pct}%.`,
       });
     });
   }
@@ -1013,7 +1025,15 @@ export function simulateSweep({
       msg: `Injector scaling mismatch — ECU is calibrated for ${ecuInjectorCc}cc but ${injectorCc}cc are fitted`,
       cause: `The ECU calculates pulse width for a ${ecuInjectorCc}cc injector. With ${injectorCc}cc actually fitted, every pulse delivers about ${(injRatio * 100).toFixed(0)}% of the intended fuel, so the whole tune runs ${richLean} no matter what your AFR table asks for.`,
       fix: `On TUNE → INJECTORS, set the injector flow rate (scaling) to ${injectorCc} cc/min to match what is fitted. Every tuning suite has this constant — HP Tuners calls it injector flow rate, UpRev the K-fuel multiplier — and it changes whenever the injectors do. Fix this before anything else fuel-related.`,
+      ...(kFuelPct !== 100 ? injectorScaleText({ injectorCc, setCc, kFuelPct }) : {}),
     });
+  } else if (msNow != null) {
+    // The scaling is right, and the tables' load axis was written for another one.
+    const trouble = events.some((e) => !e.note && ['knock', 'lean', 'valve', 'missedmix'].includes(e.type))
+      || points.some((p) => (p.protect ?? []).some((/** @type {string} */ k) => k === 'lean' || k === 'knock'));
+    // A K a little off its injectors is put right first: rescaling would write the tables to it.
+    const kFix = Math.abs(injRatio - 1) > 0.02 ? injectorScaleText({ injectorCc, setCc, kFuelPct }).fix : null;
+    events.push(...loadAxisEvents(layout, msNow, { points, trouble, kFix }));
   }
 
   // Valve float is a hard mechanical limit — the springs cannot close the valves fast
@@ -1143,7 +1163,7 @@ export function simulateSweep({
   // A run that never fires is motored by the dyno: it made no power, not less than none.
   const peakHp = Math.max(0, ...points.map((p) => p.hp));
   const peakTq = Math.max(0, ...points.map((p) => p.torque));
-  return { points, events, wear, peakHp, peakTq, loadKpa, needsMafRecal, ...(health ? { failure } : {}), ...(learns ? { knockLearn: learned[points.length - 1] ?? learn } : {}) };
+  return { points, events, wear, peakHp, peakTq, loadKpa, needsMafRecal, ...(health ? { failure } : {}), ...(kFuelPct !== 100 ? { kFuelPct } : {}), ...(learns ? { knockLearn: learned[points.length - 1] ?? learn } : {}) };
 }
 
 /**

@@ -103,6 +103,7 @@ export const FIELD_TIPS = {
   'injector.refPressureKpa': 'The fuel pressure every pulse is sized for. Must match the base pressure on BUILD → FUEL SYSTEM.',
   'injector.minEffPwMs': 'The shortest squirt the ECU will ask for. Very short pulses deliver less than expected.',
   'injector.pressureComp': 'Corrects injector flow for fuel pressure. Set "Fixed rail" if BUILD has a returnless fuel system.',
+  'injector.kFuelPct': 'Scales every pulse, and on the Nissan BFS layout moves the load axis with it. 100% when the injector flow above is right.',
   'injector.portShare': "How much of each cycle's fuel the port injectors carry, by RPM and manifold pressure. The direct injectors carry the rest. Keep it at zero at idle and light load.",
   'injector.portMinPwMs': 'The shortest squirt the ECU will give the port injectors. A smaller share of fuel goes to the direct injectors instead.',
   'injector.maxDutyPct': 'The longest the injectors may stay open each cycle. Past about 90% there is no time left, and the mixture goes lean.',

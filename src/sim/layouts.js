@@ -23,8 +23,11 @@ import { interp1, interp2, solveIncreasing } from './math.js';
  * @typedef {object} TableAxes
  * @property {number[]} rpm column breakpoints, ascending
  * @property {number[]} load row breakpoints, descending
- * @property {'kPa'|'g/cyl'|'mg/cyl'} loadUnit what the load axis measures: manifold
- *   pressure, or the air the ECU believes is in one cylinder per cycle
+ * @property {'kPa'|'g/cyl'|'mg/cyl'|'ms'} loadUnit what the load axis measures: manifold
+ *   pressure, the air the ECU believes is in one cylinder per cycle, or Nissan's base fuel
+ *   schedule, the pulse that air needs at lambda 1 (ecu/loadAxis.js)
+ * @property {number} [msPerG] a BFS axis: the ms a gram of air was worth when its rows were written
+ * @property {number} [msNow] and what it is worth now, once told (`bindLoadAxis`)
  */
 
 /**
@@ -207,16 +210,20 @@ export function engineLayout(spec) {
 /**
  * Axes that reach `want`, made by ADDING breakpoints to `axes`: new load rows above the top
  * and new RPM columns past the last, every existing breakpoint kept exactly where it was.
- * @param {TableAxes} axes in kPa on the load axis (descending) and RPM (ascending)
- * @param {{loadKpa: number, rpm: number}} want the top load and last RPM to reach
+ * @param {TableAxes} axes in kPa or BFS ms on the load axis (descending) and RPM (ascending)
+ * @param {{loadKpa: number, rpm: number, loadMs?: number}} want the top load and last RPM to
+ *   reach; `loadMs`, the top load on a BFS axis
  * @returns {{axes: TableAxes, addRows: number, addCols: number}} the new axes, and how many
  */
 export function extendAxesTo(axes, want) {
-  if (axes.loadUnit !== 'kPa') return { axes, addRows: 0, addCols: 0 };
+  const ms = axes.loadUnit === 'ms' && want.loadMs != null;
+  if (axes.loadUnit !== 'kPa' && !ms) return { axes, addRows: 0, addCols: 0 };
   const load = [...axes.load];
   const rpm = [...axes.rpm];
-  const rowStep = Math.max(10, load.length > 1 ? load[0] - load[1] : 10);
-  while (load[0] < want.loadKpa - 0.5) load.unshift(Number((load[0] + rowStep).toFixed(3)));
+  // Boost rows on a BFS axis are two of its own steps apart: at one, a turbo would add sixteen.
+  const rowStep = ms ? 2 * (load[0] - load[1]) : Math.max(10, load.length > 1 ? load[0] - load[1] : 10);
+  const top = ms ? /** @type {number} */ (want.loadMs) : want.loadKpa - 0.5;
+  while (load[0] < top) load.unshift(Number((load[0] + rowStep).toFixed(3)));
   const colStep = rpm.length > 1 ? rpm[rpm.length - 1] - rpm[rpm.length - 2] : 500;
   while (rpm[rpm.length - 1] < want.rpm - 0.5) rpm.push(Number((rpm[rpm.length - 1] + colStep).toFixed(3)));
   return { axes: { ...axes, load, rpm }, addRows: load.length - axes.load.length, addCols: rpm.length - axes.rpm.length };
@@ -247,17 +254,20 @@ export function sameLayout(a, b) {
   return same(a.ve, b.ve) && same(a.timing, b.timing) && same(a.afr, b.afr);
 }
 
+/** An axis's unit in terms of air: how much of it one gram per cylinder is. @param {TableAxes} axes */
+const perGram = (axes) => (axes.loadUnit === 'ms' ? axes.msNow ?? axes.msPerG ?? 1 : axes.loadUnit === 'mg/cyl' ? 1000 : 1);
+
 /**
  * The value to read a table's load axis with.
  *
  * @param {TableAxes} axes
- * @param {{mapKpa: number, airmassG?: number}} at what the ECU believes: manifold
- *   pressure, and the air per cylinder its own VE table works out
+ * @param {{mapKpa: number, airmassG?: number, bfsMs?: number}} at what the ECU believes: manifold
+ *   pressure, the air per cylinder its own VE table works out, and its base fuel schedule where known
  */
-export function loadFor(axes, { mapKpa, airmassG = 0 }) {
-  if (axes.loadUnit === 'g/cyl') return airmassG;
-  if (axes.loadUnit === 'mg/cyl') return airmassG * 1000;
-  return mapKpa;
+export function loadFor(axes, { mapKpa, airmassG = 0, bfsMs = undefined }) {
+  if (axes.loadUnit === 'kPa') return mapKpa;
+  if (axes.loadUnit === 'ms' && bfsMs != null) return bfsMs;
+  return airmassG * perGram(axes);
 }
 
 /**
@@ -287,13 +297,12 @@ export function readTable(table, axes, rpm, load) {
  * @returns {number[][]}
  */
 export function resampleTable(table, from, to, convert = {}, digits = 1) {
-  const toG = (u, v) => (u === 'mg/cyl' ? v / 1000 : v);
   return to.load.map((load) => to.rpm.map((rpm) => {
     let at = load;
     if (from.loadUnit !== to.loadUnit) {
-      if (from.loadUnit === 'kPa') at = convert.kpaFor ? convert.kpaFor(rpm, toG(to.loadUnit, load)) : load;
-      else if (to.loadUnit === 'kPa') at = convert.airmassAt ? convert.airmassAt(rpm, load) * (from.loadUnit === 'mg/cyl' ? 1000 : 1) : load;
-      else at = from.loadUnit === 'mg/cyl' ? load * 1000 : load / 1000;
+      if (from.loadUnit === 'kPa') at = convert.kpaFor ? convert.kpaFor(rpm, load / perGram(to)) : load;
+      else if (to.loadUnit === 'kPa') at = convert.airmassAt ? convert.airmassAt(rpm, load) * perGram(from) : load;
+      else at = (load / perGram(to)) * perGram(from);
     }
     return Number(readTable(table, from, rpm, at).toFixed(digits));
   }));
@@ -307,7 +316,7 @@ export function resampleTable(table, from, to, convert = {}, digits = 1) {
  *   `layout` as a tune carries it: a layout, or an older save's layout id
  * @param {'ve'|'timing'|'afr'} name
  * @param {number} rpm
- * @param {{mapKpa: number, airmassG?: number}} at what the ECU believes
+ * @param {{mapKpa: number, airmassG?: number, bfsMs?: number}} at what the ECU believes
  */
 export function readEcuTable(tables, name, rpm, at) {
   const layout = typeof tables.layout === 'string' ? layoutById(tables.layout) : tables.layout;
@@ -369,8 +378,7 @@ export function sameAxes(a, b) {
  */
 export function kpaForLoad(axes, rpm, v, airAt) {
   if (axes.loadUnit === 'kPa') return v;
-  const g = axes.loadUnit === 'mg/cyl' ? v / 1000 : v;
-  return solveIncreasing((kpa) => airAt(rpm, kpa), g, 5, 600);
+  return solveIncreasing((kpa) => airAt(rpm, kpa), v / perGram(axes), 5, 600);
 }
 
 /**
@@ -382,7 +390,7 @@ export function kpaForLoad(axes, rpm, v, airAt) {
  */
 export function loadForKpa(axes, rpm, kpa, airAt) {
   if (axes.loadUnit === 'kPa') return kpa;
-  return airAt(rpm, kpa) * (axes.loadUnit === 'mg/cyl' ? 1000 : 1);
+  return airAt(rpm, kpa) * perGram(axes);
 }
 
 /** Whether a layout reads any table by air per cylinder, so the ECU's airmass is needed. */

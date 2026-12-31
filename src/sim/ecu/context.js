@@ -17,6 +17,7 @@ import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { baroAtAltitude } from './ecuHardware.js';
 import { blendFuel } from './fuelBlend.js';
+import { NISSAN_BFS_PRESETS } from './loadAxis.js';
 import { PRESET_ECU_LAYOUT } from '../layouts.js';
 import { clamp } from '../math.js';
 import { read2 } from './ecuTables.js';
@@ -104,6 +105,8 @@ export function ecuHardwareOf(build) {
     portKit: portKitOf(build),
     /** The factory engine whose own pedal table it left with (pedalRequest.js). */
     factoryPedalId: build.originPresetId ?? build.presetId ?? null,
+    /** A 350Z, G35 or 370Z's computer, whose K scales the fuel and the load together (loadAxis.js). */
+    ...(NISSAN_BFS_PRESETS.includes(build.originPresetId ?? build.presetId ?? '') ? { nissanK: true } : {}),
     /** A GM Gen III computer, which holds a high- and a low-octane spark table (knockLearn.js). */
     gmKnockLearn: PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3',
   };

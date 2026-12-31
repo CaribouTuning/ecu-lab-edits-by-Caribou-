@@ -24,7 +24,7 @@ import {
 import { blowerCurve } from './blowerPreview.js';
 import { BARO_KPA, HP_TO_W, INJ_DEADTIME_MS, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
-import { GAME_LAYOUT, engineLayout, fitsGameGrid, layoutById, readEcuTable, readTable } from './layouts.js';
+import { GAME_LAYOUT, engineLayout, fitsGameGrid, kpaForLoad, layoutById, loadForKpa, readEcuTable, readTable } from './layouts.js';
 import { chargeIndexOf } from './knock.js';
 import { cycleInputsFor, knockLimitedSpark, mbtFromBurn, trappedAirGrams } from './cycle.js';
 import { exhaustManifoldKpa } from './friction.js';
@@ -1577,12 +1577,8 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   const veAt = kitAt ? (rpm, kpa) => veHw(rpm, kpa) * (kitAt(rpm, kpa)?.veScale ?? 1) : veHw;
   const airAt = (rpm, kpa) => trappedAirGrams({ veActual: veAt(rpm, kpa), mapKpa: mapOf(rpm, kpa), chargeK: chargeKAt(rpm, kpa), sweptM3 });
   /** Manifold pressure for a load-axis value: itself, or the pressure trapping that air. */
-  const kpaOf = (axes, rpm, v) => {
-    if (axes.loadUnit === 'kPa') return v;
-    const g = axes.loadUnit === 'mg/cyl' ? v / 1000 : v;
-    return solveIncreasing((kpa) => airAt(rpm, kpa), g, 5, 600);
-  };
-  const loadOf = (axes, rpm, kpa) => (axes.loadUnit === 'kPa' ? kpa : airAt(rpm, kpa) * (axes.loadUnit === 'mg/cyl' ? 1000 : 1));
+  const kpaOf = (axes, rpm, v) => kpaForLoad(axes, rpm, v, airAt);
+  const loadOf = (axes, rpm, kpa) => loadForKpa(axes, rpm, kpa, airAt);
   const grid = (axes, f) => axes.load.map((v) => axes.rpm.map((rpm) => f(rpm, kpaOf(axes, rpm, v))));
 
   // VE: the engine's breathing at each cell. FUEL: the engine's own factory strategy

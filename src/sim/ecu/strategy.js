@@ -22,6 +22,7 @@ import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from
 import { trappedAirGrams } from '../cycle.js';
 import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount, turbosOnline } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
+import { bfsAxisOf, bfsMsPerG, loadShift } from './loadAxis.js';
 import { pedalLoad } from './pedalRequest.js';
 import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
@@ -245,8 +246,12 @@ export function resolveEcuPoint({
   const mafNetFactor = hw.mafErrorBase * hw.mafScalar * (1 + mafTrim / 100);
   const ecuLoadKpa = alphaN ? clamp(sTps, 0, 100) / 100 * BARO_KPA
     : byAir ? airLoadKpa * (cal.config.airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
-  // Load-indexed corrections follow the same axis as the tables.
-  const corrKpa = byAir ? ecuLoadKpa : sMap;
+  // Nissan's load: what K, the injector scaling and the fuel make a gram of air worth in pulse
+  // (loadAxis.js), and how far that has moved off what the tables were written for.
+  const bfsAxis = bfsAxisOf(tables.layout);
+  const msPerG = bfsMsPerG(hw.ecuInjectorCc, ecuFuel);
+  // Load-indexed corrections follow the same axis as the tables, and move with it.
+  const corrKpa = (byAir ? ecuLoadKpa : sMap) * (bfsAxis ? loadShift(tables.layout, msPerG) : 1);
   // The ECU's air on that engine is the meter's, as far off as its VE table is from what the
   // engine holds at this load on the lift it was set up for. In speed density there is no meter:
   // it multiplies the VE table by the manifold pressure, and lift that is not where the tables
@@ -268,9 +273,12 @@ export function resolveEcuPoint({
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
-  const timingBase = readEcuTable(tables, 'timing', rpm, { mapKpa: ecuLoadKpa, airmassG: ecuAirG });
+  // The meter's error is in it: base fuel schedule is worked out from the flow the ECU reads.
+  const metered = cal.config.airModel === 'sd' || alphaN ? 1 : mafNetFactor;
+  const bfsMs = bfsAxis ? (cal.config.airModel === 'maf' ? airG : ecuAirG) * metered * msPerG : undefined;
+  const timingBase = readEcuTable(tables, 'timing', rpm, { mapKpa: ecuLoadKpa, airmassG: ecuAirG, bfsMs });
   const afrLoad = alphaN || byAir ? { mapKpa: ecuLoadKpa, scale: 1 } : ambientNormalized(sMap, env.baroKpa);
-  const afrBase = readEcuTable(tables, 'afr', rpm, { mapKpa: afrLoad.mapKpa, airmassG: ecuAirG * afrLoad.scale });
+  const afrBase = readEcuTable(tables, 'afr', rpm, { mapKpa: afrLoad.mapKpa, airmassG: ecuAirG * afrLoad.scale, bfsMs: bfsMs == null ? undefined : bfsMs * afrLoad.scale });
 
   // ---- SPARK: base, then every correction in the order the ECU stacks them.
   const timingSteps = [{ label: 'Base table', value: timingBase }];
@@ -417,6 +425,7 @@ export function resolveEcuPoint({
     ...(alphaN || byAir ? { ecuLoadKpa, airSumKpa } : {}),
     ...(veLoadKpa !== sMap ? { veLoadKpa } : {}),
     ...(airLoadKpa != null ? { airLoadKpa } : {}),
+    ...(bfsMs != null ? { bfsMs } : {}),
     sensedIatK: sIatC + KELVIN_OFFSET,
     airModel: cal.config.airModel,
     mafNetFactor,

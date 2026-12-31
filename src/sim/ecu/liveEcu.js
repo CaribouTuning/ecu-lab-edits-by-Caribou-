@@ -23,6 +23,7 @@ import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
 import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
 import { needsAirmass, readEcuTable, truthReader } from '../layouts.js';
+import { kFuelledCc, kFuelPctOf } from './loadAxis.js';
 import { throttleTarget } from './pedalRequest.js';
 import { clamp } from '../math.js';
 import { bottlePressurePsi, stepBottle } from '../nitrous.js';
@@ -198,7 +199,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   const hw = {
     ...cfg.ecu.hw, derived, mods, turboOn, boostCurve, turbine, compressor,
     blower: cfg.blower ?? null, blowerRatio: cfg.blowerRatio ?? 1, nitrous: cfg.nitrous ?? null,
-    injectorCc: cfg.injectorCc, ecuInjectorCc: cfg.ecuInjectorCc, mafScalar: cfg.mafScalar,
+    injectorCc: cfg.injectorCc, ecuInjectorCc: kFuelledCc(cfg.ecuInjectorCc, kFuelPctOf(cfg.ecu.cal)), mafScalar: cfg.mafScalar,
     mafErrorBase: cfg.mafErrorBase, fuel: cfg.fuel, exhaustDia: cfg.exhaustDia ?? null,
     veTruthByPhase: cfg.ecu.hw.veTruthByPhase ?? [truthReader(cfg.veTruth, tables.layout?.ve ?? null) ?? ((r, m) => readEcuTable(tables, 've', r, { mapKpa: m }))],
     ...(wearFx ? { wear: wearFx } : {}),
@@ -667,6 +668,8 @@ export function liveStepEcu(st, dt, input, cfg) {
       airmassG: needsAirmass(tables.layout)
         ? afrLoad.scale * trappedAirGrams({ veActual: readEcuTable(tables, 've', rpmC, { mapKpa: dayKpa(e.sMap) }), mapKpa: e.sMap, chargeK: e.sIat + KELVIN_OFFSET, sweptM3: (derived.displacementL / derived.cyl) / 1000 })
         : 0,
+      // On Nissan's load axis (loadAxis.js), the schedule the ECU last worked out: one step old.
+      bfsMs: lastPt?.bfs != null ? lastPt.bfs * afrLoad.scale : undefined,
     });
     if (e.afrTargetF == null || cal.fuel.targetDelayS <= 0 || afrTable > e.afrTargetF) e.afrTargetF = afrTable;
     else e.afrTargetF += (afrTable - e.afrTargetF) * clamp(dt / cal.fuel.targetDelayS, 0, 1);

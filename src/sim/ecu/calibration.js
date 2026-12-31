@@ -159,6 +159,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       // Only read when a port kit is fitted (BUILD → FUEL SYSTEM, direct-injected engines).
       portShare: map2(rpmAx, mapAx, (_, m) => factoryPortSharePct(m)),
       portMinPwMs: E.PORT_MIN_OPEN_MS,
+      kFuelPct: 100,
     },
     ignition: {
       iatCorr: curve(IAT_AXIS, () => 0),
@@ -426,6 +427,8 @@ export const ECU_META = [
     help: 'The rail pressure the ECU sizes every pulse for: held constant across the injectors with no compensation, or at atmospheric manifold pressure on a fixed rail. Set it to the base pressure on BUILD → FUEL SYSTEM. A rail pressure sensor measures the pressure instead.' },
   { path: 'injector.maxDutyPct', section: 'injectors', group: 'Fuel pressure', label: 'Maximum duty', kind: 'number', unit: '%', min: 50, max: 100, step: 1,
     help: 'The longest pulse the ECU will command as a share of the cycle. Past about 90% an injector never fully closes between events and stops metering.' },
+  { path: 'injector.kFuelPct', section: 'injectors', group: 'K fuel multiplier', label: 'K fuel multiplier', kind: 'number', unit: '%', min: 20, max: 300, step: 0.5, decimals: 1, needs: 'nissanK',
+    help: 'Nissan\'s K: the ECU multiplies its airflow reading by it, over engine speed, to get the base fuel schedule in ms. 100% is K for the injector flow set above. The tools show the real constant instead (26,806 stock on the VQ35HR and VQ37VHR). K scales all the fuel, and base fuel schedule is also the load a Nissan reads its spark and mixture tables by, so with the tables on the Nissan BFS layout a change of K moves every cell the ECU reads. To fix a rich or lean spot, correct the airflow instead.' },
   { path: 'injector.portShare', section: 'injectors', group: 'Port injection kit', label: 'Port share', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 100, step: 1, needs: 'portKit',
     help: 'How much of each cycle\'s fuel goes through the port injectors; the direct injectors carry the rest. The factory stages the port set in only on boost. Port fuel at idle means short port pulses, deep in the ballistic region, and port fuel cools the valve rather than the charge, so every percent here gives back some of direct injection\'s knock margin.' },
   { path: 'injector.portMinPwMs', section: 'injectors', group: 'Port injection kit', label: 'Port kit minimum pulse', kind: 'number', unit: 'ms', min: 0, max: 1, step: 0.05, decimals: 2, needs: 'portKit',

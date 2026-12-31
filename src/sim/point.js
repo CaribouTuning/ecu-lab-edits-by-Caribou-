@@ -456,8 +456,9 @@ export function evaluatePoint(input) {
     fuelMass: Number((deliveredFuelG * 1000).toFixed(2)),
     fuelCmd: Number((fuelMassG * 1000).toFixed(2)),
     // Base fuel schedule: the pulse the ECU would need for lambda 1 on the air it
-    // believes, before targets, corrections and dead time. Nissan logs load as this.
-    bfs: Number(((airChargeBelievedG / ecuFuel.stoich) / ecuGramsPerMs).toFixed(2)),
+    // believes, before targets, corrections and dead time. Nissan logs load as this, and on its
+    // layout (ecu/loadAxis.js) it is the number the spark and mixture tables were read by.
+    bfs: Number((E.bfsMs ?? (airChargeBelievedG / ecuFuel.stoich) / ecuGramsPerMs).toFixed(2)),
     deadTime: Number(deadEcuMs.toFixed(3)),
     deadTimeActual: Number(deadActualMs.toFixed(3)),
     // The base bank's real opening, and whether it fell inside its ballistic region:

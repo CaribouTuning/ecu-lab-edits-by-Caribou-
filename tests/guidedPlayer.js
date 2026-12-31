@@ -3,7 +3,7 @@
 import * as S from '../src/sim/index.js';
 import { customerCar } from '../src/ui/career/cars.js';
 import { evaluateJob } from '../src/ui/career/evaluate.js';
-import { layoutSwitch } from '../src/ui/state/layoutSwitch.js';
+import { layoutSwitch, movedLoadAxis, rescaleAxis } from '../src/ui/state/layoutSwitch.js';
 import { pullInputs } from '../src/ui/state/pullInputs.js';
 import { reducer as RED } from '../src/ui/state/reducer.js';
 
@@ -36,6 +36,10 @@ function veFromLogs(st, pulls) {
 export function round(st) {
   const did = []; const cannot = [];
   const p = pull(st);
+  // A moved load axis (Nissan) is put right before anything it caused: the log heads its list with it.
+  if (p.events.some((e) => e.type === 'loadaxis' && !e.note && /press Rescale the load axis/.test(e.fix)) && movedLoadAxis(st)) {
+    return { st: RED(st, rescaleAxis(st)), did: ['load axis rescaled'], cannot, p };
+  }
   for (const e of p.events) {
     const fix = String(e.fix ?? '');
     if (e.type === 'injscale') { const m = /to (\d+) cc\/min/.exec(fix); if (m) { st = setBuild(st, { ecuInjectorCc: Number(m[1]) }); did.push(`injectors ${m[1]}cc`); } else cannot.push(e.type); }

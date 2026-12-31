@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import {
-  DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, EXHAUST_DIA_OPTS, INJECTOR_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbosFitted, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  NISSAN_LAYOUT_ID, DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, EXHAUST_DIA_OPTS, INJECTOR_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbosFitted, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -64,6 +64,7 @@ import { ACTIONS, benchOf } from './state/reducer.js';
 import { openSandboxSave } from './state/savedBench.js';
 import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
 import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
+import { layoutFor } from './state/layoutSwitch.js';
 import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
 import { TuneStart } from './components/TuneStart.jsx';
 import { redoLabel, undoLabel } from './state/history.js';
@@ -685,7 +686,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // no stock calibration: its cells stay past the table for the player to tune.
     // All three on breakpoints sized to this engine as it stands (its redline, its boost),
     // with the cam-phaser schedule they were written for.
-    const stock = stockCalibrationFor(build);
+    // A Nissan on its own base-fuel-schedule rows stays on them (state/layoutSwitch.js).
+    const stock = stockCalibrationFor(build, layout?.id === NISSAN_LAYOUT_ID ? layoutFor(build, NISSAN_LAYOUT_ID, { ...tune, ecu: null }) : null);
     dispatch({
       type: ACTIONS.RESET_TO_STOCK, ve: stock.ve, timing: stock.timing, afr: stock.afr, mafScalar: stock.mafScalar,
       layout: stock.layout,
@@ -1439,7 +1441,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const liveVars = live?.running && liveRow ? {
     rpm: live.rpm, map: liveEcu.sMap, ect: liveEcu.sEct, iat: liveEcu.sIat, volts: liveEcu.volts,
     tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, camIn: liveEcu.camIn,
-    ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}),
+    ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}), bfs: liveRow.bfs,
     boostTarget: liveEcu.boostTargetRamped, baro: ecuBundle.cond.env.baroKpa,
   } : null;
 
