@@ -14,7 +14,7 @@ import { LOGGED_CLEAN, amountTint, deltaHeat } from '../../theme.js';
  * @property {(ri: number, ci: number) => string|undefined} tint
  * @property {(ri: number, ci: number) => string} name for the cell's accessible name
  * @property {string} note what the figures are, in a line
- * @property {{ends: string[], stops: string[]}} key the tint's scale: its figures and its colours, low to high
+ * @property {{ends: string[], stops: string[]}|null} key the tint's scale, low to high: its figures and its colours; null with nothing logged
  */
 
 /** The views each table offers. SPARK has no fuel error of its own: a miss there is fixed on AIRFLOW. */
@@ -58,7 +58,7 @@ export function overlayOf({ view, axes, minHits = 0, fuel = [], ratio = null, kn
       text: (ri, ci) => (cells[ri][ci] ? hits(cells[ri][ci].hits) : null),
       // On a log scale: an idle cell with a thousand samples would leave every other one blank.
       tint: (ri, ci) => (cells[ri][ci] ? amountTint(Math.log1p(cells[ri][ci].hits), Math.log1p(top), 'count') : undefined),
-      key: { ends: ['few', `${hits(top)} samples`], stops: FIVE.map((t) => amountTint(t, 1, 'count')) },
+      key: !cells.some((row) => row.some(Boolean)) ? null : { ends: ['few', `${hits(top)} samples`], stops: FIVE.map((t) => amountTint(t, 1, 'count')) },
       name: (ri, ci) => (cells[ri][ci] ? `${hits(cells[ri][ci].hits)} logged samples` : 'not logged'),
       note: `Samples in each cell. One between breakpoints counts in part in each cell around it, as the ECU blends them.${countKnock ? '' : ' Only samples that can say something about fuel are counted.'}`,
     };
