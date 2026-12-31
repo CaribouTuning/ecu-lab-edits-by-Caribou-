@@ -13,7 +13,7 @@ const S = await import(R + '/src/sim/index.js');
 const { makeInitialState } = await import(R + '/src/ui/state/initialState.js');
 const { reducer, ACTIONS } = await import(R + '/src/ui/state/reducer.js');
 const G = await import(R + '/tests/guidedPlayer.js');
-const FAULTS = ['backpressure', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable', 'valve', 'piston', 'leanprot', 'knockprot', 'egtprot', 'dutyprot', 'iatprot', 'rail', 'underboost'];
+const FAULTS = ['backpressure', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable', 'valve', 'piston', 'leanprot', 'knockprot', 'egtprot', 'dutyprot', 'iatprot', 'rail', 'hprail', 'underboost'];
 const B = (st, field, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value });
 const E = (st, patch) => reducer(st, { type: ACTIONS.SET_ENGINE_CONFIG_PATCH, patch });
 const preset = (id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) });

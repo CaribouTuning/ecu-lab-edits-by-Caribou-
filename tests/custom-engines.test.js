@@ -24,7 +24,7 @@ const set = (s, field, value) => reducer(s, { type: ACTIONS.SET_BUILD_FIELD, fie
 const B = set;
 const E = (st, patch) => reducer(st, { type: ACTIONS.SET_ENGINE_CONFIG_PATCH, patch });
 const LEAN = ['lean', 'leanprot', 'knock', 'unheardknock', 'knockprot'];
-const FAULTS = ['backpressure', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable', 'valve', 'piston', 'leanprot', 'knockprot', 'egtprot', 'dutyprot', 'iatprot', 'rail', 'underboost', 'float'];
+const FAULTS = ['backpressure', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable', 'valve', 'piston', 'leanprot', 'knockprot', 'egtprot', 'dutyprot', 'iatprot', 'rail', 'hprail', 'underboost', 'float'];
 
 /** Correct VE from logs, from these pulls. */
 function veFromLogs(st, pulls) {
