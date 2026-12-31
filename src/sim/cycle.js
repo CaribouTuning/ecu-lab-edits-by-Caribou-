@@ -43,9 +43,10 @@
 import { COEFF } from './coefficients.js';
 import { BARO_KPA, KPA_PER_BAR, R_AIR } from './constants.js';
 import { clamp } from './math.js';
+import { cvOf, energyOf, freshCharge, gasOf } from './gasProps.js';
 import { N2O } from './nitrous.js';
 import {
-  burnedGammaShift, dissociatedEnergyFast, evaporativeCoolingK, fuelDewPointK, heatReleasedShare, molarExpansion, productsPerKgCharge, residualFraction, trappedChargeK,
+  dissociatedEnergyFast, evaporativeCoolingK, fuelDewPointK, heatReleasedShare, productsPerKgCharge, residualFraction, trappedChargeK,
 } from './thermo.js';
 
 /**
@@ -177,11 +178,10 @@ export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1
  * @property {number} trappedMassKg total mass in the cylinder, for the gas-law temperature
  * @property {number} octaneNumber the octane index the fuel behaves as in this engine
  *   (`octaneIndex`): what the ignition-delay correlation reads
- * @property {number} [gammaBurned] ratio of specific heats of the burned gas; defaults to
- *   COEFF.GAMMA_BURNED, the stoichiometric products' value
- * @property {{CO2: number, CO: number, H2O: number, H2: number, O2: number, N2: number, phi?: number, stoich?: number}|null} [products]
- *   the burned gas's composition, moles per kg (thermo.js productsPerKgCharge), for its
- *   dissociation; none, none charged
+ * @property {{CO2: number, CO: number, H2O: number, H2: number, O2: number, N2: number, phi: number, stoich: number}} [products]
+ *   the burned gas's composition, moles per kg (thermo.js productsPerKgCharge), with the mixture
+ *   it came from: its heat capacity, its gas constant and its dissociation; absent, stoichiometric gasoline's
+ * @property {number} [residualFrac] burned gas left in the charge, share of its mass
  * @property {number} [lambda] delivered lambda; sets how hot the flame behind the
  *   front runs, which heats the end gas on top of compression
  * @property {number} [evoAtdc] exhaust valve open, degrees after TDC firing. A retarded
@@ -194,6 +194,9 @@ export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1
 /**
  * @typedef {object} CycleResult
  * @property {{deg: number[], bar: number[], burned: number[]}} [trace] the pressure trace, when asked for
+ * @property {{heat: number, work: number, wall: number, left: number, gas: number}} energy where the
+ *   heat went, J: work on the piston, the walls, the gas that left the working volume (crevices, blowby)
+ *   and the rise in the gas's own energy
  * @property {number} imepGrossPa gross indicated MEP over the closed period
  * @property {number} peakPressurePa highest cylinder pressure reached
  * @property {number} peakPressureDeg crank angle of that peak, degrees ATDC
@@ -207,6 +210,20 @@ export function burnDurationDeg({ rpm, lambda, residualFrac, boreFlameFactor = 1
  * @property {number} unburnedAtEvoFrac share of the charge not yet burned at exhaust valve open
  */
 
+/** Stoichiometric gasoline's products, for a caller that gives none. */
+const STOICH_PRODUCTS = productsPerKgCharge(1, { stoich: COEFF.STOICH_GASOLINE });
+/** Each mixture's gases, kept while its products object lives: a knock search asks a dozen times. @type {WeakMap<object, {residual: number, fresh: any, burned: any}>} */
+const GASES = new WeakMap();
+/** The charge before and after the flame. @param {any} products @param {number} residualFrac */
+function gasesOf(products, residualFrac) {
+  const hit = GASES.get(products);
+  if (hit && hit.residual === residualFrac) return hit;
+  const burned = gasOf(products);
+  const made = { residual: residualFrac, burned, fresh: freshCharge(products.phi, products.stoich, residualFrac, burned) };
+  GASES.set(products, made);
+  return made;
+}
+
 /**
  * Integrates one closed cycle and reports what the pressure trace says.
  *
@@ -217,7 +234,7 @@ export function runCycle({
   rpm, sparkBtdc, trappedPa, trappedK, heatJ,
   clearanceM3, sweptM3, rodRatio, ivcAbdc, burnDeg, octaneNumber,
   boreM, strokeM, trappedMassKg, evoAtdc = EVO_ATDC, exhaustManifoldPa = BARO_KPA * 1000,
-  flameDevDeg = COEFF.FLAME_DEVELOPMENT_DEG, gammaBurned = COEFF.GAMMA_BURNED, products = null, trace = false,
+  flameDevDeg = COEFF.FLAME_DEVELOPMENT_DEG, products = STOICH_PRODUCTS, residualFrac = 0, trace = false,
 }) {
   const step = COEFF.CYCLE_STEP_DEG;
   // The pressure trace itself, when asked for (the Physics page draws it): every step's crank
@@ -238,7 +255,6 @@ export function runCycle({
   const meanPistonSpeed = 2 * strokeM * (rpm / 60);
   // Motored reference state for the Woschni combustion term: what the pressure would
   // have been at this crank angle with no combustion at all.
-  const vIvcRef = cylinderVolumeM3(thetaStart, clearanceM3, sweptM3, rodRatio);
   // Time per crank degree, milliseconds — the clock the autoignition integral runs on.
   const msPerDeg = 1000 / (6 * Math.max(rpm, 1));
 
@@ -246,24 +262,33 @@ export function runCycle({
   // the octane and scale part of the ignition-delay correlation.
   const tauFuelTerm = COEFF.KNOCK_TAU_SCALE * COEFF.KNOCK_DE_A
     * Math.pow(octaneNumber / 100, COEFF.KNOCK_DE_B);
-  // Specific heats for the two zones, from their gammas.
-  const cvU = R_AIR / (COEFF.GAMMA_UNBURNED - 1);
-  const cpU = cvU + R_AIR;
-  const cpB = R_AIR / (gammaBurned - 1) + R_AIR;
-  // Energy the fuel releases per kg of charge that burns.
-  const qPerKg = trappedMassKg > 0 ? heatJ / trappedMassKg : 0;
-  // Crevices: the piston top-land gap and the head gasket bore. Gas pushed in there sits
-  // at wall temperature and takes no part in combustion, then comes back out on
-  // expansion. This is where most unburnt hydrocarbon actually comes from.
+  // What the gas is: the charge before the flame (air, fuel vapour, the residual) and after it,
+  // each with its own internal energy against temperature (gasProps.js).
+  const { fresh, burned: burnedGas } = gasesOf(products, residualFrac);
+  // Crevices: the piston top-land gap and the head gasket bore. Gas pushed in there sits at wall
+  // temperature, out of reach of the piston and the flame, and comes back out cold on expansion.
   const creviceM3 = clearanceM3 * COEFF.CREVICE_VOLUME_FRAC;
-  // MOLAR EXPANSION (thermo.js molarExpansion): the products hold more moles than the charge
-  // they came from, so each slice that burns raises the pressure by that share as well as by
-  // its heat.
-  const molarGain = products ? molarExpansion(products) - 1 : 0;
+  const vIvcRef = cylinderVolumeM3(thetaStart, clearanceM3, sweptM3, rodRatio);
+  // The gas constant that makes the trapped pressure, temperature and mass one state (nitrous
+  // vapour in the charge moves it a little from the air and fuel's own).
+  const rU = trappedMassKg > 0 ? (trappedPa * vIvcRef) / (trappedMassKg * trappedK) : fresh.r;
+  const rB = burnedGas.r;
+  const wallK = COEFF.WALL_TEMP_K;
+  const creviceKgPerPa = creviceM3 / (rU * wallK);
+  const hOutOfCrevice = energyOf(fresh, wallK) + rU * wallK;
 
   let p = trappedPa;
-  let v = cylinderVolumeM3(thetaStart, clearanceM3, sweptM3, rodRatio);
+  let v = vIvcRef;
+  // Gas in the working volume: all but what the crevices hold.
+  let mW = (p * (v - creviceM3)) / (rU * trappedK);
+  // Everything in the cylinder, crevices included. Blowby takes from it for good.
+  let mAll = mW + p * creviceKgPerPa;
+  const mStart = mAll;
   let work = 0;
+  let wallJ = 0;
+  // Energy that left the working gas with the gas itself, into the crevices and past the rings,
+  // less what came back.
+  let leftJ = 0;
   let peakPressurePa = p;
   let peakPressureDeg = thetaStart;
   let peakEndGasK = trappedK;
@@ -271,132 +296,123 @@ export function runCycle({
   let knockIntegral = 0;
   let mfb50Deg = burnStart + burnDeg / 2;
   let prevBurned = 0;
-  // Energy held in dissociated products so far, J (see the pressure step below).
-  let heldJ = 0;
   let crossed50 = false;
-  // The two zones. Unburned starts as the whole charge at the trapped state; burned
-  // starts empty and is seeded at the first step that burns anything.
+  // The two zones. Unburned starts as the whole charge at the trapped state.
   let tU = trappedK;
   let tB = trappedK;
-  // Charge blown past the rings, as a fraction of what was trapped. Real and permanent:
-  // it never does work on the piston and never comes back.
-  let blowbyFrac = 0;
-  // Heat the unburned zone has given up to the wall so far, as degrees below adiabatic.
-  let endGasCoolK = 0;
+  // Their mean, which the wall sees.
+  let tGas = trappedK;
+  let energyJ = mW * energyOf(fresh, tU);
+  const energyStartJ = energyJ;
+  let knockRate = 0;
 
   /** Wiebe mass fraction burned at a crank angle. */
   const burnedFraction = (theta) => {
     if (theta <= burnStart) return 0;
     if (theta >= burnEnd) return 1;
     const x = (theta - burnStart) / burnDeg;
-    return 1 - Math.exp(-COEFF.WIEBE_A * Math.pow(x, COEFF.WIEBE_M + 1));
+    return 1 - Math.exp(-COEFF.WIEBE_A * x ** (COEFF.WIEBE_M + 1));
   };
+  /** Autoignition rate of the end gas, per ms (Douaud & Eyzat). */
+  const rateOf = (/** @type {number} */ pPa, /** @type {number} */ endGasK) => (
+    Math.pow(pPa / COEFF.ATM_PA, COEFF.KNOCK_DE_N) * Math.exp(-COEFF.KNOCK_DE_E / endGasK)) / tauFuelTerm;
 
-  for (let theta = thetaStart; theta < evoAtdc; theta += step) {
-    const thetaNext = theta + step;
+  for (let theta = thetaStart; theta < evoAtdc - 1e-9;) {
+    // The last step ends where the exhaust valve opens, not up to a step past it.
+    const thetaNext = Math.min(theta + step, evoAtdc);
+    const degrees = thetaNext - theta;
     const vNext = cylinderVolumeM3(thetaNext, clearanceM3, sweptM3, rodRatio);
+    const dV = vNext - v;
     const burned = burnedFraction(thetaNext);
     const dQ = (burned - prevBurned) * heatJ;
-
-    // Gamma falls as the charge burns: hot products are polyatomic and store energy in
-    // vibration. Blending is the cheap stand-in for two zones, and it matters — holding
-    // gamma unburned overstates peak pressure badly.
-    const gamma = COEFF.GAMMA_UNBURNED
-      + (gammaBurned - COEFF.GAMMA_UNBURNED) * burned;
+    // Seconds per integration step: a crank turns 6 x rpm degrees per second.
+    const dtS = degrees / (6 * Math.max(rpm, 1));
 
     // --- WALL HEAT TRANSFER, per step, from Woschni. Heat loss scales with surface
     // area, gas temperature and charge motion, NOT with fuel — so a small cylinder, a
     // slow-turning engine and a boosted one each lose proportionally more, none of which
     // a flat fraction of fuel energy could express.
-    const chargeKg = trappedMassKg * (1 - blowbyFrac);
-    const tGas = (p * v) / (chargeKg * R_AIR);
     // Exposed area: head, piston crown, and the liner the piston has uncovered.
     const strokeFrac = Math.max(0, (v - clearanceM3) / sweptM3);
     const areaM2 = 2 * boreAreaM2 + Math.PI * boreM * strokeM * strokeFrac;
     // Woschni's characteristic gas velocity. The second term is the extra motion
     // combustion itself creates, driven by how far pressure has risen above the motored
     // trace — so it only appears once something is burning.
-    const pMotoredPa = trappedPa * Math.pow(vIvcRef / v, COEFF.GAMMA_UNBURNED);
-    const wGas = COEFF.WOSCHNI_C1 * meanPistonSpeed
-      + (burned > 0
-        ? COEFF.WOSCHNI_C2 * (sweptM3 * trappedK / (trappedPa * vIvcRef))
-          * Math.max(0, p - pMotoredPa)
-        : 0);
+    let wGas = COEFF.WOSCHNI_C1 * meanPistonSpeed;
+    if (prevBurned > 0) {
+      const pMotoredPa = trappedPa * Math.pow(vIvcRef / v, COEFF.GAMMA_UNBURNED);
+      wGas += COEFF.WOSCHNI_C2 * (sweptM3 * trappedK / (trappedPa * vIvcRef)) * Math.max(0, p - pMotoredPa);
+    }
     const hCoeff = COEFF.WOSCHNI_K * Math.pow(boreM, -0.2)
       * Math.pow(p / 1000, 0.8) * Math.pow(tGas, -0.55) * Math.pow(Math.max(wGas, 0.1), 0.8);
-    // Seconds per integration step: a crank turns 6 x rpm degrees per second.
-    const dtS = step / (6 * Math.max(rpm, 1));
-    const dQwall = hCoeff * areaM2 * (tGas - COEFF.WALL_TEMP_K) * dtS;
+    const dQwall = hCoeff * areaM2 * (tGas - wallK) * dtS;
 
-    // First law over both zones together: pressure rises with heat added, falls as the
-    // volume grows, and falls again with whatever the walls took. Gas hiding in the
-    // crevices is at wall temperature and out of the working volume.
-    const workingV = Math.max(v - creviceM3, clearanceM3 * 0.1);
-    // DISSOCIATION. Near peak temperature part of the CO2 and water comes apart and holds
-    // back energy the flame would have released (thermo.js, dissociatedEnergyJPerKg); it
-    // comes back as the gas cools on expansion and they recombine, later in the stroke,
-    // where it does less work. So the pressure sees the flame's heat less the change in
-    // what is held. The burned zone's temperature already carries dissociation through its
-    // heat capacity rise (COEFF.CP_BURNED_TEMP_RISE), so it is not charged a second time.
-    let dHeld = 0;
-    if (products && burned > 0) {
-      const heldNext = burned * trappedMassKg * dissociatedEnergyFast(products, tB, p);
-      dHeld = heldNext - heldJ;
-      heldJ = heldNext;
+    // --- BLOWBY. Flow past the rings scales with cylinder pressure, so it is a peak-pressure
+    // phenomenon: negligible at cruise, real at 70 bar. The mass is gone for good.
+    mAll -= mStart * COEFF.BLOWBY_PER_BAR_S * (p / (KPA_PER_BAR * 1000)) * dtS;
+
+    // --- THE FIRST LAW, over both zones at the end of the step:
+    //
+    //   U(end) - U(start) = heat released - wall heat - p dV - energy leaving with the gas
+    //
+    // with one unknown, the pressure. It fixes the unburned zone's temperature (compressed
+    // isentropically, less its share of the wall heat), then the burned zone's (whatever fills
+    // the rest of the volume), and so the energy both hold. Pressure is solved until the two
+    // sides agree. Heat capacities rise with temperature through the gas itself; nothing is
+    // charged for them by hand.
+    const cpU0 = cvOf(fresh, tU) + rU;
+    // The unburned zone's share of the wall and of the mass are both about (1 - burned).
+    const coolU = burned < 1 ? (hCoeff * areaM2 * (tU - wallK) * dtS) / (mW * cpU0) : 0;
+    const tMean0 = tGas;
+    const gammaMean = burned < 0.5 ? 1 + rU / (cpU0 - rU) : 1.25;
+    let pNext = p + ((gammaMean - 1) * (dQ - dQwall) - gammaMean * p * dV) / (v + dV);
+    let slope = (vNext - creviceM3) / (gammaMean - 1) + dV / 2;
+    let pLast = 0; let missLast = 0; let miss = 0;
+    let tUNext = tU; let tBNext = tB; let mNext = mW; let uNext = energyJ; let left = 0;
+    const hLeaving = burned < 1 ? energyOf(fresh, tU) + rU * tU : energyOf(burnedGas, tB) + rB * tB;
+    for (let i = 0; i < COEFF.CYCLE_ENERGY_PASSES; i += 1) {
+      mNext = mAll - pNext * creviceKgPerPa;
+      const pvPerKg = (pNext * (vNext - creviceM3)) / mNext;
+      if (burned <= 0) {
+        tUNext = pvPerKg / rU;
+        uNext = mNext * energyOf(fresh, tUNext);
+      } else {
+        let uU = 0; let rest = pvPerKg;
+        if (burned < 1) {
+          const t1 = tU * Math.pow(pNext / p, rU / cpU0) - coolU;
+          // cp rises along the step: its middle, for second order.
+          tUNext = Math.max(wallK, tU * Math.pow(pNext / p, rU / (cvOf(fresh, (tU + t1) / 2) + rU)) - coolU);
+          uU = energyOf(fresh, tUNext);
+          rest -= (1 - burned) * rU * tUNext;
+        }
+        // The first sliver of burned gas is too small for the volume to say how hot it is: its
+        // properties are read inside the range a flame runs, and carried on straight outside it.
+        const exact = rest / (burned * rB);
+        tBNext = clamp(exact, burned < 1 ? COEFF.FLAME_MIN_K : 300, COEFF.FLAME_MAX_K);
+        const uB = energyOf(burnedGas, tBNext) + (exact - tBNext) * cvOf(burnedGas, tBNext)
+          + dissociatedEnergyFast(products, tBNext, pNext);
+        uNext = mNext * ((1 - burned) * uU + burned * uB);
+      }
+      const dm = mW - mNext;
+      left = dm * (dm > 0 ? hLeaving : hOutOfCrevice);
+      miss = energyJ + dQ - dQwall - ((p + pNext) / 2) * dV - left - uNext;
+      // After the first try, the slope the last two tries measured: a dissociating flame takes far
+      // more heat for the same pressure than its gas alone.
+      if (i > 0 && pNext !== pLast) slope = clamp((missLast - miss) / (pNext - pLast), slope / 4, slope * 4);
+      pLast = pNext; missLast = miss;
+      const dp = miss / slope;
+      if (Math.abs(dp) < COEFF.CYCLE_ENERGY_TOL * pNext) break;
+      pNext = Math.max(1, pNext + dp);
     }
-    const dp = ((gamma - 1) / workingV) * (dQ - dHeld - dQwall) - (gamma * p * (vNext - v)) / workingV
-      + (p * molarGain * (burned - prevBurned)) / (1 + molarGain * prevBurned);
-    const pNext = Math.max(1, p + dp);
 
     // Work on the piston, trapezoidal.
-    work += ((p + pNext) / 2) * (vNext - v);
-
-    // --- BLOWBY. Flow past the rings scales with the pressure ratio across them, so it
-    // is a peak-pressure phenomenon: negligible at cruise, real at 70 bar. The mass is
-    // gone for good, which is why a tired ring pack costs power everywhere at once.
-    blowbyFrac += COEFF.BLOWBY_PER_BAR_S * (pNext / (KPA_PER_BAR * 1000)) * dtS;
-
-    // --- THE TWO ZONES.
-    //
-    // UNBURNED: compressed isentropically by whatever the burned gas is doing to the
-    // pressure, less the heat it gives up to the wall. Its share of the wall area and of
-    // the mass are both roughly (1 - burned), so those cancel and what is left is the
-    // same Woschni coefficient against the unburned charge's own heat capacity.
-    tU = trappedK * Math.pow(pNext / trappedPa, (COEFF.GAMMA_UNBURNED - 1) / COEFF.GAMMA_UNBURNED)
-      - endGasCoolK;
-    endGasCoolK += (hCoeff * areaM2 * Math.max(0, tU - COEFF.WALL_TEMP_K) * dtS)
-      / Math.max(1e-9, chargeKg * cvU);
-    tU = Math.max(COEFF.WALL_TEMP_K, tU);
-
-    // BURNED: an energy balance on the burned mass. Charge crosses the flame at the
-    // unburned temperature with its fuel energy, then does displacement work and loses
-    // its share to the wall. Nothing asserts where flame temperature peaks; the balance
-    // produces that on its own.
-    if (burned > 0) {
-      const dBurned = burned - prevBurned;
-      // Seed the zone at the unburned temperature the instant it first has mass in it,
-      // so the first step's balance is not dividing into an empty zone.
-      if (prevBurned <= 0) tB = tU;
-      // Open-system enthalpy balance, per kg of TOTAL charge:
-      //   x·cp_b·dT_b = (x·R·T_b/p)·dp + dx·(h_in − h_b) + q_released − q_wall
-      // Everything below is that, term by term.
-      const flowWork = (burned * R_AIR * tB / Math.max(p, 1)) * (pNext - p);
-      const enthalpyIn = dBurned * (cpU * tU - cpB * tB);
-      const released = dBurned * qPerKg;
-      const qWallB = (hCoeff * areaM2 * burned * Math.max(0, tB - COEFF.WALL_TEMP_K) * dtS)
-        / Math.max(1e-9, chargeKg);
-      // Heat capacity rises with temperature — vibrational modes and dissociation — which
-      // is what keeps flame temperature from collapsing either side of stoichiometric.
-      const cpBhot = cpB * (1 + COEFF.CP_BURNED_TEMP_RISE
-        * Math.max(0, tB - COEFF.CP_BURNED_REF_K) / 1000);
-      tB += (flowWork + enthalpyIn + released - qWallB) / (burned * cpBhot);
-      tB = clamp(tB, tU, COEFF.BURNED_GAS_MAX_K);
-      if (tB > peakBurnedK) peakBurnedK = tB;
-    }
+    work += ((p + pNext) / 2) * dV;
+    wallJ += dQwall;
+    leftJ += left;
+    if (burned > 0 && tBNext > peakBurnedK) peakBurnedK = tBNext;
 
     // --- AUTOIGNITION of what is left unburned. The end gas is heated by compression AND
-    // by the burned gas right behind the flame front, which the two-zone temperature now
-    // gives directly rather than through a fitted multiplier.
+    // by the burned gas right behind the flame front.
     // The step in which the burn passes the limit counts only its share before it: cut
     // off on whole steps, the integral jumped by a step's worth as spark moved across
     // the grid, and the knock-limit search could land a fraction of a degree past knock.
@@ -404,25 +420,32 @@ export function runCycle({
       : prevBurned < COEFF.KNOCK_ENDGAS_BURN_LIMIT
         ? (COEFF.KNOCK_ENDGAS_BURN_LIMIT - prevBurned) / Math.max(1e-9, burned - prevBurned) : 0;
     if (endGasShare > 0) {
-      const endGasK = tU + (tB - tU) * burned * COEFF.ENDGAS_FLAME_COUPLING;
+      const endGasK = tUNext + (burned > 0 ? (tBNext - tUNext) * burned * COEFF.ENDGAS_FLAME_COUPLING : 0);
       if (endGasK > peakEndGasK) peakEndGasK = endGasK;
-      // Douaud & Eyzat ignition delay: how long this mixture survives at this pressure
-      // and temperature before lighting itself. Octane enters here as a fuel property.
-      const tau = tauFuelTerm
-        * Math.pow(pNext / COEFF.ATM_PA, -COEFF.KNOCK_DE_N)
-        * Math.exp(COEFF.KNOCK_DE_E / endGasK);
-      // Livengood-Wu: autoignition when the accumulated fraction of the delay reaches 1.
-      knockIntegral += (endGasShare * step * msPerDeg) / tau;
+      // Livengood-Wu: autoignition when the accumulated fraction of the delay reaches 1. How
+      // long this mixture survives at this pressure and temperature; octane enters as a fuel
+      // property (tauFuelTerm).
+      const rate = rateOf(pNext, endGasK);
+      knockIntegral += endGasShare * degrees * msPerDeg * (knockRate + rate) / 2;
+      knockRate = rate;
     }
 
     if (rec) { rec.deg.push(thetaNext); rec.bar.push(pNext / 1e5); rec.burned.push(burned); }
     if (pNext > peakPressurePa) { peakPressurePa = pNext; peakPressureDeg = thetaNext; }
     if (!crossed50 && burned >= 0.5) { mfb50Deg = thetaNext; crossed50 = true; }
 
-    p = pNext;
-    v = vNext;
+    p = pNext; v = vNext; mW = mNext;
+    // What the solve left over (under its tolerance) is carried into the next step, not lost.
+    energyJ = uNext + miss; tU = tUNext; tB = tBNext;
+    tGas = (p * (v - creviceM3)) / (mW * (burned > 0 ? (1 - burned) * rU + burned * rB : rU));
+    if (!(tGas > 0)) tGas = tMean0;
     prevBurned = burned;
+    theta = thetaNext;
   }
+  // A charge that never lit before the valve opened leaves as it is.
+  if (prevBurned <= 0) tB = tU;
+  const blowbyFrac = 1 - mAll / mStart;
+  const gammaOut = 1 + rB / cvOf(burnedGas, tB);
 
   // Exhaust temperature, from the cycle's own state at exhaust valve open rather than
   // from a correlation. What leaves the port is the burned zone after blowdown to the
@@ -449,7 +472,7 @@ export function runCycle({
   const blowdownRatio = Math.min(1, exhaustManifoldPa / Math.max(p, 1));
   const blowdownK = tB * Math.pow(
     Math.max(0.05, blowdownRatio),
-    (gammaBurned - 1) / gammaBurned,
+    (gammaOut - 1) / gammaOut,
   );
 
   // THE CHARGE DOES NOT ALL LEAVE THE SAME WAY, AND THAT IS WHAT SETS EGT WITH LOAD.
@@ -476,7 +499,7 @@ export function runCycle({
   // because it IS weak — a 3.5x change in flow moves it by 28%. The load dependence
   // above is doing the work, as it should.
   const blowdownMassFrac = 1 - Math.pow(
-    Math.max(0.05, blowdownRatio), 1 / gammaBurned,
+    Math.max(0.05, blowdownRatio), 1 / gammaOut,
   );
   const flowRef = Math.max(1e-9, trappedMassKg * rpm);
   const ntu = COEFF.EXHAUST_PORT_NTU
@@ -488,6 +511,8 @@ export function runCycle({
   return {
     ...(rec ? { trace: rec } : {}),
     imepGrossPa: work / sweptM3,
+    // Where the heat went, J: the check that energy closes (tests/cycle-energy.test.js).
+    energy: { heat: prevBurned * heatJ, work, wall: wallJ, left: leftJ, gas: energyJ - energyStartJ },
     // Cylinder pressure when the exhaust valve opens: what the blowdown pulse starts from.
     evoPressurePa: p,
     peakPressurePa,
@@ -763,29 +788,22 @@ export function cycleInputsFor({
   const cooledK = Math.max(intakeK - evapK, Math.min(intakeK, floorK));
   const trappedK = trappedChargeK(cooledK, residualFrac) + (derived.chamberOffsetK || 0);
 
-  // Pressure at intake valve close, from the ideal gas law on the fresh charge at the
-  // temperature it arrived at. Deriving it rather than assuming it equals manifold
-  // pressure is what lets volumetric efficiency above 100% — ram and scavenging — show
-  // up as genuinely higher cylinder pressure.
-  //
-  // Deliberately not re-derived at the residual-mixed temperature. The manifold sets the
-  // pressure at IVC; hot residual raises the charge temperature at that pressure, it
-  // does not pressurise the cylinder further. Computing p from the mixed temperature at
-  // fixed mass would inflate trapped pressure by about a tenth under boost, and since
-  // ignition delay goes as pressure to the -1.7 power, that alone would make boosted
-  // engines far more knock-prone than they are. Pressure comes from the fresh charge;
-  // the mixed temperature below is what the thermal history and the end gas run on.
-  // Nitrous vapour is gas in the cylinder too, at its own gas constant (R / 44 g/mol).
-  const trappedPa = n2oG > 0
-    ? (((airChargeG / 1000) * R_AIR + (n2oG / 1000) * N2O.gasConstant) * cooledK) / vIvc
-    : ((airChargeG / 1000) * R_AIR * cooledK) / vIvc;
-
   // Everything in the cylinder that has heat capacity: fresh air, the residual it mixed
   // with, AND the fuel vapour. Counting the fuel matters — it is why a rich mixture burns
   // cooler even though it releases the same heat. Past stoichiometric the extra fuel
   // finds no oxygen, so it adds mass to warm without adding energy, and flame temperature
   // falls. Leave it out and over-fuelling looks thermally free.
   const totalMassKg = ((airChargeG + fuelIn + n2oG) / 1000) / Math.max(0.05, 1 - residualFrac);
+
+  // Pressure at intake valve close: the gas law on everything in the cylinder at the temperature
+  // it is at, so pressure, temperature and mass are one state. The air is what the breathing
+  // trapped; the residual and the fuel's vapour take their own room. Deriving it rather than
+  // assuming it equals manifold pressure is what lets volumetric efficiency above 100% (ram and
+  // scavenging) show up as genuinely higher cylinder pressure.
+  const products = productsPerKgCharge(lambda > 0 ? 1 / lambda : 1, fuel);
+  // Nitrous vapour is gas in the cylinder too, at its own gas constant (R / 44 g/mol).
+  const n2oKg = n2oG / 1000;
+  const trappedPa = ((totalMassKg - n2oKg) * gasesOf(products, residualFrac).fresh.r + n2oKg * N2O.gasConstant) * trappedK / vIvc;
 
   // The fuel's heat that reaches the gas, as grams of fuel burned completely. Lean, that is
   // nearly all of it. Rich, the oxygen does not go only to CO2 and water: the products carry
@@ -824,11 +842,8 @@ export function cycleInputsFor({
     ...(n2oG > 0 ? { flameDevDeg: flameDevelopmentDeg(airChargeG, n2oG) } : {}),
     octaneNumber: octaneIndex(fuel, trappedK, trappedPa, rpm),
     lambda,
-    // The products' own gamma at this mixture (burnedGammaShift): exactly the constant at
-    // stoichiometric, a little higher rich or lean.
-    gammaBurned: COEFF.GAMMA_BURNED + burnedGammaShift(lambda > 0 ? 1 / lambda : 1, fuel),
     // What the burned gas is made of, for its dissociation (runCycle).
-    products: productsPerKgCharge(lambda > 0 ? 1 / lambda : 1, fuel),
+    products,
     residualFrac,
     effectiveCr: vIvc / clearanceM3,
     // Where this engine's exhaust lobe opens, moved later by any exhaust phaser's retard.

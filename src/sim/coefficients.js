@@ -56,9 +56,16 @@ export const COEFF = {
   FMEP_BALANCE_SHAFT_FRAC: 0.06,
 
   // --- Engine cycle: geometry and integration (see cycle.js) ---
-  // Integration step, crank degrees. 133 steps over the closed period. Halving it moves
-  // indicated work under 0.2% and doubles the cost of every knock search — not worth it.
+  // Integration step, crank degrees. Halving it moves indicated work under 0.2%
+  // (tests/cycle-energy.test.js); each step closes the first law to CYCLE_ENERGY_TOL of the
+  // pressure, in at most CYCLE_ENERGY_PASSES tries.
   CYCLE_STEP_DEG: 2,
+  CYCLE_ENERGY_TOL: 1e-4,
+  CYCLE_ENERGY_PASSES: 8,
+  // The range a flame's burned gas runs in, K: where its properties are read while the zone is
+  // still too small to measure (cycle.js).
+  FLAME_MIN_K: 1200,
+  FLAME_MAX_K: 3300,
   // Rod length / crank RADIUS, which is what the slider-crank geometry (cylinderVolumeM3)
   // takes. Production petrol engines run 1.5-1.9 rod length per STROKE — 3.0-3.8 per crank
   // radius: a VQ35DE's 144.2 mm rod on its 40.7 mm radius is 3.54, a GM LS's 154.9 mm on
@@ -296,19 +303,14 @@ export const COEFF = {
   // ANCHORED TO REAL CALIBRATIONS (docs/realism.md; `node scripts/realism-audit.js`):
   //   1. A production calibration does not knock on the fuel it was written for. At full throttle
   //      the physics' knock limit must sit at or above the spark GM ships in its stock Gen III
-  //      calibrations: the LS6 on premium, the LM7 and LR4 trucks on regular 87. At 2.5 the LS6's
-  //      high-octane table sits at the limit (GM writes it to borderline knock and lets the knock
-  //      sensor pick the low-octane table), within a degree of what the game's own factory LS6
-  //      runs below 4000 RPM; the trucks are knock-free with 0.5-11 degrees in hand.
-  //   2. Boosted, an intercooled LS1 on 93 gets about 18-21 degrees at 7 psi and 18 at 10 psi,
-  //      where LS turbo tuners run about 19 and 16.
-  //   3. Every preset reaches its published output with its factory calibration knock-free, and
-  //      the shipped stock calibration runs knock-free (`tests/presets.test.js`).
-  // It was 1.3, set to an unsourced anchor ("a 10.3:1 engine on 91 about 4 degrees knock-limited
-  // from 1500 to 4500 RPM"): there the physics said GM's own LS6 calibration knocked by 10
-  // degrees, and its turbo LS1 got 8 degrees at 7 psi. ECU Lab Pro found the same direction
-  // against a stock 6.4 Hemi calibration (5-12 degrees too cautious below 3000 RPM).
-  KNOCK_TAU_SCALE: 2.5,
+  //      calibrations: the LS6 on premium, the LM7 and LR4 trucks on regular 87. 1.55 is the
+  //      least that clears all four: the LR4's most advanced cell sits 0.2 degrees under the
+  //      limit, the LS6 has 6 degrees in hand, the LM7 7, the LQ4 17.
+  //   2. Every preset's factory calibration runs knock-free (`tests/presets.test.js`).
+  // It was 2.5 while the cycle held its unburned gas at a fixed gamma of 1.35: real air and fuel
+  // vapour fall from 1.35 to 1.26 as they are compressed (gasProps.js), so the end gas runs cooler
+  // than that cycle said and the published correlation needs less correcting.
+  KNOCK_TAU_SCALE: 1.55,
   // The octane tests' own charge temperatures, for Kalghatgi's K (octaneIndexK): the RON
   // test (ASTM D2699) runs 52 °C intake air, the MON test (D2700) a 149 °C mixture, both
   // naturally aspirated. Tcomp15 is taken at 15 bar, as Kalghatgi defines it. K is held

@@ -387,9 +387,14 @@ export const ECU_COEFF = Object.freeze({
   COIL_HARNESS_OHM: 0.9,
   /** The most a coil can be over-charged past its rated energy. */
   COIL_OVERCHARGE_MAX: 1.2,
-  /** Spark breakdown, kV: a base plus a term in gap × pressure^n (Paschen-like). */
+  /**
+   * Spark breakdown, kV: a base plus a term in gap × pressure^n (Paschen-like). ESTIMATE. The rate
+   * was 1.5 against the fresh charge's pressure alone; the cylinder pressure it now reads counts the
+   * residual, its heat and the fuel vapour too (cycle.js trappedPa), which put 19% on the demand of
+   * the same charge, so it is 1.26 for the same volts.
+   */
   SPARK_BASE_KV: 1.5,
-  SPARK_KV_PER_MM: 1.5,
+  SPARK_KV_PER_MM: 1.26,
   SPARK_PRESSURE_EXP: 0.85,
   SPARK_MIN_BAR: 0.5,
   /** Breakdown is statistical over about this many kV either side of the ceiling. */
