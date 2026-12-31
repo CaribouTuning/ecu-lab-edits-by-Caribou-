@@ -99,7 +99,8 @@ export const FIELD_TIPS = {
   'fuel.targetDelayS': 'Delay before a richer target takes effect on a sudden throttle. Keep at zero on a turbo engine.',
   'fuel.cylTrim': 'Adds or removes fuel on one cylinder. Only does anything with cylinder modelling on (AIRFLOW page).',
   // INJECTORS
-  'injector.deadTime': 'How long the injectors take to open at each battery voltage. Must match the injectors fitted.',
+  'injector.deadTime': 'How long the injectors take to open, by battery voltage and the fuel pressure across them. Must match the injectors fitted.',
+  'injector.shortPulse': 'Time added to very short pulses, where an injector does not flow in a straight line. From the data sheet of the injectors fitted; only idle and light load use it.',
   'injector.refPressureKpa': 'The fuel pressure every pulse is sized for. Must match the base pressure on BUILD → FUEL SYSTEM.',
   'injector.minEffPwMs': 'The shortest squirt the ECU will ask for. Very short pulses deliver less than expected.',
   'injector.pressureComp': 'Corrects injector flow for fuel pressure. Set "Fixed rail" if BUILD has a returnless fuel system.',

@@ -211,9 +211,23 @@ export const ECU_COEFF = Object.freeze({
   CYL_CHAMBER_MID_K: 7,
 
   // ---- Injectors and fuel supply.
-  /** Dead-time growth as voltage falls: (13.5 / V) to this power. */
+  /**
+   * Shot-to-shot scatter (standard deviation, share of a shot) an injector gains as its opening
+   * falls from the shortest it repeats toward nothing. ESTIMATE, sized on one published trace: a
+   * set of 2150 cc injectors open about 0.4 ms, which its maker saw begin to vary at 0.557 ms, let
+   * the idle AFR swing 11.8 to 13.5, about ±7% (enginelabs.com, on Fuel Injector Clinic). Taken
+   * as two standard deviations a quarter of the way below the limit. The makers themselves say
+   * there is no practical way to measure single shots.
+   */
+  SHOT_SCATTER_GAIN: 0.14,
+  SHOT_SCATTER_MAX: 0.1,
+  /**
+   * Dead-time growth as voltage falls: (13.5 / V) to this power, for the 315 cc reference and
+   * for any injector below its data sheet's lowest voltage. Ford's published tables grow the
+   * same way (M39 is 1.63 times its 13.5 V figure at 10 V; this gives 1.62).
+   */
   DEADTIME_VOLT_EXP: 1.6,
-  /** Dead-time growth per kPa across the injector above its rating. */
+  /** Dead-time growth per kPa across the 315 cc reference above its rating. ESTIMATE, near the ID1050x's 0.0004. */
   DEADTIME_PER_KPA: 0.0005,
   /** Below this battery voltage the injector driver no longer switches. */
   INJECTOR_MIN_V: 6,
@@ -328,6 +342,8 @@ export const ECU_COEFF = Object.freeze({
   SETUP_CAUSE_SHARE: 0.2,
   /** Dead time this close to the injector's own is right: finer than its data is given, ms. */
   DEADTIME_TOLERANCE_MS: 0.03,
+  /** A short pulse adder this close to the injector's own is right, ms. */
+  SHORT_PULSE_TOLERANCE_MS: 0.015,
 
   // ---- Fault codes (faultCodes.js). Every maker sets its own thresholds; these are round
   // numbers in the usual range, chosen for the lesson, and touch nothing the engine does.

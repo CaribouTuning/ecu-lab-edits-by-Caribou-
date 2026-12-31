@@ -22,7 +22,7 @@ import {
   compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
 import { blowerCurve } from './blowerPreview.js';
-import { BARO_KPA, HP_TO_W, INJ_DEADTIME_MS, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
+import { BARO_KPA, HP_TO_W, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { GAME_LAYOUT, engineLayout, fitsGameGrid, layoutById, readEcuTable, readTable } from './layouts.js';
 import { chargeIndexOf } from './knock.js';
@@ -33,6 +33,7 @@ import { peakMapKpaOf, reachableKpa } from './manifold.js';
 import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
+import { injectorDeadTimeMs } from './ecu/injectorData.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { vvelFactoryMaps } from './ecu/vvelMaps.js';
 import { DEFAULT_ECU_HW, airBodyOf, camOf, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel, veTruthByPhaseFor, wideOpenFillKpa } from './ecu/context.js';
@@ -1470,7 +1471,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // An engine with cam phasers is calibrated with them working: the factory schedule puts
   // the intake cam where it fills the cylinder best, on the ECU's own VVT breakpoints, and
   // every table below is written for the cylinder filling at that phase.
-  const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing });
+  const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing, injectorCc: INJECTOR_OPTS[preset.parts.injectorIdx].cc });
   const lifted = /** @type {any} */ (preset.engine).lift?.maps === 'vvel';
   if (lifted) ecu.vvt = vvelCalibration(preset, hw, ecu.vvt);
   const schedule = lifted ? null : factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
@@ -2132,14 +2133,14 @@ export function customEnginePatch(engine, assumed = []) {
   const speeds = [];
   for (let r = 1500; r < engine.redline; r += 250) speeds.push(r);
   speeds.push(engine.redline);
-  const neededCc = Math.max(...speeds.map((rpm) => {
+  const neededCc = (deadMs) => Math.max(...speeds.map((rpm) => {
     const airPerCylG = (readEcuTable(cal, 've', rpm, { mapKpa: BARO_KPA }) / 100) * (derived.displacementL / 1000 / cylinders) * RHO_AIR * 1000;
     const fuelPerCylG = airPerCylG / ((readEcuTable(cal, 'afr', rpm, { mapKpa: BARO_KPA }) / 14.7) * fuel.stoich);
-    const openMs = INJECTOR_SIZING_MAX_DUTY * (120000 / rpm) - INJ_DEADTIME_MS;
+    const openMs = INJECTOR_SIZING_MAX_DUTY * (120000 / rpm) - deadMs;
     return (fuelPerCylG * 60000) / (fuel.density * openMs);
   }));
   // The smallest that covers it; the largest stocked when none does.
-  const fits = INJECTOR_OPTS.findIndex((o) => o.cc >= neededCc);
+  const fits = INJECTOR_OPTS.findIndex((o) => o.cc >= neededCc(injectorDeadTimeMs(13.5, undefined, o.cc)));
   const injectorIdx = fits === -1 ? INJECTOR_OPTS.length - 1 : fits;
   const patch = applyPreset(adHoc(injectorIdx));
   // Not a catalogue engine: its pistons and rods are what the player said they are

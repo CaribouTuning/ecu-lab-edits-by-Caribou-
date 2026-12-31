@@ -19,6 +19,7 @@ import {
 } from './cycle.js';
 import { factoryLeanestAfr } from './factoryFuel.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
+import { adderAt, injectorSheet, openingOf } from './ecu/injectorData.js';
 import { exhaustManifoldKpa, rubbingFmepPa, pumpingFmepPa } from './friction.js';
 import { chargeIndexOf } from './knock.js';
 import { bestPowerAfr } from './manifold.js';
@@ -131,10 +132,11 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   reaches the cylinder this cycle — the port wall film on a transient. Physical, so the
  *   ECU cannot see it
  * @property {{actualFlowScale?: number, ecuFlowScale?: number, deadActualMs?: number,
- *   deadEcuMs?: number, minPwMs?: number, maxDutyFrac?: number, railDeltaKpa?: number}} [inj]
+ *   deadEcuMs?: number, shortActual?: import('./ecu/ecuTables.js').Curve, shortEcu?: import('./ecu/ecuTables.js').Curve, minPwMs?: number, maxDutyFrac?: number, railDeltaKpa?: number}} [inj]
  *   injector reality versus belief: real flow from the pressure across it and the
  *   pump's capacity, the flow the ECU assumes, true and assumed dead time, the shortest
- *   pulse the ECU will command, and the duty ceiling
+ *   pulse the ECU will command, and the duty ceiling. `shortActual` and `shortEcu` are the
+ *   injector's own short pulse adder and the ECU's copy of it (ecu/injectorData.js)
  * @property {{injectorCc: number, ecuInjectorCc: number, share: number, minOpenMs?: number}} [portKit] a
  *   port injection kit staged over direct injection: its fitted and believed sizes, the
  *   share (0–1) of this cycle's fuel the port share table asks of it, and the shortest
@@ -463,6 +465,8 @@ export function evaluatePoint(input) {
     // The base bank's real opening, and whether it fell inside its ballistic region:
     // what the pull log reports when an injector is too big for the fuel this load needs.
     injOpen: Number(base.openMs.toFixed(3)),
+    // The opening the ECU meant by that pulse, on its own dead time and adder.
+    injOpenCmd: Number(base.askedMs.toFixed(3)),
     ballistic: base.ballistic,
     ...(portBank ? {
       portPw: Number(portBank.pulseWidthMs.toFixed(2)),
@@ -637,14 +641,14 @@ export function busiestBank(p) {
 /**
  * The open time below which an injector is ballistic: the pintle is still accelerating
  * and never reaches full lift. It grows with the flow rating, because a bigger injector
- * has a heavier armature to lift (`BALLISTIC_FLOW_EXP`), and that is the whole cost of
- * oversizing: the bigger the injector, the more of idle and light load falls inside it.
+ * has a heavier armature to lift (`BALLISTIC_FLOW_EXP`), except where the injector's maker
+ * publishes its own limit: the big modern ones are designed for short pulses.
  *
  * @param {number} cc static flow rating, cc/min
  * @returns {number} ms
  */
 export function ballisticFromMs(cc) {
-  return ECU_COEFF.BALLISTIC_OPEN_MS * (cc / ECU_COEFF.BALLISTIC_REF_CC) ** ECU_COEFF.BALLISTIC_FLOW_EXP;
+  return injectorSheet(cc).ballisticMs ?? ECU_COEFF.BALLISTIC_OPEN_MS * (cc / ECU_COEFF.BALLISTIC_REF_CC) ** ECU_COEFF.BALLISTIC_FLOW_EXP;
 }
 
 /**
@@ -683,7 +687,7 @@ export function ballisticOpenMs(openMs, cc = ECU_COEFF.BALLISTIC_REF_CC) {
  * @param {number} b.minPwMs the shortest pulse the ECU will command this bank, ms
  * @param {boolean} [b.shut] the bank is not fired at all this cycle: no pulse, no fuel
  * @returns {{ecuGramsPerMs: number, deadEcuMs: number, deadActualMs: number, pulseWidthMs: number,
- *   dutyPct: number, openMs: number, fuelLimited: boolean, deliveredG: number, ballistic: boolean}}
+ *   dutyPct: number, openMs: number, askedMs: number, fuelLimited: boolean, deliveredG: number, ballistic: boolean}}
  */
 function meterBank({ fuelG, cc, ecuCc, inj, ecuFuel, fuel, cycleTimeMs, E, minPwMs, shut = false }) {
   const ecuGramsPerMs = (ecuCc * ecuFuel.density) / 60000 * (inj?.ecuFlowScale ?? 1);
@@ -692,22 +696,26 @@ function meterBank({ fuelG, cc, ecuCc, inj, ecuFuel, fuel, cycleTimeMs, E, minPw
   const deadActualMs = inj?.deadActualMs ?? INJ_DEADTIME_MS;
   if (shut) {
     return {
-      ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs: 0, openMs: 0,
+      ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs: 0, openMs: 0, askedMs: 0,
       dutyPct: 0, fuelLimited: false, deliveredG: 0, ballistic: false,
     };
   }
   // The shortest pulse the ECU will command: below it an injector is in its ballistic
   // region, where the needle never reaches full lift and flow stops being proportional
   // to time. Clamping trades a slightly rich idle for a repeatable one.
-  const pulseWidthMs = Math.max(fuelG / ecuGramsPerMs + deadEcuMs, minPwMs);
+  const wantedMs = fuelG / ecuGramsPerMs;
+  const pulseWidthMs = Math.max(wantedMs + adderAt(inj?.shortEcu, wantedMs) + deadEcuMs, minPwMs);
   const maxPulseMs = cycleTimeMs * (inj?.maxDutyFrac ?? 0.9);
   const cappedPw = Math.min(pulseWidthMs, maxPulseMs);
-  const openMs = cappedPw - deadActualMs;
+  // What the pulse makes of itself: the injector's own dead time comes off it, and its own
+  // short-pulse behaviour, whatever the ECU allowed for either.
+  const openMs = openingOf(inj?.shortActual, cappedPw - deadActualMs);
+  const askedMs = openingOf(inj?.shortEcu, cappedPw - deadEcuMs);
   return {
-    ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs, openMs,
+    ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs, openMs, askedMs,
     dutyPct: clamp((pulseWidthMs / cycleTimeMs) * 100, 0, 220),
     fuelLimited: pulseWidthMs > maxPulseMs,
-    deliveredG: (E ? ballisticOpenMs(openMs, cc) : openMs) * actualGramsPerMs * (E?.cylinderFuelFactor ?? 1),
+    deliveredG: (E ? ballisticOpenMs(Math.max(0, openMs), cc) : openMs) * actualGramsPerMs * (E?.cylinderFuelFactor ?? 1),
     // The epsilon keeps a minimum pulse set exactly to the threshold from flagging on
     // the rounding of (pulse + dead) − dead.
     ballistic: !!E && openMs > 0 && openMs < ballisticFromMs(cc) - 1e-9,

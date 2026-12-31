@@ -693,7 +693,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
       // written for and the factory torque limit a factory turbo engine left with (reset to the
       // defaults alone, an N54 lost its limit, made more than stock, and its TORQUE page said
       // "changed from factory").
-      ecu: { ...defaultEcuCalibration({ derived: engineDerived, gate: ecuHw.gate, axes: stock.layout.timing }), vvt: stock.ecu.vvt, torque: stock.ecu.torque },
+      ecu: { ...defaultEcuCalibration({ derived: engineDerived, gate: ecuHw.gate, axes: stock.layout.timing, injectorCc: ecuInjectorCc }), vvt: stock.ecu.vvt, torque: stock.ecu.torque },
     });
   };
   // The REPAIR button's only handler. Drop it and the button goes inert with nothing

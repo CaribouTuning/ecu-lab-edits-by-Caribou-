@@ -20,6 +20,7 @@ import React from 'react';
 import { Fuel } from 'lucide-react';
 
 import { INJECTOR_OPTS, FUEL_CHOICES, portKitOf } from '../../../sim/index.js';
+import { InjectorSheet, enterInjectorSheet } from '../../components/ecu/InjectorSheet.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
 import { Bar } from '../../primitives/Bar.jsx';
 import { Button } from '../../primitives/Button.jsx';
@@ -28,7 +29,7 @@ import { Note } from '../../primitives/Note.jsx';
 import { Panel } from '../../primitives/Panel.jsx';
 import { Seg } from '../../primitives/Seg.jsx';
 import { ACTIONS } from '../../state/reducer.js';
-import { useBuild, useSession } from '../../state/StoreProvider.jsx';
+import { useBuild, useSession, useTune } from '../../state/StoreProvider.jsx';
 import { T, utilisationColor } from '../../theme.js';
 
 import styles from './InjectorsScreen.module.css';
@@ -48,6 +49,7 @@ import styles from './InjectorsScreen.module.css';
 export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, children }) {
   const [build, dispatch] = useBuild();
   const [session] = useSession();
+  const [tune] = useTune();
   const { turboOn, octaneIdx, ecuInjectorCc } = build;
   const fuel = FUEL_CHOICES[octaneIdx];
   const dutyDangerous = utilisationColor(dutyPreview) === T.danger;
@@ -69,7 +71,7 @@ export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, child
               sits inside a paragraph and is inline-flex, so without a block
               parent it would run on from the end of the warning text. */}
           <div className={styles.mismatchAction}>
-            <Button onClick={() => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'ecuInjectorCc', value: injectorCc })}>
+            <Button onClick={() => enterInjectorSheet(dispatch, tune.ecu, injectorCc)}>
               RESCALE ECU TO {injectorCc}cc
             </Button>
           </div>
@@ -77,10 +79,12 @@ export function InjectorsScreen({ dutyPreview, dutyRpm = 6500, injectorCc, child
       ) : (
         <div className={styles.matchNote}>ECU scaling matches the fitted injectors.</div>
       )}
+      <InjectorSheet cc={injectorCc} />
       {portKitOf(build) && <PortKitScaling build={build} dispatch={dispatch} />}
       <ExpandableInfo quiet title="Injector scaling — the step everyone forgets">
         The ECU never commands "fuel" — it commands a pulse width, calculated for the injector size it has been <i>told</i> is fitted. Bolt in bigger injectors without updating that number and every pulse delivers proportionally more fuel than intended, so the engine runs rich everywhere regardless of what your AFR table says.
         <br /><br />Every real tuning platform has this constant: UpRev calls it the <b className={styles.em}>K-fuel multiplier</b> (lower it for bigger injectors), HP Tuners calls it <b className={styles.em}>injector flow rate</b>. It is the first thing you change after a fuel system upgrade, before touching any table.
+        <br /><br />The flow rating is not enough on its own. An injector also takes time to open (dead time) and is not linear on a short pulse, and both belong to the injector. With only the size set, full load looks right while idle and cruise trims sit far off. The data sheet above has all three.
       </ExpandableInfo>
 
       <ExpandableInfo quiet title="Why injector duty cycle limits everything">

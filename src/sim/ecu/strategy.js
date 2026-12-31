@@ -32,7 +32,7 @@ import { boostTarget, steadyGate } from './boost.js';
 import { DYNO_GEAR, portShareAt } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import {
-  COIL_OPTS, coilOutput, fuelRail, INJECTOR_RATED_DP_KPA, injectorDeadTimeMs, injectorFlowScale,
+  COIL_OPTS, coilOutput, fuelRail, INJECTOR_RATED_DP_KPA, injectorFlowScale,
   oilPressureKpa,
 } from './ecuHardware.js';
 import { airLoadOf, airStateAtLoad, hasLiftControl, liftTargets, liftUnderFault, refAirKpa, requestLoadKpa, solveAirState } from './airPath.js';
@@ -43,6 +43,7 @@ import { deacThrottle, deacWindow, hasDeac } from './deac.js';
 import { hasLobes, lobeCorrection, lobeTarget, onLobe } from './lobes.js';
 import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
+import { adderAt, deadTimeOf, injectorDeadTimeMs, injectorShortPulse } from './injectorData.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
 import { knockDetection, knockThresholdAt } from './knockSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
@@ -367,13 +368,16 @@ export function resolveEcuPoint({
     const fp = readSensor({ kind: 'fuelPressure', value: rail.railGaugeKpa, part: '100psi', scale: cal.sensors.fuelPressure, fault: faults.fuelPressure, fallback: INJECTOR_RATED_DP_KPA });
     ecuDp = fp.value + env.baroKpa - sMap;
   }
-  const deadEcuMs = read1(cal.injector.deadTime, volts);
+  const deadEcuMs = deadTimeOf(cal.injector.deadTime, volts, Math.max(1, ecuDp));
+  const minEff = cal.injector.minEffPwMs;
   const inj = {
     actualFlowScale: rail.flowScale,
     ecuFlowScale: injectorFlowScale(Math.max(1, ecuDp)),
-    deadActualMs: injectorDeadTimeMs(volts, rail.deltaKpa),
+    deadActualMs: injectorDeadTimeMs(volts, rail.deltaKpa, hw.injectorCc),
     deadEcuMs,
-    minPwMs: cal.injector.minEffPwMs > 0 ? cal.injector.minEffPwMs + deadEcuMs : 0,
+    shortActual: injectorShortPulse(hw.injectorCc),
+    shortEcu: cal.injector.shortPulse,
+    minPwMs: minEff > 0 ? minEff + adderAt(cal.injector.shortPulse, minEff) + deadEcuMs : 0,
     maxDutyFrac: cal.injector.maxDutyPct / 100,
     railDeltaKpa: rail.deltaKpa,
   };
@@ -687,7 +691,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   }
 
   const { pt, resolved, solved, trims } = last;
-  const fuelErr = fuelErrorsAt({ cal, hw, pt, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
+  const fuelErr = fuelErrorsAt({ cal, hw, pt, volts: cond.volts, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
   // Intake-temperature protection acts inside the spark resolve, not in the loop above,
   // so it is named here — a retard the player cannot see the reason for teaches nothing.
   if (cal.protect.iatEnabled && pt.sensedIat > cal.protect.iatLimitC) protect.add('iat');

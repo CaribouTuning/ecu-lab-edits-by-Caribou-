@@ -11,6 +11,7 @@
  * when the player asks.
  */
 
+import { SHEET_DP_KPA, injectorDataFor, injectorDataMatches, injectorDeadTimeMs, injectorShortPulse, adderAt, deadTimeOf } from './injectorData.js';
 import { sensorMismatches } from './sensors.js';
 
 /**
@@ -25,8 +26,8 @@ import { sensorMismatches } from './sensors.js';
 /**
  * @param {{fuelSystem: {regulator: string, basePressureKpa?: number}, sensorHw: {map?: string, wideband?: string, iat?: string,
  *   ect?: string, flex?: boolean}, flexTank?: boolean,
- *   ethanolPct?: number}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
- * @param {{config: {stoichMode: string, flexEnabled: boolean}, injector: {pressureComp: string, refPressureKpa: number},
+ *   ethanolPct?: number, injectorCc?: number}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
+ * @param {{config: {stoichMode: string, flexEnabled: boolean}, injector: {pressureComp: string, refPressureKpa: number, deadTime: any, shortPulse?: any},
  *   sensors: Record<string, any>}} cal
  * @returns {SetupMismatch[]}
  */
@@ -39,6 +40,28 @@ export function setupMismatches(hw, cal) {
       text: `${m.what}: fitted ${m.fitted}, but the ECU is set to ${m.told}, so it will misread it.`,
       fix: { label: 'Set ECU to match', value: m.value },
     });
+  }
+
+  if (hw.injectorCc) {
+    const cc = hw.injectorCc;
+    const dp = hw.fuelSystem?.basePressureKpa ?? SHEET_DP_KPA;
+    const ok = injectorDataMatches(cal.injector, cc, dp);
+    const data = ok.dead && ok.short ? null : injectorDataFor(cc);
+    if (!ok.dead) {
+      const has = deadTimeOf(cal.injector.deadTime, 14, dp); const right = injectorDeadTimeMs(14, dp, cc);
+      out.push({
+        section: 'injectors', path: 'injector.deadTime',
+        text: `Dead time is not that of the ${cc} cc injectors fitted: at 14 V and ${dp} kPa the ECU allows ${has.toFixed(2)} ms and their data sheet says ${right.toFixed(2)} ms. The error is the same on every pulse, so it is worst at idle and small at full load.`,
+        fix: { label: 'Enter their dead time', value: data?.deadTime },
+      });
+    }
+    if (!ok.short) {
+      out.push({
+        section: 'injectors', path: 'injector.shortPulse',
+        text: `The short pulse adder is not that of the ${cc} cc injectors fitted: open for 0.5 ms the ECU adds ${adderAt(cal.injector.shortPulse, 0.5).toFixed(3)} ms and their data sheet says ${adderAt(injectorShortPulse(cc), 0.5).toFixed(3)} ms. It shows at idle and light load only.`,
+        fix: { label: 'Enter their adder', value: data?.shortPulse },
+      });
+    }
   }
 
   const returnless = hw.fuelSystem?.regulator === 'returnless';

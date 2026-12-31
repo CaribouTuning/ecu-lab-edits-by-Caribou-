@@ -4,7 +4,7 @@
  * applied by a build change (CLAUDE.md: the game never fills tables for the player).
  */
 
-import { baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById } from '../../sim/index.js';
+import { INJECTOR_OPTS, baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById } from '../../sim/index.js';
 
 import { layoutFor } from './layoutSwitch.js';
 import { ACTIONS } from './reducer.js';
@@ -23,7 +23,7 @@ export function baseMapAction(build) {
   return {
     type: /** @type {'LOAD_BASE_MAP'} */ (ACTIONS.LOAD_BASE_MAP),
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
-    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing }), vvt: m.ecu.vvt },
+    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc }), vvt: m.ecu.vvt },
   };
 }
 
@@ -118,6 +118,6 @@ export function ownEngineBaseMap(build, layoutChoice = null) {
   const gate = ecuHardwareOf(build).gate;
   return {
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
-    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing }), vvt: m.ecu.vvt },
+    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc }), vvt: m.ecu.vvt },
   };
 }
