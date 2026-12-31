@@ -222,3 +222,47 @@ export function highPressureRail({ pump, rpm, mapKpa, cyl, cc, wantCc }) {
   // The app's injector time stays its own; at a lower rail the same time passes `flowScale` of it.
   return { bar, targetBar, flowScale: Math.max(1e-3, flowScale), loadPct, limited: loadPct > 100, maxOpenMs: windowMsAtTarget, degPerMs: degPerMsAtTarget };
 }
+
+/** A fuel with more than this share of petrol's volume to give the same lambda is an ethanol fuel. */
+const ETHANOL_VOLUME = 1.05;
+const PETROL_STOICH = 14.7;
+
+/** Whether the high-pressure pump ran out at a pull point, there or before a protection acted. @param {any} p */
+export const highPressureOut = (p) => !!p.hpfpLimited || p.hpTripBar != null;
+
+/** What cures a high-pressure pump that has run out, in the words every entry uses. @param {any} hw */
+export function highPressureFix(hw) {
+  const bigger = hpfpIdxOf(hw.fuelSystem) < HPFP_OPTS.length - 1;
+  const parts = [bigger ? 'an upgraded high-pressure pump' : null, hw.portKit ? null : 'a port injection kit, which runs off the pump in the tank and takes part of the fuel'].filter(Boolean);
+  const blend = PETROL_STOICH / (hw.fuel?.stoich ?? PETROL_STOICH);
+  const less = [blend > ETHANOL_VOLUME ? 'less ethanol in the tank' : null, hw.turboOn ? 'less boost there on TUNE → BOOST' : hw.blower ? 'a larger blower pulley on BUILD → INDUCTION' : 'a lower load'].filter(Boolean).join(' or ');
+  if (!parts.length) return `The largest high-pressure pump and a port kit are both fitted: raise the port share there on TUNE → INJECTORS so the kit carries more, or ask for less fuel with ${less}.`;
+  return `On BUILD → FUEL SYSTEM, fit ${parts.join(', or ')}. Or ask for less fuel with ${less}. A bigger pump in the tank, larger injectors and the VE table cannot fix it.`;
+}
+
+/**
+ * The pull log's entry for a high-pressure pump that could not hold its rail.
+ * @param {object[][]} runs points together where it ran out
+ * @param {{hw: any, label: (run: any[]) => string, span: (run: any[]) => object, imp: (base: number, run: any[]) => number}} a
+ */
+export function highPressureEvents(runs, { hw, label, span, imp }) {
+  return runs.map((run) => {
+    // Where it was worst: as logged, or as it was when a protection stepped in.
+    const read = (p) => (p.hpTripBar != null ? { bar: p.hpTripBar, target: p.hpTripTarget } : { bar: p.hpRail, target: p.hpTarget });
+    const share = (p) => read(p).bar / Math.max(1, read(p).target);
+    const peak = run.reduce((a, b) => (share(b) < share(a) ? b : a));
+    const { bar, target } = read(peak);
+    const asked = Math.max(...run.map((p) => p.hpTripPct ?? (p.hpfpLimited ? p.hpfpPct : 0)));
+    const acted = run.some((p) => p.hpTripBar != null);
+    const lean = run.some((p) => p.hpfpLimited && p.afr > p.afrCommanded * 1.03);
+    // More fuel than its AFR table asks for even so: a wrong size or a wrong VE cell is what asks it.
+    const over = !acted && run.every((p) => p.afr < p.afrCommanded * 0.97);
+    const blend = PETROL_STOICH / (hw.fuel?.stoich ?? PETROL_STOICH);
+    return {
+      type: 'hprail', severity: lean || acted ? 2 : 1, impact: imp(12, run), ...span(run),
+      msg: `High-pressure fuel pump out of flow across ${label(run)}: ${bar} bar in the rail at ${peak.rpm} RPM where the ECU asks for ${target}`,
+      cause: `The direct injectors are fed by a pump a camshaft drives, which moves a fixed amount of fuel each turn: ${hw.directPump.ccPerRev.toFixed(2)} cc on this engine, less what leaks and compresses. ${asked > 100 ? `The engine asked it for ${asked}% of what it can deliver at the pressure the ECU wants` : 'The engine asked it for more than it can deliver at the pressure the ECU wants'}, so the rail fell${lean ? ', the injectors ran out of time to make up for it, and the mixture went lean' : ' and the ECU held the injectors open longer to make up for it'}.${acted ? ' The ECU then took load out, so the numbers logged there are after it.' : ''} It is the fuel each cylinder needs per cycle that counts, not power, so it runs out at peak torque and can recover by the redline.${blend > ETHANOL_VOLUME ? ` This fuel takes ${blend.toFixed(2)} times the volume of gasoline.` : ''} The pump in the tank is a different one.`,
+      fix: over ? 'The engine is getting more fuel than its AFR table asks for, and that is what the pump cannot keep up with. Check the injector flow rate on TUNE → INJECTORS, then correct the VE table on TUNE → AIRFLOW with Correct VE from logs, and pull again before buying a pump.' : highPressureFix(hw),
+    };
+  });
+}

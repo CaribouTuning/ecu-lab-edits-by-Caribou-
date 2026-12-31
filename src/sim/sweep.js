@@ -32,6 +32,7 @@ import { loadOfPoint } from './ecu/airPath.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { knockLearnActive, stepKnockLearn } from './ecu/knockLearn.js';
 import { setupCause, setupFixText } from './ecu/fuelCauses.js';
+import { DIRECT_WINDOW_DEG, highPressureFix } from './ecu/highPressurePump.js';
 import { ecuDemandPoint, ecuSteadyPoint } from './ecu/strategy.js';
 import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
 
@@ -558,6 +559,7 @@ export function simulateSweep({
     const cause = missedMixCause(run, { injectorCc, ecuInjectorCc });
     switch (cause) {
       case 'injectors': return `Fuel first: the injectors are at their limit here, so the table's mixture cannot be delivered. On BUILD → FUEL SYSTEM fit larger injectors, then set their flow on TUNE → INJECTORS.`;
+      case 'hpfp': return `Fuel first: the high-pressure pump cannot hold the rail here. ${highPressureFix({ ...ecu.hw, fuel, turboOn, blower })}`;
       case 'pump': return `Fuel first: the pump cannot hold rail pressure at this demand. Fit a bigger pump on BUILD → FUEL SYSTEM.`;
       case 'injscale': return `Fuel first: the ECU is set for ${ecuInjectorCc} cc injectors and ${injectorCc} cc are fitted, so every pulse is ${(injectorCc / ecuInjectorCc).toFixed(2)}× what it means to give. Set the flow on TUNE → INJECTORS (its own entry in this log), then pull again before touching the tables.`;
       case 'maf': return `Fuel first: the MAF scalar is wrong, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
@@ -709,6 +711,8 @@ export function simulateSweep({
     // this is the direct bank's duty alone, as it always was.
     const peak = run.reduce((a, b) => (busiestBank(b).duty > busiestBank(a).duty ? b : a));
     const { duty: peakDuty, pw: peakPw, port: portLimited } = busiestBank(peak);
+    // The direct injectors' own limit: crank angle, not duty (highPressurePump.js).
+    const outOfWindow = !portLimited && peak.injDeg >= DIRECT_WINDOW_DEG - 2;
     // The direct bank is "not the one out of room" only if it is under its own limit too:
     // both can saturate at once (small direct injectors AND a small kit).
     const directHasRoom = peak.duty <= (ecu?.cal?.injector?.maxDutyPct ?? 90);
@@ -720,10 +724,11 @@ export function simulateSweep({
     events.push({
       type: 'fuel', severity: 2, impact,
       rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
-      msg: `${portLimited ? 'Port injectors' : 'Injectors'} maxed across ${rangeLabel(run)} (up to ${peakDuty}% duty) — mixture leaned to ${peak.afr.toFixed(1)}:1`,
-      cause: `Required pulse width (${peakPw} ms) exceeds 90% of the ${(120000 / peak.rpm).toFixed(1)} ms available per engine cycle at ${peak.rpm} RPM, so the ${portLimited ? 'port kit' : `${injectorLabel} injectors`} physically cannot deliver the commanded fuel.${portLimited ? ` ${directHasRoom ? 'The direct injectors are not the ones out of room: the port share table is sending the kit more of the fuel than it can flow.' : 'The direct injectors are out of room too, so moving fuel between the banks cannot fix this on its own.'}` : ''}${fuel.stoich < 12 ? ` ${octaneLabel} needs roughly ${(14.7 / fuel.stoich).toFixed(2)}× the fuel volume of gasoline at the same lambda — a big part of why you ran out here.` : ''}`,
+      msg: `${portLimited ? 'Port injectors' : 'Injectors'} maxed across ${rangeLabel(run)} (${outOfWindow ? `open for ${peak.injDeg}° of the crank, all a direct injector gets` : `up to ${peakDuty}% duty`}) — mixture leaned to ${peak.afr.toFixed(1)}:1`,
+      cause: outOfWindow ? `A direct injector sprays into the cylinder, so it has only from the exhaust valve closing to well before the spark: about ${DIRECT_WINDOW_DEG}° of the crank, less than half of the cycle, against the whole of it for one in the port. At ${peak.rpm} RPM that is ${(DIRECT_WINDOW_DEG / (6 * peak.rpm) * 1000).toFixed(1)} ms, and ${injectorLabel} injectors need longer for this fuel with the rail at its full pressure.${fuel.stoich < 12 ? ` ${octaneLabel} needs roughly ${(14.7 / fuel.stoich).toFixed(2)}× the fuel volume of gasoline at the same lambda, a big part of why you ran out here.` : ''}`
+        : `Required pulse width (${peakPw} ms) exceeds 90% of the ${(120000 / peak.rpm).toFixed(1)} ms available per engine cycle at ${peak.rpm} RPM, so the ${portLimited ? 'port kit' : `${injectorLabel} injectors`} physically cannot deliver the commanded fuel.${portLimited ? ` ${directHasRoom ? 'The direct injectors are not the ones out of room: the port share table is sending the kit more of the fuel than it can flow.' : 'The direct injectors are out of room too, so moving fuel between the banks cannot fix this on its own.'}` : ''}${fuel.stoich < 12 ? ` ${octaneLabel} needs roughly ${(14.7 / fuel.stoich).toFixed(2)}× the fuel volume of gasoline at the same lambda — a big part of why you ran out here.` : ''}`,
       fix: overFuelled ? `${excess === 'injscale' ? 'Set the injector flow rate on TUNE → INJECTORS first (its own entry in this log).' : excess ? setupFixText(excess) : peak.afrCommanded < peak.bestAfr - FUEL_EXCESS_AFR ? `The AFR target asks for more fuel than makes power: on TUNE → FUEL, lean it in this range to about ${peak.bestAfr.toFixed(1)}:1.` : 'The engine is getting more fuel than its AFR table asks for: correct the VE table on TUNE → AIRFLOW with Correct VE from logs.'} The mixture is already richer than best power here, so larger injectors are not the fix: with the fuel right, check the duty again.`
-        : `${portLimited ? `On BUILD → FUEL SYSTEM, fit a larger port injection kit (then enter its flow rate on TUNE → INJECTORS)${directHasRoom ? ', or lower the port share where it runs out so the direct injectors carry more.' : ' and larger direct injectors, since both banks are out of room.'}` : 'On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 80–85% duty at peak — then enter their flow rate on TUNE → INJECTORS.'} Or ${turboOn || blower ? `${blower ? 'fit a larger blower pulley in this range on BUILD → INDUCTION' : 'lower the boost target in this range on TUNE → BOOST'}` : 'lower the rev limit'} so demand fits the injectors you have.${fuel.stoich < 12 ? ` ${octaneLabel} needs about ${(14.7 / fuel.stoich).toFixed(1)}× gasoline's fuel volume; gasoline would fit these injectors, but gives up knock margin.` : ''}`,
+        : `${portLimited ? `On BUILD → FUEL SYSTEM, fit a larger port injection kit (then enter its flow rate on TUNE → INJECTORS)${directHasRoom ? ', or lower the port share where it runs out so the direct injectors carry more.' : ' and larger direct injectors, since both banks are out of room.'}` : `On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about ${outOfWindow ? '70–75' : '80–85'}% duty at peak — then enter their flow rate on TUNE → INJECTORS.`} Or ${turboOn || blower ? `${blower ? 'fit a larger blower pulley in this range on BUILD → INDUCTION' : 'lower the boost target in this range on TUNE → BOOST'}` : 'lower the rev limit'} so demand fits the injectors you have.${fuel.stoich < 12 ? ` ${octaneLabel} needs about ${(14.7 / fuel.stoich).toFixed(1)}× gasoline's fuel volume; gasoline would fit these injectors, but gives up knock margin.` : ''}`,
     });
   });
 

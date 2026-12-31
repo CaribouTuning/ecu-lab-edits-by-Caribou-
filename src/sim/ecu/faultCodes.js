@@ -29,7 +29,7 @@ import { PLAUSIBLE_V } from './sensors.js';
 
 /** @type {Record<string, FaultCode>} */
 export const FAULT_CODES = {
-  P0087: { name: 'Fuel rail pressure too low', atOnce: true, means: 'Pressure across the injectors fell under the protection limit, so every pulse gives less fuel than the ECU works out.', check: 'The fuel pump, then the base pressure and regulator, on BUILD → FUEL SYSTEM.' },
+  P0087: { name: 'Fuel rail pressure too low', atOnce: true, means: 'Pressure across the injectors fell under the protection limit, so every pulse gives less fuel than the ECU works out.', check: 'The fuel pump, then the base pressure and regulator, on BUILD → FUEL SYSTEM. On a direct-injected engine, the high-pressure rail against its target first: the pump on the cam is its own part there.' },
   P0107: { name: 'MAP sensor circuit low', means: 'The MAP signal sits at ground, below anything a working sensor puts out. The ECU assumes the air outside.', check: 'The MAP wiring: a short to ground, or no 5 V supply.' },
   P0108: { name: 'MAP sensor circuit high', means: 'The MAP signal sits at the 5 V supply, above anything a working sensor puts out. The ECU assumes the air outside.', check: 'The MAP wiring: an open ground or signal wire.' },
   P0112: { name: 'Intake air temperature circuit low', means: 'The sensor reads as shorted to ground, which would be impossibly hot air. The ECU substitutes 40 °C.', check: 'The IAT wiring for a short to ground.' },

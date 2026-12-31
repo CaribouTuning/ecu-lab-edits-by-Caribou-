@@ -571,7 +571,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // out it keeps up again, so the logged point does not show it.
   let pumpTripped = false;
   // The same for a direct engine's high-pressure pump, with the rail as it was when it tripped.
-  /** @type {{bar: number, target: number}|null} */
+  /** @type {{bar: number, target: number, pct: number}|null} */
   let hpTrip = null;
   // What the lean cut on the nitrous caught, read while it still sprayed: with the spray off the
   // injectors have room again and the log blamed the bottle for them.
@@ -654,7 +654,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.loadKpa > P.leanMinKpa && mod.cutFrac === 0) {
       protect.add('lean');
       if (resolved.sensed.rail.starved) pumpTripped = true;
-      if (pt.hpfpLimited) hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget };
+      if (pt.hpfpLimited) hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget, pct: pt.hpfpPct };
       if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       changed = applyAction(P.leanAction, mod, P.boostCutPsi, hw.turboOn) || changed;
@@ -662,7 +662,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
       // The rail's own sensor says the high-pressure pump has lost it: boost comes out, or the
       // throttle closes on an engine without any, before the mixture gives out.
       protect.add('fuelpressure');
-      hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget };
+      hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget, pct: pt.hpfpPct };
       changed = applyAction(hw.turboOn ? 'boost-cut' : 'torque', mod, P.boostCutPsi, hw.turboOn) || changed;
     }
     if (P.egtEnabled && pt.egt > P.egtLimitC) {
@@ -734,7 +734,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ...(knockLearnActive(cal, hw, cond) ? { knockLearn: Number((cond.knockLearn * 100).toFixed(1)), learnDeg: Number(resolved.sensed.learnDeg.toFixed(1)) } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(pumpTripped ? { pumpTripped } : {}),
-    ...(hpTrip ? { hpTripBar: hpTrip.bar, hpTripTarget: hpTrip.target } : {}),
+    ...(hpTrip ? { hpTripBar: hpTrip.bar, hpTripTarget: hpTrip.target, hpTripPct: hpTrip.pct } : {}),
     ...(nitrousTrip ? { nitrousTrip } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
     ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),

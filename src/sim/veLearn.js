@@ -82,7 +82,7 @@ export function veSamplesFromPull(points) {
   const out = [];
   for (const p of points ?? []) {
     if ((!p.openLoop && p.stft == null) || !(p.sensedLambda > 0) || !(p.afrCommanded > 0)) continue;
-    if ((p.nitrousLbMin ?? 0) > 0 || p.fuelLimited || p.fuelStarved || fuelledByProtection(p.protect)) continue;
+    if ((p.nitrousLbMin ?? 0) > 0 || p.fuelLimited || p.fuelStarved || p.hpfpLimited || fuelledByProtection(p.protect)) continue;
     if ((p.cutPct ?? 0) > 0 || (p.misfire ?? 0) > 0) continue;
     const s = sample({
       rpm: p.rpm, mapKpa: p.ecuLoad ?? p.sensedMap ?? p.map, lambdaRatio: p.sensedLambda / (p.afrCommanded / 14.7),
@@ -115,7 +115,7 @@ export function veSamplesFromLive(rows, ve, axes) {
     prev = r;
     if (!steady || !r.running || r.t - startedAt < SETTLE_S || r.rpm < 600 || r.ect < MIN_ECT_C) continue;
     if (Math.abs(r.ae ?? 0) >= 1 || (r.cut ?? 0) > 0 || (r.nitrous ?? 0) > 0 || (r.misfire ?? 0) > 0) continue;
-    if (fuelledByProtection(r.protect) || !(r.veTable > 0) || !(r.lambdaTarget > 0) || !(r.sLambda > 0)) continue;
+    if (r.hpfpOut || fuelledByProtection(r.protect) || !(r.veTable > 0) || !(r.lambdaTarget > 0) || !(r.sLambda > 0)) continue;
     const s = sample({
       rpm: r.rpm, mapKpa: load, lambdaRatio: r.sLambda / r.lambdaTarget,
       trim: (1 + (r.stft ?? 0) / 100) * (1 + (r.ltft ?? 0) / 100), maf: 1 + (r.mafPct ?? 0) / 100,

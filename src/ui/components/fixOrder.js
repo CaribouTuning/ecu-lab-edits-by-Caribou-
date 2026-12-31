@@ -19,7 +19,7 @@
 /** @type {{id: string, label: string, types: string[]}[]} */
 export const FIX_STEPS = [
   { id: 'setup', label: 'Setup', types: ['sensor', 'pastTable', 'injscale', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'vvelfault', 'vvel', 'deac', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
-  { id: 'fuel', label: 'Fuel', types: ['missedmix', 'trims', 'rich', 'lean', 'valve', 'fuel', 'rail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
+  { id: 'fuel', label: 'Fuel', types: ['missedmix', 'trims', 'rich', 'lean', 'valve', 'fuel', 'rail', 'hprail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
   { id: 'spark', label: 'Spark', types: ['knock', 'unheardknock', 'falseknock', 'knockprot', 'iatprot', 'egtprot', 'timing', 'knocklearn'] },
   { id: 'boost', label: 'Boost', types: ['sequence', 'surge', 'underboost', 'backpressure', 'overboost', 'boostctl', 'compressor', 'blower'] },
   { id: 'nitrous', label: 'Nitrous', types: ['nitrouslean', 'nitrousknock', 'bottle', 'nitrouswindow'] },
@@ -84,14 +84,14 @@ const SETUP = ['injscale', 'portscale', 'maf', 'mapsensor', 'vvelfault', 'vvel',
  * @type {Record<string, string[]>}
  */
 const CAUSED_BY = {
-  lean: ['missedmix', 'pastTable', ...SETUP, 'fueltype', 'wideband', 'rail', 'fuel'],
+  lean: ['missedmix', 'pastTable', ...SETUP, 'fueltype', 'wideband', 'rail', 'hprail', 'fuel'],
   rich: ['missedmix', 'pastTable', ...SETUP, 'fueltype', 'wideband'],
   fuel: ['injscale'],
   dutyprot: ['fuel', 'injscale'],
-  leanprot: ['lean', 'pastTable', ...SETUP, 'rail', 'fuel', 'dutyprot'],
-  valve: ['lean', 'pastTable', ...SETUP],
+  leanprot: ['lean', 'pastTable', ...SETUP, 'rail', 'hprail', 'fuel', 'dutyprot'],
+  valve: ['lean', 'pastTable', ...SETUP, 'hprail'],
   misfire: ['missedmix', 'lean', 'rich'],
-  missedmix: ['vvel'],
+  missedmix: ['vvel', 'hprail'],
   trims: ['vvel'],
   underboost: ['sequence'],
   backpressure: ['sequence'],

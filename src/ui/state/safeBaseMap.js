@@ -14,7 +14,7 @@ import { pullInputs } from './pullInputs.js';
 /** Log entries a base map must not leave: the engine is hurt, or about to be. */
 const UNSAFE = new Set(['knock', 'unheardknock', 'knockprot', 'lean', 'leanprot', 'missedmix', 'egtprot']);
 /** Entries a map cannot fix: a part is the limit. The base map names them instead. */
-const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
+const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'hprail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
 /**
  * An entry that leaves the map unsafe. A miss the pull log calls as close as the breakpoints
  * allow (`gridBound`: Correct VE from logs has nothing left there) is not one: the log says
@@ -275,7 +275,7 @@ const sparkPastTdc = (p) => p.points.some((q) => q.rpm >= ON_BOOST_RPM && q.boos
 
 /** Whether a pull is safe to make again: no knock, and no lean the map could have fixed. */
 const isClean = (p) => !p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) && !sparkPastTdc(p)
-  && !p.events.some((e) => unsafe(e) && !(e.type !== 'knock' && p.points.some((q) => q.fuelLimited)));
+  && !p.events.some((e) => unsafe(e) && !(e.type !== 'knock' && p.points.some((q) => q.fuelLimited || q.hpfpLimited)));
 
 /** How far off target the VE must read before a correction is made, as a share. */
 const VE_SETTLED = 0.02;
