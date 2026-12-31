@@ -32,6 +32,7 @@ import { loadOfPoint } from './ecu/airPath.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { knockLearnActive, stepKnockLearn } from './ecu/knockLearn.js';
 import { setupCause, setupFixText } from './ecu/fuelCauses.js';
+import { mafCauseOf, mafEvents } from './ecu/mafEvents.js';
 import { ecuDemandPoint, ecuSteadyPoint } from './ecu/strategy.js';
 import { N2O_AIR_EQUIV, stepBottle, wetKitFuelKgS } from './nitrous.js';
 
@@ -96,10 +97,13 @@ export function assertBoostCurve(boostCurve) {
  *
  * @param {{intake: boolean}} mods bolt-ons fitted
  * @param {boolean} turboOn whether a turbo is fitted
+ * @param {{fitted: {own: boolean}}|null} [airMeter] the meter fitted (mafSensor.js): one that came in
+ *   its own housing does not care what tube is around it
  * @returns {number} multiplier applied to true airflow to get the MAF's reading
  */
-export function mafErrorFactor(mods, turboOn) {
+export function mafErrorFactor(mods, turboOn, airMeter = null) {
   let base = 1.0;
+  if (airMeter?.fitted.own) return base;
   if (mods.intake) base *= COEFF.MAF_ERROR_INTAKE;
   if (turboOn) base *= COEFF.MAF_ERROR_TURBO;
   return base;
@@ -154,7 +158,7 @@ function pullEcuHardware({
   derived, turbine, compressor, blower = null, blowerRatio = 1, nitrous = null, exhaustDia = null, wear = null,
 }) {
   return {
-    ...ecu.hw, mafErrorBase: mafErrorFactor(mods, turboOn), derived, mods, turboOn, boostCurve, turbine, compressor,
+    ...ecu.hw, mafErrorBase: mafErrorFactor(mods, turboOn, ecu.hw.airMeter), derived, mods, turboOn, boostCurve, turbine, compressor,
     injectorCc, ecuInjectorCc, mafScalar, fuel, blower, blowerRatio, nitrous, exhaustDia,
     veTruthByPhase: ecu.hw.veTruthByPhase ?? [pullBreathing({ ve, veTruth, timing, afr, layout }).flowAt],
     ...(wear ? { wear } : {}),
@@ -266,7 +270,7 @@ export function simulateSweep({
 }) {
   const wearFx = health ? wearEffects(health, derived.cyl) : null;
   if (turboOn) assertBoostCurve(boostCurve);
-  const mafErrorBase = mafErrorFactor(mods, turboOn);
+  const mafErrorBase = mafErrorFactor(mods, turboOn, ecu?.hw.airMeter);
   const needsMafRecal = mods.intake || turboOn;
   const modsWithTurbo = { ...mods, turboFitted: turboOn };
 
@@ -561,7 +565,7 @@ export function simulateSweep({
       case 'pump': return `Fuel first: the pump cannot hold rail pressure at this demand. Fit a bigger pump on BUILD → FUEL SYSTEM.`;
       case 'injscale': return `Fuel first: the ECU is set for ${ecuInjectorCc} cc injectors and ${injectorCc} cc are fitted, so every pulse is ${(injectorCc / ecuInjectorCc).toFixed(2)}× what it means to give. Set the flow on TUNE → INJECTORS (its own entry in this log), then pull again before touching the tables.`;
       case 'maf': return `Fuel first: the MAF scalar is wrong, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
-      case 'map': case 'iat': case 'ect': case 'stoich': case 'portscale': case 'press': case 'dead': return `Fuel first: ${setupFixText(cause)}`;
+      case 'mafsat': case 'mafcurve': case 'mafrev': case 'map': case 'iat': case 'ect': case 'stoich': case 'portscale': case 'press': case 'dead': return `Fuel first: ${setupFixText(cause)}`;
       default: {
         // Boost past the last load row reads that row, and so does full throttle without it:
         // one number cannot be right for both, so correcting it for one pull undoes the other.
@@ -870,7 +874,9 @@ export function simulateSweep({
     });
   });
 
-  groupRuns(points, (p) => p.mafFlag || Math.abs(p.fuelErr?.maf ?? 0) > MIXTURE_TOLERANCE_PCT).forEach((run) => {
+  // The meter's own faults have entries of their own; what is left is off by one share everywhere.
+  if (ecuHw) events.push(...mafEvents(points, { cal: ecu.cal, hw: ecuHw }));
+  groupRuns(points, (p) => (p.mafFlag || Math.abs(p.fuelErr?.maf ?? 0) > MIXTURE_TOLERANCE_PCT) && (mafCauseOf(p) ?? 'maf') === 'maf').forEach((run) => {
     const avgTrim = run.reduce((s, p) => s + p.trimPct, 0) / run.length;
     // `trimPct` is the MAF reading's error: below zero the MAF under-reads the air, the
     // ECU fuels for less air than there is, and the engine runs LEAN (point.js divides
@@ -888,7 +894,7 @@ export function simulateSweep({
     const shows = mixErr * Math.sign(avgTrim) >= half;
     const uncoveredPct = Math.round(Math.abs((1 + mixErr / 100) / (1 + avgTrim / 100) - 1) * 100);
     // A part that moves the reading, and still explains it at this scalar; otherwise the number is just wrong.
-    const partErr = mafErrorFactor(mods, turboOn) - 1;
+    const partErr = mafErrorBase - 1;
     // The parts explain it where the error is the size they make: all of them, or the intake alone
     // on a turbo engine whose scalar already covers its own plumbing.
     const madeBy = (err) => Math.abs(err) > 0.01 && Math.abs(avgTrim / 100 - err) < 0.02;
@@ -1103,7 +1109,7 @@ export function simulateSweep({
     // that error IS the lean the protection caught: the airflow or the fuel the ECU computes
     // is off by it everywhere.
     // A smaller setup error gives the same lean where it is the biggest cause of it.
-    const scaling = events.find((e) => e.type === 'maf' || e.type === 'injscale');
+    const scaling = events.find((e) => ['maf', 'mafsat', 'mafcurve', 'injscale'].includes(e.type));
     const told = scaling ? null : setupCause(points.filter((p) => (p.protect ?? []).includes('lean')).map((p) => ({ ...p, afr: (p.leanTripLambda ?? p.lambda) * 14.7 })));
     if (told) {
       for (const e of events) {
@@ -1113,6 +1119,7 @@ export function simulateSweep({
     if (scaling) {
       for (const e of events) {
         if (e.type !== 'leanprot' || !/raise the VE cells/.test(String(e.fix ?? ''))) continue;
+        if (scaling.type === 'mafsat' || scaling.type === 'mafcurve') { e.fix = `${setupFixText(scaling.type)} The protection saved the engine; it is not the fix.`; continue; }
         e.fix = `This lean is the ${scaling.type === 'maf' ? 'airflow sensor reading low' : 'injector scaling'} the log names above, everywhere at once: fix that first on ${scaling.type === 'maf' ? 'TUNE → SENSORS' : 'TUNE → INJECTORS'} and pull again, before touching the VE table on TUNE → AIRFLOW. The protection saved the engine; it is not the fix.`;
       }
     }

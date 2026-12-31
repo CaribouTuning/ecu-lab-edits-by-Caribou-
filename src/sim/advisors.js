@@ -22,6 +22,7 @@ import { wearEffects } from './damage.js';
 import { loadOfPoint, manifoldAt } from './ecu/airPath.js';
 import { camOf } from './ecu/context.js';
 import { setupCause } from './ecu/fuelCauses.js';
+import { mafCauseOf } from './ecu/mafEvents.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
 import { veCorrections, veSamplesFromPull } from './veLearn.js';
@@ -115,7 +116,8 @@ export function missedMixCause(points, { injectorCc, ecuInjectorCc } = {}) {
   if (lean && points.some((p) => p.fuelLimited)) return 'injectors';
   if (lean && points.some((p) => p.fuelStarved)) return 'pump';
   if (injectorCc && ecuInjectorCc && Math.abs(injectorCc / ecuInjectorCc - 1) > 0.02) return 'injscale';
-  return setupCause(points) ?? (points.some((p) => p.mafFlag) ? 'maf' : 've');
+  const flagged = points.find((p) => p.mafFlag);
+  return setupCause(points) ?? (flagged ? mafCauseOf(flagged) ?? 'maf' : 've');
 }
 
 /** The mixtures a production calibration actually runs at full load, as lambda. */

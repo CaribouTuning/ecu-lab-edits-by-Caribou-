@@ -192,6 +192,8 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       lowOctaneDrop: stockLowOctaneDrop(rpmAx, mapAx),
     },
     airflow: {
+      // The meter's signal to g/s; null is the factory meter's own curve (mafSensor.js).
+      mafCurve: /** @type {import('./ecuTables.js').Curve|null} */ (null),
       mafTrim: curve(MAF_AXIS, () => 0),
       camVeCorr: map2(rpmAx, CAM_AXIS, () => 0),
       pedalMap: curve(PCT_AXIS, (p) => p),
@@ -728,6 +730,8 @@ export const ECU_META = [
     help: 'Spark on the two-step. Retarded far enough the burn is still going when the exhaust valve opens, so the manifold runs hot — the energy an anti-lag strategy uses to spool a turbo on the line.' },
 
   // ---- SENSORS ----
+  { path: 'airflow.mafCurve', section: 'sensors', group: 'Air meter', label: 'MAF curve', kind: 'curve', unit: 'g/s', xLabel: 'MAF volts', min: 0, max: 1500, step: 0.5, decimals: 1, needs: 'airMeter',
+    help: 'What airflow each signal from the air meter means. The meter is a hot wire: near the bottom a tenth of a volt is a gram or two a second, near the top it is tens of grams, so an error in volts matters most up high. The MAF scalar moves the whole curve by one share; this shapes it point by point. A meter of another size needs its own curve before anything else is tuned.' },
   { path: 'sensors.map', section: 'sensors', group: 'Scaling', label: 'MAP sensor scaling', kind: 'enum',
     options: [{ id: 'auto', label: 'Auto' }, { id: '1bar', label: '1 bar' }, { id: '2.5bar', label: '2.5 bar' }, { id: '3bar', label: '3 bar' }, { id: '4bar', label: '4 bar' }],
     help: 'The voltage-to-pressure line the ECU applies. Wrong, and every table is read at the wrong load and speed-density fuels for the wrong air.' },
@@ -786,6 +790,8 @@ const STOCK_CHANGES = [
 /** Lays the defaults under a saved section: fills keys that did not exist when it was saved. */
 function fillMissing(saved, fresh) {
   if (saved == null) return fresh;
+  // A default of null has nothing to lay under what was saved (the air meter's curve).
+  if (fresh == null) return saved;
   if (typeof fresh !== 'object' || Array.isArray(fresh) || typeof saved !== 'object' || Array.isArray(saved)) return saved;
   // A curve or a map is one value: {x, z} or {x, y, z}, never merged key by key.
   if ('z' in fresh || 'z' in saved) return saved;
@@ -797,12 +803,12 @@ function fillMissing(saved, fresh) {
 const getPath = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 
 /**
- * A field as it stands on this engine. With VVEL the cam table is read by load, not manifold
+ * A field as it stands on this engine. A GM air meter puts out a frequency, not volts. With VVEL the cam table is read by load, not manifold
  * pressure (airPath.js), and its phaser swings further than the 50 degrees the field allows.
- * @param {EcuFieldMeta} meta @param {{vvel?: boolean}} hw
+ * @param {EcuFieldMeta} meta @param {{vvel?: boolean, airMeter?: any}} hw
  * @returns {EcuFieldMeta}
  */
-export const fieldOn = (meta, hw) => (hw?.vvel && meta.path === 'vvt.intakeTarget' ? { ...meta, yLabel: 'Load kPa', max: 65 } : meta);
+export const fieldOn = (meta, hw) => (hw?.airMeter?.fitted.unit === 'Hz' && meta.path === 'airflow.mafCurve' ? { ...meta, xLabel: 'MAF Hz' } : hw?.vvel && meta.path === 'vvt.intakeTarget' ? { ...meta, yLabel: 'Load kPa', max: 65 } : meta);
 
 /**
  * Brings a saved ECU calibration up to this build: settings that did not exist when it was

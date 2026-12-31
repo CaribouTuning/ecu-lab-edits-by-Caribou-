@@ -5,7 +5,7 @@
  */
 
 import {
-  EXHAUST_DIA_OPTS, INJECTOR_OPTS, turbosFitted, blowerOf, deriveEngine, dynoConditions, ecuHardwareOf, layoutById, scheduledVeAt, tankFuel, veTruthByPhaseFor, injectorLabel, stockInjectorIdx,
+  EXHAUST_DIA_OPTS, INJECTOR_OPTS, turbosFitted, blowerOf, deriveEngine, dynoConditions, ecuHardwareOf, layoutById, mafErrorFactor, meterErrorBase, scheduledVeAt, tankFuel, veTruthByPhaseFor, injectorLabel, stockInjectorIdx,
 } from '../../sim/index.js';
 
 /** @typedef {import('./initialState.js').StoreState} StoreState */
@@ -47,9 +47,7 @@ export function pullInputs(state) {
     ...(blower ? { blower, blowerRatio } : {}), ...(nitrous ? { nitrous } : {}),
     layout: tune.layout ? layoutById(tune.layout) : null,
   };
-  let mafErrorBase = 1;
-  if (mods.intake) mafErrorBase *= 0.90;
-  if (turboOn) mafErrorBase *= 0.92;
+  const mafErrorBase = meterErrorBase(mafErrorFactor(mods, turboOn, ecuHw.airMeter), ecuHw.airMeter, tune.ecu);
   return { args, derived, veTruth, fuel, mafErrorBase };
 }
 

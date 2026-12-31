@@ -46,7 +46,7 @@ import { knockDetection, knockNoiseV, knockSignalPerDegV, knockThresholdAt } fro
 import { nitrousFraction } from './nitrousControl.js';
 import { circuitCode, failingTests, makeDtcState, stepFaultCodes } from './faultCodes.js';
 import { readSensor, readTps } from './sensors.js';
-import { ambientNormalized, resolveEcuPoint } from './strategy.js';
+import { ambientNormalized, meterChannels, resolveEcuPoint } from './strategy.js';
 import { VVT_OPTS, phaserRangeOf, veOnTheDay } from './vvt.js';
 
 /**
@@ -163,6 +163,9 @@ export const LOG_CHANNELS = [
   { id: 'bottle', label: 'Bottle pressure', unit: 'psi' },
   { id: 'blowerRpm', label: 'Blower speed', unit: 'rpm' },
   { id: 'veTable', label: 'VE (table)', unit: '%' },
+  // Only a build with its air meter modelled logs these.
+  { id: 'mafSig', label: 'MAF signal (volts, or Hz on a GM meter)', unit: '', airMeter: true },
+  { id: 'mafRead', label: 'MAF (read)', unit: 'g/s', airMeter: true },
 ];
 
 /** How much log the live engine keeps, steps (60 s at 20 Hz). */
@@ -813,6 +816,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
       timing: pt.timing, egt: pt.egt, misfire: pt.misfire, afterfire: pt.afterfire ?? 0, filmFactor: filmFactor * 100, bfs: pt.bfs,
       torque: crankNm, breakdown: res.breakdown, boostSteps: steps, closedLoopRegion: res.sensed.closedLoopRegion,
+      ...(res.sensed.meter ? { meter: meterChannels(res.sensed.meter) } : {}),
     };
   }
 
@@ -936,6 +940,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     veTable: log ? Number(log.veTable.toFixed(2)) : 0,
     // The MAF's error the ECU applied to that fuel, so a VE correction can leave it out.
     mafPct: log ? Number(log.mafPct.toFixed(2)) : 0,
+    ...(hw.airMeter ? log?.meter ?? { mafSig: hw.airMeter.fitted.table.x[0], mafRead: 0 } : {}),
   };
   // ---- DIAGNOSTICS. The wires are watched whenever the key is on; the rest needs a running engine.
   e.dtc = stepFaultCodes(e.dtc ?? makeDtcState(), {

@@ -16,6 +16,7 @@
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { injectorDeadTimeMs, injectorFlowScale } from './ecuHardware.js';
 import { read1 } from './ecuTables.js';
+import { mafCauseOf } from './mafEvents.js';
 
 /**
  * Each setup mistake: the pull log entry that names it, the page that fixes it, and how the
@@ -24,6 +25,9 @@ import { read1 } from './ecuTables.js';
  */
 export const SETUP_CAUSES = {
   maf: { type: 'maf', page: 'TUNE → SENSORS', name: 'the MAF scalar' },
+  mafsat: { type: 'mafsat', page: 'BUILD → INDUCTION', name: 'the air meter' },
+  mafcurve: { type: 'mafcurve', page: 'TUNE → SENSORS', name: 'the MAF curve' },
+  mafrev: { type: 'mafrev', page: 'TUNE → AIRFLOW', name: 'the air meter\'s reading' },
   map: { type: 'mapsensor', page: 'TUNE → SENSORS', name: 'the MAP sensor scaling' },
   iat: { type: 'tempsensor', page: 'TUNE → SENSORS', name: 'the intake air sensor curve' },
   ect: { type: 'tempsensor', page: 'TUNE → SENSORS', name: 'the coolant sensor curve' },
@@ -56,7 +60,7 @@ export function fuelErrorsAt({ cal, hw, pt, input, ectC, sEctC, chargeK, starved
     const pct = (factor - 1) * 100;
     if (Number.isFinite(pct) && Math.abs(pct) >= E.SETUP_ERROR_MIN_PCT) out[id] = Number(pct.toFixed(1));
   };
-  put('maf', 1 + (pt.trimPct ?? 0) / 100);
+  put(mafCauseOf(pt) ?? 'maf', 1 + (pt.trimPct ?? 0) / 100);
   // Speed-density works its air out from pressure and temperature; the MAF from neither, and
   // alpha-N takes its load from the throttle.
   if (e.airModel !== 'maf') {
@@ -113,6 +117,8 @@ export function setupFixText(id) {
   const c = SETUP_CAUSES[id];
   // The scaling or the sensor itself: its entry says which.
   if (id === 'map') return 'The MAP sensor reads the wrong pressure, so the ECU fuels for air that is not there or misses air that is. Fix that first (its own entry in this log), then pull again before touching the VE or AFR tables.';
+  if (id === 'mafsat') return 'The air meter is at its ceiling, so the ECU cannot see the air past it and no table is right there. Fix that first (its own entry in this log): a bigger air meter on BUILD → INDUCTION, or Speed-density on TUNE → AIRFLOW.';
+  if (id === 'mafrev') return 'The air meter counts air the cam pushes back out twice, so it reads high here. Its own entry in this log says what to do.';
   return `${c.name.charAt(0).toUpperCase()}${c.name.slice(1)} does not match the parts fitted, so every pulse is wrong by it, whatever the tables say. Fix that first on ${c.page} (its own entry in this log), then pull again before touching the VE or AFR tables.`;
 }
 
