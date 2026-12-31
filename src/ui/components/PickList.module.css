@@ -1,17 +1,24 @@
-/* A ruled list: hairlines between the rows, the chosen one marked by a bar on its edge. */
-.list { display: flex; flex-direction: column; margin-bottom: 4px; border-top: 1px solid var(--line); }
+/* An inset group of rows, as Settings lists choices: the chosen one a lighter key with a tick. */
+.list { display: flex; flex-direction: column; margin: 4px 0; padding: 3px; border-radius: 11px; background: var(--input); box-shadow: inset 0 0 0 1px var(--glass-edge); }
 .option {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
-  padding: 10px 12px 10px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-  background: transparent; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+  position: relative; padding: 9px 36px 9px 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-soft); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
 }
-.option:hover { color: var(--ink); background: var(--panel); }
+.option:hover { color: var(--ink); background: var(--glass-chip); }
 .option:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.option[aria-pressed='true'] { color: var(--ink); background: var(--panel2); box-shadow: inset 3px 0 0 var(--acc); }
+.option[aria-pressed='true'] { color: var(--mac-sel-ink); background: var(--mac-selected); font-weight: 600; }
+.option[aria-pressed='true']::after {
+  content: ''; position: absolute; right: 15px; top: 50%; width: 5px; height: 10px; margin-top: -7px;
+  border: solid var(--acc-ink); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.option[aria-pressed='true'] .sub { color: var(--ink-soft); }
+@media (pointer: coarse) { .option { min-height: 44px; justify-content: center; } }
 .sub { font-size: 11.5px; font-weight: 400; color: var(--ink2); line-height: 1.4; }
 
 /* Short choices as a compact grid of keys: the chosen one a lighter key with a blue edge. */
-.list[data-grid] { display: grid; gap: 6px; border-top: 0; }
+.list[data-grid] { display: grid; gap: 6px; padding: 0; background: none; box-shadow: none; }
+.list[data-grid] .option[aria-pressed='true']::after { content: none; }
 .list[data-grid] .option {
   align-items: center; justify-content: center; min-height: 40px; padding: 6px 4px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--panel);

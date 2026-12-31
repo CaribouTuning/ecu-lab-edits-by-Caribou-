@@ -55,7 +55,7 @@
   border: 0; background: transparent; color: var(--ink); cursor: pointer; font-family: var(--sans);
 }
 .spotRow .spot {
-  position: static; transform: none; align-items: flex-start; gap: 2px; width: 100%; min-height: 56px;
+  position: static; transform: none; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; min-height: 56px;
   padding: 12px 16px; border-bottom: 1px solid var(--glass-edge); text-align: left;
   background: color-mix(in srgb, var(--mac-window) 82%, transparent);
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
@@ -536,6 +536,8 @@
 }
 /* On a touch screen, more to hit than is drawn: the buttons stay slim, their edges do not. */
 @media (pointer: coarse) {
+  .phoneBack { position: relative; }
+  .phoneBack::after { content: ''; position: absolute; inset: -5px 0; }
   .nextGo { position: relative; }
   .nextGo::after { content: ''; position: absolute; inset: -8px -4px; }
 }

@@ -14,6 +14,7 @@ import { amountTint, deltaHeat } from '../../theme.js';
  * @property {(ri: number, ci: number) => string|undefined} tint
  * @property {(ri: number, ci: number) => string} name for the cell's accessible name
  * @property {string} note what the figures are, in a line
+ * @property {{ends: string[], stops: string[]}} key the tint's scale: its figures and its colours, low to high
  */
 
 /** The views each table offers. SPARK has no fuel error of its own: a miss there is fixed on AIRFLOW. */
@@ -25,6 +26,12 @@ export const VIEWS = /** @type {Record<'ve'|'afr'|'timing', {id: LogView, label:
 
 /** Least data a cell needs, in samples sitting right on it. 0 is the program's own floor. */
 export const HIT_STEPS = [0, 1, 3, 10, 25, 50];
+
+/** Measured, and nothing wrong: a slate a step off the unlogged cell, no hue at all. */
+const LOGGED_CLEAN = 'var(--mac-control-hi)';
+/** Percent of fuel error at which the tint is full. */
+const ERROR_FULL_PCT = 12;
+const FIVE = [0, 0.25, 0.5, 0.75, 1];
 
 const signed = (/** @type {number} */ v) => { const r = Number(v.toFixed(1)) || 0; return `${r > 0 ? '+' : ''}${r.toFixed(1)}`; };
 const hits = (/** @type {number} */ v) => (v >= 9.95 ? String(Math.round(v)) : v.toFixed(1));
@@ -53,6 +60,7 @@ export function overlayOf({ view, axes, minHits = 0, fuel = [], ratio = null, kn
       text: (ri, ci) => (cells[ri][ci] ? hits(cells[ri][ci].hits) : null),
       // On a log scale: an idle cell with a thousand samples would leave every other one blank.
       tint: (ri, ci) => (cells[ri][ci] ? amountTint(Math.log1p(cells[ri][ci].hits), Math.log1p(top), 'count') : undefined),
+      key: { ends: ['few', `${hits(top)} samples`], stops: FIVE.map((t) => amountTint(t, 1, 'count')) },
       name: (ri, ci) => (cells[ri][ci] ? `${hits(cells[ri][ci].hits)} logged samples` : 'not logged'),
       note: `Samples in each cell. One between breakpoints counts in part in each cell around it, as the ECU blends them.${countKnock ? '' : ' Only samples that can say something about fuel are counted.'}`,
     };
@@ -64,7 +72,8 @@ export function overlayOf({ view, axes, minHits = 0, fuel = [], ratio = null, kn
     const carried = (ri, ci) => !!ratio && !cells[ri][ci];
     return {
       text: (ri, ci) => { const p = pct(ri, ci); return p == null ? null : carried(ri, ci) ? `(${signed(p)})` : signed(p); },
-      tint: (ri, ci) => { const p = pct(ri, ci); return p == null ? undefined : deltaHeat(p); },
+      tint: (ri, ci) => { const p = pct(ri, ci); return p == null ? undefined : Math.abs(p) < 0.05 ? LOGGED_CLEAN : deltaHeat(p, ERROR_FULL_PCT); },
+      key: { ends: [`-${ERROR_FULL_PCT}% rich`, '0', `+${ERROR_FULL_PCT}% lean`], stops: [-1, -0.5, -0.1, 0, 0.1, 0.5, 1].map((t) => (t ? deltaHeat(t * ERROR_FULL_PCT, ERROR_FULL_PCT) : LOGGED_CLEAN)) },
       name: (ri, ci) => { const p = pct(ri, ci); return p == null ? 'not logged' : carried(ri, ci) ? `not logged, ${signed(p)}% carried over from the last logged cell` : `logged ${signed(p)}%`; },
       note: ratio
         ? 'How far each VE cell is off, percent. Plus is lean: the engine got more air than the cell says, so the cell goes up. In brackets: past the end of the log, carried over from the last cell it reached.'
@@ -74,7 +83,8 @@ export function overlayOf({ view, axes, minHits = 0, fuel = [], ratio = null, kn
   const deg = (ri, ci) => { const c = cells[ri][ci]; return c ? (view === 'knock' ? c.mean : c.max) : null; };
   return {
     text: (ri, ci) => { const d = deg(ri, ci); return d == null ? null : d.toFixed(1); },
-    tint: (ri, ci) => { const d = deg(ri, ci); return d == null ? undefined : amountTint(d, KNOCK_FULL_DEG, 'trouble'); },
+    tint: (ri, ci) => { const d = deg(ri, ci); return d == null ? undefined : d < 0.05 ? LOGGED_CLEAN : amountTint(d, KNOCK_FULL_DEG, 'trouble'); },
+    key: { ends: ['0°', `${KNOCK_FULL_DEG}° or more`], stops: [LOGGED_CLEAN, ...FIVE.slice(1).map((t) => amountTint(t, 1, 'trouble'))] },
     name: (ri, ci) => { const d = deg(ri, ci); return d == null ? 'not logged' : `${d.toFixed(1)} degrees of knock retard${view === 'knock' ? ' on average' : ' at most'}`; },
     note: view === 'knock'
       ? 'Knock retard in each cell, degrees, averaged over every running sample, quiet ones too. One hard knock among many quiet passes reads small here: look at the maximum as well.'
