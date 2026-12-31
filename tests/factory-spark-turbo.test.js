@@ -25,6 +25,7 @@ const stockPull = (id) => {
 /**
  * What a careful tuner writes: the physics' own table for the boost asked, 2 degrees under the knock limit
  * and at best torque where nothing knocks, on the fuel in the tank.
+ * @param {string} id @param {{boost?: any, limitNm?: number, octaneIdx?: number}} set
  */
 const tuned = (id, { boost, limitNm, octaneIdx }) => {
   const preset = S.presetById(id);

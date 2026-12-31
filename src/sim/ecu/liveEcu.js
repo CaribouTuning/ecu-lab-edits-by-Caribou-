@@ -124,6 +124,7 @@ export function chargeHeatScale(intakeC, coolantC, gpsPerL) {
 }
 
 /** Log channels, in order, recorded every step. Units in `LOG_CHANNELS` below. */
+/** @type {{id: string, label: string, unit: string, cyl?: number, [flag: string]: any}[]} */
 export const LOG_CHANNELS = [
   { id: 't', label: 'Time', unit: 's' },
   { id: 'rpm', label: 'RPM', unit: 'rpm' },
