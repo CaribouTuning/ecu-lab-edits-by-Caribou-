@@ -14,9 +14,9 @@ const cc = (n) => S.INJECTOR_OPTS.findIndex((o) => o.cc === n);
 const stockOf = (id) => S.applyPreset(S.presetById(id));
 
 /** A tuner's build: E85, more boost, the factory torque limit lifted, a tank pump with room. */
-function tuned(id, { psi, octaneIdx = 3, build = {}, cal = {} }) {
+function tuned(id, { psi, octaneIdx = 3, build = {}, cal = {}, richest = 14.7 }) {
   const p = stockOf(id);
-  return S.buildRig({
+  const rig = S.buildRig({
     preset: id,
     build: { octaneIdx, boostCurve: p.boostCurve.map((b) => (b ? psi : 0)), fuelSystem: { regulator: 'return', basePressureKpa: 300, pumpIdx: 4 }, ...build },
     cal: {
@@ -24,6 +24,9 @@ function tuned(id, { psi, octaneIdx = 3, build = {}, cal = {} }) {
       ...cal,
     },
   });
+  // The mixture a tuner runs on boost, where the maker's own is lambda 1.
+  rig.tables.afr = rig.tables.afr.map((r) => r.map((v) => Math.min(v, richest)));
+  return rig;
 }
 /** The engine with nothing stepping in, so the wall itself is what is measured. */
 const BARE = { 'protect.leanEnabled': false, 'protect.fuelPressEnabled': false };
@@ -81,9 +84,9 @@ describe('stock engines', () => {
 
 describe('E85 and more boost', () => {
   const builds = {
-    'b58-m0': { psi: 18, build: { injIdx: cc(1000), ecuInjectorCc: 1000 } },
-    'ea888-r': { psi: 32, build: { compressorIdx: 2, injIdx: cc(1000), ecuInjectorCc: 1000 } },
-    n54: { psi: 15, build: { injIdx: cc(1000), ecuInjectorCc: 1000 } },
+    'b58-m0': { psi: 18, build: { injIdx: cc(1300), ecuInjectorCc: 1300 } },
+    'ea888-r': { psi: 28, richest: 12.6, build: { compressorIdx: 2, injIdx: cc(1300), ecuInjectorCc: 1300 } },
+    n54: { psi: 15, build: { injIdx: cc(1300), ecuInjectorCc: 1300 } },
   };
   for (const id of Object.keys(builds)) {
     it(`${id}: runs out at peak torque and is back by the redline; a bigger pump or a port kit cures it`, () => {
@@ -97,7 +100,7 @@ describe('E85 and more boost', () => {
       expect(top.hpfpPct).toBeLessThan(m.hpfpPct);
       const [big] = pointsAt(tuned(id, { ...b, build: { ...b.build, ...pump('big') }, cal: BARE }), [mid]);
       expect(big.hpRail).toBe(big.hpTarget); expect(big.afr).toBeLessThan(m.afr);
-      const [kit] = pointsAt(tuned(id, { ...b, build: { ...b.build, portKit: { injIdx: cc(1000), ecuInjectorCc: 1000 } }, cal: BARE }), [mid]);
+      const [kit] = pointsAt(tuned(id, { ...b, build: { ...b.build, portKit: { injIdx: cc(1300), ecuInjectorCc: 1300 } }, cal: BARE }), [mid]);
       expect(kit.hpRail).toBe(kit.hpTarget); expect(kit.hpfpPct).toBeLessThan(0.7 * m.hpfpPct);
     }, 150000);
   }

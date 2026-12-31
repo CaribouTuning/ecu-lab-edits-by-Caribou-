@@ -343,7 +343,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         : `Duty passed ${cal.protect.dutyLimitPct}%. Beyond it the injectors cannot add fuel as boost adds air.`,
       fix: port
         ? 'On BUILD → FUEL SYSTEM, fit a larger port injection kit (then set its ECU scaling on TUNE → INJECTORS), or lower the port share where it runs out on TUNE → INJECTORS so the direct injectors carry more. Or lower the boost target on TUNE → BOOST.'
-        : 'On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about 80–85% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.',
+        : `On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about ${hw.directPump ? '70–75' : '80–85'}% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.`,
     });
   });
 

@@ -124,7 +124,8 @@ describe('metering through a staged kit (T6–T9)', () => {
     // A 315 cc direct set on a boosted B58 saturates. Without a kit nothing about the
     // events may change: the strings below are what the parent of the port kit work printed (with the boost target
     // on TUNE → BOOST, where it moved, and "(stock)" only on the injector the engine left the
-    // factory with: the B58's was 850 cc).
+    // factory with: the B58's was 850 cc). The cause and the size to fit have since changed, with or
+    // without a kit: a direct injector runs out of crank angle before it runs out of duty.
     const eng = b58({ injIdx: idx(315), ecuInjectorCc: 315 }, UNCAPPED);
     const pull = eng.pull(100);
     expect(pull.points.some((p) => p.fuelLimited)).toBe(true);
@@ -132,13 +133,13 @@ describe('metering through a staged kit (T6–T9)', () => {
 
     const fuel = pull.events.find((e) => e.type === 'fuel');
     expect(fuel.msg).toMatch(/^Injectors maxed across \d+–\d+ RPM \(up to \d+% duty\) — mixture leaned to [\d.]+:1$/);
-    expect(fuel.cause).toMatch(/^Required pulse width \([\d.]+ ms\) exceeds 90% of the [\d.]+ ms available per engine cycle at \d+ RPM, so the 315cc injectors physically cannot deliver the commanded fuel\.$/);
-    expect(fuel.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 80–85% duty at peak — then enter their flow rate on TUNE → INJECTORS. Or lower the boost target in this range on TUNE → BOOST so demand fits the injectors you have.');
+    expect(fuel.cause).toMatch(/^A direct injector sprays into the cylinder, .* about 300° of the crank, .* 315cc injectors need longer for this fuel with the rail at its full pressure\.$/);
+    expect(fuel.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 70–75% duty at peak — then enter their flow rate on TUNE → INJECTORS. Or lower the boost target in this range on TUNE → BOOST so demand fits the injectors you have.');
 
     const prot = pull.events.find((e) => e.type === 'dutyprot');
     expect(prot.msg).toMatch(/^Injector duty protection cut boost across \d+–\d+ RPM$/);
     expect(prot.cause).toMatch(/^Duty passed \d+%\. Beyond it the injectors cannot add fuel as boost adds air\.$/);
-    expect(prot.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about 80–85% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.');
+    expect(prot.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about 70–75% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.');
   });
 
   it('names the port kit in the duty protection event when the kit tripped it', () => {
