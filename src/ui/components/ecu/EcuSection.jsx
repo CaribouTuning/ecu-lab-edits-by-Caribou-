@@ -31,7 +31,7 @@ import { PAGE_GUIDES, tipFor } from './guides.js';
 
 /** Which live variable each table axis is read on, for the operating-point marker. */
 const AXIS_VAR = {
-  RPM: 'rpm', 'MAP kPa': 'map', 'Load kPa': 'airLoad', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts', 'Across injector kPa': 'railDp', 'Open time ms': 'injOpen',
+  RPM: 'rpm', 'MAP kPa': 'map', 'Load kPa': 'airLoad', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts', 'Across injector kPa': 'railDp', 'Open time ms': 'injOpenCmd',
   'Baro kPa': 'baro', 'Throttle %': 'tps', 'Pedal %': 'pedal', 'Airflow g/s': 'maf',
   'Throttle rate %/s': 'tpsRate', 'Target psi': 'boostTarget', 'Intake cam °': 'camIn', Gear: 'gear',
 };

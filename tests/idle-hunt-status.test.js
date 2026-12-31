@@ -35,4 +35,13 @@ describe('the stand tells a hunting idle', () => {
     expect(idleHunt(idle(STORY_FIXES['idle-hunt'](customerCar(job.car))).ecu.log)).toBeNull();
     expect(idleHunt(idle(customerCar({ preset: 'vq35de-revup' })).ecu.log)).toBeNull();
   });
+
+  it('names injector data that is not the fitted injectors\', and says nothing of it once the sheet is entered', () => {
+    const injIdx = S.INJECTOR_OPTS.findIndex((o) => o.cc === 1050);
+    const car = customerCar({ preset: 'vq35de-revup', build: () => ({ injIdx, ecuInjectorCc: 1050 }) });
+    expect(liveStatus(idle(car), car.build, car.tune.ecu)).not.toMatch(/injector data/);
+    // The size typed in alone, the rest still the factory's 315 cc injectors.
+    const sizeOnly = { ...car, tune: { ...car.tune, ecu: S.tellInjector(car.tune.ecu, 315) } };
+    expect(liveStatus(idle(sizeOnly), sizeOnly.build, sizeOnly.tune.ecu)).toMatch(/injector data is not that of the 1050 cc injectors fitted.*TUNE → INJECTORS/);
+  });
 });
