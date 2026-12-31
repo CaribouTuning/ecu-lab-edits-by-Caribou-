@@ -87,8 +87,9 @@ breathing turns on it, so this is not yet evidence against the physics.
   where the game's physics puts it, so GM leaves timing on the table on purpose (towing, heat, poor
   fuel, an ageing engine), which is why adding timing to a stock LS makes power. The LS6, LM7, LQ4 and
   LR4 now run, at full load, the mean of their own calibrations' spark (summary data, by rpm, at their
-  own air charge) wherever it is under the physics'. The LS1 keeps best power: no base-LS1
-  calibration is in the source, and no engine borrows another's.
+  own air charge) wherever it is under the physics'. No base-LS1 calibration is in the source, so the
+  LS1 runs what owners read from their stock tables and logs, and every other stock engine a plan
+  of its own (December 2026, docs/factory-calibrations.md).
 - **Plug gap is each engine's own.** The turbo presets leave the factory closed up to 0.8 mm
   (B58 and N54 0.030 in, EJ257 0.032 in, EA888 about 0.8 mm; sources:
   [NGK for the B58](https://www.ecstuning.com/b-ngk-parts/b58-performance-spark-plug-set/94201kt2/),

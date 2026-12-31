@@ -676,9 +676,9 @@ export const COEFF = {
   // (data/realism/gm-stock-spark.json, docs/realism.md). GM ships its LS engines under best power
   // at full throttle, the trucks by 8-14 degrees (towing, heat, poor fuel, an ageing engine), and
   // tuners find that timing on the dyno. A factory engine with its own figures here gets them as
-  // its stock full-load spark wherever they sit under the physics' (factoryCalibration); one with
-  // none keeps best power. Each engine's own data only: the LS1 has no base-LS1 calibration in the
-  // source, so it borrows none.
+  // its stock full-load spark wherever they sit under the physics' (factoryCalibration); the others
+  // have plans in factorySpark.js. Each engine's own data only: the LS1 has no base-LS1 calibration
+  // in the source, so it borrows none.
   GM_STOCK_WOT_SPARK: {
     rpm: [800, 1200, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4400, 4800, 5200, 5600, 6000, 6400],
     gPerCyl: [0.6, 0.8],

@@ -59,7 +59,8 @@ import {
  *
  * Manufacturers leave margin for fuel quality, altitude, heat soak and engine
  * wear — they do not calibrate to the edge the way a dyno tune can. This margin is
- * why the factory tune is beatable, which is the whole exercise.
+ * one reason the factory tune is beatable; the rest is the maker's own full-load
+ * spark and mixture, engine by engine (factorySpark.js, factoryFuel.js).
  *
  * Exported deliberately, not because anything outside this module currently imports
  * it: it is part of this module's documented interface (the number a reader or a
