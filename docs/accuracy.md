@@ -579,8 +579,9 @@ Learn article 34. Most do not change the direction of a lesson; 6 can.
    Large compressor, boost is up by 3200 RPM on the Small and Medium housings and 3900 on the Large, which
    makes 400 whp against the Small's 313. Owners of single-turbo 2JZs report about 3200 RPM on a 60 mm
    turbo, 3800 on a 6466 and 4000 to 4500 on a T67
-   ([mkivsupra.net](https://mkivsupra.net/topic/243469-when-do-you-see-full-boost)). Two factory hot sides
-   (the RS 3's and the Supra's) are worked out from the engines' ratings, because no turbine map was found.
+   ([mkivsupra.net](https://mkivsupra.net/topic/243469-when-do-you-see-full-boost)). The RS 3's hot side
+   is worked out from the engine's ratings, because no turbine map was found, and it gains only about 2% from
+   a Stage 1 tune where APR measured 9%.
 25. **The Tuning Score forgives a mixture a little off.** A target within 0.7 AFR of best power on
    average costs nothing, and a boosted engine's rich side is not scored.
 26. **Lobe separation is asked for one cam at a time.** Raise it alone on BUILD and the intake lobe
@@ -590,13 +591,13 @@ Learn article 34. Most do not change the direction of a lesson; 6 can.
    it costs 1% at the peak and 2% on average, close to a 406 small-block test's 0.7% and 2.2% for
    107° to 113° ([Corvette Forum](https://www.corvetteforum.com/forums/c3-tech-performance/2273819-head-to-head-cam-lsa-comparison.html)).
    On the stock cam the 3% still reads a little high.
-27. **Turbo engines here need less boost for their rating than the real ones.** A stock N54 makes its
-   302 hp on about 6 psi where Banks logged 8.75, and a B58 on about 6 where owners log 10.5. The
-   model fills and burns a little better per psi. The rating, the logged timing and the gain from a tune are
-   held; the boost gauge is not.
-28. **Only the N54's intercooler is measured.** It removes 35% of the compressor's heat, from Banks'
-   manifold temperatures on a stock 335i. Every other one removes 70%, soaks up no heat over a pull, and
-   costs no pressure. That is kind to factory top mounts: expect real Stage 1 charge air to be hotter.
+27. **Turbo engines still need a little less boost for their rating than the real ones, and the B58 M0
+   much less.** A stock N54 makes its 302 hp on 7.4 psi (5.6 before the cycle closed its energy) where
+   Banks logged 7.75 on a run with charge at 90 °F and 8.75 on a hot one. A B58 M0 takes about 6.5 where
+   owners log 10.5: owners' dynos put that engine well over BMW's 320 hp, and the game holds the rating.
+28. **Three factory intercoolers are measured.** The N54's removes 35% of the compressor's heat (Banks),
+   the EA888s' 75% (ECS Tuning, the figure at 5500 RPM), the STI's 70% (Mishimoto). Every other one is
+   taken as 70%. None soaks up heat over a pull or costs pressure.
 29. **Eight of the turbo engines' factory timing is an estimate** (`factorySparkTurbo.js`, marked there):
    3° more than the usual 2° in hand. The N54, B58 M0 and the Nissan V6s follow logged cars.
 30. **A tune gains too much on the LM7 and LQ4 and too little on the FA20D, VQ35HR and Rev-Up**, about half
@@ -606,6 +607,11 @@ Learn article 34. Most do not change the direction of a lesson; 6 can.
    is right; the pressure it takes is not, so idle load cells sit lower than on a car.
 32. **Nissan's base fuel schedule rows are generated.** The 350Z, G35 and 370Z can read spark and mixture by
    it, and the arithmetic and table size are Nissan's; the breakpoints were not found published.
+33. **Naturally aspirated engines read 3-15% under their rated power** (torque within about 6%): LQ4 15%,
+   VQ35HR 13, VQ35DE, Rev-Up and LS6 12, VQ37VHR, LM7, HEMI and M156 9, FA20D 7, LS1 6, LR4 3. The cycle
+   used to leave out energy that a hot gas's rising heat capacity takes, worth 7-9% of indicated work, and
+   that hid it. The cycle now agrees with the textbook fuel-air cycle, so the shortfall is elsewhere and is
+   open: air at high speed on the Nissans, and pumping and the measured GM friction on the pushrod V8s.
 
 Sources for the supercharger and nitrous figures: Eaton (TVS R1900: 1.9 L/rev, 18,000 rpm,
 pressure ratio ~1.8, up to 75% efficient), Whipple (W175AX 2.9 L: 18,000 rpm, peak
@@ -745,8 +751,8 @@ so; the tutorials, missions and the career always run on it.
   stops at the first pressure the turbine cannot hold (`src/sim/turbo.js`).
 - **The wastegate** relieved backpressure in proportion to the boost shortfall — exactly
   when a real gate is shut — and not when it was actually bleeding surplus. It now opens
-  on surplus; its strength was refitted so every turbo preset stayed within 5% of its rating
-  (the B58B30M1 has since fallen 7% under, see the table above).
+  on surplus. Since December 2026 nothing about it is fitted to a rating: the exhaust it sends round
+  the wheel is solved so the turbine makes just the compressor's power, up to what its hole passes.
 
 - **A flooded engine broke the model.** Charge cooling from evaporating fuel had no
   limit, so a grossly over-fuelled charge (λ near 0.15, as a cold start on a VE table far
