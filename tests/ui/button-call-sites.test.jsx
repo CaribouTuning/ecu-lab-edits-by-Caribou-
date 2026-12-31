@@ -67,7 +67,7 @@ function clickButton(name) {
  * call sites only exist in a state the app has to be driven into. A pull has to be
  * logged before TUNE > AIRFLOW has a VE correction to APPLY; the ECU scaling has to be knocked off the fitted injectors before RESCALE appears; the
  * engine has to be started before STOP replaces START; a pull has to finish before
- * the histogram trio exists at all. A Button that never mounts is a Button this
+ * its datalog has a correction to apply. A Button that never mounts is a Button this
  * sweep never checks.
  * @returns {Promise<HTMLElement[]>}
  */
@@ -142,8 +142,6 @@ async function sweep() {
     { timeout: DYNO_PULL_MS + 2000 });
   clickButton('Data');
   collect();
-  clickButton('Build histogram from this pull'); // mounts APPLY CORRECTIONS / DISCARD
-  collect();
   // The pull is what TUNE > AIRFLOW corrects VE from: APPLY HALF / APPLY ALL mount
   // only once there is a log to apply.
   // The pull's log also badges the TUNE pages it points at, so the name gains a count.
@@ -166,7 +164,7 @@ function variantsOn(el) {
 const EXPECTED = [
   'RESET ALL TO STOCK', 'Flat across all', 'Spool ramp', 'Zero',
   'Apply half', 'Apply all', 'Done', 'RESCALE ECU TO',
-  'Build histogram from this pull', 'Apply corrections to VE', 'Discard',
+  'Keep to compare', 'Open a log file', 'Apply 50% to',
 ];
 
 describe('every Button the app mounts', () => {

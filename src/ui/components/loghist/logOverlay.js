@@ -59,12 +59,15 @@ export function overlayOf({ view, axes, minHits = 0, fuel = [], ratio = null, kn
   }
   if (view === 'error') {
     const pct = (ri, ci) => (ratio ? (ratio[ri]?.[ci] == null ? null : (/** @type {number} */ (ratio[ri][ci]) - 1) * 100) : cells[ri][ci]?.mean ?? null);
+    // A cell past the log's fastest row that the ECU still blends in takes the last logged cell's
+    // correction (veLearn.js): it has a figure and no data of its own, so it is told apart.
+    const carried = (ri, ci) => !!ratio && !cells[ri][ci];
     return {
-      text: (ri, ci) => { const p = pct(ri, ci); return p == null ? null : signed(p); },
+      text: (ri, ci) => { const p = pct(ri, ci); return p == null ? null : carried(ri, ci) ? `(${signed(p)})` : signed(p); },
       tint: (ri, ci) => { const p = pct(ri, ci); return p == null ? undefined : deltaHeat(p); },
-      name: (ri, ci) => { const p = pct(ri, ci); return p == null ? 'not logged' : `logged ${signed(p)}%`; },
+      name: (ri, ci) => { const p = pct(ri, ci); return p == null ? 'not logged' : carried(ri, ci) ? `not logged, ${signed(p)}% carried over from the last logged cell` : `logged ${signed(p)}%`; },
       note: ratio
-        ? 'How far each VE cell is off, percent. Plus is lean: the engine got more air than the cell says, so the cell goes up.'
+        ? 'How far each VE cell is off, percent. Plus is lean: the engine got more air than the cell says, so the cell goes up. In brackets: past the end of the log, carried over from the last cell it reached.'
         : 'How far the mixture was from this table, percent, with the fuel trims put back. Plus is lean. Fix it on AIRFLOW, SENSORS or INJECTORS: a new target here would only hide it.',
     };
   }

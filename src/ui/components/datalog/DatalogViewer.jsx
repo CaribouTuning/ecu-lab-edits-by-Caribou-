@@ -268,7 +268,7 @@ export function DatalogViewer({ log, reference = null, follow = false, cursor, o
               <thead>
                 <tr>
                   <th scope="col">Channel</th>
-                  <th scope="col">{row ? place(row[x]) : 'Cursor'}</th>
+                  <th scope="col">{row ? `At ${place(row[x])}` : 'Cursor'}</th>
                   <th scope="col">Min</th><th scope="col">Avg</th><th scope="col">Max</th>
                 </tr>
               </thead>
