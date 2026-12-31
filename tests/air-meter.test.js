@@ -171,6 +171,12 @@ describe('a saved calibration', () => {
     const cal = S.setCal(S.defaultEcuCalibration(), 'airflow.mafCurve', { x: [1, 5], z: [3, 300] });
     expect(S.upgradeEcuCalibration(cal).airflow.mafCurve).toEqual({ x: [1, 5], z: [3, 300] });
   });
+  it('an engine with an intake for each bank has a meter in each, and takes a pair', () => {
+    const vhr = { ...S.applyPreset(S.presetById('vq37vhr')), originPresetId: 'vq37vhr', sensorHw: hwOf('stock') };
+    const [own, ...more] = S.airMetersFor(vhr);
+    expect(own.full).toBeCloseTo(2 * S.factoryMeterOf(buildOf('stock')).full, 0);
+    expect(more.map((m) => m.id)).toEqual(['pair76', 'pair89']);
+  });
   it('GM meters are read in hertz, the rest in volts', () => {
     const meta = S.ECU_META.find((m) => m.path === 'airflow.mafCurve');
     const gm = { ...S.applyPreset(S.presetById('ls1')), originPresetId: 'ls1', sensorHw: hwOf('stock') };

@@ -138,6 +138,9 @@ function factoryPeakGps(displacementL, redline, psiAt) {
 /** Factory engines with a meter whose own figures are known; the rest are sized by the rule above. */
 const FACTORY_METER = {
   ls1: 'ls1', ls6: 'ls6', lq4: 'truck', lm7: 'truck', lr4: 'truck', 'vq35de': 'nissan', 'vq35de-revup': 'nissan',
+  // The HR and VHR have an intake and a meter for each bank. That is general knowledge of the
+  // engines, and that each is the 350Z's meter over again is an ESTIMATE: no page was opened.
+  vq35hr: 'nissan-pair', vq37vhr: 'nissan-pair',
 };
 /** Factory engines whose electronics are Bosch's or VW's hot film type. The size is still the rule's. */
 const BOSCH_ENGINES = new Set(['n54', 'b58-m0', 'b58-m1', 'ea888-gti', 'ea888-r', '9a2-carrera', 'audi-25-tfsi', 'audi-40-tfsi', 'm156', 'm177']);
@@ -152,6 +155,7 @@ export function factoryMeterOf(build) {
   const p = id ? presetById(id) : null;
   const known = p ? FACTORY_METER[id] : null;
   if (known === 'nissan') return meter('stock', 'Factory meter (Hitachi, 66 mm tube)', 'hitachi', 1, false);
+  if (known === 'nissan-pair') return meter('stock', 'Factory meters (two Hitachi, one per bank)', 'hitachi', 2, false);
   if (known) return meter('stock', `Factory meter (${GM_GPS[known].part})`, known, 1, false);
   const cfg = p?.engine ?? build.engineConfig;
   const f = build.factoryInduction;
@@ -165,18 +169,26 @@ export function factoryMeterOf(build) {
 
 /** The same sensor in a bigger tube reads by the area it sits in (Nistune forum p=22049; s4wiki.com/wiki/Mass_air_flow). */
 const tube = (mm, ref) => Number(((mm / ref) ** 2).toFixed(3));
-/** Meters a player can fit. `gm` ones suit a GM computer, which reads a frequency; the rest a volts input. */
+/**
+ * Meters a player can fit, by what the engine takes: a volts input, a GM computer's frequency, or a
+ * pair on an engine with two intakes (both read the same signal, each seeing half the air).
+ */
 const UPGRADES = [
-  { id: 'hit76', gm: false, make: () => meter('hit76', 'Nissan sensor in a 3.0 in tube', 'hitachi', tube(76.2, NISSAN_BORE_MM), true) },
-  { id: 'hit89', gm: false, make: () => meter('hit89', 'Nissan sensor in a 3.5 in tube', 'hitachi', tube(88.9, NISSAN_BORE_MM), true) },
-  { id: 'hfm82', gm: false, make: () => meter('hfm82', 'Bosch HFM, 82 mm housing', 'bosch', 1, true) },
-  { id: 'hit102', gm: false, make: () => meter('hit102', 'Nissan sensor in a 4.0 in tube', 'hitachi', tube(101.6, NISSAN_BORE_MM), true) },
-  { id: 'gmls6', gm: true, make: () => meter('gmls6', 'GM LS6 meter, 85 mm', 'ls6', 1, true) },
-  { id: 'gm102', gm: true, make: () => meter('gm102', 'GM LS6 sensor in a 4.0 in tube', 'ls6', tube(101.6, GM_LS6_BORE_MM), true) },
+  { id: 'hit76', kind: 'volts', make: () => meter('hit76', 'Nissan sensor in a 3.0 in tube', 'hitachi', tube(76.2, NISSAN_BORE_MM), true) },
+  { id: 'hit89', kind: 'volts', make: () => meter('hit89', 'Nissan sensor in a 3.5 in tube', 'hitachi', tube(88.9, NISSAN_BORE_MM), true) },
+  { id: 'hfm82', kind: 'volts', make: () => meter('hfm82', 'Bosch HFM, 82 mm housing', 'bosch', 1, true) },
+  { id: 'hit102', kind: 'volts', make: () => meter('hit102', 'Nissan sensor in a 4.0 in tube', 'hitachi', tube(101.6, NISSAN_BORE_MM), true) },
+  { id: 'pair76', kind: 'pair', make: () => meter('pair76', 'Two Nissan sensors in 3.0 in tubes', 'hitachi', 2 * tube(76.2, NISSAN_BORE_MM), true) },
+  { id: 'pair89', kind: 'pair', make: () => meter('pair89', 'Two Nissan sensors in 3.5 in tubes', 'hitachi', 2 * tube(88.9, NISSAN_BORE_MM), true) },
+  { id: 'gmls6', kind: 'hz', make: () => meter('gmls6', 'GM LS6 meter, 85 mm', 'ls6', 1, true) },
+  { id: 'gm102', kind: 'hz', make: () => meter('gm102', 'GM LS6 sensor in a 4.0 in tube', 'ls6', tube(101.6, GM_LS6_BORE_MM), true) },
 ];
 
-/** Whether this engine's computer reads a frequency from its meter, as GM's do. @param {any} build */
-const readsHz = (build) => PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3';
+/** What this engine takes. @param {any} build @returns {'volts'|'hz'|'pair'} */
+const kindFor = (build) => {
+  const id = build.originPresetId ?? build.presetId ?? '';
+  return PRESET_ECU_LAYOUT[id] === 'gm-gen3' ? 'hz' : FACTORY_METER[id] === 'nissan-pair' ? 'pair' : 'volts';
+};
 
 /**
  * The meters that go on this engine: its own first, then those its computer can read, small to
@@ -186,8 +198,8 @@ const readsHz = (build) => PRESET_ECU_LAYOUT[build.originPresetId ?? build.prese
  */
 export function airMetersFor(build) {
   const stock = factoryMeterOf(build);
-  const gm = readsHz(build);
-  return [stock, ...UPGRADES.filter((u) => u.gm === gm).map((u) => u.make()).filter((m) => m.full > stock.full).sort((a, b) => a.full - b.full)];
+  const kind = kindFor(build);
+  return [stock, ...UPGRADES.filter((u) => u.kind === kind).map((u) => u.make()).filter((m) => m.full > stock.full).sort((a, b) => a.full - b.full)];
 }
 
 /** @param {any} build @returns {AirMeter|null} the meter fitted; null where the build has none modelled */
