@@ -53,9 +53,10 @@ export function openSandboxSave(save) {
     // The placeholder's: its engine is always the save's own (makeInitialState).
     const fresh = makeInitialState({ blank: true });
     const tune = { ...fresh.tune, ...save.tune, selection: null };
-    tune.ecu = upgradeEcuCalibration(tune.ecu);
+    const toldCc = save.build?.ecuInjectorCc;
+    tune.ecu = upgradeEcuCalibration(tune.ecu, toldCc);
     // A spare map that cannot run is an empty slot.
-    tune.maps = fresh.tune.maps.map((none, i) => (tablesFit(tune.maps?.[i]) ? tune.maps[i] : none));
+    tune.maps = fresh.tune.maps.map((none, i) => (tablesFit(tune.maps?.[i]) ? { ...tune.maps[i], ...(tune.maps[i].ecu ? { ecu: upgradeEcuCalibration(tune.maps[i].ecu, toldCc) } : {}) } : none));
     const car = { build: { ...fresh.build, engineReady: true, ...save.build }, tune };
     return benchOpens(car) ? car : null;
   } catch {

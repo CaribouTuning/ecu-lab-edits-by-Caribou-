@@ -21,8 +21,8 @@ import { clamp } from '../math.js';
 import { LOAD, RPM } from '../tables.js';
 import { dutyForHold } from './boost.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
-import { injectorDeadTimeMs } from './ecuHardware.js';
 import { curve, map2, read2 } from './ecuTables.js';
+import { DEADTIME_DP_AXIS, DEADTIME_VOLT_AXIS, injectorDataFor, injectorDeadTimeMs } from './injectorData.js';
 import { stockLowOctaneDrop } from './knockLearn.js';
 import { factoryKnockThresholdV } from './knockSensor.js';
 
@@ -31,7 +31,7 @@ export const ECU_CAL_VERSION = 1;
 
 export const ECT_AXIS = [-20, 0, 20, 40, 60, 80, 100, 120];
 export const IAT_AXIS = [-10, 10, 30, 50, 70, 90];
-export const VOLT_AXIS = [8, 9, 10, 11, 12, 13, 13.5, 14, 15, 16];
+export const VOLT_AXIS = DEADTIME_VOLT_AXIS;
 export const BARO_AXIS = [70, 80, 90, 100, 105];
 export const PCT_AXIS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 export const GEAR_AXIS = [1, 2, 3, 4, 5, 6];
@@ -106,9 +106,11 @@ export function portStagingOf(cal, kit) {
  *   RPM- and MAP-indexed tables here use the same engine speeds and (when it is manifold
  *   pressure) the same load, so they reach as far up the rev range and the boost as the
  *   main tables do. The old 8 × 6 grid's when absent
+ * @param {number} [input.injectorCc] the injector whose data sheet the ECU holds: the one the
+ *   engine left the factory with. The 315 cc reference when absent
  * @returns {object}
  */
-export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic', springPsi: 7 }, axes = null } = {}) {
+export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic', springPsi: 7 }, axes = null, injectorCc = undefined } = {}) {
   const cyl = derived.cyl ?? 6;
   const rpmAx = axes?.rpm ?? RPM;
   const mapAx = axes && axes.loadUnit === 'kPa' ? [...axes.load].reverse() : MAP_AXIS;
@@ -150,7 +152,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       clStoichOnly: false,
     },
     injector: {
-      deadTime: curve(VOLT_AXIS, (v) => injectorDeadTimeMs(v)),
+      ...injectorDataFor(injectorCc),
       minEffPwMs: 0,
       pressureComp: 'none',
       refPressureKpa: 300,
@@ -413,10 +415,12 @@ export const ECU_META = [
     help: 'Fuel added to a whole bank of a V engine, on top of the cylinder trims.' },
 
   // ---- INJECTORS ----
-  { path: 'injector.deadTime', section: 'injectors', group: 'Injector data', label: 'Dead time', kind: 'curve', unit: 'ms', xLabel: 'Battery V', min: 0, max: 4, step: 0.02, decimals: 2,
-    help: 'The delay between the ECU opening an injector and fuel flowing, while the coil builds enough force to lift the needle. It grows as voltage falls. Get it wrong and every pulse is off by the error — worst at idle and cranking, where pulses are short.' },
+  { path: 'injector.deadTime', section: 'injectors', group: 'Injector data', label: 'Dead time', kind: 'map', unit: 'ms', xLabel: 'Battery V', yLabel: 'Across injector kPa', min: 0, max: 6, step: 0.01, decimals: 2,
+    help: 'The delay between the ECU opening an injector and fuel flowing, while the coil builds enough force to lift the needle. It grows as voltage falls, and as the fuel pressure holding the needle shut rises. It belongs to the injector: take it from the data sheet of the set you fitted. Get it wrong and every pulse is off by the same time, which is a large share of a short pulse at idle and cranking and almost nothing of a long one.' },
+  { path: 'injector.shortPulse', section: 'injectors', group: 'Injector data', label: 'Short pulse adder', kind: 'curve', unit: 'ms', xLabel: 'Open time ms', min: -0.5, max: 0.5, step: 0.005, decimals: 3,
+    help: 'Time added to a short pulse because the injector is not linear there: the needle spends much of the pulse opening and closing. The axis is the effective opening, the pulse less its dead time. Positive where the injector passes less than its flow rating says, negative where it passes more; both kinds exist. It is zero once the pulse is long enough, so it only touches idle, cruise and overrun. It comes from the injector\'s data sheet.' },
   { path: 'injector.minEffPwMs', section: 'injectors', group: 'Injector data', label: 'Minimum effective pulse', kind: 'number', unit: 'ms', min: 0, max: 1, step: 0.05, decimals: 2,
-    help: 'The shortest opening the ECU will command. Below it an injector is ballistic: the needle never fully lifts and delivers less than its rating predicts. About 0.35 ms on a stock 315 cc injector and longer on bigger ones (0.45 ms clears it at 1300 cc), which is why oversized injectors idle badly until this is set.' },
+    help: 'The shortest opening the ECU will command. Below it an injector is ballistic: the needle never fully lifts and delivers less than its rating predicts. The short pulse adder covers an injector down to this point and no further. About 0.35 ms on a stock 315 cc injector and 0.41 ms on the 850s; the 1050s and 1300s are built for it and hold to 0.32 ms.' },
   { path: 'injector.pressureComp', section: 'injectors', group: 'Fuel pressure', label: 'Pressure compensation', kind: 'enum',
     options: [{ id: 'none', label: 'None (assumes constant)' }, { id: 'manifold', label: 'Fixed rail, MAP-referenced' }, { id: 'sensor', label: 'Rail pressure sensor' }],
     help: 'An injector flows as the square root of the pressure across it. A return-style regulator keeps that constant; a returnless rail does not, and under boost the injectors flow less unless the ECU compensates.' },
@@ -783,6 +787,19 @@ const STOCK_CHANGES = [
   ['fuel.decelEnlean', 0.6, 1],
 ];
 
+/**
+ * The dead time table of a save from before it had a pressure axis. That build gave every
+ * injector the same dead time, so a value still at stock was right for whatever the ECU was set
+ * for and becomes that injector's own; a voltage the player changed keeps their number, at every
+ * pressure, as that ECU read it.
+ * @param {any} saved @param {any} fresh this build's table for the injector the ECU is set for
+ */
+function upgradeDeadTime(saved, fresh) {
+  if (!saved?.x || saved.y) return saved ?? fresh;
+  const stock = saved.x.map((v, i) => Math.abs(saved.z[i] - injectorDeadTimeMs(v)) < 0.0051);
+  return { x: [...saved.x], y: [...DEADTIME_DP_AXIS], z: DEADTIME_DP_AXIS.map((dp) => saved.x.map((v, i) => (stock[i] ? read2(fresh, v, dp) : saved.z[i]))) };
+}
+
 /** Lays the defaults under a saved section: fills keys that did not exist when it was saved. */
 function fillMissing(saved, fresh) {
   if (saved == null) return fresh;
@@ -809,12 +826,16 @@ export const fieldOn = (meta, hw) => (hw?.vvel && meta.path === 'vvt.intakeTarge
  * saved come in at their stock value, and a stock value a later build changed moves with it
  * where the player left it at the old stock. Nothing the player set is touched.
  * @param {object|null|undefined} cal a saved calibration
+ * @param {number} [injectorCc] the injector size that ECU is set for, whose data a save from
+ *   before the injector tables existed was running on
  * @returns {object|null|undefined}
  */
-export function upgradeEcuCalibration(cal) {
+export function upgradeEcuCalibration(cal, injectorCc) {
   if (!cal || typeof cal !== 'object') return cal;
   const cyl = cal.fuel?.cylTrim?.length ?? cal.ignition?.cylTrim?.length ?? 6;
-  let out = fillMissing(cal, defaultEcuCalibration({ derived: { cyl } }));
+  const fresh = defaultEcuCalibration({ derived: { cyl }, injectorCc });
+  let out = fillMissing(cal, fresh);
+  out = setCal(out, 'injector.deadTime', upgradeDeadTime(out.injector.deadTime, fresh.injector.deadTime));
   for (const [path, from, to] of STOCK_CHANGES) {
     if (getPath(cal, path) === from) out = setCal(out, path, to);
   }

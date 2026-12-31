@@ -140,12 +140,13 @@ function LearnScreenInner({ active, onToggle, shelf = null, bare = false, onSand
       </Article>
 
       <Article g="ecu" title="9. Step 3: pulse width, and the hard time limit">
-        The ECU never commands "fuel". It commands a number of milliseconds. That comes from the required fuel mass and the injector's flow rating, plus deadtime (the ~1 ms an injector takes to physically open):
-        <br /><br /><span className={styles.formula}>PW = fuel per cylinder ÷ (injector cc/min × fuel density ÷ 60000) + dead time</span><br />
+        The ECU never commands "fuel". It commands a number of milliseconds. That comes from the required fuel mass and the injector's flow rating, plus dead time (the 0.5 to 1 ms an injector takes to physically open at running voltage, different for every injector) and, on short pulses only, a short pulse adder:
+        <br /><br /><span className={styles.formula}>PW = fuel per cylinder ÷ (injector cc/min × fuel density ÷ 60000) + dead time + short pulse adder</span><br />
         <span className={styles.formula}>cycle time = 120000 ÷ RPM&nbsp;&nbsp;(ms per 720° cycle)</span><br />
         <span className={styles.formula}>duty % = PW ÷ cycle time × 100</span>
         <br /><br />A four-stroke injects once every two crank revolutions, so at 7500 RPM there are only 16 ms in a cycle. An injector needing 15 of them is at 94% duty. Past about 90% there is no time left, and the mixture goes lean <i>no matter what your AFR table says</i>. This is a physical wall, not a calibration choice.
         <br /><br /><b className={styles.em}>Critical:</b> the ECU calculates that pulse width for the injector size it has been <i>told</i> is fitted. Fit bigger injectors without updating the injector scaling on TUNE → INJECTORS and every pulse delivers proportionally more fuel than intended, and the engine runs rich everywhere regardless of your tables.
+        <br /><br />Size is only the first of three numbers. Dead time is a fixed time, so an error of 0.2 ms is about 1% of a 15 ms pulse and 20% of a 1 ms one: full load looks right while the idle trims sit far off. That pattern is how a tuner tells a wrong dead time from a wrong flow rate, which is off by the same share everywhere. The data sheet of the injectors fitted is on TUNE → INJECTORS.
       </Article>
 
       <Article g="ecu" title="10. Step 4: open loop, closed loop, and fuel trims">

@@ -16,6 +16,8 @@ const at = (st, load) => ({ ...st, session: { ...st.session, loadKpa: load } });
 export const pull = (st, load = 100) => S.simulateSweep(pullInputs(at(st, load)).args);
 export const setCal = (st, path, v) => ({ ...st, tune: { ...st.tune, ecu: S.setCal(st.tune.ecu, path, v) } });
 export const setBuild = (st, patch) => ({ ...st, build: { ...st.build, ...patch } });
+/** TUNE → INJECTORS, "Enter this data sheet": the size, the dead time and the short pulse adder. */
+export const enterSheet = (st, cc) => ({ ...setBuild(st, { ecuInjectorCc: cc }), tune: { ...st.tune, ecu: S.tellInjector(st.tune.ecu, cc) } });
 export function advice(st, p) {
   const { args, veTruth, mafErrorBase } = pullInputs(at(st, p.loadKpa ?? 100));
   return S.calibrationAdvice({ ve: st.tune.ve, veTruth, timing: st.tune.timing, afr: st.tune.afr, layout: st.tune.layout, derived: args.derived,
@@ -38,7 +40,12 @@ export function round(st) {
   const p = pull(st);
   for (const e of p.events) {
     const fix = String(e.fix ?? '');
-    if (e.type === 'injscale') { const m = /to (\d+) cc\/min/.exec(fix); if (m) { st = setBuild(st, { ecuInjectorCc: Number(m[1]) }); did.push(`injectors ${m[1]}cc`); } else cannot.push(e.type); }
+    if (e.type === 'injscale') { const m = /to (\d+) cc\/min/.exec(fix); if (m) { st = enterSheet(st, Number(m[1])); did.push(`injectors ${m[1]}cc`); } else cannot.push(e.type); }
+    else if (e.type === 'deadtime' || e.type === 'shortpulse') {
+      // The log names the sheet, and the button on that page that enters it.
+      const m = /data sheet of the (\d+) cc injectors fitted/.exec(fix);
+      if (m && !did.some((d) => d.startsWith('injector'))) { st = enterSheet(st, Number(m[1])); did.push(`injector data sheet ${m[1]}cc`); } else if (!m) cannot.push(e.type);
+    }
     else if (e.type === 'float') {
       // Hardware, but the log gives the number: BUILD → HEADS AND CAM, the valve spring rate.
       const m = /raise the valve spring rate to (\d+)/.exec(fix);
@@ -116,7 +123,7 @@ export function round(st) {
       // One size a round, however many entries say it.
       if (did.some((d) => d.startsWith('injectors up'))) continue;
       const next = Math.min(st.build.injIdx + 1, S.INJECTOR_OPTS.length - 1);
-      if (next !== st.build.injIdx) { st = setBuild(st, { injIdx: next, ecuInjectorCc: S.INJECTOR_OPTS[next].cc }); did.push(`injectors up to ${S.INJECTOR_OPTS[next].cc}cc`); } else cannot.push(e.type);
+      if (next !== st.build.injIdx) { st = enterSheet(setBuild(st, { injIdx: next }), S.INJECTOR_OPTS[next].cc); did.push(`injectors up to ${S.INJECTOR_OPTS[next].cc}cc`); } else cannot.push(e.type);
     }
   }
   // Lean protection that took the boost out comes before Correct VE from logs, as its entry

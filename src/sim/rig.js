@@ -19,6 +19,7 @@
 import { computeHardwareVE } from './airflow.js';
 import { blowerOf } from './blower.js';
 import { defaultEcuCalibration, setCal } from './ecu/calibration.js';
+import { tellInjector } from './ecu/injectorData.js';
 import { dynoConditions, ecuHardwareOf, intakeCamAt, scheduledVeAt, tankFuel, veTruthByPhaseFor } from './ecu/context.js';
 import { deriveEngine } from './engine.js';
 import { EXHAUST_DIA_OPTS, INJECTOR_OPTS, injectorLabel, turbosFitted } from './hardware.js';
@@ -71,6 +72,9 @@ export function buildRig({ preset, build: patch = {}, cal: calPatch = {}, env, f
   };
   const derived = deriveEngine(build.engineConfig);
   let cal = p?.ecu ?? defaultEcuCalibration({ derived, gate: ecuHardwareOf(build).gate });
+  // An ECU set for another injector than the preset's has that injector's data sheet in it, as
+  // TUNE → INJECTORS' one press enters it.
+  if (build.ecuInjectorCc !== (p?.ecuInjectorCc ?? 315)) cal = tellInjector(cal, build.ecuInjectorCc);
   for (const [k, v] of Object.entries(calPatch)) cal = setCal(cal, k, v);
   const { turbine, compressor } = turbosFitted(build, cal);
   const fuel = tankFuel(build);

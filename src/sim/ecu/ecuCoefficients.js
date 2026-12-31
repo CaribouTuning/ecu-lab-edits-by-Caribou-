@@ -211,9 +211,23 @@ export const ECU_COEFF = Object.freeze({
   CYL_CHAMBER_MID_K: 7,
 
   // ---- Injectors and fuel supply.
-  /** Dead-time growth as voltage falls: (13.5 / V) to this power. */
+  /**
+   * Shot-to-shot scatter (standard deviation, share of a shot) an injector gains as its opening
+   * falls from the shortest it repeats toward nothing. ESTIMATE, sized on one published trace: a
+   * set of 2150 cc injectors open about 0.4 ms, which its maker saw begin to vary at 0.557 ms, let
+   * the idle AFR swing 11.8 to 13.5, about ±7% (enginelabs.com, on Fuel Injector Clinic). Taken
+   * as two standard deviations a quarter of the way below the limit. The makers themselves say
+   * there is no practical way to measure single shots.
+   */
+  SHOT_SCATTER_GAIN: 0.14,
+  SHOT_SCATTER_MAX: 0.1,
+  /**
+   * Dead-time growth as voltage falls: (13.5 / V) to this power, for the 315 cc reference and
+   * for any injector below its data sheet's lowest voltage. Ford's published tables grow the
+   * same way (M39 is 1.63 times its 13.5 V figure at 10 V; this gives 1.62).
+   */
   DEADTIME_VOLT_EXP: 1.6,
-  /** Dead-time growth per kPa across the injector above its rating. */
+  /** Dead-time growth per kPa across the 315 cc reference above its rating. ESTIMATE, near the ID1050x's 0.0004. */
   DEADTIME_PER_KPA: 0.0005,
   /** Below this battery voltage the injector driver no longer switches. */
   INJECTOR_MIN_V: 6,
@@ -224,13 +238,9 @@ export const ECU_COEFF = Object.freeze({
   /**
    * How the ballistic region grows with flow rating: open time scales as (cc / ref) to
    * this power. A higher-flow injector has a larger seat and a heavier armature to lift,
-   * so it takes longer to reach full lift. FITTED, not published: it is the value that
-   * leaves 850 cc untouched at a hot idle on every shipped engine, puts 1300 cc carrying
-   * idle on a 3.0–3.5 L six at least 4% lean, and still lets the minimum effective pulse
-   * bring that six back inside the 25% trim limit (#39, targets T1–T3). The untuned error
-   * is modest because the idle controller adds air as the mixture weakens, which lengthens
-   * the pulse and pulls it partly back out of the ballistic region. T2 on the VQ35HR bounds
-   * it below and T3 on the B58 above, to about 0.15–0.165.
+   * so it takes longer to reach full lift. ESTIMATE: fitted when every size shared one data
+   * sheet, so that 850 cc idles every shipped engine without falling into it. Sizes whose maker
+   * publishes a shortest pulse use that instead (`ballisticMs` in injectorData.js).
    */
   BALLISTIC_FLOW_EXP: 0.15,
   /**
@@ -249,7 +259,7 @@ export const ECU_COEFF = Object.freeze({
    * for less goes to the direct injectors instead. Staging rises from nothing at
    * PORT_STAGE_START_KPA, so just above it the kit would otherwise be asked for slivers
    * of fuel, deep in its ballistic region. Set to clear that region for the largest
-   * injector BUILD offers (1300 cc, about 0.433 ms), rounded up to the field's step, so a
+   * injector BUILD offers without its maker's own limit (850 cc, 0.406 ms), with room, so a
    * kit of any size is clean on factory staging; a test holds it there.
    */
   PORT_MIN_OPEN_MS: 0.45,
@@ -283,6 +293,19 @@ export const ECU_COEFF = Object.freeze({
   FLAME_RICH_PER_RESIDUAL: 0.25,
   FLAME_LEAN_SPREAD: 0.25,
   FLAME_RICH_SPREAD: 0.15,
+  /**
+   * Combustion stability (combustionStability.js has the source): the gas-fuel ratio at the
+   * stable limit, and the air-fuel ratio at the rich one, where work varies STABLE_LIMIT_COV from
+   * cycle to cycle. ESTIMATES: it starts one SPAN inside each limit, grows UNSTABLE_COV_GROWTH
+   * times as fast once past it, and tops out at half the work, where the misfires above take over.
+   */
+  STABLE_GFR_LIMIT: 24,
+  STABLE_GFR_SPAN: 2,
+  STABLE_RICH_AFR_LIMIT: 9,
+  STABLE_RICH_AFR_SPAN: 1,
+  STABLE_LIMIT_COV: 0.1,
+  UNSTABLE_COV_GROWTH: 3,
+  UNSTABLE_COV_MAX: 0.5,
   /**
    * Flooding: the mixture of ALL the fuel in a cranking cylinder, liquid and vapour, under which
    * the plugs wet and stop sparking. A correct start at -15 °C puts in about three times the
@@ -328,6 +351,10 @@ export const ECU_COEFF = Object.freeze({
   SETUP_CAUSE_SHARE: 0.2,
   /** Dead time this close to the injector's own is right: finer than its data is given, ms. */
   DEADTIME_TOLERANCE_MS: 0.03,
+  /** A short pulse adder this close to the injector's own is right, ms. */
+  SHORT_PULSE_TOLERANCE_MS: 0.015,
+  /** Fuel error from the injector data worth telling the player on the engine stand, percent. */
+  INJECTOR_DATA_NOTE_PCT: 4,
 
   // ---- Fault codes (faultCodes.js). Every maker sets its own thresholds; these are round
   // numbers in the usual range, chosen for the lesson, and touch nothing the engine does.

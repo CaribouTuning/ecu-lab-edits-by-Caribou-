@@ -102,6 +102,7 @@ export function ecuHardwareOf(build) {
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,
     cfg: build.engineConfig,
     portKit: portKitOf(build),
+    injectorCc: INJECTOR_OPTS[build.injIdx]?.cc,
     /** A GM Gen III computer, which holds a high- and a low-octane spark table (knockLearn.js). */
     gmKnockLearn: PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3',
   };

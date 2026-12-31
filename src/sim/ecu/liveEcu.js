@@ -20,6 +20,8 @@ import { STOCK_EXHAUST_DIA_IN, turbineInUse, turbosOnline } from '../hardware.js
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
 import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
+import { workScatter } from './combustionStability.js';
+import { shotScatter } from './injectorData.js';
 import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
 import { needsAirmass, readEcuTable, truthReader } from '../layouts.js';
@@ -78,6 +80,32 @@ function filmParams(ectC, injection, portShare = 0) {
   const cold = clamp((E.FILM_WARM_C - ectC) / E.FILM_COLD_SPAN_C, 0, 1);
   const k = injection === 'direct' ? E.FILM_DIRECT_SHARE + (1 - E.FILM_DIRECT_SHARE) * portShare : 1;
   return { X: k * (E.FILM_X_WARM + E.FILM_X_COLD_ADD * cold), tau: E.FILM_TAU_WARM_S + E.FILM_TAU_COLD_ADD_S * cold };
+}
+
+/** A seeded draw near enough a bell: two uniform ones added, standard deviation 1. @param {any} s */
+const bell = (s) => (liveRandom(s) + liveRandom(s) - 1) * Math.sqrt(6);
+
+/**
+ * How far this step's shots fell from their mean, as a factor on the fuel: 1 while the injectors
+ * are open long enough to repeat. Seeded, and drawn only below that, so it moves nothing else.
+ * @param {{injOpen?: number}} e @param {number} cc @param {any} s the live state with the seed
+ */
+function shotFactor(e, cc, s) {
+  const sd = shotScatter(e.injOpen ?? 0, cc);
+  return sd > 0 ? 1 + bell(s) * sd : 1;
+}
+
+/**
+ * The torque an unstable mixture's uneven burning adds or takes this step, N·m at the crank:
+ * nothing on a healthy one, and the more cylinders fired in the step the more it averages out.
+ * @param {any} pt the solved point @param {any} derived @param {any} s the live state with the seed @param {number} dt
+ */
+function unevenTorqueNm(pt, derived, s, dt) {
+  const cov = s.running && !s.cranking ? workScatter(pt.lambda, pt.residualFrac) : 0;
+  if (!(cov > 0)) return 0;
+  const fired = Math.max(1, derived.cyl * (s.rpm / 120) * dt);
+  const indicatedNm = (pt.imep * 1e5 * (derived.displacementL / 1000)) / (4 * Math.PI);
+  return Math.max(0, indicatedNm) * cov * bell(s) / Math.sqrt(fired);
 }
 
 /**
@@ -691,7 +719,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       dyn: {
         sensedMapKpa: e.sMap, sensedTpsPct: e.sTps, sensedIatC: e.sIat, sensedEctC: e.sEct,
         knockRetardDeg: e.knockRetard, stftPct: s.stft, ltftPct: s.ltft, aePct: e.aePct + (e.filmCompPct ?? 0),
-        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
+        afterStartPct: s.running ? e.afterStartPct : 0, crankingPct, cylinderFuelFactor: filmFactor * shotFactor(e, hw.injectorCc, s) * coldFuelBurnable(s.coolantC, s.cranking), vapourShare: s.cranking ? coldFuelBurnable(s.coolantC, true) : 1, chargeHeat: heatSensed,
         cutFrac, cutType, extraRetardDeg: limiterRetard + e.torqueRetard + deacRetard, extraFuelPct: e.extraFuelPct,
         idleSparkBlend: s.running && !s.cranking && idleZone && pedal < 3
           ? clamp((E.IDLE_SPARK_MAX_RPM - s.rpm) / Math.max(100, E.IDLE_SPARK_MAX_RPM - idleTarget - 200), 0, 1) : 0,
@@ -710,7 +738,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // that actually lights adds to it.
     crankNm = s.cranking
       ? Math.max(0, (pt.imep * 1e5 * (derived.displacementL / 1000)) / (4 * Math.PI))
-      : pt.torque / 0.7376 / DRIVETRAIN_EFF;
+      : pt.torque / 0.7376 / DRIVETRAIN_EFF + unevenTorqueNm(pt, derived, s, dt);
 
     // Knock: what actually happened this step, and whether the sensor heard it.
     const actualKnockDeg = pt.knockUnheard ?? 0;
@@ -807,10 +835,11 @@ export function liveStepEcu(st, dt, input, cfg) {
     if (e.highDet) prot.push('high-det');
     e.protect = prot;
 
+    e.injOpen = pt.injOpen ?? 0;
     log = {
       ...(air ? { airLoad: airLoadKpa, ecuLoad: pt.ecuLoad, blade: air.blade * 100 } : {}),
       map: pt.map, boost: s.boostPsi, boostTarget: e.boostTargetRamped, boostWanted: steps.length ? target + e.boostCutPsi : 0, wgDuty: duty, lambda: pt.lambdaExhaust ?? pt.lambda,
-      lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
+      lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, injOpenCmd: pt.injOpenCmd ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
       timing: pt.timing, egt: pt.egt, misfire: pt.misfire, afterfire: pt.afterfire ?? 0, filmFactor: filmFactor * 100, bfs: pt.bfs,
       torque: crankNm, breakdown: res.breakdown, boostSteps: steps, closedLoopRegion: res.sensed.closedLoopRegion,
     };
@@ -922,7 +951,7 @@ export function liveStepEcu(st, dt, input, cfg) {
     // A cut cylinder passes air, which reads as an infinitely lean mixture; the log
     // clamps it where a wideband's own range ends so the trace stays readable.
     lambda: log ? Number(Math.min(2, log.lambda).toFixed(3)) : 0, lambdaTarget: log ? Number(log.lambdaTarget.toFixed(3)) : 0,
-    pw: log ? log.pw : 0, injOpen: log ? log.injOpen : 0, duty: log ? log.duty : 0, portPw: log ? log.portPw : 0, portDuty: log ? log.portDuty : 0, deadTime: log ? log.deadTime : 0, railDp: log ? log.railDp : 0,
+    pw: log ? log.pw : 0, injOpen: log ? log.injOpen : 0, injOpenCmd: log ? log.injOpenCmd : 0, duty: log ? log.duty : 0, portPw: log ? log.portPw : 0, portDuty: log ? log.portDuty : 0, deadTime: log ? log.deadTime : 0, railDp: log ? log.railDp : 0,
     ...(learns ? { knockLearn: Number((e.knockLearn * 100).toFixed(1)), learnDeg: Number((e.learnDeg ?? 0).toFixed(1)) } : {}),
     timing: log ? log.timing : 0, egt: log ? log.egt : 0, misfire: log ? log.misfire : 0,
     // Share of the charge lighting in the exhaust (point.js): the pops, and their heat.

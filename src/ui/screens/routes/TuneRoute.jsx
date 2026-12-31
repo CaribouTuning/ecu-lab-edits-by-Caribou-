@@ -57,6 +57,7 @@ function liveVarsOf({ live, throttleInput }, baroKpa) {
     tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, camIn: liveEcu.camIn,
     ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}),
     boostTarget: liveEcu.boostTargetRamped, baro: baroKpa,
+    railDp: liveRow.railDp, injOpenCmd: liveRow.injOpenCmd,
   } : null;
 }
 

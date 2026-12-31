@@ -69,22 +69,6 @@ export const COIL_OPTS = [
 ];
 
 /**
- * Injector dead time — the delay between the driver switching on and fuel actually
- * flowing, while the coil's current builds enough force to lift the needle against the
- * fuel pressure behind it. Lower voltage builds current slower; more pressure takes more
- * force. At 13.5 V and rated pressure it is exactly the 1.0 ms the rest of the model has
- * always used.
- *
- * @param {number} volts battery voltage at the injector
- * @param {number} [dpKpa] pressure across the injector
- * @returns {number} dead time, ms
- */
-export function injectorDeadTimeMs(volts, dpKpa = INJECTOR_RATED_DP_KPA) {
-  const v = Math.max(E.INJECTOR_MIN_V, volts);
-  return Math.pow(13.5 / v, E.DEADTIME_VOLT_EXP) * (1 + E.DEADTIME_PER_KPA * (dpKpa - INJECTOR_RATED_DP_KPA));
-}
-
-/**
  * Flow of an injector relative to its rating: an orifice passes flow as the square root
  * of the pressure across it.
  * @param {number} dpKpa

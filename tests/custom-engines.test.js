@@ -17,7 +17,7 @@ import { ownEnginePatch } from '../src/ui/state/ownEngine.js';
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
 import { boostSteps, safeBaseMap } from '../src/ui/state/safeBaseMap.js';
 import { guidedSteps } from '../src/ui/state/tuneStart.js';
-import { advice, pull, round, setCal } from './guidedPlayer.js';
+import { advice, enterSheet, pull, round, setCal } from './guidedPlayer.js';
 import { randomBuild } from './randomBuilds.js';
 
 const set = (s, field, value) => reducer(s, { type: ACTIONS.SET_BUILD_FIELD, field, value });
@@ -44,9 +44,9 @@ function followTheGuide(st0) {
   let st = st0;
   const steps = guidedSteps({ build: st.build, tune: st.tune, target: t, samples: made.samples });
   const ids = steps.map((s) => s.id);
-  // 1. The injector scaling, the size the step names; then the MAF scalar where a step names one.
+  // 1. The injectors' data sheet, for the size the step names; then the MAF scalar where a step names one.
   const inj = steps.find((x) => x.id === 'injectors');
-  if (inj) st = set(st, 'ecuInjectorCc', Number(/set ECU Injector Scaling to (\d+)/.exec(inj.text)[1]));
+  if (inj) st = enterSheet(st, Number(/set ECU Injector Scaling to (\d+)/.exec(inj.text)[1]));
   const maf = steps.find((x) => x.id === 'maf');
   if (maf) st = set(st, 'mafScalar', Number(/set the MAF scalar to (\d+\.\d+)/.exec(maf.text)[1]));
   // 2 and 3. Mixture no leaner than the targets, spark no higher, in the full-load rows: the

@@ -26,6 +26,7 @@ import { FAILURE_MODES, pointWear, sweepFailure, wearEffects } from './damage.js
 import { trappedAirGrams } from './cycle.js';
 import { loadFor, needsAirmass, readEcuTable, truthReader } from './layouts.js';
 import { CURVE_RPM, IDLE_COLUMN_MAX_RPM, LOAD, OPEN_LOOP_KPA, RPM, SPARK_MIN_DEG } from './tables.js';
+import { injectorDeadTimeMs } from './ecu/injectorData.js';
 import { ecuSweepEvents } from './ecu/ecuEvents.js';
 import { LIMP_SENSORS, deadSensors } from './ecu/sensors.js';
 import { loadOfPoint } from './ecu/airPath.js';
@@ -1012,7 +1013,7 @@ export function simulateSweep({
       type: 'injscale', severity: 3, impact: Math.round(clamp(14 + Math.abs(injRatio - 1) * 22, 14, 40)),
       msg: `Injector scaling mismatch — ECU is calibrated for ${ecuInjectorCc}cc but ${injectorCc}cc are fitted`,
       cause: `The ECU calculates pulse width for a ${ecuInjectorCc}cc injector. With ${injectorCc}cc actually fitted, every pulse delivers about ${(injRatio * 100).toFixed(0)}% of the intended fuel, so the whole tune runs ${richLean} no matter what your AFR table asks for.`,
-      fix: `On TUNE → INJECTORS, set the injector flow rate (scaling) to ${injectorCc} cc/min to match what is fitted. Every tuning suite has this constant — HP Tuners calls it injector flow rate, UpRev the K-fuel multiplier — and it changes whenever the injectors do. Fix this before anything else fuel-related.`,
+      fix: `On TUNE → INJECTORS, set the injector flow rate (scaling) to ${injectorCc} cc/min to match what is fitted. Every tuning suite has this constant — HP Tuners calls it injector flow rate, UpRev the K-fuel multiplier — and it changes whenever the injectors do. Then enter the rest of their data sheet, shown on the same page: the dead time (${injectorDeadTimeMs(14, undefined, injectorCc).toFixed(2)} ms at 14 V) and the short pulse adder. With the size alone, full load comes right while idle and cruise stay off. Enter this data sheet does all three. Fix this before anything else fuel-related.`,
     });
   }
 

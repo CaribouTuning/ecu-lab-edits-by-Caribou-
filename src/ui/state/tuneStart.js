@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
+import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, SHEET_DP_KPA, injectorDataMatches, injectorDeadTimeMs, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
 
 import { changedParts, isOwnEngine, offersBaseMap, originPreset } from './baseMap.js';
 import { boostSteps, unsafeEntry } from './safeBaseMap.js';
@@ -356,7 +356,9 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
     && (Math.abs(mafTarget - factoryMaf) > GUIDE_TOLERANCE.maf || Math.abs((build.mafScalar ?? 1) - mafTarget) > GUIDE_TOLERANCE.maf);
   // The injectors: a step where they were changed, or the ECU is not told the ones fitted.
   const factoryCc = INJECTOR_OPTS[build.factoryInjIdx ?? preset?.parts?.injectorIdx ?? build.injIdx]?.cc;
-  const injStep = fittedCc != null && (fittedCc !== factoryCc || build.ecuInjectorCc !== fittedCc);
+  const railKpa = build.fuelSystem?.basePressureKpa ?? SHEET_DP_KPA;
+  const injData = fittedCc != null && tune.ecu?.injector ? injectorDataMatches(tune.ecu.injector, fittedCc, railKpa) : { dead: true, short: true };
+  const injStep = fittedCc != null && (fittedCc !== factoryCc || build.ecuInjectorCc !== fittedCc || !injData.dead || !injData.short);
   // The engine computer's torque limit: a step where the factory left one holding the engine to
   // its rating and the base map raises it (safeBaseMap.js), or every part added is trimmed away.
   const myTq = getCal(tune.ecu, 'torque.limitByRpm');
@@ -406,8 +408,8 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
     }] : []),
     ...(injStep ? [{
       id: 'injectors', title: 'Tell the computer which injectors are fitted', short: 'Injector size', go: 'injectors',
-      text: `Open INJECTORS and set ECU Injector Scaling to ${fittedCc}. ${factoryCc && factoryCc !== fittedCc ? `You fitted ${fittedCc} cc/min injectors where the factory ones flowed ${factoryCc}: they are the nozzles that spray the fuel, and each now sprays ${Math.round((fittedCc / factoryCc - 1) * 100)}% more in the same time.` : `The engine has ${fittedCc} cc/min injectors (the nozzles that spray the fuel), but the computer is set for ${build.ecuInjectorCc}.`} The engine's computer (the ECU) works out how long to hold them open from their size: told the wrong size, every spray is wrong and the engine runs ${build.ecuInjectorCc != null && build.ecuInjectorCc < fittedCc ? 'rich (too much fuel), which wastes power and can hide knock' : build.ecuInjectorCc != null && build.ecuInjectorCc > fittedCc ? 'lean (too little fuel), the dangerous way' : 'rich or lean whatever the tables say'}.`,
-      done: build.ecuInjectorCc === fittedCc,
+      text: `Open INJECTORS and set ECU Injector Scaling to ${fittedCc}. ${factoryCc && factoryCc !== fittedCc ? `You fitted ${fittedCc} cc/min injectors where the factory ones flowed ${factoryCc}: they are the nozzles that spray the fuel, and each now sprays ${Math.round((fittedCc / factoryCc - 1) * 100)}% more in the same time.` : `The engine has ${fittedCc} cc/min injectors (the nozzles that spray the fuel), but the computer is set for ${build.ecuInjectorCc}.`} The engine's computer (the ECU) works out how long to hold them open from their size: told the wrong size, every spray is wrong and the engine runs ${build.ecuInjectorCc != null && build.ecuInjectorCc < fittedCc ? 'rich (too much fuel), which wastes power and can hide knock' : build.ecuInjectorCc != null && build.ecuInjectorCc > fittedCc ? 'lean (too little fuel), the dangerous way' : 'rich or lean whatever the tables say'}. Then enter the rest of their data sheet, shown on that page: the dead time (how long they take to open, ${injectorDeadTimeMs(14, railKpa, fittedCc).toFixed(2)} ms at 14 V) and the short pulse adder. The size alone leaves idle and cruise wrong. "Enter this data sheet" does all three.`,
+      done: build.ecuInjectorCc === fittedCc && injData.dead && injData.short,
     }] : []),
     ...(mafStep ? [{
       id: 'maf', title: 'Tell the computer how to read the air meter', short: 'Air meter (MAF)', go: 'sensors',

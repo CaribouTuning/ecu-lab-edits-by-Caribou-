@@ -130,7 +130,7 @@ const FAULTS = {
     },
     build: (p) => () => ({ injIdx: p.injIdx }),
     checks: () => [
-      { type: 'events', kind: 'complaint', types: ['rich', 'injscale'], label: 'No longer drowning in fuel' },
+      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'deadtime', 'shortpulse'], label: 'No longer drowning in fuel' },
       { type: 'untouched', kind: 'request', table: 'afr', tol: 0.3, label: 'Fixed the cause, not by bending the fuel targets' },
     ],
     symptom: (r, p) => r.pick([
@@ -277,7 +277,7 @@ const TEMPLATES = /** @type {Template[]} */ ([
         work: ['Check the ethanol content', 'Correct the calibration for the injectors and fuel'],
         carBuild: () => ({ octaneIdx: 3, injIdx }), params: { injIdx },
         checks: [
-          { type: 'events', kind: 'complaint', types: ['injscale', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
+          { type: 'events', kind: 'complaint', types: ['injscale', 'deadtime', 'shortpulse', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
           { type: 'mixture', kind: 'complaint', pct: mixPct(level), label: 'Full-throttle mixture where it should be' },
           ...SAFE, idleAt(level),
         ],
