@@ -15,7 +15,7 @@ import { JOBS, jobById } from '../src/ui/career/jobs.js';
 import * as shop from '../src/ui/career/shop.js';
 import { START_MONEY } from '../src/ui/career/shop.js';
 
-import { STORY_FIXES } from './careerFixes.js';
+import { STORY_FIXES, scaleFix } from './careerFixes.js';
 
 const FIXES = STORY_FIXES;
 const setBuild = (st, patch) => ({ ...st, build: { ...st.build, ...patch } });
@@ -73,8 +73,7 @@ describe('grading', () => {
   it('bending the fuel targets instead of fixing the cause is only partly paid', () => {
     const job = jobById('injector-scaling');
     const s = customerCar(job.car);
-    const cc = S.INJECTOR_OPTS[s.build.injIdx].cc;
-    const fixedByScaling = setBuild(s, { ecuInjectorCc: cc });
+    const fixedByScaling = scaleFix(s);
     // Scale it right, then also lean every target out: the customer asked for neither.
     const bent = { ...fixedByScaling, tune: { ...fixedByScaling.tune, afr: fixedByScaling.tune.afr.map((row) => row.map((x) => x + 0.6)) } };
     const v = evaluateJob(job, bent);

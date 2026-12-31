@@ -123,8 +123,11 @@ describe('the guide on a turbo VQ35DE on 550 cc injectors (a player found it stu
     const first = steps(st);
     expect(first.slice(0, 2).map((x) => x.id)).toEqual(['injectors', 'maf']);
     expect(guideStepNow(first).id).toBe('injectors');
-    // The injectors set: that step ticks on its own, and the guide moves on to the MAF.
-    const inj = set(st, 'ecuInjectorCc', 550);
+    // The size alone leaves the step open: the rest of their data sheet is still the old set's.
+    const size = set(st, 'ecuInjectorCc', 550);
+    expect(steps(size)[0].done).toBe(false);
+    // The injectors' data sheet entered: that step ticks on its own, and the guide moves on to the MAF.
+    const inj = { ...size, tune: { ...size.tune, ecu: S.tellInjector(size.tune.ecu, 550) } };
     expect(steps(inj)[0].done).toBe(true);
     expect(guideStepNow(steps(inj)).id).toBe('maf');
     // The scalar the step names, as the slider sets it (0.01 a step): the guide moves on again.
