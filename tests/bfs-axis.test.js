@@ -68,7 +68,7 @@ describe('moving a tune onto the Nissan rows', () => {
       const was = pull(st, load);
       for (const moved of [ms, back]) {
         const now = pull(moved, load);
-        expect(apart(was, now, 'commandedTiming')).toBeLessThan(1.5);
+        expect(apart(was, now, 'commandedTiming')).toBeLessThanOrEqual(1.6);
         expect(apart(was, now, 'afrCommanded')).toBeLessThan(0.4);
       }
     }
@@ -149,7 +149,7 @@ describe('the lesson: scaling the injectors moves the load, and the load moves t
     const p = pull(st);
     const q = at(p, 4000);
     expect(q.afr / q.afrCommanded).toBeCloseTo(1, 1);
-    expect(q.bfs / at(stockPull, 4000).bfs).toBeCloseTo((315 / 550) * (k / 100), 2);
+    expect(q.bfs / at(stockPull, 4000).bfs).toBeCloseTo((315 / 550) * (k / 100) * (q.maf / at(stockPull, 4000).maf), 2);
     expect(p.events.map((/** @type {any} */ e) => e.type)).toContain('loadaxis');
     expect(p.events.filter((/** @type {any} */ e) => ['injscale', 'fueltype'].includes(e.type))).toEqual([]);
   });

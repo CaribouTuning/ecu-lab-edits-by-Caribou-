@@ -1823,6 +1823,20 @@ export function factoryTorqueLimit(preset, torque) {
 const METERS_BY_MAF = new Set(['vq35de-revup', 'vq35de', 'vq35hr', 'vq37vhr']);
 
 /**
+ * An engine's calibration on an aftermarket ECU that works its air out from a VE table with a MAF
+ * trim, which a Nissan's own computer does not. The lessons and the career's customer cars run one,
+ * so there is a VE table to teach on.
+ * @template {{ecu?: any}} T
+ * @param {T} patch an `applyPreset` patch
+ * @returns {T}
+ */
+export const onStandaloneEcu = (patch) => (patch.ecu?.config?.airModel === 'maf'
+  ? { ...patch, ecu: { ...patch.ecu, config: { ...patch.ecu.config, airModel: 'blend' } } } : patch);
+
+/** A base map loads into the ECU the car has: how it works out its air is the ECU's, not the map's. */
+export const keepAirModel = (/** @type {any} */ ecu, /** @type {any} */ from) => (from?.config?.airModel ? { ...ecu, config: { ...ecu.config, airModel: from.config.airModel } } : ecu);
+
+/**
  * The lean protection limit a factory calibration ships with: the default, or just past the
  * leanest mixture the maker itself runs on boost (a stoichiometric direct-injected engine).
  * @param {{leanLambda: number, leanMinKpa: number}} protect

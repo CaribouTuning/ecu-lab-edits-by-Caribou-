@@ -127,7 +127,7 @@ describe('correcting VE from the LIVE datalog', () => {
 
   it('the engine stand\'s own log, as the app keeps it, reaches Correct VE and moves every cell the right way', () => {
     // Through the reducer, not a hand-made row: the app's rows once lacked `running`, and none counted.
-    let st = reducer(makeInitialState({ blank: true }), { type: 'APPLY_PRESET', preset: S.applyPreset(S.presetById('vq35de-revup')) });
+    let st = reducer(makeInitialState({ blank: true }), { type: 'APPLY_PRESET', preset: S.onStandaloneEcu(S.applyPreset(S.presetById('vq35de-revup'))) });
     const factory = st.tune.ve;
     st = { ...st, tune: { ...st.tune, ve: factory.map((r) => r.map((v) => v * 0.93)) } };
     const { args, mafErrorBase } = pullInputs(st);

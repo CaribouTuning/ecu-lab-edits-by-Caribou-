@@ -17,7 +17,7 @@
  * state it already holds.
  */
 
-import { applyWear, clone2D, DEFAULT_AFR, DEFAULT_TIMING, ECU_META, stockModsOf, layoutById, liveStep, makeLiveState, presetById, setCal } from '../../sim/index.js';
+import { applyWear, clone2D, DEFAULT_AFR, DEFAULT_TIMING, ECU_META, keepAirModel, stockModsOf, layoutById, liveStep, makeLiveState, presetById, setCal } from '../../sim/index.js';
 
 import {
   HISTORY_LIMIT, RESTORE_ALL, RESTORE_CALIBRATION, restore, snapshot, snapshotsTuneField,
@@ -758,7 +758,7 @@ function baseReducer(state, action) {
         tune: {
           ...state.tune,
           ve: action.ve, timing: action.timing, afr: action.afr,
-          ...(action.ecu ? { ecu: action.ecu } : {}),
+          ...(action.ecu ? { ecu: keepAirModel(action.ecu, state.tune.ecu) } : {}),
           layout: action.layout ?? null,
           baseline: { ve: action.ve, timing: action.timing, afr: action.afr },
           tablesDirty: false,

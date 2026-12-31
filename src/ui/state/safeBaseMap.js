@@ -5,7 +5,7 @@
  */
 
 import {
-  BARO_KPA, DRIVETRAIN_EFF, INJECTOR_OPTS, NM_PER_LBFT, OPEN_LOOP_KPA, PSI_TO_KPA, monotoneFullLoad, START_UP_RETARD_DEG, ecuHardwareOf, getCal, setCal, SPARK_MIN_DEG, applyVeCorrections, calibrationAdvice, intakeCamAt, layoutById, loadFor, loadOfPoint, simulateSweep, veCorrections, veSamplesFromPull,
+  BARO_KPA, DRIVETRAIN_EFF, INJECTOR_OPTS, NM_PER_LBFT, OPEN_LOOP_KPA, PSI_TO_KPA, monotoneFullLoad, START_UP_RETARD_DEG, ecuHardwareOf, getCal, keepAirModel, setCal, SPARK_MIN_DEG, applyVeCorrections, calibrationAdvice, intakeCamAt, layoutById, loadFor, loadOfPoint, simulateSweep, veCorrections, veSamplesFromPull,
 } from '../../sim/index.js';
 
 import { baseMapAction } from './baseMap.js';
@@ -372,7 +372,7 @@ export function safeBaseMap(state) {
   let st = {
     ...state,
     build: { ...state.build, mafScalar: base.mafScalar ?? state.build.mafScalar, ecuInjectorCc: fittedCc },
-    tune: { ...state.tune, ve: base.ve, timing: base.timing, afr: base.afr, ...(base.ecu ? { ecu: base.ecu } : {}), layout: base.layout ?? null },
+    tune: { ...state.tune, ve: base.ve, timing: base.timing, afr: base.afr, ...(base.ecu ? { ecu: keepAirModel(base.ecu, state.tune.ecu) } : {}), layout: base.layout ?? null },
   };
   // When the spray runs is the player's plan for the kit, not part of the map: it stays as set, so
   // the check is of the spray they will use (and starting it later is a way to a safe map).
