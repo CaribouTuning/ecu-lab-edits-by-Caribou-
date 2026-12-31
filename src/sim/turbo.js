@@ -400,10 +400,12 @@ export function solveInduction({
   // THE WASTEGATE holds boost by sending exhaust round the wheel until the shaft balances: what is
   // left through the turbine makes just the power the compressor takes at the target. The manifold
   // sits at the pressure that share needs, so a turbine with power to spare costs the engine less
-  // backpressure (Watson & Janota ch. 4). A turbine that cannot reach the target has its gate shut
+  // backpressure (Watson & Janota ch. 4). The gate is a hole of its own size, so it can only take so
+  // much: wide open, the wheel still passes its area's share. (Where that is more than the target
+  // needs a real turbo creeps past its boost; that is not modelled, only the backpressure.) A turbine that cannot reach the target has its gate shut
   // and passes every gram.
   if (turboOn && target > 0 && boostPsi >= target - 1e-6 && settled.canMake > boostPsi) {
-    let lo = 0; let hi = 1;
+    let lo = 1 / (1 + COEFF.WASTEGATE_AREA_SHARE); let hi = 1;
     for (let i = 0; i < COEFF.INDUCTION_EDGE_PASSES; i += 1) {
       const mid = (lo + hi) / 2;
       if (stateAt(boostPsi, mid).canMake >= boostPsi) hi = mid; else lo = mid;

@@ -283,7 +283,9 @@ export const COEFF = {
   // load; this reproduces that and, unlike a flat fraction, scales with pressure — so
   // blowby is negligible at cruise and real at 70 bar, which is why a tired ring pack
   // shows up under boost first.
-  BLOWBY_PER_BAR_S: 0.00025,
+  // 0.035 gives 0.5% on a naturally aspirated full-throttle cycle and 1.1% at 20 bar IMEP. (It was
+  // 0.00025, a hundredth of what this note asks for.)
+  BLOWBY_PER_BAR_S: 0.035,
 
   // --- Engine cycle: autoignition (Douaud & Eyzat) ---
   // tau[ms] = SCALE · A · (ON/100)^B · p[atm]^-N · exp(E/T[K]), integrated per
@@ -623,6 +625,10 @@ export const COEFF = {
   // factory hole is 26 mm (a wastegate hole of the same casting, measured on mkivsupra.net), a
   // quarter of the area of the 48 mm turbine outlet it feeds.
   SEQ_BYPASS_AREA_SHARE: 0.25,
+  // Flow area of a wastegate wide open, as a share of its turbine's. ESTIMATE, one figure for all: a
+  // 26 mm hole (a Toyota CT-series casting, mkivsupra.net) at a discharge coefficient of 0.7 is
+  // 3.7 cm2, against the 6.1 cm2 a Small turbine's 19.5 lb/min choke flow works out to.
+  WASTEGATE_AREA_SHARE: 0.6,
   // --- Compressor map (see compressorMap in turbo.js) ---
   // How sharply efficiency falls away from the island centre, and how much a unit of
   // normalised pressure-ratio error costs relative to a unit of flow error. Real islands
