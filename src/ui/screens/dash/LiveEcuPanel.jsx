@@ -177,13 +177,13 @@ export function LiveEcuPanel() {
           <div className={styles.hint}>The dyno breathes the same air: hot air is thinner and closer to knock, and at altitude the barometer is lower before the throttle even opens.</div>
 
           <div className={styles.faultGrid}>
-            {FAULTABLE_SENSORS.map((s) => (
+            {FAULTABLE_SENSORS.filter((s) => !s.needs || !!ecuHw[s.needs]).map((s) => (
               <label key={s.id} className={styles.fault}>
                 <span>{s.label}</span>
                 <select value={faults[s.id] ?? 'ok'} aria-label={`${s.label} sensor fault`}
                   onChange={(ev) => setSession('faults', { ...faults, [s.id]: ev.target.value })}>
                   <option value="ok">Healthy</option>
-                  <option value="bias">Reading high</option>
+                  <option value="bias">{s.id === 'maf' ? 'Dirty wire' : 'Reading high'}</option>
                   <option value="open">Open circuit</option>
                   <option value="short">Short to ground</option>
                 </select>

@@ -43,7 +43,7 @@ export function MafCurveCorrection({ pullPoints }) {
     if (!corr?.points) return;
     dispatch({ type: ACTIONS.SET_ECU, path: 'airflow.mafCurve', value: corr.curve });
     // The long-term trim had been covering the error just moved into the curve.
-    const aux = session.liveAux ?? {};
+    const aux = /** @type {any} */ (session.liveAux ?? {});
     sessionDispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'liveAux', value: { ...aux, trimResets: (aux.trimResets ?? 0) + 1 } });
   };
 

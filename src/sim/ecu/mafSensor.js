@@ -321,6 +321,14 @@ export const sameCurve = (/** @type {any} */ a, /** @type {any} */ b) => a === b
 export const curveMatches = (cal, maf) => sameCurve(ecuMeterCurve(cal, maf), maf.fitted.table);
 
 /**
+ * What a coat of dirt or filter oil takes off the reading: it insulates the wire, so little at a
+ * trickle and the whole of it from a third of the meter's range up. ESTIMATE, sized to give the
+ * lean trims a real one sets a code with.
+ */
+const DIRT_LOSS = 0.12;
+const DIRT_FULL_SHARE = 0.33;
+
+/**
  * One reading of the meter: true airflow in, what the ECU makes of it out.
  *
  * @param {object} a
@@ -331,25 +339,26 @@ export const curveMatches = (cal, maf) => sameCurve(ecuMeterCurve(cal, maf), maf
  * @param {number} a.rpm
  * @param {number} a.mapKpa
  * @param {number} a.baroKpa
- * @param {number} [a.dirt] share of its reading a dirty wire has lost
- * @returns {{gps: number, signal: number, sat: boolean, curvePct: number, revPct: number}} `gps` the
+ * @param {boolean} [a.dirty] the wire is coated in dirt or filter oil
+ * @returns {{gps: number, signal: number, sat: boolean, dirty: boolean, curvePct: number, revPct: number}} `gps` the
  *   ECU's airflow; `curvePct` how far its curve is off the part's at this signal; `revPct` how
  *   much of the reading is air counted twice
  */
-export function readAirMeter({ maf, cal, gps, base, rpm, mapKpa, baroKpa, dirt = 0 }) {
+export function readAirMeter({ maf, cal, gps, base, rpm, mapKpa, baroKpa, dirty = false }) {
   const { fitted } = maf;
   const housed = gps * (fitted.own ? 1 : base);
   const { profile, revPct } = skew(maf, { gps, rpm, mapKpa, baroKpa });
-  const wire = housed * profile * (1 + revPct / 100) * (1 - dirt);
+  const clean = housed * profile * (1 + revPct / 100);
+  const wire = dirty ? clean * (1 - DIRT_LOSS * Math.min(1, clean / (DIRT_FULL_SHARE * fitted.full))) : clean;
   const sat = wire >= fitted.full;
   const signal = signalAt(fitted.table, wire);
   const table = ecuMeterCurve(cal, maf);
   // The factory meter read with its own curve is right by definition, with no round trip
   // through the volts to leave a rounding error in a stock engine's fuel.
-  if (!sat && table === fitted.table) return { gps: wire, signal, sat, curvePct: 0, revPct };
+  if (!sat && table === fitted.table) return { gps: wire, signal, sat, dirty, curvePct: 0, revPct };
   const read = read1(table, signal);
   const own = Math.min(wire, fitted.full);
-  return { gps: read, signal, sat, curvePct: own > 0 ? (read / own - 1) * 100 : 0, revPct };
+  return { gps: read, signal, sat, dirty, curvePct: own > 0 ? (read / own - 1) * 100 : 0, revPct };
 }
 
 /**

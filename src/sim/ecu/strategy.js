@@ -191,6 +191,11 @@ export function resolveEcuPoint({
   const faults = /** @type {Record<string, any>} */ (cond.faults ?? {});
   const chargeK = chargeTempK(boostPsi, hw.mods.intercooler, env, chargeHeatEff({ blower, boostPsi, compressorEff }));
 
+  // A dead air meter leaves the ECU its pressure sensor and VE table: speed-density, whatever
+  // strategy it was set to (alpha-N never used the meter).
+  const deadMeter = (faults.maf === 'open' || faults.maf === 'short') && cal.config.airModel !== 'alphan';
+  const airModel = deadMeter ? 'sd' : cal.config.airModel;
+
   // ---- SENSORS. The ECU knows nothing it cannot measure.
   const mapPart = hw.sensorHw?.map ?? '3bar';
   const mapScale = cal.sensors.map === 'auto' ? mapPart : cal.sensors.map;
@@ -233,7 +238,7 @@ export function resolveEcuPoint({
   // MegaSquirt's alpha-N, with the barometric correction on. It is how a carburetted
   // engine is first converted (no MAP signal worth reading on a big cam at idle), and its
   // blind spot is real: it cannot see boost or a blocked filter, only where the blade is.
-  const alphaN = cal.config.airModel === 'alphan';
+  const alphaN = airModel === 'alphan';
   const sTps = dyn.sensedTpsPct ?? 100;
   // An engine whose valve lift meters the air reads its tables by calculated load instead: its
   // airflow over its full-load airflow at this speed (airPath.js), off the air meter, so an air
@@ -243,14 +248,14 @@ export function resolveEcuPoint({
   const airG = trappedAirGrams({ veActual, mapKpa, chargeK, sweptM3 });
   const mafGps = (airG * hw.derived.cyl * (rpm / 2)) / 60;
   // The meter itself, where the build has one modelled: its volts, its ceiling and its curve.
-  const meter = hw.airMeter
-    ? readAirMeter({ maf: hw.airMeter, cal, gps: mafGps, base: hw.mafErrorBase, rpm, mapKpa, baroKpa: env.baroKpa })
+  const meter = hw.airMeter && !deadMeter
+    ? readAirMeter({ maf: hw.airMeter, cal, gps: mafGps, base: hw.mafErrorBase, rpm, mapKpa, baroKpa: env.baroKpa, dirty: faults.maf === 'bias' })
     : null;
   const meterBase = meter && mafGps > 0 ? (meter.gps === mafGps * hw.mafErrorBase ? hw.mafErrorBase : meter.gps / mafGps) : hw.mafErrorBase;
   const mafTrim = read1(cal.airflow.mafTrim, mafGps * meterBase);
   const mafNetFactor = meterBase * hw.mafScalar * (1 + mafTrim / 100);
   const ecuLoadKpa = alphaN ? clamp(sTps, 0, 100) / 100 * BARO_KPA
-    : byAir ? airLoadKpa * (cal.config.airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
+    : byAir ? airLoadKpa * (airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
   // Load-indexed corrections follow the same axis as the tables.
   const corrKpa = byAir ? ecuLoadKpa : sMap;
   // The ECU's air on that engine is the meter's, as far off as its VE table is from what the
@@ -258,7 +263,7 @@ export function resolveEcuPoint({
   // it multiplies the VE table by the manifold pressure, and lift that is not where the tables
   // expect it goes unseen.
   const airSumKpa = alphaN ? env.baroKpa
-    : byAir && cal.config.airModel !== 'sd'
+    : byAir && airModel !== 'sd'
       ? (veActual * mapKpa) / (airStateAtLoad({ cfg: hw.cfg, breathing: hw.veTruthByPhase, vvtCal: cal.vvt, body: { boreM: throttleBoreM(hw.derived), displacementL: hw.derived.displacementL, coldAirIntake: !!hw.mods.intake, boosted: airLoadKpa > BARO_KPA + 1 } }, rpm, airLoadKpa).ve * ambientVeScale(env) * (dyn.chargeHeat ?? 1))
       : sMap;
   // Filling follows the manifold pressure over the day's outside air (`ambientNormalized`), so the
@@ -424,7 +429,7 @@ export function resolveEcuPoint({
     ...(veLoadKpa !== sMap ? { veLoadKpa } : {}),
     ...(airLoadKpa != null ? { airLoadKpa } : {}),
     sensedIatK: sIatC + KELVIN_OFFSET,
-    airModel: cal.config.airModel,
+    airModel,
     mafNetFactor,
     // Closed loop only where the ECU would actually be trimming; everywhere else it
     // runs open loop and the whole airflow error reaches the cylinder.
@@ -753,7 +758,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
 export function meterChannels(m) {
   if (!m) return {};
   return {
-    mafSig: Number(m.signal.toFixed(m.signal > 100 ? 0 : 3)), mafRead: Number(m.gps.toFixed(1)), ...(m.sat ? { mafSat: true } : {}),
+    mafSig: Number(m.signal.toFixed(m.signal > 100 ? 0 : 3)), mafRead: Number(m.gps.toFixed(1)), ...(m.sat ? { mafSat: true } : {}), ...(m.dirty ? { mafDirty: true } : {}),
     ...(Math.abs(m.curvePct) > 0.05 ? { mafCurvePct: Number(m.curvePct.toFixed(1)) } : {}),
     ...(m.revPct > 0.05 ? { mafRevPct: Number(m.revPct.toFixed(1)) } : {}),
   };

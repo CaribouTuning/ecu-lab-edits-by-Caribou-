@@ -104,7 +104,7 @@ export function InductionScreen({ active, onToggle }) {
   const needLbMin = turboAirflowNeedKgS(displacementL, redline, peakPsi) * LB_MIN_PER_KG_S;
   const chokes = needLbMin > chokeLbMin;
   const gate = build.wastegate ?? DEFAULT_ECU_HW.gate;
-  const sensorHw = build.sensorHw ?? DEFAULT_ECU_HW.sensorHw;
+  const sensorHw = /** @type {import('../../state/initialState.js').BuildState['sensorHw']} */ (build.sensorHw ?? DEFAULT_ECU_HW.sensorHw);
   const setGate = (patch) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'wastegate', value: { ...gate, ...patch } });
 
   return (

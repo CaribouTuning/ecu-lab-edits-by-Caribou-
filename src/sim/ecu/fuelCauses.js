@@ -27,6 +27,7 @@ export const SETUP_CAUSES = {
   maf: { type: 'maf', page: 'TUNE → SENSORS', name: 'the MAF scalar' },
   mafsat: { type: 'mafsat', page: 'BUILD → INDUCTION', name: 'the air meter' },
   mafcurve: { type: 'mafcurve', page: 'TUNE → SENSORS', name: 'the MAF curve' },
+  mafdirty: { type: 'mafdirty', page: 'the engine stand', name: 'the air meter' },
   mafrev: { type: 'mafrev', page: 'TUNE → AIRFLOW', name: 'the air meter\'s reading' },
   map: { type: 'mapsensor', page: 'TUNE → SENSORS', name: 'the MAP sensor scaling' },
   iat: { type: 'tempsensor', page: 'TUNE → SENSORS', name: 'the intake air sensor curve' },
@@ -118,6 +119,7 @@ export function setupFixText(id) {
   // The scaling or the sensor itself: its entry says which.
   if (id === 'map') return 'The MAP sensor reads the wrong pressure, so the ECU fuels for air that is not there or misses air that is. Fix that first (its own entry in this log), then pull again before touching the VE or AFR tables.';
   if (id === 'mafsat') return 'The air meter is at its ceiling, so the ECU cannot see the air past it and no table is right there. Fix that first (its own entry in this log): a bigger air meter on BUILD → INDUCTION, or Speed-density on TUNE → AIRFLOW.';
+  if (id === 'mafdirty') return 'The air meter\'s wire is dirty and reads low, so the ECU fuels for less air than there is. Clean it first (its own entry in this log), then pull again before touching any table.';
   if (id === 'mafrev') return 'The air meter counts air the cam pushes back out twice, so it reads high here. Its own entry in this log says what to do.';
   return `${c.name.charAt(0).toUpperCase()}${c.name.slice(1)} does not match the parts fitted, so every pulse is wrong by it, whatever the tables say. Fix that first on ${c.page} (its own entry in this log), then pull again before touching the VE or AFR tables.`;
 }

@@ -10,13 +10,14 @@ import { ecuMeterCurve, sameCurve, signalText } from './mafSensor.js';
 
 /**
  * Which air-meter mistake a point's reading error is, or null where the reading is close enough.
- * @param {{trimPct?: number, mafSat?: boolean, mafCurvePct?: number, mafRevPct?: number}} p
- * @returns {'maf'|'mafsat'|'mafcurve'|'mafrev'|null}
+ * @param {{trimPct?: number, mafSat?: boolean, mafDirty?: boolean, mafCurvePct?: number, mafRevPct?: number}} p
+ * @returns {'mafdirty'|'maf'|'mafsat'|'mafcurve'|'mafrev'|null}
  */
 export function mafCauseOf(p) {
   const err = p.trimPct ?? 0;
   if (Math.abs(err) <= MIXTURE_TOLERANCE_PCT) return null;
   if (p.mafSat && err < 0) return 'mafsat';
+  if (p.mafDirty && err < 0) return 'mafdirty';
   const share = (/** @type {number|undefined} */ x) => Math.sign(x ?? 0) === Math.sign(err) && Math.abs(x ?? 0) >= Math.abs(err) / 2;
   if (share(p.mafCurvePct)) return 'mafcurve';
   if (share(p.mafRevPct)) return 'mafrev';
@@ -93,6 +94,18 @@ export function mafEvents(points, { cal, hw }) {
         fix: `On TUNE → SENSORS, ${avg < 0 ? 'raise' : 'lower'} the MAF curve from ${at(Math.min(...sigs))} to ${at(Math.max(...sigs))} by about ${by}%, or press Correct the curve from logs, which works each point out from the last pull. Leave the MAF scalar alone: it would move the parts that are right.`,
       });
     }
+  }
+
+  const dirty = runsOf('mafdirty').flat();
+  if (dirty.length) {
+    const worst = dirty.reduce((a, b) => (b.trimPct < a.trimPct ? b : a));
+    events.push({
+      type: 'mafdirty', severity: 2, impact: Math.round(10 - worst.trimPct),
+      rpmStart: dirty[0].rpm, rpmEnd: dirty[dirty.length - 1].rpm,
+      msg: `The air meter's wire is dirty: it reads up to ${Math.abs(worst.trimPct).toFixed(0)}% low at ${worst.rpm} RPM`,
+      cause: 'Dust and filter oil bake onto the hot wire and insulate it, so the same air cools it less and it reports less air than goes by. The more air, the more it misses. It sets no code of its own: the signal is wrong but believable.',
+      fix: 'Clean the wire, do not tune around it: on the ECU page of the engine stand, set MAF back to Healthy under Conditions & fault injection. Move the MAF scalar or curve to suit a dirty wire and the engine runs rich the day it is cleaned.',
+    });
   }
 
   for (const run of runsOf('mafrev')) {

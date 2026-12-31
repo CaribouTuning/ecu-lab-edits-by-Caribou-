@@ -565,7 +565,7 @@ export function simulateSweep({
       case 'pump': return `Fuel first: the pump cannot hold rail pressure at this demand. Fit a bigger pump on BUILD → FUEL SYSTEM.`;
       case 'injscale': return `Fuel first: the ECU is set for ${ecuInjectorCc} cc injectors and ${injectorCc} cc are fitted, so every pulse is ${(injectorCc / ecuInjectorCc).toFixed(2)}× what it means to give. Set the flow on TUNE → INJECTORS (its own entry in this log), then pull again before touching the tables.`;
       case 'maf': return `Fuel first: the MAF scalar is wrong, so the ECU reads the air ${lean ? 'low' : 'high'}. Set the MAF scalar on TUNE → SENSORS (its own entry in this log), then pull again before touching the tables.`;
-      case 'mafsat': case 'mafcurve': case 'mafrev': case 'map': case 'iat': case 'ect': case 'stoich': case 'portscale': case 'press': case 'dead': return `Fuel first: ${setupFixText(cause)}`;
+      case 'mafsat': case 'mafdirty': case 'mafcurve': case 'mafrev': case 'map': case 'iat': case 'ect': case 'stoich': case 'portscale': case 'press': case 'dead': return `Fuel first: ${setupFixText(cause)}`;
       default: {
         // Boost past the last load row reads that row, and so does full throttle without it:
         // one number cannot be right for both, so correcting it for one pull undoes the other.
@@ -1109,7 +1109,7 @@ export function simulateSweep({
     // that error IS the lean the protection caught: the airflow or the fuel the ECU computes
     // is off by it everywhere.
     // A smaller setup error gives the same lean where it is the biggest cause of it.
-    const scaling = events.find((e) => ['maf', 'mafsat', 'mafcurve', 'injscale'].includes(e.type));
+    const scaling = events.find((e) => ['maf', 'mafsat', 'mafdirty', 'mafcurve', 'injscale'].includes(e.type));
     const told = scaling ? null : setupCause(points.filter((p) => (p.protect ?? []).includes('lean')).map((p) => ({ ...p, afr: (p.leanTripLambda ?? p.lambda) * 14.7 })));
     if (told) {
       for (const e of events) {
@@ -1119,7 +1119,7 @@ export function simulateSweep({
     if (scaling) {
       for (const e of events) {
         if (e.type !== 'leanprot' || !/raise the VE cells/.test(String(e.fix ?? ''))) continue;
-        if (scaling.type === 'mafsat' || scaling.type === 'mafcurve') { e.fix = `${setupFixText(scaling.type)} The protection saved the engine; it is not the fix.`; continue; }
+        if (['mafsat', 'mafdirty', 'mafcurve'].includes(scaling.type)) { e.fix = `${setupFixText(scaling.type)} The protection saved the engine; it is not the fix.`; continue; }
         e.fix = `This lean is the ${scaling.type === 'maf' ? 'airflow sensor reading low' : 'injector scaling'} the log names above, everywhere at once: fix that first on ${scaling.type === 'maf' ? 'TUNE → SENSORS' : 'TUNE → INJECTORS'} and pull again, before touching the VE table on TUNE → AIRFLOW. The protection saved the engine; it is not the fix.`;
       }
     }

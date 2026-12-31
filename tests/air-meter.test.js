@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import * as S from '../src/sim/index.js';
 import { buildRig } from '../src/sim/rig.js';
+import { customerCar } from '../src/ui/career/cars.js';
+import { JOBS } from '../src/ui/career/jobs.js';
+import { baseMapAction } from '../src/ui/state/baseMap.js';
+import { makeInitialState } from '../src/ui/state/initialState.js';
+import { pullInputs } from '../src/ui/state/pullInputs.js';
+import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
+import { openSandboxSave } from '../src/ui/state/savedBench.js';
 
 const P = 'vq35de-revup';
 const hwOf = (maf) => ({ ...S.DEFAULT_ECU_HW.sensorHw, maf });
 const buildOf = (maf, patch = {}) => ({ ...S.applyPreset(S.presetById(P)), originPresetId: P, sensorHw: hwOf(maf), ...patch });
 const curveOf = (maf) => S.airMeterHw(buildOf(maf)).fitted.table;
+const good0 = curveOf('stock');
 const typesOf = (r) => r.events.map((e) => e.type);
 const event = (r, type) => r.events.find((e) => e.type === type);
 /** A pull's points without the meter's own channels and the breakdown. */
@@ -170,4 +178,75 @@ describe('a saved calibration', () => {
     expect(S.fieldOn(meta, S.ecuHardwareOf(buildOf('stock'))).xLabel).toBe('MAF volts');
     expect(S.airMetersFor(gm).every((m) => m.unit === 'Hz')).toBe(true);
   });
+});
+
+describe('a meter that has failed', () => {
+  it('a dirty wire reads low, the more the more air, and the log says clean it, not rescale it', () => {
+    const r = buildRig({ preset: P, build: { sensorHw: hwOf('stock') }, faults: { maf: 'bias' } }).pull();
+    expect(r.points[r.points.length - 1].trimPct).toBeLessThan(r.points[0].trimPct - 2);
+    expect(event(r, 'mafdirty').fix).toMatch(/Clean the wire, do not tune around it/);
+    expect(typesOf(r)).not.toContain('maf');
+  });
+
+  it('unplugged, the ECU falls back on pressure and the VE table and sets a code', () => {
+    const build = { sensorHw: hwOf('stock'), mods: { ...S.DEFAULT_MODS, intake: true } };
+    const r = buildRig({ preset: P, build, faults: { maf: 'open' } }).pull();
+    // The intake's 10% is the meter's error, and the meter is out of the sum.
+    expect(Math.max(...r.points.map((p) => Math.abs(p.trimPct)))).toBe(0);
+    expect(event(r, 'sensor').msg).toContain('P0103');
+    expect(r.points[0]).not.toHaveProperty('mafSig');
+  });
+});
+
+describe('the meter through the app', () => {
+  const bench = () => reducer(makeInitialState({ blank: true }), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(P)) });
+  const fit = (st, maf) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field: 'sensorHw', value: { ...st.build.sensorHw, maf } });
+
+  it('a new engine has its own meter; an old save and a customer\'s car read air as they did', () => {
+    const st = bench();
+    expect(pullInputs(st).args.ecu.hw.airMeter.fitted.id).toBe('stock');
+    const { maf: _maf, ...old } = st.build.sensorHw;
+    expect(openSandboxSave({ build: { ...st.build, sensorHw: old }, tune: st.tune }).build.sensorHw).toEqual(old);
+    const { sensorHw: _hw, ...older } = st.build;
+    expect(openSandboxSave({ build: older, tune: st.tune }).build.sensorHw).toEqual(old);
+    expect(openSandboxSave({ build: fit(st, 'hit76').build, tune: st.tune }).build.sensorHw.maf).toBe('hit76');
+    expect(customerCar(JOBS[0].car).build.sensorHw.maf).toBeUndefined();
+  }, 60_000);
+
+  it('a base map loads the fitted meter\'s curve, and Reset all to stock puts the factory meter back', () => {
+    const st = fit(bench(), 'hit89');
+    const a = baseMapAction(st.build);
+    expect(a.mafScalar).toBe(1);
+    expect(a.ecu.airflow.mafCurve).toEqual(curveOf('hit89'));
+    const back = reducer({ ...st, tune: { ...st.tune, ecu: a.ecu } }, { type: ACTIONS.RESET_TO_STOCK, ve: a.ve, ecu: S.defaultEcuCalibration() });
+    expect(back.build.sensorHw.maf).toBe('stock');
+    expect(back.tune.ecu.airflow.mafCurve).toBeNull();
+  }, 120_000);
+
+  it('the advisor prices a bigger meter still on the old curve as the pull runs it', () => {
+    const st = fit(bench(), 'hit76');
+    expect(pullInputs(st).mafErrorBase).toBeCloseTo((66 / 76.2) ** 2, 2);
+    const cal = S.setCal(st.tune.ecu, 'airflow.mafCurve', curveOf('hit76'));
+    expect(pullInputs({ ...st, tune: { ...st.tune, ecu: cal } }).mafErrorBase).toBe(1);
+  }, 60_000);
+
+  it('LIVE logs the signal, and its log corrects the curve', () => {
+    const rig = buildRig({ preset: P, build: { sensorHw: hwOf('stock') } });
+    const cfg = rig.liveCfg();
+    let s = { ...S.makeLiveState(), cranking: true };
+    for (let i = 0; i < 200; i += 1) s = S.liveStep(s, 0.05, { throttle: i > 60 ? 12 : 0, load: i > 60 ? 40 : 0 }, cfg);
+    const row = s.ecu.log[s.ecu.log.length - 1];
+    expect(row.running).toBe(true);
+    expect(row.mafSig).toBeGreaterThan(0.8);
+    expect(row.mafSig).toBeLessThan(3.5);
+    expect(row.mafRead).toBeCloseTo(s.live.maf, 0);
+    const low = { x: good0.x, z: good0.z.map((z) => Math.round(z * 90) / 100) };
+    const bad = { ...cfg, ecu: { ...cfg.ecu, cal: S.setCal(cfg.ecu.cal, 'airflow.mafCurve', low) } };
+    let b = { ...S.makeLiveState(), cranking: true };
+    for (let i = 0; i < 400; i += 1) b = S.liveStep(b, 0.05, { throttle: i > 60 ? 12 : 0, load: i > 60 ? 40 : 0 }, bad);
+    const fix = S.mafCurveCorrections([], b.ecu.log, low);
+    expect(fix.points).toBeGreaterThan(0);
+    expect(fix.worstPct).toBeGreaterThan(8);
+    expect(fix.worstPct).toBeLessThan(14);
+  }, 120_000);
 });

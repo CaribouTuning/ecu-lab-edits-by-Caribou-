@@ -276,6 +276,8 @@ export function liveStepEcu(st, dt, input, cfg) {
   e.sLambda += (wbRd.value - e.sLambda) * f(cal.sensors.widebandFilterS);
   const oilRd = readSensor({ kind: 'oilPressure', value: e.oilKpa, part: '100psi', scale: cal.sensors.oilPressure, fault: faults.oilPressure });
   const fuelRd = readSensor({ kind: 'fuelPressure', value: e.railKpa, part: '100psi', scale: cal.sensors.fuelPressure, fault: faults.fuelPressure });
+  const mafDead = faults.maf === 'open' || faults.maf === 'short';
+  const mafRd = { volts: faults.maf === 'short' ? 0 : 5, fault: mafDead };
   const faultList = [tps.fault && 'TPS', mapRd.fault && 'MAP', iatRd.fault && 'IAT', ectRd.fault && 'Coolant', wbRd.fault && 'Wideband', fuelRd.fault && 'Fuel pressure', oilRd.fault && 'Oil pressure'].filter(Boolean);
   e.faultsSeen = faultList;
 
@@ -946,7 +948,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   e.dtc = stepFaultCodes(e.dtc ?? makeDtcState(), {
     dt, row, started: s.running && !wasRunning,
     failing: [
-      circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
+      circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('maf', mafRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
       circuitCode('wideband', wbRd), circuitCode('fuelPressure', fuelRd), circuitCode('oilPressure', oilRd),
       vvelFault && (vvelFault === 'sensor' ? 'P1089' : 'P1091'),
       e.deac?.tried && 'P3400',

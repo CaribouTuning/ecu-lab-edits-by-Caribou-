@@ -30,6 +30,8 @@ import { PLAUSIBLE_V } from './sensors.js';
 /** @type {Record<string, FaultCode>} */
 export const FAULT_CODES = {
   P0087: { name: 'Fuel rail pressure too low', atOnce: true, means: 'Pressure across the injectors fell under the protection limit, so every pulse gives less fuel than the ECU works out.', check: 'The fuel pump, then the base pressure and regulator, on BUILD → FUEL SYSTEM.' },
+  P0102: { name: 'Mass air flow circuit low', means: 'The air meter\'s signal sits at ground, below what it gives with no air moving. The ECU works the air out from manifold pressure and the VE table.', check: 'The MAF connector: unplugged after an intake or filter change is the usual cause. Then its 12 V supply and ground.' },
+  P0103: { name: 'Mass air flow circuit high', means: 'The air meter\'s signal sits at the 5 V supply. The ECU works the air out from manifold pressure and the VE table.', check: 'The MAF signal wire for a short to a supply, and its ground.' },
   P0107: { name: 'MAP sensor circuit low', means: 'The MAP signal sits at ground, below anything a working sensor puts out. The ECU assumes the air outside.', check: 'The MAP wiring: a short to ground, or no 5 V supply.' },
   P0108: { name: 'MAP sensor circuit high', means: 'The MAP signal sits at the 5 V supply, above anything a working sensor puts out. The ECU assumes the air outside.', check: 'The MAP wiring: an open ground or signal wire.' },
   P0112: { name: 'Intake air temperature circuit low', means: 'The sensor reads as shorted to ground, which would be impossibly hot air. The ECU substitutes 40 °C.', check: 'The IAT wiring for a short to ground.' },
@@ -59,7 +61,7 @@ export const FAULT_CODES = {
 
 /** The low and high circuit code of each sensor. */
 const CIRCUIT = {
-  map: ['P0107', 'P0108'], iat: ['P0112', 'P0113'], ect: ['P0117', 'P0118'], tps: ['P0122', 'P0123'],
+  map: ['P0107', 'P0108'], maf: ['P0102', 'P0103'], iat: ['P0112', 'P0113'], ect: ['P0117', 'P0118'], tps: ['P0122', 'P0123'],
   wideband: ['P0131', 'P0132'], fuelPressure: ['P0192', 'P0193'], oilPressure: ['P0522', 'P0523'],
 };
 
