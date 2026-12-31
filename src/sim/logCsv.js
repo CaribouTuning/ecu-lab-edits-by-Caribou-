@@ -314,19 +314,23 @@ export function importedDatalog(table, map, name) {
  * the program's own logs give, and nothing is corrected from it.
  *
  * @param {import('./datalog.js').Datalog} log
- * @returns {{fuel: import('./logBins.js').BinSample[], knock: import('./logBins.js').BinSample[], missing: string[]}}
+ * @returns {{fuel: import('./logBins.js').BinSample[], knock: import('./logBins.js').BinSample[], ran: import('./logBins.js').BinSample[], missing: string[]}}
+ *   `ran` is every running row, whatever else the file holds: where the time was spent
  */
 export function importedSamples(log) {
   const ids = new Set(log.channels.map((c) => c.id));
   if (log.x === 'rpm') ids.add('rpm');
   const missing = [['rpm', 'engine speed'], ['sMap', 'manifold pressure'], ['fuelErr', 'a wideband and its target']].filter(([id]) => !ids.has(id)).map(([, label]) => label);
-  if (!ids.has('rpm') || !ids.has('sMap')) return { fuel: [], knock: [], missing };
+  if (!ids.has('rpm') || !ids.has('sMap')) return { fuel: [], knock: [], ran: [], missing };
   /** @type {import('./logBins.js').BinSample[]} */
   const fuel = [];
   /** @type {import('./logBins.js').BinSample[]} */
   const knock = [];
+  /** @type {import('./logBins.js').BinSample[]} */
+  const ran = [];
   log.rows.forEach((r, i) => {
     if (!(r.rpm >= 600) || r.sMap == null) return;
+    ran.push({ rpm: r.rpm, load: r.sMap, value: 0 });
     if (r.knockRetard != null) knock.push({ rpm: r.rpm, load: r.sMap, value: r.knockRetard });
     const p = log.rows[i - 1];
     // Manifold pressure moving faster than the program's own logs allow (3 kPa in 50 ms).
@@ -334,5 +338,5 @@ export function importedSamples(log) {
     if (!steady || r.fuelErr == null || Math.abs(r.fuelErr) > 40 || (r.ect != null && r.ect < 75)) return;
     fuel.push({ rpm: r.rpm, load: r.sMap, value: ((1 + r.fuelErr / 100) * (1 + (r.stft ?? 0) / 100) * (1 + (r.ltft ?? 0) / 100) - 1) * 100 });
   });
-  return { fuel, knock, missing };
+  return { fuel, knock, ran, missing };
 }

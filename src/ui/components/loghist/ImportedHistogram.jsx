@@ -21,9 +21,9 @@ export function ImportedHistogram({ log, axes }) {
   const [view, setView] = React.useState(/** @type {import('./logOverlay.js').LogView} */ ('hits'));
   const [minHits, setMinHits] = React.useState(0);
   const [selection, setSelection] = React.useState(/** @type {any} */ (null));
-  const { fuel, knock, missing } = React.useMemo(() => importedSamples(log), [log]);
-  const overlay = React.useMemo(() => overlayOf({ view, axes, minHits, fuel, knock, countKnock: true }), [view, axes, minHits, fuel, knock]);
-  if (!fuel.length && !knock.length) return <p className={styles.note}>No histogram: this log has no {missing.join(' or ') || 'usable rows'}.</p>;
+  const { fuel, knock, ran, missing } = React.useMemo(() => importedSamples(log), [log]);
+  const overlay = React.useMemo(() => overlayOf({ view, axes, minHits, fuel, knock: view === 'hits' ? ran : knock, countKnock: true }), [view, axes, minHits, fuel, knock, ran]);
+  if (!ran.length) return <p className={styles.note}>No histogram: this log has no {missing.join(' or ') || 'usable rows'}.</p>;
   const views = VIEWS.ve.filter((v) => v.id !== 'off' && (v.id === 'error' ? fuel.length : v.id === 'hits' || knock.length));
   const blank = axes.load.map(() => axes.rpm.map(() => 0));
   return (
