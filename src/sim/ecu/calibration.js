@@ -290,7 +290,10 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
     },
     protect: {
       leanEnabled: true,
-      leanLambda: 1.02,
+      // On boost a safe mixture is about lambda 0.78-0.85 (HP Academy), so 1.02 let a pull at
+      // stoichiometric run to the redline. 0.95 is the nitrous lean cut's figure: ESTIMATE. An engine
+      // whose maker runs it leaner than that on boost gets its own (presets.js factoryLeanLimit).
+      leanLambda: 0.95,
       leanMinKpa: 110,
       leanAction: 'boost-cut',
       egtEnabled: true,
@@ -690,7 +693,7 @@ export const ECU_META = [
   { path: 'protect.leanEnabled', section: 'protect', group: 'Lean protection', label: 'Lean protection', kind: 'bool', options: onOff,
     help: 'Under boost, a wideband reading leaner than the limit makes the ECU intervene. It acts on what the wideband SAYS — a mis-scaled wideband fools it both ways.' },
   { path: 'protect.leanLambda', section: 'protect', group: 'Lean protection', label: 'Lean limit', kind: 'number', unit: 'λ', min: 0.8, max: 1.3, step: 0.01, decimals: 2,
-    help: 'Measured lambda above which the protection acts.' },
+    help: 'Measured lambda above which the protection acts. Set it a little leaner than the mixture you ask for on boost: too close and it trips on ordinary misses, too far and the engine is hurt before it acts.' },
   { path: 'protect.leanMinKpa', section: 'protect', group: 'Lean protection', label: 'Active above', kind: 'number', unit: 'kPa', min: 60, max: 250, step: 5, pro: true,
     help: 'Manifold pressure above which lean protection is armed.' },
   { path: 'protect.leanAction', section: 'protect', group: 'Lean protection', label: 'Action', kind: 'enum', options: actions,

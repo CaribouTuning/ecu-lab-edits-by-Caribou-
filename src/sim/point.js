@@ -787,7 +787,10 @@ function ecuKnockRetard(margin, K) {
   const deadband = K.deadbandDeg ?? 0;
   const step = K.stepDeg ?? 2;
   const uncovered = Math.max(0, deadband - step / 2);
-  const heard = deficit > deadband ? Math.max(step, deficit - uncovered) : 0;
+  // It never sits ON the limit: each knock it hears takes out a whole step, past the limit,
+  // and it creeps back until the next, so over a pull it averages half a step under it. Settled
+  // exactly on the limit, a table 8 degrees over-advanced made more power than a clean one.
+  const heard = deficit > deadband ? Math.max(step, deficit - uncovered + step / 2) : 0;
   return clamp(Math.max(heard, K.falseRetardDeg ?? 0), 0, max);
 }
 
