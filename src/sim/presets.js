@@ -468,7 +468,10 @@ export const ENGINE_PRESETS = [
         : r < 4500 ? 13 : r < 5500 ? 11.2 : r < 6500 ? 9.5 : 8.5)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // The stock intercooler as ECS Tuning measured it on a tuned Mk7 (289 whp): 84% at 4500 RPM, 75%
+    // at 5500, 67% at 6250 as it heat soaks through the pull. The figure at 5500 stands for the pull.
+    // https://assets.ecstuning.com/edoc/PDF_23624_Volkswagen_MK7_Front_Mount_Intercooler_Testing_Results.pdf
+    mods: { intake: false, exhaust: false, headers: false, intercooler: 0.75 },
   },
   {
     id: 'ea888-r',
@@ -510,7 +513,10 @@ export const ENGINE_PRESETS = [
         : r < 4500 ? 17 : r < 5500 ? 16.5 : r < 6500 ? 15.8 : 15.2)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // The stock intercooler as ECS Tuning measured it on a tuned Mk7 (289 whp): 84% at 4500 RPM, 75%
+    // at 5500, 67% at 6250 as it heat soaks through the pull. The figure at 5500 stands for the pull.
+    // https://assets.ecstuning.com/edoc/PDF_23624_Volkswagen_MK7_Front_Mount_Intercooler_Testing_Results.pdf
+    mods: { intake: false, exhaust: false, headers: false, intercooler: 0.75 },
   },
   // ---------------------------------------------------------------------------------
   // PUSHROD V8s. Two valves per cylinder worked by pushrods and roller lifters, so the
@@ -935,6 +941,8 @@ export const ENGINE_PRESETS = [
         : r < 5500 ? 15.5 : r < 6500 ? 15 : 13)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    // 70% is what Mishimoto measured on a stock STI top mount (2004-on core):
+    // https://www.mishimoto.com/mwdownloads/download/link/id/71
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   // ---------------------------------------------------------------------------------
