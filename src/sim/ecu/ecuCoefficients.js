@@ -249,7 +249,8 @@ export const ECU_COEFF = Object.freeze({
   /** A longer window lets in more of the valve noise, as its length to this power. ESTIMATE. */
   KNOCK_WINDOW_NOISE_EXP: 0.5,
   /** How much fainter the cylinder at the end of the bank is than the one beside the sensor:
-   * 1 / (1 + this). ESTIMATE; that signal falls with distance is in US 10,774,770. */
+   * 1 / (1 + this). ESTIMATE. That the signal falls with distance is in US
+   * 10,774,770, by a search summary; we did not open the patent. */
   KNOCK_DISTANCE_LOSS: 0.5,
   // The perturbations the live engine takes each cylinder's knock limit from, and how near the
   // limit it has to be, and how far it has to move, before it spends the two solves. Numerical

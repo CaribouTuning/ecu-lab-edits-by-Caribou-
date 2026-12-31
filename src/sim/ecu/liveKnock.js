@@ -17,7 +17,6 @@
  * have more room. With it on, each cylinder sits where the dyno solves it.
  */
 
-import { clamp } from '../math.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { knockDetection, knockEar } from './knockSensor.js';
 
