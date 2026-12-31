@@ -175,7 +175,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       cylTrim: Array.from({ length: cyl }, () => 0),
       crankingDeg: 8,
       decelRetard: 0,
-      // The overrun burble ("pops and bangs"): off, as every factory calibration ships it.
+      // The overrun burble ("pops and bangs"): off, as most factory calibrations ship it.
       burbleEnabled: false,
       burbleSparkDeg: -15,
       burbleMinRpm: 1800,
@@ -473,7 +473,7 @@ export const ECU_META = [
   { path: 'ignition.decelRetard', section: 'spark', group: 'Special cases', label: 'Overrun retard', kind: 'number', unit: '°', min: 0, max: 20, step: 1, pro: true,
     help: 'Timing taken out on a closed throttle with fuel still on, for a softer transition into engine braking.' },
   { path: 'ignition.burbleEnabled', section: 'spark', group: 'Overrun burble', label: 'Burble (pops on overrun)', kind: 'bool', options: onOff,
-    help: 'On a closed throttle the ECU keeps fuelling instead of cutting fuel, cracks the throttle for air, and fires the spark long after top dead centre. The flame is still crossing the chamber when the exhaust valve opens, so the charge finishes burning in the manifold: the pops. It costs EGT, turbine and catalyst heat; no factory calibration ships it.' },
+    help: 'On a closed throttle the ECU keeps fuelling instead of cutting fuel, cracks the throttle for air, and fires the spark long after top dead centre. The flame is still crossing the chamber when the exhaust valve opens, so the charge finishes burning in the manifold: the pops. It costs EGT, turbine and catalyst heat; some performance cars ship a mild version, and most factory calibrations cut the fuel instead.' },
   { path: 'ignition.burbleSparkDeg', section: 'spark', group: 'Overrun burble', label: 'Burble timing', kind: 'number', unit: '° BTDC', min: -35, max: 10, step: 1,
     help: 'The spark on the overrun, negative after top dead centre. About -10 is a soft crackle; -20 to -30 sends most of the charge into the manifold still burning, the loud bangs, and the hottest exhaust.' },
   { path: 'ignition.burbleMinRpm', section: 'spark', group: 'Overrun burble', label: 'Burble above', kind: 'number', unit: 'RPM', min: 1000, max: 5000, step: 100, pro: true,
@@ -522,7 +522,7 @@ export const ECU_META = [
   // ---- AIRFLOW ----
   { path: 'config.airModel', section: 'airflow', group: 'Load calculation', label: 'Air-mass strategy', kind: 'enum',
     options: [{ id: 'blend', label: 'Speed-density + MAF trim' }, { id: 'sd', label: 'Speed-density' }, { id: 'maf', label: 'MAF' }, { id: 'alphan', label: 'Alpha-N (throttle position)' }],
-    help: 'How the ECU works out air per cylinder. Speed-density uses MAP, IAT and the VE table; MAF measures airflow directly and ignores VE. Alpha-N reads the VE, spark and mixture tables by throttle opening instead of MAP, and works the air out from the barometric pressure: the usual first step converting a carburetted engine, and the choice for big cams and individual throttle bodies, whose manifold pressure is too unsteady to read at idle. It cannot see boost, a blocked filter or a different intake, only where the blade is, so the VE table carries all of that and must be retuned for it. The load rows then mean throttle opening. The default is the original model: VE for fuel, the MAF\'s error feeding the trims.' },
+    help: 'How the ECU works out air per cylinder. Speed-density uses MAP, IAT and the VE table; MAF measures airflow directly and ignores VE. Alpha-N reads the VE, spark and mixture tables by throttle opening instead of MAP, and works the air out from the barometric pressure: the choice for very big cams and individual throttle bodies, whose manifold pressure is too unsteady to read at idle. It cannot see boost, a blocked filter or a different intake, only where the blade is, so the VE table carries all of that and must be retuned for it. The load rows then mean throttle opening. The default is the original model: VE for fuel, the MAF\'s error feeding the trims.' },
   { path: 'config.cylinderModel', section: 'airflow', group: 'Load calculation', label: 'Model cylinder-to-cylinder distribution', kind: 'bool', options: onOff,
     help: 'Solve each cylinder separately. Real intake manifolds feed some runners better than others and middle cylinders run hotter, so cylinders differ in mixture and knock limit. Slower to compute.' },
   { path: 'airflow.mafTrim', section: 'airflow', group: 'MAF', label: 'MAF transfer correction', kind: 'curve', unit: '%', xLabel: 'Airflow g/s', min: -30, max: 30, step: 0.5, decimals: 1,

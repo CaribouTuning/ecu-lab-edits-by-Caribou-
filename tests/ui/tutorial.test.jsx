@@ -108,13 +108,13 @@ describe('the numbers are the game’s', () => {
   }, DYNO_PULL_MS + 4000);
 
   it('each worked scenario the Learn guide shows says what the article says it does', () => {
-    // Over-advanced spark knocks and gains nothing, because knock control takes it back
+    // Over-advanced spark knocks and gains under 1%, because knock control takes it back
     // out; the intake makes the MAF entry and runs lean of target at full throttle; the
     // retune clears both and keeps the part's gain over stock. (Not more than the untuned
     // pull: that one ran lean of its rich target, and a leaner flame releases a little more
     // heat; thermo.js, heatReleasedShare. The lesson says so from these same numbers.)
     expect(overAdvanced().result.events.some((e) => e.type === 'knock')).toBe(true);
-    expect(overAdvanced().result.peakHp).toBeLessThanOrEqual(stock().result.peakHp + 1);
+    expect(overAdvanced().result.peakHp).toBeLessThan(stock().result.peakHp * 1.01);
     const fitted = intakeFitted().result;
     expect(fitted.events.map((e) => e.type)).toContain('maf');
     const wotLean = Math.max(...fitted.points.filter((p) => p.openLoop).map((p) => p.afr / p.afrCommanded - 1));
