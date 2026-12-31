@@ -27,7 +27,7 @@ export function advice(st, p) {
 }
 /** The table row the log names (it rounds 87.5 to 88). */
 const rowNear = (ax, kpa) => ax.load.findIndex((l) => Math.abs(l - kpa) < 1);
-const FUELLING = ['injscale', 'maf', 'missedmix', 'rich', 'lean', 'misfire'];
+const FUELLING = ['injscale', 'maf', 'mafsat', 'mafcurve', 'mafrev', 'missedmix', 'rich', 'lean', 'misfire'];
 function veFromLogs(st, pulls) {
   const axes = S.layoutById(st.tune.layout).ve;
   const { ratio } = S.veCorrections(pulls.flatMap((r) => S.veSamplesFromPull(r.points)), axes);
@@ -62,6 +62,17 @@ export function round(st) {
       else if (gap < 0.6) cannot.push(`${e.type}: ${fix.slice(0, 120)}`);
     }
     else if (e.type === 'maf') { const m = /to about ([0-9.]+), which cancels/.exec(fix); if (m) { st = setBuild(st, { mafScalar: Number(m[1]) }); did.push(`MAF ${m[1]}`); } else cannot.push(e.type); }
+    else if (e.type === 'mafsat') {
+      // A bigger air meter, by the name the log gives it, or Speed-density where there is none.
+      const m = /fit a bigger air meter \((.+?) reads to about/.exec(fix);
+      const next = m && S.airMetersFor(st.build).find((x) => x.label === m[1]);
+      if (next) { st = setBuild(st, { sensorHw: { ...st.build.sensorHw, maf: next.id } }); did.push(`air meter ${next.id}`); } else { st = setCal(st, 'config.airModel', 'sd'); did.push('speed-density'); }
+    }
+    else if (e.type === 'mafcurve' && /press Load this meter's curve/.test(fix)) {
+      const miss = S.setupMismatches(S.ecuHardwareOf(st.build), st.tune.ecu).find((x) => x.path === 'airflow.mafCurve');
+      st = setCal(st, 'airflow.mafCurve', miss.fix.value); st = setBuild(st, { mafScalar: 1 }); did.push('air meter curve');
+    }
+    else if (e.type === 'mafrev' && /set Air-mass strategy to Speed-density/.test(fix)) { st = setCal(st, 'config.airModel', 'sd'); did.push('speed-density'); }
     else if (e.type === 'nitrousknock') { const m = /retard while spraying to about (\d+)°/.exec(fix); if (m) { st = setCal(st, 'nitrous.retardDeg', Number(m[1])); did.push(`N2O retard ${m[1]}`); } else cannot.push(`${e.type}: ${fix.slice(0, 120)}`); }
     else if (['rich', 'lean'].includes(e.type) && /Fuel correction while spraying by about (\d+) points/.test(fix)) {
       const m = /(lower|raise) Fuel correction while spraying by about (\d+) points/.exec(fix);

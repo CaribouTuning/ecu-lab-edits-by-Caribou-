@@ -4,7 +4,7 @@
  * applied by a build change (CLAUDE.md: the game never fills tables for the player).
  */
 
-import { INJECTOR_OPTS, baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById } from '../../sim/index.js';
+import { INJECTOR_OPTS, airMeterHw, baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById, setCal } from '../../sim/index.js';
 
 import { layoutFor } from './layoutSwitch.js';
 import { ACTIONS } from './reducer.js';
@@ -20,11 +20,24 @@ export function baseMapAction(build) {
   const derived = deriveEngine(build.engineConfig);
   const m = baseMapFor(/** @type {any} */ (build));
   const gate = ecuHardwareOf(build).gate;
-  return {
+  return forMeter({
     type: /** @type {'LOAD_BASE_MAP'} */ (ACTIONS.LOAD_BASE_MAP),
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
     ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc }), vvt: m.ecu.vvt },
-  };
+  }, build);
+}
+
+/**
+ * A calibration told which air meter is fitted: its own curve where it is not the factory's, and
+ * the scalar at 1, since a meter in its own housing does not care what tube is around it.
+ * @template {{mafScalar?: number, ecu: any}} T
+ * @param {T} map @param {any} build
+ * @returns {T}
+ */
+function forMeter(map, build) {
+  const m = airMeterHw(build)?.fitted;
+  if (!m?.own) return map;
+  return { ...map, mafScalar: 1, ecu: setCal(map.ecu, 'airflow.mafCurve', { x: [...m.table.x], z: [...m.table.z] }) };
 }
 
 /** The engine's own figures each part decides, by part: what "changed from stock" compares. */
@@ -38,7 +51,7 @@ const HEAD_KEYS = ['camDuration', 'exhaustCamDuration', 'springRate', 'valvetrai
  * Which of the engine's parts differ from the factory engine it started as: none on a stock
  * engine, the changed ones on a modified one.
  * @param {any} build @param {any} preset the factory engine, or null for one of the player's own
- * @returns {Set<string>} part ids: block, head, ignition, induction, fuel, boltons
+ * @returns {Set<string>} part ids: block, head, ignition, induction, fuel, boltons, meter
  */
 export function changedParts(build, preset) {
   const out = new Set();
@@ -57,6 +70,8 @@ export function changedParts(build, preset) {
     || (build.turboOn && factoryBoost && build.boostCurve.some((b, i) => Math.abs(b - (factoryBoost[i] ?? 0)) > 0.05))) out.add('induction');
   if (build.injIdx !== preset.parts.injectorIdx || build.octaneIdx !== preset.parts.octaneIdx) out.add('fuel');
   if (build.exhaustDiaIdx !== preset.parts.exhaustDiaIdx || !!mods.exhaust !== !!pm.exhaust || !!mods.headers !== !!pm.headers || !!mods.intake !== !!pm.intake) out.add('boltons');
+  // Another air meter in the intake (none on a car saved before they were modelled).
+  if ((build.sensorHw?.maf ?? 'stock') !== 'stock') out.add('meter');
   return out;
 }
 
@@ -116,8 +131,8 @@ export function ownEngineBaseMap(build, layoutChoice = null) {
   const m = baseMapFor(/** @type {any} */ ({ ...build, ...asCreated, blowerId: null }), layoutChoice && layoutChoice !== 'game' ? layoutFor(build, layoutChoice) : null);
   const derived = deriveEngine(build.engineConfig);
   const gate = ecuHardwareOf(build).gate;
-  return {
+  return forMeter({
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
     ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc }), vvt: m.ecu.vvt },
-  };
+  }, build);
 }

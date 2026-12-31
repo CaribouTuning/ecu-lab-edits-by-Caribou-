@@ -134,7 +134,7 @@ export function LiveEcuPanel() {
         <button type="button" className={styles.chip} onClick={exportCsv} disabled={!e?.log?.length}>Export CSV</button>
       </div>
       <div className={styles.channels} role="group" aria-label="Logged channels shown">
-        {LOG_CHANNELS.filter((c) => c.id !== 't' && hasCyl(c) && (learns || c.id !== 'knockLearn') && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (!c.sequential || sequentialFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
+        {LOG_CHANNELS.filter((c) => c.id !== 't' && hasCyl(c) && (learns || c.id !== 'knockLearn') && (!c.airMeter || !!ecuHw.airMeter) && (!c.lift || vvelFitted) && (!c.lobes || lobesFitted) && (!c.deac || deacFitted) && (!c.sequential || sequentialFitted) && (kit || !['nitrous', 'bottle'].includes(c.id)) && (blowerFitted || c.id !== 'blowerRpm') && (portKitFitted || !['portPw', 'portDuty'].includes(c.id))).map((c) => (
           <button key={c.id} type="button" className={styles.channel} aria-pressed={channels.includes(c.id)} onClick={() => toggleChannel(c.id)}>{c.label}</button>
         ))}
       </div>
@@ -179,13 +179,13 @@ export function LiveEcuPanel() {
           <div className={styles.hint}>The dyno breathes the same air: hot air is thinner and closer to knock, and at altitude the barometer is lower before the throttle even opens.</div>
 
           <div className={styles.faultGrid}>
-            {FAULTABLE_SENSORS.map((s) => (
+            {FAULTABLE_SENSORS.filter((s) => !s.needs || !!ecuHw[s.needs]).map((s) => (
               <label key={s.id} className={styles.fault}>
                 <span>{s.label}</span>
                 <select value={faults[s.id] ?? 'ok'} aria-label={`${s.label} sensor fault`}
                   onChange={(ev) => setSession('faults', { ...faults, [s.id]: ev.target.value })}>
                   <option value="ok">Healthy</option>
-                  <option value="bias">Reading high</option>
+                  <option value="bias">{s.id === 'maf' ? 'Dirty wire' : 'Reading high'}</option>
                   <option value="open">Open circuit</option>
                   <option value="short">Short to ground</option>
                 </select>

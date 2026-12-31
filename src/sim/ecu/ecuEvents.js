@@ -567,6 +567,7 @@ const SENSOR_LOSS = {
   wideband: ['Wideband', 'it runs on its tables alone: nothing trims the mixture, and lean protection cannot see'],
   fuelPressure: ['Fuel pressure sensor', 'it assumes the rail holds its rated pressure, so low-pressure protection cannot see'],
   oilPressure: ['Oil pressure sensor', 'oil pressure protection cannot work'],
+  maf: ['Air meter (MAF)', 'it works the air out from manifold pressure and the VE table instead, so any error in that table reaches the fuel'],
   tps: ['Throttle position sensor', 'it reads the throttle as shut'],
 };
 

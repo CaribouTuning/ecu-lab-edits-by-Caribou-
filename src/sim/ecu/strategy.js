@@ -46,6 +46,7 @@ import { fuelErrorsAt } from './fuelCauses.js';
 import { adderAt, deadTimeOf, injectorDeadTimeMs, injectorShortPulse } from './injectorData.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
 import { knockDetection, knockEar, knockThresholdAt } from './knockSensor.js';
+import { readAirMeter } from './mafSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { LIMP_SENSORS, deadSensors, readSensor } from './sensors.js';
 import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
@@ -59,10 +60,11 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {number} [ethanolPct] ethanol content of that fuel, for a flex sensor
  * @property {boolean} [flexTank] the tank holds a flex blend rather than one pump fuel
  * @property {{regulator: string, basePressureKpa: number, pumpIdx: number}} fuelSystem
- * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean}} sensorHw
+ * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean, maf?: string}} sensorHw
  * @property {{type: string, springPsi: number}} gate
  * @property {{ringLeakFrac: number, cylLossFrac: number, deadFrac: number, oilConductance?: number}|null} [wear] the
  *   engine's worn parts (damage.js `wearEffects`)
+ * @property {ReturnType<typeof import('./mafSensor.js').airMeterHw>} [airMeter] the air meter fitted, where the build has one modelled
  * @property {string} vvt VVT hardware id
  * @property {string} coil coil id
  * @property {number} plugGapMm
@@ -192,6 +194,11 @@ export function resolveEcuPoint({
   const faults = /** @type {Record<string, any>} */ (cond.faults ?? {});
   const chargeK = chargeTempK(boostPsi, hw.mods.intercooler, env, chargeHeatEff({ blower, boostPsi, compressorEff }));
 
+  // A dead air meter leaves the ECU its pressure sensor and VE table: speed-density, whatever
+  // strategy it was set to (alpha-N never used the meter).
+  const deadMeter = (faults.maf === 'open' || faults.maf === 'short') && cal.config.airModel !== 'alphan';
+  const airModel = deadMeter ? 'sd' : cal.config.airModel;
+
   // ---- SENSORS. The ECU knows nothing it cannot measure.
   const mapPart = hw.sensorHw?.map ?? '3bar';
   const mapScale = cal.sensors.map === 'auto' ? mapPart : cal.sensors.map;
@@ -234,7 +241,7 @@ export function resolveEcuPoint({
   // MegaSquirt's alpha-N, with the barometric correction on. It is how a carburetted
   // engine is first converted (no MAP signal worth reading on a big cam at idle), and its
   // blind spot is real: it cannot see boost or a blocked filter, only where the blade is.
-  const alphaN = cal.config.airModel === 'alphan';
+  const alphaN = airModel === 'alphan';
   const sTps = dyn.sensedTpsPct ?? 100;
   // An engine whose valve lift meters the air reads its tables by calculated load instead: its
   // airflow over its full-load airflow at this speed (airPath.js), off the air meter, so an air
@@ -243,10 +250,15 @@ export function resolveEcuPoint({
   const sweptM3 = (hw.derived.displacementL / hw.derived.cyl) / 1000;
   const airG = trappedAirGrams({ veActual, mapKpa, chargeK, sweptM3 });
   const mafGps = (airG * hw.derived.cyl * (rpm / 2)) / 60;
-  const mafTrim = read1(cal.airflow.mafTrim, mafGps * hw.mafErrorBase);
-  const mafNetFactor = hw.mafErrorBase * hw.mafScalar * (1 + mafTrim / 100);
+  // The meter itself, where the build has one modelled: its volts, its ceiling and its curve.
+  const meter = hw.airMeter && !deadMeter
+    ? readAirMeter({ maf: hw.airMeter, cal, gps: mafGps, base: hw.mafErrorBase, rpm, mapKpa, baroKpa: env.baroKpa, dirty: faults.maf === 'bias' })
+    : null;
+  const meterBase = meter && mafGps > 0 ? (meter.gps === mafGps * hw.mafErrorBase ? hw.mafErrorBase : meter.gps / mafGps) : hw.mafErrorBase;
+  const mafTrim = read1(cal.airflow.mafTrim, mafGps * meterBase);
+  const mafNetFactor = meterBase * hw.mafScalar * (1 + mafTrim / 100);
   const ecuLoadKpa = alphaN ? clamp(sTps, 0, 100) / 100 * BARO_KPA
-    : byAir ? airLoadKpa * (cal.config.airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
+    : byAir ? airLoadKpa * (airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
   // Load-indexed corrections follow the same axis as the tables.
   const corrKpa = byAir ? ecuLoadKpa : sMap;
   // The ECU's air on that engine is the meter's, as far off as its VE table is from what the
@@ -254,7 +266,7 @@ export function resolveEcuPoint({
   // it multiplies the VE table by the manifold pressure, and lift that is not where the tables
   // expect it goes unseen.
   const airSumKpa = alphaN ? env.baroKpa
-    : byAir && cal.config.airModel !== 'sd'
+    : byAir && airModel !== 'sd'
       ? (veActual * mapKpa) / (airStateAtLoad({ cfg: hw.cfg, breathing: hw.veTruthByPhase, vvtCal: cal.vvt, body: { boreM: throttleBoreM(hw.derived), displacementL: hw.derived.displacementL, coldAirIntake: !!hw.mods.intake, boosted: airLoadKpa > BARO_KPA + 1 } }, rpm, airLoadKpa).ve * ambientVeScale(env) * (dyn.chargeHeat ?? 1))
       : sMap;
   // Filling follows the manifold pressure over the day's outside air (`ambientNormalized`), so the
@@ -424,7 +436,7 @@ export function resolveEcuPoint({
     ...(veLoadKpa !== sMap ? { veLoadKpa } : {}),
     ...(airLoadKpa != null ? { airLoadKpa } : {}),
     sensedIatK: sIatC + KELVIN_OFFSET,
-    airModel: cal.config.airModel,
+    airModel,
     mafNetFactor,
     // Closed loop only where the ECU would actually be trimming; everywhere else it
     // runs open loop and the whole airflow error reaches the cylinder.
@@ -470,7 +482,7 @@ export function resolveEcuPoint({
     sensed: {
       mapKpa: sMap, loadKpa: corrKpa, iatC: sIatC, ectC: sEctC, ethanol: sEthanol, fault: sensorFault,
       closedLoopRegion, chargeK, dwell, coilMj: co.mj, rail, knockNoiseV: det.noiseV,
-      learnDeg, knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps,
+      learnDeg, knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps, meter,
     },
     breakdown: { timing: timingSteps, fuel: fuelSteps, ve: [{ label: 'VE table', value: veBase }, ...(camVe ? [{ label: 'Cam-angle correction', value: veVal }] : [])] },
   };
@@ -627,10 +639,15 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // The engine as it ran before any protection acted. A protection answers what has already
   // happened, so the pull charges this state's wear where one first trips (`tripWear`).
   let first = null;
+  /** @type {{gps: number, pct: number}|null} */
+  let meterTrip = null;
   for (let iter = 0; iter < 4; iter += 1) {
     last = settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, mod);
     const { pt, resolved, solved } = last;
     first ??= pt;
+    // A lean protection that takes the boost out also takes the air back under a pegged meter's
+    // ceiling: what it was pegged at is kept for the log, as `leanTripLambda` is.
+    if (iter === 0 && resolved.sensed.meter?.sat && pt.trimPct < 0) meterTrip = { gps: pt.maf, pct: pt.trimPct };
 
     // ---- PROTECTIONS. Each acts on what the ECU can measure.
     let changed = false;
@@ -695,7 +712,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   }
 
   const { pt, resolved, solved, trims } = last;
-  const fuelErr = fuelErrorsAt({ cal, hw, pt, volts: cond.volts, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
+  const fuelErr = fuelErrorsAt({ cal, hw, pt: resolved.sensed.meter ? { ...pt, ...meterChannels(resolved.sensed.meter) } : pt, volts: cond.volts, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
   // Intake-temperature protection acts inside the spark resolve, not in the loop above,
   // so it is named here — a retard the player cannot see the reason for teaches nothing.
   if (cal.protect.iatEnabled && pt.sensedIat > cal.protect.iatLimitC) protect.add('iat');
@@ -704,6 +721,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   return {
     ...pt,
     ...liftChannels(solved.air, cal, hw),
+    ...meterChannels(resolved.sensed.meter),
+    ...(meterTrip && !resolved.sensed.meter?.sat && first !== pt ? { mafTrip: meterTrip } : {}),
     boostTarget: Number(solved.target.toFixed(1)),
     wgDuty: Number(solved.gate.duty.toFixed(1)),
     wgDutyBase: Number(solved.gate.dutyBase.toFixed(1)),
@@ -735,6 +754,21 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     // The closed cycle's pressure trace at the settled point, for the Physics page: the same
     // resolved inputs evaluated once more with the trace kept.
     ...(traceCycle && resolved?.input ? { cycleTrace: evaluatePoint({ .../** @type {any} */ (resolved.input), traceCycle: true }).cycleTrace } : {}),
+  };
+}
+
+/**
+ * The air meter's log channels: its signal (volts, or hertz on a GM meter), whether it has run out
+ * of range, how far the ECU's curve is off the part's there, and how much air it counted twice.
+ * None on a build with no meter modelled.
+ * @param {ReturnType<typeof readAirMeter>|null} m
+ */
+export function meterChannels(m) {
+  if (!m) return {};
+  return {
+    mafSig: Number(m.signal.toFixed(m.signal > 100 ? 0 : 3)), mafRead: Number(m.gps.toFixed(1)), ...(m.sat ? { mafSat: true } : {}), ...(m.dirty ? { mafDirty: true } : {}),
+    ...(Math.abs(m.curvePct) > 0.05 ? { mafCurvePct: Number(m.curvePct.toFixed(1)) } : {}),
+    ...(m.revPct > 0.05 ? { mafRevPct: Number(m.revPct.toFixed(1)) } : {}),
   };
 }
 

@@ -781,6 +781,8 @@ function baseReducer(state, action) {
           // The bolt-ons come off; an intercooler stays with the turbo or blower it cools,
           // which a reset does not uninstall either (`stockModsOf`).
           mods: stockModsOf(state.build),
+          // The factory calibration reads the factory air meter: a bigger one comes off with the intake.
+          ...(state.build.sensorHw?.maf ? { sensorHw: { ...state.build.sensorHw, maf: 'stock' } } : {}),
           mafScalar: action.mafScalar ?? 1.0,
           presetId: null,
         },

@@ -51,7 +51,7 @@ import { o2Delay, o2PipeVolumeL, stepPipe, stepShortTrim } from './o2Delay.js';
 import { nitrousFraction } from './nitrousControl.js';
 import { circuitCode, failingTests, makeDtcState, stepFaultCodes } from './faultCodes.js';
 import { readSensor, readTps } from './sensors.js';
-import { ambientNormalized, cylinderDistribution, resolveEcuPoint } from './strategy.js';
+import { ambientNormalized, cylinderDistribution, meterChannels, resolveEcuPoint } from './strategy.js';
 import { VVT_OPTS, phaserRangeOf, veOnTheDay } from './vvt.js';
 
 /**
@@ -187,6 +187,9 @@ export const LOG_CHANNELS = [
   { id: 'bottle', label: 'Bottle pressure', unit: 'psi' },
   { id: 'blowerRpm', label: 'Blower speed', unit: 'rpm' },
   { id: 'veTable', label: 'VE (table)', unit: '%' },
+  // Only a build with its air meter modelled logs these.
+  { id: 'mafSig', label: 'MAF signal (volts, or Hz on a GM meter)', unit: '', airMeter: true },
+  { id: 'mafRead', label: 'MAF (read)', unit: 'g/s', airMeter: true },
 ];
 
 /** The per-cylinder knock channels of a log row. */
@@ -311,6 +314,8 @@ export function liveStepEcu(st, dt, input, cfg) {
   e.o2Target += (seen.target - e.o2Target) * lag(E.O2_SENSOR_TAU_S + cal.sensors.widebandFilterS);
   const oilRd = readSensor({ kind: 'oilPressure', value: e.oilKpa, part: '100psi', scale: cal.sensors.oilPressure, fault: faults.oilPressure });
   const fuelRd = readSensor({ kind: 'fuelPressure', value: e.railKpa, part: '100psi', scale: cal.sensors.fuelPressure, fault: faults.fuelPressure });
+  const mafDead = faults.maf === 'open' || faults.maf === 'short';
+  const mafRd = { volts: faults.maf === 'short' ? 0 : 5, fault: mafDead };
   const faultList = [tps.fault && 'TPS', mapRd.fault && 'MAP', iatRd.fault && 'IAT', ectRd.fault && 'Coolant', wbRd.fault && 'Wideband', fuelRd.fault && 'Fuel pressure', oilRd.fault && 'Oil pressure'].filter(Boolean);
   e.faultsSeen = faultList;
 
@@ -867,6 +872,7 @@ export function liveStepEcu(st, dt, input, cfg) {
       lambdaTarget: res.input.afrCommanded / 14.7, veTable: res.breakdown.ve[0].value, mafPct: pt.trimPct ?? 0, pw: pt.pw, injOpen: pt.injOpen ?? 0, injOpenCmd: pt.injOpenCmd ?? 0, duty: pt.duty, portPw: pt.portPw ?? 0, portDuty: pt.portDuty ?? 0, deadTime: pt.deadTime, railDp: pt.railDp,
       timing: pt.timing, egt: pt.egt, misfire: pt.misfire, afterfire: pt.afterfire ?? 0, filmFactor: filmFactor * 100, bfs: pt.bfs,
       torque: crankNm, breakdown: res.breakdown, boostSteps: steps, closedLoopRegion: res.sensed.closedLoopRegion,
+      ...(res.sensed.meter ? { meter: meterChannels(res.sensed.meter) } : {}),
     };
   }
 
@@ -1006,12 +1012,13 @@ export function liveStepEcu(st, dt, input, cfg) {
     veTable: log ? Number(log.veTable.toFixed(2)) : 0,
     // The MAF's error the ECU applied to that fuel, so a VE correction can leave it out.
     mafPct: log ? Number(log.mafPct.toFixed(2)) : 0,
+    ...(hw.airMeter ? { ...(log?.meter ?? { mafSig: hw.airMeter.fitted.table.x[0], mafRead: 0 }), mafScalar: hw.mafScalar } : {}),
   };
   // ---- DIAGNOSTICS. The wires are watched whenever the key is on; the rest needs a running engine.
   e.dtc = stepFaultCodes(e.dtc ?? makeDtcState(), {
     dt, row, started: s.running && !wasRunning,
     failing: [
-      circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
+      circuitCode('tps', tps), circuitCode('map', mapRd), circuitCode('maf', mafRd), circuitCode('iat', iatRd), circuitCode('ect', ectRd),
       circuitCode('wideband', wbRd), circuitCode('fuelPressure', fuelRd), circuitCode('oilPressure', oilRd),
       vvelFault && (vvelFault === 'sensor' ? 'P1089' : 'P1091'),
       e.deac?.tried && 'P3400',

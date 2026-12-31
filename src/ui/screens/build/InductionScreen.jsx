@@ -13,7 +13,7 @@ import React from 'react';
 
 import {
   BLOWER_OPTS, COEFF, COMPRESSOR_OPTS, DEFAULT_ECU_HW, ECU_COEFF, KELVIN_OFFSET, LINEAR_SCALES,
-  TURBINE_OPTS, WASTEGATE_OPTS, blowerCurve, blowerOf, bottlePressurePsi, clamp, compressorWithCount, deriveEngine,
+  TURBINE_OPTS, WASTEGATE_OPTS, airMetersFor, blowerCurve, blowerOf, bottlePressurePsi, clamp, compressorWithCount, deriveEngine,
   envFrom, starterRatio, tankFuel, turboAirflowNeedKgS,
 } from '../../../sim/index.js';
 import { BuildSection } from '../../components/BuildSection.jsx';
@@ -104,7 +104,7 @@ export function InductionScreen({ active, onToggle }) {
   const needLbMin = turboAirflowNeedKgS(displacementL, redline, peakPsi) * LB_MIN_PER_KG_S;
   const chokes = needLbMin > chokeLbMin;
   const gate = build.wastegate ?? DEFAULT_ECU_HW.gate;
-  const sensorHw = build.sensorHw ?? DEFAULT_ECU_HW.sensorHw;
+  const sensorHw = /** @type {import('../../state/initialState.js').BuildState['sensorHw']} */ (build.sensorHw ?? DEFAULT_ECU_HW.sensorHw);
   const setGate = (patch) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'wastegate', value: { ...gate, ...patch } });
 
   return (
@@ -285,6 +285,17 @@ export function InductionScreen({ active, onToggle }) {
           </ExpandableInfo>
         </>
       )}
+      </section>
+
+      <section className={styles.group} aria-label="Air meter">
+      <div className={styles.groupTitle}>Air meter (MAF)</div>
+      <p className={styles.groupWhat}>A hot wire in the intake that tells the ECU how much air goes by. It makes no power: it decides how much air the ECU can see before the signal goes flat.</p>
+      <PickList label="Air meter" value={sensorHw.maf ?? ''} options={airMetersFor(build).map((m) => ({ value: m.id, label: m.label, sub: `Reads to about ${Math.round(m.full)} g/s, ${((m.full / 1000) * LB_MIN_PER_KG_S).toFixed(0)} lb/min` }))}
+        onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'sensorHw', value: { ...sensorHw, maf: v } })} />
+      <div className={styles.hint}>{sensorHw.maf
+        ? 'The same sensor in a bigger tube reads more air, and gives a weaker signal at idle. Each meter needs its own curve in the ECU.'
+        : 'This car was saved before air meters had a ceiling, so its meter reads any airflow. Pick one to fit a real one.'}</div>
+      <SetupNote paths={['airflow.mafCurve']} okText={sensorHw.maf ? 'The ECU holds this meter\'s curve, or one you have shaped.' : undefined} />
       </section>
 
       <section className={styles.group} aria-label="Manifold pressure sensor">

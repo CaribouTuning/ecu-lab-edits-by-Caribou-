@@ -51,6 +51,13 @@
   color: var(--ink);
 }
 
+.scalarNote {
+  margin: 0 0 8px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
 .trimPanel { margin-top: 6px; }
 
 .trimLabel {

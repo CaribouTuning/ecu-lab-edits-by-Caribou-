@@ -54,7 +54,7 @@ function liveVarsOf({ live, throttleInput }, baroKpa) {
   const liveRow = liveEcu?.log?.[liveEcu.log.length - 1];
   return live?.running && liveRow ? {
     rpm: live.rpm, map: liveEcu.sMap, ect: liveEcu.sEct, iat: liveEcu.sIat, volts: liveEcu.volts,
-    tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, camIn: liveEcu.camIn,
+    tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, mafSig: liveRow.mafSig, camIn: liveEcu.camIn,
     ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}),
     boostTarget: liveEcu.boostTargetRamped, baro: baroKpa,
     railDp: liveRow.railDp, injOpenCmd: liveRow.injOpenCmd,
@@ -147,7 +147,7 @@ const CONTROL_TITLES = { boost: 'Boost control', vvt: 'Variable cam timing', idl
  *   calAdvice: any,
  *   veLog: any,
  *   dutyPreview: any, dutyRpm: number, injectorCc: number,
- *   needsMafRecal: boolean, chartData: any[],
+ *   needsMafRecal: boolean, pullFresh: boolean, chartData: any[],
  *   goSection: (tab: string, section: string) => void,
  *   changeTab: (tab: string) => void,
  *   setSelection: (selection: any) => void,
@@ -155,7 +155,7 @@ const CONTROL_TITLES = { boost: 'Boost control', vvt: 'Variable cam timing', idl
  */
 export function TuneRoute({
   tuneView, tuneViews, attention, inCareer, vvel, baroKpa, calAdvice, veLog,
-  dutyPreview, dutyRpm, injectorCc, needsMafRecal, chartData,
+  dutyPreview, dutyRpm, injectorCc, needsMafRecal, pullFresh, chartData,
   goSection, changeTab, setSelection,
 }) {
   const [career] = useCareer();
@@ -205,7 +205,7 @@ export function TuneRoute({
         )}
 
         {tunePage && tuneView === 'sensors' && (
-          <SensorsScreen needsMafRecal={needsMafRecal} chartData={chartData} result={result}>
+          <SensorsScreen needsMafRecal={needsMafRecal} chartData={chartData} result={result} pullFresh={pullFresh}>
             <EcuSection embedded section="sensors" title="Sensor calibration" icon={Activity} liveVars={liveVars} />
           </SensorsScreen>
         )}

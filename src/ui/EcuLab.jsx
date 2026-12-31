@@ -1158,7 +1158,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
           <TuneRoute
             tuneView={tuneView} tuneViews={tuneViews} attention={attention} inCareer={inCareer} vvel={!!ecuHw.vvel}
             baroKpa={ecuBundle.cond.env.baroKpa} calAdvice={calAdvice} veLog={veLog} dutyPreview={dutyPreview} dutyRpm={dutyRpm}
-            injectorCc={injectorCc} needsMafRecal={needsMafRecal} chartData={chartData}
+            injectorCc={injectorCc} needsMafRecal={needsMafRecal} pullFresh={pullFresh} chartData={chartData}
             goSection={goSection} changeTab={changeTab} setSelection={setSelection}
           />
         )}

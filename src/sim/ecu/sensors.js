@@ -202,6 +202,8 @@ export const TPS_HW = { closedV: 0.62, openV: 4.38 };
  */
 export const FAULTABLE_SENSORS = [
   { id: 'map', label: 'MAP' },
+  // Only where the build has its air meter modelled (`needs`, as on a calibration field).
+  { id: 'maf', label: 'MAF', needs: 'airMeter' },
   { id: 'iat', label: 'IAT' },
   { id: 'ect', label: 'Coolant' },
   { id: 'tps', label: 'TPS' },

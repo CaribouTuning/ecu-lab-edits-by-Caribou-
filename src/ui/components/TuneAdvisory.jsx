@@ -427,7 +427,7 @@ function VeAdvisory({ report }) {
       );
     }
     case 'maf-model':
-      return <div className={styles.prose}>The ECU is running on the MAF, so this table does not set the fuel. Mixture error belongs in the MAF calibration: the MAF transfer correction on this page and the MAF scalar on TUNE › SENSORS.</div>;
+      return <div className={styles.prose}>The ECU is running on the MAF, so this table does not set the fuel. Mixture error belongs in the MAF calibration: the MAF transfer correction on this page and the MAF scalar and curve on TUNE › SENSORS.</div>;
     case 'log-sync':
     case 'log-off':
       return (

@@ -62,7 +62,7 @@ import {
  * @property {number} boostSel which RPM column the boost-curve editor has selected
  * @property {{regulator: string, basePressureKpa: number, pumpIdx: number}} fuelSystem
  *   pump and pressure regulation
- * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean}} sensorHw
+ * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean, maf?: string}} sensorHw
  *   the sensors physically fitted — the ECU's scaling of them is calibration, in `tune.ecu`
  * @property {{type: string, springPsi: number}} wastegate the wastegate actuator
  * @property {string} coil ignition coil fitted
@@ -251,7 +251,8 @@ import {
 export function stockEcuParts() {
   return {
     fuelSystem: { ...DEFAULT_ECU_HW.fuelSystem },
-    sensorHw: { ...DEFAULT_ECU_HW.sensorHw },
+    // Its own air meter. A save from before the meter was modelled has no `maf`, and reads air as it did.
+    sensorHw: { ...DEFAULT_ECU_HW.sensorHw, maf: 'stock' },
     wastegate: { ...DEFAULT_ECU_HW.gate },
     coil: DEFAULT_ECU_HW.coil,
     plugGapMm: DEFAULT_ECU_HW.plugGapMm,

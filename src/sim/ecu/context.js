@@ -17,6 +17,7 @@ import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { baroAtAltitude } from './ecuHardware.js';
 import { blendFuel } from './fuelBlend.js';
+import { airMeterHw } from './mafSensor.js';
 import { PRESET_ECU_LAYOUT } from '../layouts.js';
 import { stockInjectorIdx } from '../presets.js';
 import { clamp } from '../math.js';
@@ -107,6 +108,8 @@ export function ecuHardwareOf(build) {
     /** The injectors it left the factory with, cc/min: bigger ones wet the port more (fuelFilm.js). */
     stockInjectorCc: INJECTOR_OPTS[stockInjectorIdx(build) ?? -1]?.cc ?? null,
     fittedInjectorCc: INJECTOR_OPTS[build.injIdx ?? -1]?.cc ?? null,
+    /** The air meter, where the build has one modelled (mafSensor.js). */
+    ...(build.sensorHw?.maf ? { airMeter: airMeterHw(build) } : {}),
     /** A GM Gen III computer, which holds a high- and a low-octane spark table (knockLearn.js). */
     gmKnockLearn: PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3',
   };

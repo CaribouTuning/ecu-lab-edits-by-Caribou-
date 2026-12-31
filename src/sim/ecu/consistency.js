@@ -14,6 +14,7 @@
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { filmScale } from './fuelFilm.js';
 import { SHEET_DP_KPA, injectorDataFor, injectorDataMatches, injectorDeadTimeMs, injectorShortPulse, adderAt, deadTimeOf } from './injectorData.js';
+import { foreignCurve } from './mafEvents.js';
 import { sensorMismatches } from './sensors.js';
 
 /**
@@ -28,8 +29,8 @@ import { sensorMismatches } from './sensors.js';
 /**
  * @param {{fuelSystem: {regulator: string, basePressureKpa?: number}, sensorHw: {map?: string, wideband?: string, iat?: string,
  *   ect?: string, flex?: boolean}, flexTank?: boolean,
- *   ethanolPct?: number, injectorCc?: number, stockInjectorCc?: number|null, fittedInjectorCc?: number|null, cfg?: any}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
- * @param {{config: {stoichMode: string, flexEnabled: boolean}, injector: {pressureComp: string, refPressureKpa: number, deadTime: any, shortPulse?: any},
+ *   ethanolPct?: number, injectorCc?: number, stockInjectorCc?: number|null, fittedInjectorCc?: number|null, cfg?: any, airMeter?: any}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
+ * @param {{config: {stoichMode: string, flexEnabled: boolean}, airflow?: any, injector: {pressureComp: string, refPressureKpa: number, deadTime: any, shortPulse?: any},
  *   fuel?: any, sensors: Record<string, any>}} cal
  * @returns {SetupMismatch[]}
  */
@@ -64,6 +65,16 @@ export function setupMismatches(hw, cal) {
         fix: { label: 'Enter their adder', value: data?.shortPulse },
       });
     }
+  }
+
+  const maf = hw.airMeter;
+  const foreign = maf ? foreignCurve(cal, maf) : null;
+  if (maf && foreign) {
+    out.push({
+      section: 'sensors', path: 'airflow.mafCurve',
+      text: `Air meter: fitted ${maf.fitted.label}, but the ECU still reads it with the curve of the ${foreign.id === 'stock' ? 'factory meter' : foreign.label}, so every airflow comes out wrong.`,
+      fix: { label: 'Load this meter\'s curve', value: maf.fitted.id === 'stock' ? null : { x: [...maf.fitted.table.x], z: [...maf.fitted.table.z] } },
+    });
   }
 
   const returnless = hw.fuelSystem?.regulator === 'returnless';

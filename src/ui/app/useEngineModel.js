@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 
 import {
   EXHAUST_DIA_OPTS, INJECTOR_OPTS, blowerCurve, blowerOf, deriveEngine, dynoConditions, ecuHardwareOf,
-  idealExhaustDiameter, layoutById, scheduledVeAt, tankFuel, turbosFitted, veTruthByPhaseFor,
+  idealExhaustDiameter, layoutById, mafErrorFactor, meterErrorBase, scheduledVeAt, tankFuel, turbosFitted, veTruthByPhaseFor,
 } from '../../sim/index.js';
 
 /** @typedef {ReturnType<typeof useEngineModel>} EngineModel */
@@ -37,12 +37,11 @@ export function useEngineModel(build, tune, session) {
   const tachFullScaleRpm = engineDerived.redline * 1.1;
   const idealExhaustDia = useMemo(() => idealExhaustDiameter(engineDerived.displacementL, turboOn ? Math.max(...boostCurve) : 0), [engineDerived, turboOn, boostCurve]);
   const exhaustDiaError = EXHAUST_DIA_OPTS[exhaustDiaIdx].dia - idealExhaustDia;
+  // The same air meter pullInputs.js prices a pull's steady error with.
   const mafErrorBase = useMemo(() => {
-    let e = 1.0;
-    if (mods.intake) e *= 0.90;
-    if (turboOn) e *= 0.92;
-    return e;
-  }, [mods.intake, turboOn]);
+    const meter = ecuHardwareOf(build).airMeter;
+    return meterErrorBase(mafErrorFactor(mods, turboOn, meter), meter, tune.ecu);
+  }, [build, mods, turboOn, tune.ecu]);
 
   // The fuel actually in the tank: a pump fuel, or whatever blend a flex tank holds.
   const fuel = useMemo(() => tankFuel(build), [build]);

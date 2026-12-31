@@ -41,6 +41,8 @@ export function customerCar(spec, mode = 'career') {
   // A car whose injectors were changed and the ECU told so was told their whole data sheet.
   const told = build.ecuInjectorCc === s.build.ecuInjectorCc ? s.tune : { ...s.tune, ecu: tellInjector(s.tune.ecu, build.ecuInjectorCc) };
   const worked = { ...told, ...(spec.tune ? spec.tune(told) : {}) };
+  // The shop sells no air meters yet, so a customer's reads any airflow, as every car's did.
+  if (build.sensorHw?.maf) { const { maf: _maf, ...rest } = build.sensorHw; build.sensorHw = rest; }
   // CHANGES and REVERT compare against the calibration the car arrived with, not the
   // factory one under it (issue 126). Otherwise a job whose fault is in the tables shows
   // the fault highlighted cell by cell, and REVERT puts the factory values back.

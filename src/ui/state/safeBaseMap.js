@@ -14,7 +14,7 @@ import { pullInputs } from './pullInputs.js';
 /** Log entries a base map must not leave: the engine is hurt, or about to be. */
 const UNSAFE = new Set(['knock', 'unheardknock', 'knockprot', 'lean', 'leanprot', 'missedmix', 'egtprot']);
 /** Entries a map cannot fix: a part is the limit. The base map names them instead. */
-const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
+const PARTS = new Set(['mafsat', 'fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
 /**
  * An entry that leaves the map unsafe. A miss the pull log calls as close as the breakpoints
  * allow (`gridBound`: Correct VE from logs has nothing left there) is not one: the log says
@@ -23,8 +23,14 @@ const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressu
  * @param {{type: string, gridBound?: boolean}} e
  */
 const unsafe = (e) => UNSAFE.has(e.type) && !e.gridBound;
+/**
+ * Nor may a map be called safe where the air meter has run out of range: the fuel the table asks
+ * for never arrives there, however rich a boost row's target leaves the mixture for now.
+ * @param {{type: string, gridBound?: boolean}} e
+ */
+const ranOut = (e) => unsafe(e) || e.type === 'mafsat';
 /** The same, for the guide's pulls (tuneStart.js). @param {{type: string, gridBound?: boolean}} e */
-export const unsafeEntry = (e) => unsafe(e);
+export const unsafeEntry = (e) => ranOut(e);
 /** Spark taken past what the advisor asks for in a cell that knocked: a tuner's margin. */
 export const SAFE_KNOCK_MARGIN_DEG = 2;
 /** Mixture a lean cell is set richer than the advisor's target by, AFR. */
@@ -252,6 +258,7 @@ const KNOCK_SEEN_DEG = 0.2;
  */
 function stillUnsafe(p) {
   const has = (...t) => p.events.some((e) => t.includes(e.type));
+  if (has('mafsat')) return 'runs lean past the most air its meter can report, where no map can put the fuel back: fit a bigger air meter, or run on Speed-density';
   if (p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) || has('knock', 'unheardknock', 'knockprot')) return 'knocks with the spark as low as the map can take it';
   if (sparkPastTdc(p)) return 'stays off knock only with the spark fired after top dead centre, which gives away the power the boost adds and cooks the exhaust. It needs less boost, cooler air (an intercooler), better fuel or less compression';
   if (has('lean', 'leanprot')) return 'runs lean where the map has nothing left to add';
@@ -423,7 +430,7 @@ export function safeBaseMap(state) {
     const what = [fuelled ? 'VE corrected from the log' : null, took > 0.05 ? `up to ${took.toFixed(1)}° out where it knocked` : null].filter(Boolean).join(', ');
     const where = `Full throttle${psi != null ? ` at ${psi} psi${psi === stages[0] && ecuHardwareOf(st.build).gate?.type === 'pneumatic' ? ' (the wastegate spring)' : ''}` : ''}`;
     // Nothing the map can fix, but lean where a part has run out: the boost stops here.
-    if (isClean(p) && p.events.some(unsafe)) {
+    if (isClean(p) && p.events.some(ranOut)) {
       steps.push(`${where}: ${what ? `${what}, and ` : ''}no knock, but a part ran out and the engine goes lean there. No map can fix that: change the part named below.${psi != null ? ` Boost raised no further${cleanAt != null ? `: the highest step it ran clean was ${cleanAt} psi` : ''}.` : ''}`);
       break;
     }
@@ -497,7 +504,7 @@ export function safeBaseMap(state) {
   // Clean means the log shows no knock and no lean at all. A lean the injectors or the pump
   // cannot answer is not the map's to fix (the check stops there), but the card must not
   // call it safe: it says so and names the part.
-  const clean = isClean(p) && !p.events.some(unsafe);
+  const clean = isClean(p) && !p.events.some(ranOut);
   return {
     action: { ...base, ecuInjectorCc: fittedCc, ve: st.tune.ve, timing: st.tune.timing, afr: st.tune.afr, ecu },
     peakHp: p.peakHp,

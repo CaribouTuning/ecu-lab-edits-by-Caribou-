@@ -82,11 +82,18 @@ const LEARN_COLUMNS = [
   ['knock_learn_deg', 'learnDeg'],
 ];
 
+/** The air meter's own signal and what the ECU read from it, where the build has one modelled. @type {[string, string][]} */
+const METER_COLUMNS = [
+  ['maf_signal', 'mafSig'],
+  ['maf_read_gps', 'mafRead'],
+];
+
 /** @param {object[]} points @returns {[string, string][]} the columns this pull has */
 const columnsOf = (points) => [
   ...DYNO_COLUMNS,
   ...(points.some((p) => p.stft != null) ? TRIM_COLUMNS : []),
   ...(points.some((p) => p.knockLearn != null) ? LEARN_COLUMNS : []),
+  ...(points.some((p) => p.mafSig != null) ? METER_COLUMNS : []),
 ];
 
 /**
