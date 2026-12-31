@@ -17,6 +17,7 @@ import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { baroAtAltitude } from './ecuHardware.js';
 import { blendFuel } from './fuelBlend.js';
+import { directPumpOf } from './highPressurePump.js';
 import { PRESET_ECU_LAYOUT } from '../layouts.js';
 import { clamp } from '../math.js';
 import { read2 } from './ecuTables.js';
@@ -102,6 +103,8 @@ export function ecuHardwareOf(build) {
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,
     cfg: build.engineConfig,
     portKit: portKitOf(build),
+    // The cam-driven pump and its rail (highPressurePump.js), on a direct-injected engine.
+    ...(build.engineConfig?.injection === 'direct' ? { directPump: directPumpOf(build, deriveEngine(build.engineConfig).displacementL) } : {}),
     /** A GM Gen III computer, which holds a high- and a low-octane spark table (knockLearn.js). */
     gmKnockLearn: PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3',
   };
