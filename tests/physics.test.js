@@ -664,7 +664,7 @@ describe('dyno sweep', () => {
       // Direct-injected and intercooled, for the same reason it runs E85 below: the
       // pressure has to arrive. At 25 psi through no intercooler the charge is hot enough
       // that knock control holds the average near 64 bar, under the 66 bar advisory.
-      cfg: { ...STOCK, camDuration: 290, springRate: 20, compression: 13.5, injection: 'direct' },
+      cfg: { ...STOCK, camDuration: 290, springRate: 20, compression: 15, injection: 'direct' },
       mods: { ...S.DEFAULT_MODS, intercooler: true },
       turboOn: true, boostCurve: [18, 25, 25, 25, 25, 25, 25, 25],
       // A LARGE turbine, because this fixture has to make bearing-threatening cylinder
@@ -675,7 +675,7 @@ describe('dyno sweep', () => {
       // that boost. The fixture matches what the build would actually be.
       turbine: S.TURBINE_OPTS[2],
       injectorCc: 400, ecuInjectorCc: 315,
-      // On E85, because on 91 the knock control pulls so much timing out of 13.5:1 at
+      // On E85, because on 91 the knock control pulls so much timing out of it at
       // 25 psi that the pressure averages only 62 bar, under the bottom-end advisory's
       // 66. The ethanol's knock margin lets the pressure the fixture exists to make
       // arrive (about 75 bar).

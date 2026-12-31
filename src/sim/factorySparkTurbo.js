@@ -27,8 +27,9 @@ export const FACTORY_SPARK_TURBO = {
     // Banks' 335i, stock tune, 91 octane. With charge cooling and no knock retard, cylinder 1 ran
     // 12 degrees at 3129 RPM and 10.875 at 5597, at 7.75 psi: the table itself. Warm, the same car
     // ran 7.875 at 2393 and 5.25 at 5574 with the knock control taking 1-7 degrees out.
-    // The figures at 1500 and 7000 are carried on from those, an ESTIMATE.
-    fullLoad: { kpa: [100, 130], rpm: [1500, 2400, 3130, 5600, 7000], deg: [[20, 22, 23, 25, 27], [6, 9, 12, 11, 12]] },
+    // The figures at 1500 and 7000, and the whole 100 kPa row, are carried on from those, an ESTIMATE:
+    // low down they stay under the knock limit of the warm charge this car's small intercooler gives.
+    fullLoad: { kpa: [100, 130], rpm: [1500, 2400, 3130, 5600, 7000], deg: [[14.5, 16, 21, 25, 27], [5, 8, 12, 11, 12]] },
     confidence: 'logged',
     sources: ['https://official.bankspower.com/?p=1687 (Banks Power, 2007 BMW 335i dyno test)'],
     note: 'Banks logged 12 degrees at 3129 RPM and 10.9 at 5597 on a stock 335i with cool air and no knock retard.',

@@ -12,12 +12,12 @@ import { engineOutgrowsTables, extendAxes, layoutSwitch, movedLoadAxis, rescaleA
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
 import { tablesFit } from '../src/ui/state/savedBench.js';
 import { at, runLive } from './ecuHarness.js';
-import { advice, pull, round, setCal } from './guidedPlayer.js';
+import { advice, enterSheet, pull, round, setCal } from './guidedPlayer.js';
 
 const field = /** @type {(st: any, f: string, value: any) => any} */ ((st, f, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field: f, value }));
 const preset = /** @type {(id: string) => any} */ ((id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) }));
 const nissan = /** @type {(st: any) => any} */ ((st) => reducer(st, layoutSwitch(st, S.NISSAN_LAYOUT_ID)));
-const injectors = (/** @type {any} */ st, /** @type {number} */ cc) => field(field(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === cc)), 'ecuInjectorCc', cc);
+const injectors = (/** @type {any} */ st, /** @type {number} */ cc) => enterSheet(field(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === cc)), cc);
 const problems = (/** @type {any} */ p) => p.events.filter((/** @type {any} */ e) => !e.note).map((/** @type {any} */ e) => e.type);
 /** The largest difference between two pulls in one channel. */
 const apart = (/** @type {any} */ a, /** @type {any} */ b, /** @type {string} */ k) => Math.max(...a.points.map((/** @type {any} */ p, /** @type {number} */ i) => Math.abs(p[k] - b.points[i][k])));

@@ -135,7 +135,9 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const starved = cut.filter((p) => p.pumpTripped);
     if (starved.length * 2 >= cut.length) return `It went lean because the fuel pump ran out: at about ${asked} kPa across ${label(starved)} the engine wanted more fuel than the pump can move, so the rail pressure fell. No number in the VE table can fix it, and more base pressure makes a pump move less. On BUILD → FUEL SYSTEM, fit a higher-flow fuel pump. Or ask for less boost there on TUNE → BOOST.`;
     const direct = cut.filter((p) => p.hpTripBar != null);
-    if (direct.length * 2 >= cut.length) return `It went lean because the high-pressure fuel pump ran out: at about ${asked} kPa across ${label(direct)} the engine wanted more fuel than it can move, so the rail pressure fell. ${highPressureFix(hw)}`;
+    // The pump also where it was behind the leanest of them, though the rest tripped on the way up.
+    const leanest = cut.reduce((a, b) => ((b.leanTripLambda ?? 0) > (a.leanTripLambda ?? 0) ? b : a));
+    if (direct.length * 2 >= cut.length || leanest.hpTripBar != null) return `It went lean because the high-pressure fuel pump ran out: at about ${asked} kPa across ${label(direct)} the engine wanted more fuel than it can move, so the rail pressure fell. ${highPressureFix(hw)}`;
     const maxed = cut.filter((p) => p.leanTripMaxed);
     if (maxed.length * 2 >= cut.length) return `It went lean because the injectors ran out: at about ${asked} kPa across ${label(maxed)} they were held open as long as the engine speed allows and it still wanted more fuel, so no number in the VE table can fix it. On BUILD → FUEL SYSTEM, fit larger injectors, sized to run about ${hw.directPump ? '70–75' : '80–85'}% duty at peak, and enter their flow rate on TUNE → INJECTORS. Or ask for less boost there on TUNE → BOOST.`;
     const wanted = (cut[0].afrCommanded ?? GASOLINE_STOICH) / GASOLINE_STOICH;
