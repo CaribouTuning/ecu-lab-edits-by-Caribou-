@@ -65,7 +65,7 @@ export const FACTORY_SPARK_TURBO = {
     // Its predecessor, AMG's M157 5.5 biturbo: an owner logged about 13.5 degrees at the top of the rev
     // range on pump fuel, stock tune. Taken from 6000 RPM up; below it the usual reserve is written as
     // degrees, off this model's own table (ESTIMATE).
-    fullLoad: { kpa: [100, 150], rpm: [1500, 2500, 3500, 4500, 5500, 6000, 7000], deg: [[17, 21, 23, 24, 25, 26, 27], [-4, 2.5, 6.5, 9, 12, 13.5, 13.5]] },
+    fullLoad: { kpa: [100, 150], rpm: [1500, 2500, 3500, 4500, 5500, 6000, 7000], deg: [[14, 14.5, 19, 20, 23, 25, 27], [-4, 2.5, 6.5, 9, 12, 13.5, 13.5]] },
     confidence: 'family',
     sources: ['https://mbworld.org/forums/w212-amg/630801-e63-biturbo-ignition-timing-advance.html (M157)'],
     note: 'An owner logged about 13.5 degrees at the top of the rev range on a stock M157, the engine before this one.',

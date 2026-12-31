@@ -664,7 +664,7 @@ describe('dyno sweep', () => {
       // Direct-injected and intercooled, for the same reason it runs E85 below: the
       // pressure has to arrive. At 25 psi through no intercooler the charge is hot enough
       // that knock control holds the average near 64 bar, under the 66 bar advisory.
-      cfg: { ...STOCK, camDuration: 290, springRate: 20, compression: 13.5, injection: 'direct' },
+      cfg: { ...STOCK, camDuration: 290, springRate: 20, compression: 15, injection: 'direct' },
       mods: { ...S.DEFAULT_MODS, intercooler: true },
       turboOn: true, boostCurve: [18, 25, 25, 25, 25, 25, 25, 25],
       // The Medium: with turbine size now moving spool, a Large one is up only from 4500 RPM, and
