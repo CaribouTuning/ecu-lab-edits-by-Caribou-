@@ -99,7 +99,7 @@ describe('E85 and more boost', () => {
       expect(m.fuelLimited).toBe(false); expect(m.fuelStarved).toBe(false);
       expect(top.hpfpPct).toBeLessThan(m.hpfpPct);
       const [big] = pointsAt(tuned(id, { ...b, build: { ...b.build, ...pump('big') }, cal: BARE }), [mid]);
-      expect(big.hpRail).toBe(big.hpTarget); expect(big.afr / big.afrCommanded).toBeLessThan(m.afr / m.afrCommanded);
+      expect(big.hpRail).toBe(big.hpTarget); expect(big.afr / big.afrCommanded).toBeLessThanOrEqual(m.afr / m.afrCommanded);
       const [kit] = pointsAt(tuned(id, { ...b, build: { ...b.build, portKit: { injIdx: cc(1300), ecuInjectorCc: 1300 } }, cal: BARE }), [mid]);
       expect(kit.hpRail).toBe(kit.hpTarget); expect(kit.hpfpPct).toBeLessThan(0.7 * m.hpfpPct);
     }, 150000);

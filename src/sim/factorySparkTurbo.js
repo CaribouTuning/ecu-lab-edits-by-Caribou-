@@ -38,7 +38,7 @@ export const FACTORY_SPARK_TURBO = {
     // 17.5 degrees at 6500 RPM, full throttle, 10.5 psi: "OEM stock" in the owners' log table. Below
     // it, an ESTIMATE: the thread says timing rises with RPM through the pull, and gives no other
     // stock point.
-    fullLoad: { kpa: [100, 125], rpm: [1500, 3000, 4500, 6500, 7000], deg: [[19, 23, 25, 27, 27], [2, 9.5, 14, 17.5, 18]] },
+    fullLoad: { kpa: [100, 125], rpm: [1500, 3000, 4500, 6500, 7000], deg: [[13, 23, 25, 27, 27], [2, 9.5, 14, 17.5, 18]] },
     confidence: 'logged',
     sources: ['https://f30.bimmerpost.com/forums/showthread.php?p=25202063 (B58 log review thread)'],
     note: 'Owners log 17.5 degrees at 6500 RPM on a stock B58. The rest of the curve is an estimate.',

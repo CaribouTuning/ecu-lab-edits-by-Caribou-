@@ -54,7 +54,7 @@ export function LiveEcuPanel() {
         <div className={styles.tiles}>
           <StatTile label="Knock retard" value={row.knockRetard.toFixed(1)} unit="°" tone={row.knockRetard > 0 ? 'warn' : 'neutral'} />
           {learns && <StatTile label="Knock learn" value={(row.knockLearn ?? 0).toFixed(0)} unit="%" tone={row.learnDeg > 0 ? 'warn' : 'neutral'} />}
-          <StatTile label="Accel enrich" value={row.ae.toFixed(0)} unit="%" />
+          <StatTile label="Accel enrich" value={(Math.round(row.ae) || 0).toFixed(0)} unit="%" />
           <StatTile label="Cyl gets" value={row.filmFactor} unit="% of fuel" />
           <StatTile label="Battery" value={row.volts.toFixed(1)} unit="V" />
           <StatTile label="Oil" value={row.oil} unit="kPa" tone={e.protect.includes('oil pressure') ? 'danger' : 'neutral'} />
