@@ -96,7 +96,7 @@ export function readPull(points) {
   for (const p of points ?? []) {
     if ((!p.openLoop && p.stft == null) || !(p.sensedLambda > 0) || !(p.afrCommanded > 0)) { leaveOut(left, 'closed'); continue; }
     if ((p.nitrousLbMin ?? 0) > 0) { leaveOut(left, 'nitrous'); continue; }
-    if (p.fuelLimited || p.fuelStarved) { leaveOut(left, 'limit'); continue; }
+    if (p.fuelLimited || p.fuelStarved || p.hpfpLimited) { leaveOut(left, 'limit'); continue; }
     if (fuelledByProtection(p.protect)) { leaveOut(left, 'protection'); continue; }
     if ((p.cutPct ?? 0) > 0) { leaveOut(left, 'cut'); continue; }
     if ((p.misfire ?? 0) > 0) { leaveOut(left, 'misfire'); continue; }
@@ -172,6 +172,7 @@ export function readLive(rows, ve, axes) {
     else if (r.ect < MIN_ECT_C) why = 'cold';
     else if ((r.cut ?? 0) > 0) why = 'cut';
     else if (Math.abs(r.ae ?? 0) >= 1) why = 'enrich';
+    else if (r.hpfpOut) why = 'limit';
     else if (fuelledByProtection(r.protect)) why = 'protection';
     else if ((r.nitrous ?? 0) > 0) why = 'nitrous';
     else if ((r.misfire ?? 0) > 0) why = 'misfire';

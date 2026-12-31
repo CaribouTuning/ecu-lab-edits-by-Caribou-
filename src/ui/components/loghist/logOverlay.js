@@ -85,7 +85,7 @@ export function overlayOf({ view, axes, minHits = 0, fuel = [], ratio = null, kn
 /** What each reason a row was left out reads as. */
 const WHY = /** @type {Record<string, string>} */ ({
   off: 'engine off, starting or just started', cold: 'cold engine', cut: 'fuel or spark cut', enrich: 'acceleration enrichment', protection: 'protection changing the fuel',
-  nitrous: 'nitrous', misfire: 'misfire', limit: 'injectors or fuel pump at their limit', transient: 'manifold pressure moving', unpaired: 'older than the log',
+  nitrous: 'nitrous', misfire: 'misfire', limit: 'injectors or a fuel pump at its limit', transient: 'manifold pressure moving', unpaired: 'older than the log',
   closed: 'no wideband or trims to read', range: 'too far off to be the air estimate',
 });
 

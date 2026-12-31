@@ -35,7 +35,7 @@ describe('channels', () => {
   it('knock logged cylinder by cylinder is named, and the ones that knocked lead the Knock preset', () => {
     const cyl = Object.fromEntries([1, 2, 3, 4, 5, 6, 10].flatMap((n) => [[`kr${n}`, n === 5 || n === 10 ? 3 : 0], [`kv${n}`, 0.4]]));
     const log = S.liveDatalog(rowsOf(4, () => ({ ...cyl, timing: 20, knockV: 0.5, knockCount: 1, iat: 40, knockRetard: 3 })));
-    expect(log.channels.find((c) => c.id === 'kr10')).toMatchObject({ label: 'Knock retard, cylinder 10', unit: '°', group: 'spark' });
+    expect(log.channels.find((c) => c.id === 'kr10')).toMatchObject({ label: 'Knock retard, cyl 10', unit: '°', group: 'spark' });
     const picked = S.presetChannels(S.LOG_PRESETS.find((p) => p.id === 'knock'), log);
     expect(picked).toEqual(['rpm', 'sMap', 'timing', 'knockRetard', 'kr5', 'kr10', 'knockV', 'knockCount']);
     expect(picked.length).toBeLessThanOrEqual(S.MAX_TRACES);

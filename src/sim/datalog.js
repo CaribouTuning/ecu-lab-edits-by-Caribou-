@@ -55,7 +55,7 @@ const PULL_CHANNELS = [
 const GROUPS = /** @type {[ChannelGroup, RegExp][]} */ ([
   // Knock first: "Knock learn" is spark, whatever else its name holds.
   ['spark', /knock|spark|timing|advance|high-det|misfire|^cyl(inder)? ?\d/i],
-  ['fuel', /lambda|afr|trim|stft|ltft|fuel|inject|pulse|duty cycle|enrich|dead time|film|port kit|Δp|equivalence/i],
+  ['fuel', /lambda|afr|trim|stft|ltft|fuel|inject|pulse|duty cycle|enrich|dead time|film|port kit|rail|pump|Δp|equivalence/i],
   ['air', /map|maf|boost|wastegate|airflow|throttle|pedal|tps|cam|valve|vvel|ve \(|turbo|blower|load|nitrous|bottle|pressure ratio/i],
   ['engine', /rpm|torque|power|egt|coolant|oil|iat|battery|idle|speed/i],
 ]);
@@ -64,7 +64,7 @@ const GROUPS = /** @type {[ChannelGroup, RegExp][]} */ ([
 export const groupOf = (/** @type {{id: string, label: string}} */ c) => (GROUPS.find(([, re]) => re.test(c.label) || re.test(c.id))?.[0] ?? 'other');
 
 /** What the ECU asked for, drawn behind what it got. */
-const TARGETS = { sLambda: 'lambdaTarget', lambda: 'lambdaTarget', boost: 'boostTarget', camIn: 'camInTarget', vvel: 'vvelTarget', timing: 'timingAsked' };
+const TARGETS = { sLambda: 'lambdaTarget', lambda: 'lambdaTarget', boost: 'boostTarget', camIn: 'camInTarget', vvel: 'vvelTarget', hpRail: 'hpTarget', timing: 'timingAsked' };
 
 /**
  * The channels these rows carry. A channel no row holds a number for is left out.
@@ -94,7 +94,7 @@ function cylinderChannelsOf(row, known) {
   return Object.keys(row ?? {}).flatMap((id) => {
     const m = /^k([rv])(\d+)$/.exec(id);
     if (!m || named.has(id)) return [];
-    return [{ id, label: `${m[1] === 'r' ? 'Knock retard' : 'Knock signal'}, cylinder ${m[2]}`, unit: m[1] === 'r' ? '°' : 'V' }];
+    return [{ id, label: `${m[1] === 'r' ? 'Knock retard' : 'Knock signal'}, cyl ${m[2]}`, unit: m[1] === 'r' ? '°' : 'V' }];
   }).sort((a, b) => a.id.slice(0, 2).localeCompare(b.id.slice(0, 2)) || Number(a.id.slice(2)) - Number(b.id.slice(2)));
 }
 
@@ -163,11 +163,11 @@ const readRows = new WeakMap();
  * @param {any[]} rows
  * @param {string} [name]
  * @param {(c: any) => boolean} [fits] whether the engine has what a listed channel measures
- * @returns {Datalog} before the first row, every channel that would be logged
+ * @returns {Datalog} before the first row, every channel that would be logged but the cylinders' own
  */
 export function liveDatalog(rows, name = 'Engine stand', fits = () => true) {
   const listed = LOG_CHANNELS.filter(fits);
-  if (!rows.length) return { name, x: 't', rows, channels: listed.filter((c) => c.id !== 't').map((c) => ({ id: c.id, label: c.label, unit: c.unit, group: groupOf(c) })), events: [] };
+  if (!rows.length) return { name, x: 't', rows, channels: listed.filter((c) => c.id !== 't' && !(/** @type {any} */ (c).cyl)).map((c) => ({ id: c.id, label: c.label, unit: c.unit, group: groupOf(c) })), events: [] };
   const out = rows.map((r, i) => {
     const before = readRows.get(r);
     if (before) return before;

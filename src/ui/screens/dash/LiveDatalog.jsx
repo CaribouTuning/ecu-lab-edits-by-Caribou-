@@ -24,7 +24,7 @@ export function LiveDatalog() {
 
   const learnOn = !!tune.ecu?.ignition?.knockLearnEnabled;
   const fits = React.useMemo(() => {
-    const hw = ecuHardwareOf(build);
+    const hw = /** @type {any} */ (ecuHardwareOf(build));
     const blower = !build.turboOn && !!build.blowerId;
     /** @type {Record<string, boolean>} */
     const has = {
@@ -32,7 +32,8 @@ export function LiveDatalog() {
       blowerRpm: blower, portPw: !!hw.portKit, portDuty: !!hw.portKit,
     };
     // The list's own marks: a channel only an engine with that hardware logs.
-    return (/** @type {any} */ c) => (has[c.id] ?? true) && (!c.lift || !!hw.vvel) && (!c.lobes || !!hw.lobes) && (!c.deac || !!hw.deac) && (!c.sequential || !!hw.sequential);
+    return (/** @type {any} */ c) => (has[c.id] ?? true) && (!c.lift || !!hw.vvel) && (!c.lobes || !!hw.lobes) && (!c.deac || !!hw.deac) && (!c.sequential || !!hw.sequential)
+      && (!c.airMeter || !!hw.airMeter) && (!c.direct || !!hw.directPump);
   }, [build, learnOn]);
   const log = React.useMemo(() => liveDatalog(rows, 'Engine stand', fits), [rows, fits]);
 
