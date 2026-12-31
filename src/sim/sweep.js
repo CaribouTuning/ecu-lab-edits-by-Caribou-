@@ -1105,7 +1105,7 @@ export function simulateSweep({
   }
 
   if (ecu) {
-    events.push(...ecuSweepEvents(points, { cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts, faults: /** @type {any} */ (ecu.cond)?.faults, betterFuel: !!fuel && OCTANE_OPTS.some((f) => f.bonus > (fuel.bonus ?? 0)) }));
+    events.push(...ecuSweepEvents(points, { byBfs: layout?.timing.loadUnit === 'ms', cal: ecu.cal, hw: ecuHw, hardCut, endRpm, intercooled: !!mods?.intercooler, volts: ecu.cond?.volts, faults: /** @type {any} */ (ecu.cond)?.faults, betterFuel: !!fuel && OCTANE_OPTS.some((f) => f.bonus > (fuel.bonus ?? 0)) }));
     // On the VVEL fail-safe the engine is not running its tables, so no fuelling entry is true of them.
     if (events.some((e) => e.type === 'vvelfault')) {
       const about = ['trims', 'missedmix', 'rich', 'lean', 'leanprot'];

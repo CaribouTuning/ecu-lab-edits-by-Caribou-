@@ -54,10 +54,11 @@ const REPORT = Object.freeze({
  * @param {boolean} [ctx.intercooled] an intercooler is fitted: the iatprot fix cannot ask for one
  * @param {number} [ctx.volts] battery voltage the pull ran at
  * @param {Record<string, any>} [ctx.faults] sensors failed on LIVE, still failed on the pull
+ * @param {boolean} [ctx.byBfs] the spark table is read by Nissan's base fuel schedule (loadAxis.js)
  * @param {boolean} [ctx.betterFuel] a fuel with more knock margin than this one can still be bought
  * @returns {object[]}
  */
-export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5, faults = {}, betterFuel = true }) {
+export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5, faults = {}, betterFuel = true, byBfs = false }) {
   const events = [];
   if (!points.length) return events;
   const label = (run) => (run[0].rpm === run[run.length - 1].rpm ? `${run[0].rpm} RPM` : `${run[0].rpm}–${run[run.length - 1].rpm} RPM`);
@@ -289,7 +290,11 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const trip = Math.max(...cut.map((p) => p.knockTripDeg));
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const take = Math.max(2, Math.round(trip - 1));
-    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${asked} kPa across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
+    // The row that boost reads: its pressure, or on a BFS axis the pulse its air would make, scaled
+    // from the boost the point did run.
+    const worst = cut.reduce((a, b) => (request(b) > request(a) ? b : a));
+    const row = byBfs && worst.map > 0 ? `${((worst.bfs * asked) / worst.map).toFixed(1)} ms` : `${asked} kPa`;
+    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${row} across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
   };
   groupRuns(points, (p) => has(p, 'knock')).forEach((run) => {
     // Point at the entry that is actually driving it: noise, the spray, or real knock.

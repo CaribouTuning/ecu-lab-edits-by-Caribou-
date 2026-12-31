@@ -195,7 +195,7 @@ export function round(st) {
   }
   // Knock protection that took the boost out: the log names the rows, the range and the degrees.
   for (const e of p.events) {
-    const m = /take about (\d+)° out of the cells in the rows around (\d+) kPa across (\d+)(?:–(\d+))? RPM/.exec(String(e.fix ?? ''));
+    const m = /take about (\d+)° out of the cells in the rows around ([\d.]+) (?:kPa|ms) across (\d+)(?:–(\d+))? RPM/.exec(String(e.fix ?? ''));
     if (e.type !== 'knockprot' || !m) continue;
     const ax = S.layoutById(st.tune.layout).timing;
     const deg = Number(m[1]); const kpa = Number(m[2]); const lo = Number(m[3]); const hi = Number(m[4] ?? m[3]);
