@@ -19,6 +19,7 @@ import { LINEAR_SCALES } from './sensors.js';
 import { hasLiftControl } from './airPath.js';
 import { hasDeac } from './deac.js';
 import { read1 } from './ecuTables.js';
+import { pedalCapEvents } from './pedalRequest.js';
 import { bestFillingValves } from './context.js';
 
 /**
@@ -385,6 +386,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       note: true,
     });
   });
+
+  events.push(...pedalCapEvents(points, cal, hw.factoryPedalId, { groupRuns, span, imp, label }));
 
   groupRuns(points, (p) => has(p, 'oil')).forEach((run) => {
     events.push({

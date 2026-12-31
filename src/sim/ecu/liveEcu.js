@@ -23,6 +23,7 @@ import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
 import { equivalentOpening, throttleBoreM, throttledMapKpa } from '../throttle.js';
 import { trappedAirGrams } from '../cycle.js';
 import { needsAirmass, readEcuTable, truthReader } from '../layouts.js';
+import { throttleTarget } from './pedalRequest.js';
 import { clamp } from '../math.js';
 import { bottlePressurePsi, stepBottle } from '../nitrous.js';
 import { busiestBank, evaluatePoint } from '../point.js';
@@ -307,7 +308,7 @@ export function liveStepEcu(st, dt, input, cfg) {
   // ---- THROTTLE: pedal map, limp limit, electronic throttle slew.
   const idleZone = e.sTps < cal.idle.tpsIdlePct;
   const pedal = input.throttle;
-  let bladeTarget = read1(cal.airflow.pedalMap, pedal);
+  let bladeTarget = throttleTarget(cal, s.rpm, pedal).target;
   if (limp) bladeTarget = Math.min(bladeTarget, P.limpThrottlePct);
   const maxStep = cal.airflow.etbRatePctS * dt;
   e.throttle += clamp(bladeTarget - e.throttle, -maxStep, maxStep);

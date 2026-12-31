@@ -18,7 +18,7 @@
 
 /** @type {{id: string, label: string, types: string[]}[]} */
 export const FIX_STEPS = [
-  { id: 'setup', label: 'Setup', types: ['sensor', 'pastTable', 'injscale', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'vvelfault', 'vvel', 'deac', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
+  { id: 'setup', label: 'Setup', types: ['sensor', 'pastTable', 'injscale', 'loadaxis', 'pedalcap', 'portscale', 'mapsensor', 'tempsensor', 'maf', 'vvelfault', 'vvel', 'deac', 'fuelpress', 'deadtime', 'wideband', 'fueltype'] },
   { id: 'fuel', label: 'Fuel', types: ['missedmix', 'trims', 'rich', 'lean', 'valve', 'fuel', 'rail', 'dutyprot', 'ballistic', 'leanprot', 'misfire'] },
   { id: 'spark', label: 'Spark', types: ['knock', 'unheardknock', 'falseknock', 'knockprot', 'iatprot', 'egtprot', 'timing', 'knocklearn'] },
   { id: 'boost', label: 'Boost', types: ['sequence', 'surge', 'underboost', 'backpressure', 'overboost', 'boostctl', 'compressor', 'blower'] },

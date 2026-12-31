@@ -22,6 +22,7 @@ import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from
 import { trappedAirGrams } from '../cycle.js';
 import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount, turbosOnline } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
+import { pedalLoad } from './pedalRequest.js';
 import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
 import { busiestBank, evaluatePoint } from '../point.js';
@@ -549,7 +550,10 @@ export function evaluateEcu(args) {
  * @param {boolean} [input.traceCycle] keep the closed cycle's pressure trace, as `cycleTrace`
  * @returns {object} the datalog record, with ECU channels and the correction breakdown
  */
-export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle = false }) {
+export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, traceCycle = false }) {
+  // The pull's throttle is the driver's pedal; the pedal tables decide the blade (pedalRequest.js).
+  const drive = pedalLoad(cal, rpm, pedalKpa);
+  const { loadKpa } = drive;
   const throttleFrac = clamp(loadKpa / BARO_KPA, 0, 1);
   const throttlePct = throttleFrac * 100;
   const gear = cond.gear ?? DYNO_GEAR;
@@ -696,6 +700,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   return {
     ...pt,
     ...liftChannels(solved.air, cal, hw),
+    // What the driver asked and what the ECU let the blade do; `pedalAsk` is the pedal curve's answer.
+    pedal: Number(drive.pedal.toFixed(1)), pedalAsk: Number(drive.asked.toFixed(1)),
+    throttle: Number((drive.target * mod.loadScale).toFixed(1)),
     boostTarget: Number(solved.target.toFixed(1)),
     wgDuty: Number(solved.gate.duty.toFixed(1)),
     wgDutyBase: Number(solved.gate.dutyBase.toFixed(1)),
@@ -868,7 +875,8 @@ const sensedLambdaOf = (pt, cal, hw, cond) => readSensor({
  * @param {number} input.loadKpa the dyno's throttle, as sea-level kPa
  * @returns {object} the datalog record of `evaluatePoint`
  */
-export function ecuDemandPoint({ cal, hw, cond, tables, rpm, loadKpa }) {
+export function ecuDemandPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa }) {
+  const { loadKpa } = pedalLoad(cal, rpm, pedalKpa);
   const throttlePct = clamp(loadKpa / BARO_KPA, 0, 1) * 100;
   return settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear: cond.gear ?? DYNO_GEAR }, NO_INTERVENTION).pt;
 }

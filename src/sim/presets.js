@@ -41,6 +41,7 @@ import { onLobe } from './ecu/lobes.js';
 import { camStateOf } from './lift.js';
 import { deacCylinders } from './deactivation.js';
 import { read2 } from './ecu/ecuTables.js';
+import { factoryPedalRequest } from './ecu/pedalRequest.js';
 import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
@@ -1483,6 +1484,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // rated power at each speed. The hardware could make more (docs/realism.md); raising the limit is
   // part of tuning it, as it is on the real cars.
   ecu.torque = factoryTorqueLimit(preset, ecu.torque);
+  ecu.torque.pedalRequest = factoryPedalRequest(preset.stockOfId ?? preset.id, L.timing.rpm);
   const veHw = scheduledVeAt(preset.engine, preset.mods, hw, schedule || lifted ? ecu.vvt : null);
   // On an engine whose valve lift meters the air, a row is a load, not a pressure (ecu/airPath.js):
   // `mapOf` is the manifold pressure it runs that load at. Everywhere else the row is the pressure.

@@ -22,6 +22,7 @@ export * from './fuelCauses.js';
 export * from './knockLearn.js';
 export * from './knockSensor.js';
 export * from './liveEcu.js';
+export * from './pedalRequest.js';
 export * from './sensors.js';
 export * from './strategy.js';
 export * from './vvt.js';

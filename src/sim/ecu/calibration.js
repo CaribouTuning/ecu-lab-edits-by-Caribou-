@@ -25,6 +25,7 @@ import { injectorDeadTimeMs } from './ecuHardware.js';
 import { curve, map2, read2 } from './ecuTables.js';
 import { stockLowOctaneDrop } from './knockLearn.js';
 import { factoryKnockThresholdV } from './knockSensor.js';
+import { neutralPedalRequest } from './pedalRequest.js';
 
 /** Calibration format version, for saved calibrations. */
 export const ECU_CAL_VERSION = 1;
@@ -323,6 +324,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       limitByGear: curve(GEAR_AXIS, () => 2000),
       limitByRpm: curve(rpmAx, () => 2000),
       method: 'spark',
+      pedalRequest: neutralPedalRequest(rpmAx),
     },
   };
 }
@@ -709,6 +711,8 @@ export const ECU_META = [
     help: 'How much target boost a protection set to "cut boost" takes away.' },
 
   // ---- TORQUE ----
+  { path: 'torque.pedalRequest', section: 'torque', group: 'Pedal request', label: 'Pedal request', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'Pedal %', min: 0, max: 100, step: 1,
+    help: 'Electronic throttle: how far the blade may open for each pedal position at each engine speed. A cell below its own row holds the throttle partly shut even with the pedal on the floor, in LIVE and on a dyno pull. A Nissan computer does this in steps (pedal, then an air flow request it calls QH0, then a torque request, then the blade); here the steps are one table, in the opening they end in. The log shows pedal and throttle side by side.' },
   { path: 'torque.limitByGear', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by gear', kind: 'curve', unit: 'Nm', xLabel: 'Gear', min: 50, max: 2000, step: 10,
     help: 'Most torque allowed in each gear — protecting a gearbox, or keeping first gear usable. The dyno runs in 4th.' },
   { path: 'torque.limitByRpm', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by RPM', kind: 'curve', unit: 'Nm', xLabel: 'RPM', min: 50, max: 2000, step: 10,

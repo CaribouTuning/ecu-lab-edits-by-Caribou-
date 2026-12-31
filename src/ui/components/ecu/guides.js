@@ -128,7 +128,7 @@ export const FIELD_TIPS = {
   'config.cylinderModel': 'Works out each cylinder on its own, so they can differ. Turn on to use per-cylinder trims.',
   'airflow.mafTrim': 'Corrects the airflow sensor at specific airflows, after an intake change.',
   'airflow.camVeCorr': 'Corrects the AIRFLOW table as the cam phaser moves. Needs cam phasers.',
-  'airflow.pedalMap': 'How far the throttle opens for each pedal position. Changes feel, not power.',
+  'airflow.pedalMap': 'How far the throttle opens for each pedal position. Pedal request on TORQUE can hold it lower. Under 100% at full pedal costs power.',
   // BOOST
   'boost.mode': 'Closed loop steers boost onto the target. Open loop just follows the duty table.',
   'boost.throttleScale': 'How much of the boost target you get at each throttle position.',
@@ -211,6 +211,7 @@ export const FIELD_TIPS = {
   'protect.limpThrottlePct': 'Most throttle allowed in limp mode.',
   // TORQUE
   'torque.limitByGear': 'The most torque allowed in each gear, in newton-metres at the crank.',
+  'torque.pedalRequest': 'The throttle opening allowed for each pedal position, by engine speed. Below the row\'s own number, full pedal is not full throttle.',
   'torque.limitByRpm': 'The most torque allowed at each RPM.',
   'torque.method': 'How torque is taken away when a limit is hit. Spark is fastest but heats the exhaust.',
   'arc.launchEnabled': 'Holds the engine at a set RPM on the start line while you hold the throttle down.',
