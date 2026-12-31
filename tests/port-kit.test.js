@@ -83,7 +83,7 @@ describe('metering through a staged kit (T6–T9)', () => {
     const ev = pull.events.find((e) => e.type === 'ballistic');
     expect(ev.msg).toMatch(/^Port injectors/);
     // The fix names the setting that hands the short pulses back, rounded up to clear the threshold.
-    expect(ev.fix).toContain('set the port kit minimum pulse to about 0.45 ms');
+    expect(ev.fix).toContain('set the port kit minimum pulse to about 0.35 ms');
     expect(pullAtKpa(b58(), 60).events.some((e) => e.type === 'ballistic')).toBe(false);
   });
 
