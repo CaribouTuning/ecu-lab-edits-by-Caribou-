@@ -69,7 +69,7 @@ function ThreeTables() {
   const ve = d.state.tune.ve[lessonRow(100)][lessonCol(4500)];
   return (
     <>
-      <P>All three tables share one layout, the one real tuning software uses. Here is AIRFLOW, live:</P>
+      <P>All three tables share one layout, much like the ones in tuning software. Here is AIRFLOW, live:</P>
       <ScreenSnippet
         where="TUNE › AIRFLOW"
         demo={d}

@@ -59,8 +59,8 @@ export function StartScreen({ onCareer, onStart, onTutorial, version, enter = tr
           <h1 id="start-title" className={styles.title}>ECU Lab</h1>
           <p className={styles.subtitle}>Engine simulation and tuning</p>
           <p className={styles.blurb}>
-            Build an engine from real parts, run it on a dyno that solves the gas exchange
-            and the burn, and tune its ECU the way a shop does: from the log.
+            Build an engine part by part, run it on a simulated dyno that works out the airflow
+            and the burn, and tune its ECU from the log.
           </p>
           <span className={styles.version}>Caribou Tuning · Version {String(version).replace(/^v/, '')}</span>
         </section>
