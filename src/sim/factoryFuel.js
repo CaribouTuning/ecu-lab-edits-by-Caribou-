@@ -202,10 +202,10 @@ export const FACTORY_FUEL = {
   },
   m156: {
     ...NA_PORT,
-    wot: [[1000, 0.92], [7200, 0.9]],
+    wot: [[1000, 0.9], [7200, 0.9]],
     confidence: 'family',
     sources: [M156_AFR],
-    note: 'Lean for full throttle, 13.2-13.5 all the way: the C 63\'s, the same engine and computer. No E 63 log was found.',
+    note: 'Lean for full throttle, 13.2 all the way, inside the 13.1-13.5 read: the C 63\'s, the same engine and computer. No E 63 log was found.',
   },
   ej257: EJ257_STI,
   rb26dett: {

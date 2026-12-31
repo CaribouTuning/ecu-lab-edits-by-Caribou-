@@ -123,7 +123,7 @@ function TimingAdvisory({ report }) {
     case 'table-under':
       return (
         <div className={styles.prose}>
-          <b className={styles.em}>Timing left on the table.</b> {detail.count} cells are more than 3° below what this build would tolerate. Safe, but you are giving away torque — advance them a little at a time and pull between each change.
+          <b className={styles.em}>Timing left on the table.</b> {detail.count} cells are more than 3° below what this build would tolerate. Safe, but you are giving away torque — advance them a little at a time and pull between each change. A factory map looks like this on purpose: its maker leaves room for poor fuel, hot days and an ageing engine.
         </div>
       );
     case 'table-past-mbt':
@@ -133,7 +133,16 @@ function TimingAdvisory({ report }) {
         </div>
       );
     case 'table-clean':
-      return <div className={`${styles.prose} ${styles.ok}`}>Spark table sits within the knock limit for this hardware.</div>;
+      return (
+        <>
+          <div className={`${styles.prose} ${styles.ok}`}>Spark table sits within the knock limit for this hardware.</div>
+          {detail.under ? (
+            <div className={styles.prose}>
+              There is a little timing to find: {detail.under === 1 ? '1 cell is' : `${detail.under} cells are`} more than 3° below what this build would tolerate, as factory maps usually are. Advance {detail.under === 1 ? 'it' : 'them'} a degree or two at a time and pull between each change.
+            </div>
+          ) : null}
+        </>
+      );
 
     // A single selected cell. These states did not exist before the panel —
     // `SparkScreen` never narrowed to a selection — so there is no old markup

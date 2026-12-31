@@ -166,7 +166,9 @@ function sparkReportOf(calAdvice, selection) {
   if (pastMbt.length > 0) {
     return { tone: 'warn', headline: 'Past peak torque', state: 'table-past-mbt', detail: { count: pastMbt.length } };
   }
-  return { tone: 'ok', headline: 'Within the knock limit', state: 'table-clean', detail: {} };
+  // Four cells or fewer is no warning, but a stock map holds timing back in just such a handful on
+  // the game's coarser grid, and the player looking for power is told it is there.
+  return { tone: 'ok', headline: 'Within the knock limit', state: 'table-clean', detail: underAdvanced.length ? { under: underAdvanced.length } : {} };
 }
 
 /**
