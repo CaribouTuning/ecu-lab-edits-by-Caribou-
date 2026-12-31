@@ -131,6 +131,9 @@ src/
     presets.js       the factory engines and their generated calibrations
     factoryFuel.js   the factories' own enrichment, for the factory fuel tables
     veLearn.js       VE correction from logs, as an autotune does
+    logBins.js       a log's hits, fuel error and knock on a table's own cells
+    datalog.js       a pull or a LIVE recording as the datalog viewer reads it
+    logCsv.js        log files from real cars, read and written as CSV
     rig.js           a whole engine and pull from a preset, for scripts, tests and the /dyno bot
     acoustics.js     the engine sound, built from the same cycle
     ecu/             engine management: calibration, sensors, controllers, protections,
