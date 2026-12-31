@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   CUSTOM_ENGINE_LIMITS, EXHAUST_DIA_OPTS, MOD_INFO, TURBINE_OPTS, blowerCurve, blowerOf, catalystLossShare, deriveEngine,
-  exhaustPowerCost, headDefaultsOf, tankFuel, turbineWithCount,
+  exhaustPowerCost, headDefaultsOf, tankFuel, turbineFitted,
 } from '../../../sim/index.js';
 import { BuildSection } from '../../components/BuildSection.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
@@ -46,7 +46,7 @@ export function BoltonsScreen({ active, onToggle }) {
       const fuel = tankFuel(build);
       const blower = blowerOf(build);
       const peakPsi = turboOn ? Math.max(...boostCurve) : blower ? Math.max(0, ...blowerCurve(build, fuel).map((p) => p.boostPsi)) : 0;
-      const hw = { turboOn, turbine: turboOn ? turbineWithCount(TURBINE_OPTS[build.turbineIdx], build.turbineCount ?? 1) : null, fuel };
+      const hw = { turboOn, turbine: turboOn ? turbineFitted(build.turbineIdx, build.compressorIdx, build.turbineCount ?? 1) : null, fuel };
       const redline = deriveEngine(engineConfig).redline;
       const cost = (dia) => exhaustPowerCost(engineConfig, mods, hw, dia, redline, 101.3 + peakPsi * 6.895);
       const fitted = cost(EXHAUST_DIA_OPTS[exhaustDiaIdx].dia);

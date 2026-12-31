@@ -18,7 +18,7 @@
 
 import {
   COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS, TURBINE_OPTS,
-  VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineWithCount, factoryCompressorIdx,
+  VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineFitted, factoryCompressorIdx,
   compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
 import { blowerCurve } from './blowerPreview.js';
@@ -1339,7 +1339,7 @@ export const ENGINE_PRESETS = [
 export function presetTurbine(preset) {
   const { turboOn, turbineIdx, turbineCount = 1 } = preset.induction;
   if (!turboOn) return null;
-  return withSequence(turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount), sequenceOf(preset.engine, null, turbineCount));
+  return withSequence(turbineFitted(turbineIdx, preset.induction.compressorIdx, turbineCount), sequenceOf(preset.engine, null, turbineCount));
 }
 
 /**
