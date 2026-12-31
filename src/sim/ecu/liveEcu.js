@@ -17,7 +17,7 @@
  */
 
 import { RAIL_TRIP_SHARE } from './highPressurePump.js';
-import { STOCK_EXHAUST_DIA_IN, turbineInUse, turbosOnline } from '../hardware.js';
+import { STOCK_EXHAUST_DIA_IN, turbosOnline } from '../hardware.js';
 import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, PSI_TO_KPA, R_AIR } from '../constants.js';
 import { COEFF } from '../coefficients.js';
 import { liveRandom, readSpeedAndAirflow, STALL_RPM } from '../liveCore.js';
@@ -629,16 +629,14 @@ export function liveStepEcu(st, dt, input, cfg) {
       // The charge heat at the compressor's own efficiency, a turbo's off its map or a blower's.
       intakeKAtEff: (b, eta) => chargeTempK(b, mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
+      // Going up, boost comes as fast as the turbine's spare power spins the shaft (turboShaft.js).
+      ...(turboOn ? { spool: { boostPsi: s.boostPsi, dtS: dt } } : {}),
     });
-    const spooling = steady.boostPsi > s.boostPsi;
-    const flowFrac = clamp(rpmC / Math.max(1, redline) * aFrac, 0.02, 1);
-    const tau = spooling
-      ? COEFF.TURBO_SPOOL_TAU_S / Math.max(0.05, flowFrac) * (turbineInUse(turbine, rpmC)?.inertiaScale ?? 1)
-      : COEFF.TURBO_DECAY_TAU_S;
     // A supercharger is belted to the crank: no wheel to spool, its boost is there the
     // moment the throttle and the bypass let it through.
     s.boostPsi = hw.blower ? steady.boostPsi
-      : turboOn ? s.boostPsi + (steady.boostPsi - s.boostPsi) * clamp(dt / Math.max(dt, tau), 0, 1) : 0;
+      : !turboOn ? 0 : steady.boostPsi >= s.boostPsi ? steady.boostPsi
+        : s.boostPsi + (steady.boostPsi - s.boostPsi) * clamp(dt / Math.max(dt, COEFF.TURBO_DECAY_TAU_S), 0, 1);
     const mapKpa = Math.min(loadKpa * (baro / BARO_KPA), baro) + s.boostPsi * PSI_TO_KPA;
     const sMapPrev = e.sMap;
     mapRd = readSensor({ kind: 'map', value: mapKpa, part: mapPart, scale: mapScale, fault: faults.map, fallback: baro });

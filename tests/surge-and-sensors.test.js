@@ -18,7 +18,9 @@ const faulted = (st, faults) => ({ ...st, session: { ...st.session, faults } });
 
 describe('surge', () => {
   it('holds a big compressor back at low speed, and says which part and which target', () => {
-    const st = preset('ej257'); const stock = pull(st); const big = pull(sized(st, 2));
+    const st = preset('ej257'); const stock = pull(st);
+    // The compressor alone: a Large turbine to go with it cannot drive it as far as its surge line.
+    const big = pull({ ...st, build: { ...st.build, compressorIdx: 2 } });
     expect(types(stock)).not.toContain('surge');
     expect(boostAt(big, 1500)).toBeLessThan(boostAt(stock, 1500) - 2);
     const e = big.events.find((x) => x.type === 'surge');

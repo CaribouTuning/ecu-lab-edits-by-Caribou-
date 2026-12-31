@@ -892,6 +892,7 @@ function settle({ cal, hw: whole, cond, tables, rpm, loadKpa, throttlePct, gear 
   if (solved.cam?.lift != null && hasLobes(whole.cfg, cal.vvt)) pt.lobe = solved.cam.lift + 1;
   if (deac?.short) pt.deacShort = true;
   if (solved.man.surgeLimited) pt.surgeLimited = true;
+  if (solved.man.spooling) pt.spooling = true;
   return { pt, resolved, solved, trims };
 }
 
@@ -1018,6 +1019,7 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
       // The charge heat at the compressor's own efficiency, a turbo's off its map or a blower's.
       intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
+      ...(cond.spool ? { spool: cond.spool } : {}),
     });
     // The cam tables are read as the VE table is: by the pressure over the day's outside air.
     const camKpa = ambientNormalized(man.mapKpa, env.baroKpa).mapKpa;
@@ -1063,6 +1065,7 @@ function solveLiftPoint({ cal, hw, cond, rpm, loadKpa, throttleFrac, ceiling }) 
     exhaust: { pipeDiaIn: hw.exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods: hw.mods },
     intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
     ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
+    ...(cond.spool ? { spool: cond.spool } : {}),
   });
   const request = requestLoadKpa({ throttleFrac, refKpa, rpm, boreM: body.boreM, displacementL: body.displacementL });
   let valves = valvesAt(request);

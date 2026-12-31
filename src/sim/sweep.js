@@ -313,6 +313,10 @@ export function simulateSweep({
   const learns = !!ecu && knockLearnActive(ecu.cal, ecuHw, ecu.cond);
   let learn = learns ? ecu.cond.knockLearn : 0;
   const learned = [];
+  // The turbo's shaft, carried along the ramp: held at full throttle at the first speed until its
+  // boost settles, as an operator loads the engine, then the ramp gives each point only its share
+  // of the time to spin the shaft further (turboShaft.js).
+  const spoolFrom = (/** @type {{boostPsi: number}|undefined} */ p) => (turboOn && p ? { spool: { boostPsi: p.boostPsi, dtS: dtPerPoint } } : {});
   for (let rpm = SWEEP_START_RPM; rpm <= endRpm; rpm += SWEEP_STEP_RPM) {
     // One speed only (the Physics page's cylinder at the speed it shows): the rest are skipped.
     if (onlyRpm != null && rpm !== onlyRpm) continue;
@@ -322,7 +326,7 @@ export function simulateSweep({
       const cond = bottle
         ? { ...ecu.cond, nitrous: { ...nc, armed: nc.armed && bottle.massKg > 0, bottleK: bottle.tempK } }
         : ecu.cond;
-      const pt = ecuSteadyPoint({ cal: ecu.cal, hw: ecuHw, cond: learns ? { ...cond, knockLearn: learn } : cond, tables: { ve, timing, afr, layout }, rpm, loadKpa, traceCycle: rpm === traceRpm });
+      const pt = ecuSteadyPoint({ cal: ecu.cal, hw: ecuHw, cond: { ...cond, ...(learns ? { knockLearn: learn } : {}), ...spoolFrom(points.at(-1)) }, tables: { ve, timing, afr, layout }, rpm, loadKpa, traceCycle: rpm === traceRpm });
       points.push(pt);
       if (learns) {
         learn = stepKnockLearn(learn, { knockRetardDeg: pt.knockPull, rpm, mapKpa: pt.sensedMap ?? pt.map, ectC: pt.sensedEct, iatC: pt.sensedIat, dt: dtPerPoint });
@@ -349,6 +353,7 @@ export function simulateSweep({
       exhaust: { pipeDiaIn: exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods },
       intakeKAtEff: (b, eta) => chargeTempK(b, mods.intercooler, undefined, eta),
       ...(blower ? { blower, blowerRatio } : {}),
+      ...spoolFrom(points.at(-1)),
     });
     // Tables are indexed by ACTUAL manifold pressure, so adding boost walks the
     // calibration up into the high-MAP rows automatically.
@@ -372,6 +377,7 @@ export function simulateSweep({
       }),
       ...(turboOn ? { boostTarget: Number(boostTarget.toFixed(1)) } : {}),
       ...(man.surgeLimited ? { surgeLimited: true } : {}),
+      ...(man.spooling ? { spooling: true } : {}),
     });
   }
 
@@ -965,7 +971,7 @@ export function simulateSweep({
   // logged this before: asking a small turbo for 12 psi quietly made 5, and more boost
   // on the same hardware looked like it made less power.
   if (turboOn) {
-    groupRuns(points, (p) => p.rpm >= 4000 && !p.surgeLimited && p.boostTarget != null
+    groupRuns(points, (p) => p.rpm >= 4000 && !p.surgeLimited && !p.spooling && p.boostTarget != null
       && p.boostTarget - p.boostPsi > Math.max(1.5, p.boostTarget * 0.15)).forEach((run) => {
       const worst = run.reduce((a, b) => ((b.boostTarget - b.boostPsi) > (a.boostTarget - a.boostPsi) ? b : a));
       const impact = Math.round(10 * (0.3 + 0.7 * rangeFrac(run)));
@@ -975,6 +981,22 @@ export function simulateSweep({
         msg: `Boost falls short of target across ${rangeLabel(run)} (${worst.boostPsi.toFixed(1)} of ${worst.boostTarget.toFixed(1)} psi at ${worst.rpm} RPM)`,
         cause: `The turbo cannot make this much boost here. With the wastegate shut, boost settles where the turbine's power meets what the compressor needs: a compressor too small runs out of flow, and a turbine too small chokes the exhaust and cannot drive it. Asking for more does not help — it only makes the target further away.`,
         fix: `On BUILD → INDUCTION, fit a larger compressor, a larger turbine or twin turbos — the airflow line under the Turbos picker shows what this engine needs against what the turbo flows. Or lower the boost target up top on TUNE → BOOST to what this turbo holds (about ${worst.boostPsi.toFixed(0)} psi at ${worst.rpm} RPM).`,
+      });
+    });
+  }
+
+  // STILL SPOOLING that high up: the turbine is too big for this engine's exhaust. It could hold
+  // the boost, given time; the pull did not wait for the shaft.
+  if (turboOn) {
+    groupRuns(points, (p) => p.rpm >= 4000 && p.spooling && p.boostTarget != null
+      && p.boostTarget - p.boostPsi > Math.max(1.5, p.boostTarget * 0.15)).forEach((run) => {
+      const first = run[0];
+      events.push({
+        type: 'underboost', severity: 2, impact: Math.round(10 * (0.3 + 0.7 * rangeFrac(run))),
+        rpmStart: run[0].rpm, rpmEnd: run[run.length - 1].rpm,
+        msg: `The turbo is still spooling across ${rangeLabel(run)}: ${first.boostPsi.toFixed(1)} of ${first.boostTarget.toFixed(1)} psi at ${first.rpm} RPM`,
+        cause: 'This turbine is big for the exhaust the engine makes at this speed. The exhaust passes it at little pressure, so there is little power to spin the wheel up, and the revs climb faster than the boost does. Once the wheel is up to speed it holds the target.',
+        fix: `On BUILD → INDUCTION, fit the next smaller turbine housing to bring the boost in sooner, and give up some power at the top. Or keep it and, on TUNE → BOOST, bring the target at ${first.rpm} RPM down to about ${Math.max(0, Math.floor(first.boostPsi))} psi, so the curve asks for what the turbo can give.`,
       });
     });
   }
