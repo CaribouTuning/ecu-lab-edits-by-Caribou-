@@ -20,7 +20,16 @@ const SEGMENTS = 40;
 const unit01 = (v) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
 
 /**
- * @typedef {{label: string, value: string, unit?: string, pct: number, tone?: 'ok'|'warn'|'danger'|'acc', centred?: boolean}} Meter
+ * @typedef {object} Meter
+ * @property {string} label
+ * @property {string} value
+ * @property {string} [unit]
+ * @property {number} pct where the reading sits on its scale, 0 to 1
+ * @property {'ok'|'warn'|'danger'|'acc'} [tone]
+ * @property {boolean} [centred] the zero is in the middle
+ * @property {[string, string, string]} [scale] the figures at the ends and the middle
+ * @property {{from: number, to: number, tone: 'warn'|'danger'}[]} [zones] the parts of the scale it should stay out of
+ * @property {string} [state] the reading's state in a word, so a colour is never alone
  */
 
 /**
@@ -34,11 +43,13 @@ export function BarGraph({ rpm, fullScaleRpm, redline, throttle, cut = false, me
     const at = ((i + 0.5) / SEGMENTS) * fullScaleRpm;
     return at >= redline ? 'danger' : at >= redline * 0.85 ? 'warn' : 'acc';
   };
+  const thousands = Array.from({ length: Math.floor(fullScaleRpm / 1000 + 1e-6) + 1 }, (_, k) => k);
   return (
     <div className={styles.bars}>
       <div className={styles.rpmHead}>
         <span className={styles.rpmNum} data-cut={cut ? 'true' : undefined}>{Math.round(rpm)}</span>
         <span className={styles.rpmUnit}>rpm</span>
+        <span className={styles.redline}>Redline {Math.round(redline).toLocaleString('en-US')}</span>
       </div>
       <div className={styles.segments} role="meter" aria-label="Engine speed bar" aria-valuemin={0} aria-valuemax={fullScaleRpm} aria-valuenow={Math.round(rpm)}>
         {Array.from({ length: SEGMENTS }, (_, i) => (
@@ -46,7 +57,9 @@ export function BarGraph({ rpm, fullScaleRpm, redline, throttle, cut = false, me
         ))}
       </div>
       <div className={styles.scale} aria-hidden="true">
-        {[0, 0.25, 0.5, 0.75, 1].map((k) => <span key={k}>{Math.round((fullScaleRpm * k) / 1000)}k</span>)}
+        {/* Each thousand where it falls on the bar: a scale that is not a multiple of four
+            thousand had its quarters rounded to a speed they did not mark. */}
+        {thousands.map((k) => <span key={k} data-odd={k % 2 ? 'true' : undefined} data-end={k * 1000 > fullScaleRpm * 0.97 ? 'true' : undefined} style={{ left: `${((k * 1000) / Math.max(1, fullScaleRpm)) * 100}%` }}>{k}k</span>)}
       </div>
       <Bar label="Throttle" value={`${Math.round(throttle)}`} unit="%" pct={throttle / 100} tone="ok" big />
       <div className={styles.meters}>
@@ -57,10 +70,10 @@ export function BarGraph({ rpm, fullScaleRpm, redline, throttle, cut = false, me
 }
 
 /** @param {Meter & {big?: boolean}} props */
-function Bar({ label, value, unit = '', pct, tone = 'acc', big = false, centred = false }) {
+function Bar({ label, value, unit = '', pct, tone = 'acc', big = false, centred = false, scale, zones, state }) {
   return (
     <div className={styles.meter} data-big={big ? 'true' : undefined}>
-      <div className={styles.meterHead}><span>{label}</span><b>{value}<small>{unit}</small></b></div>
+      <div className={styles.meterHead}><span>{label}{state && <em data-tone={tone}>{state}</em>}</span><b>{value}<small>{unit}</small></b></div>
       {/* A value that goes either way (a fuel trim) grows from a zero in the middle: drawn
           from the left, a trim of 0.0% was a bar half full. */}
       <div className={styles.track} data-centred={centred || undefined}>
@@ -68,6 +81,12 @@ function Bar({ label, value, unit = '', pct, tone = 'acc', big = false, centred 
           ? { marginLeft: `${Math.min(0.5, unit01(pct)) * 100}%`, width: `${Math.abs(unit01(pct) - 0.5) * 100}%` }
           : { width: `${unit01(pct) * 100}%` }} />
       </div>
+      {scale && (
+        <div className={styles.meterScale} aria-hidden="true">
+          {zones?.map((z) => <i key={z.from} data-tone={z.tone} style={{ left: `${unit01(z.from) * 100}%`, width: `${(unit01(z.to) - unit01(z.from)) * 100}%` }} />)}
+          {scale.map((s, i) => <span key={i}>{s}</span>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -90,14 +109,14 @@ export function LiveBars({ fullScaleRpm, redline }) {
   const duty = live.live ? Number(busiestBank(live.live).duty) : NaN;
   /** @type {Meter[]} */
   const meters = [
-    { label: 'MAP', value: f(live.sensedMap, 0), unit: ' kPa', pct: live.sensedMap / 250 },
-    { label: 'MAF', value: f(live.sensedMaf, 1), unit: ' g/s', pct: live.sensedMaf / 400 },
-    { label: 'Lambda', value: f(lam, 2), unit: ' λ', pct: (lam - 0.6) / 0.8, tone: lam > 1.08 || lam < 0.72 ? 'warn' : 'ok' },
-    { label: 'Spark timing', value: f(timing, 0), unit: '°', pct: timing / 50, tone: live.ecu?.knockNow ? 'danger' : 'acc' },
-    { label: 'Injector duty', value: f(duty, 0), unit: '%', pct: duty / 100, tone: duty > 90 ? 'danger' : 'acc' },
-    { label: 'Coolant', value: f(live.sensedCoolant, 0), unit: ' °C', pct: live.sensedCoolant / 120, tone: live.sensedCoolant > 105 ? 'danger' : live.sensedCoolant < 80 ? 'warn' : 'ok' },
-    { label: 'IAT', value: f(live.sensedIat, 0), unit: ' °C', pct: live.sensedIat / 90, tone: live.sensedIat > 65 ? 'danger' : 'acc' },
-    { label: 'Fuel trim', value: `${live.stft > 0 ? '+' : ''}${f(live.stft, 1)}`, unit: '%', pct: (live.stft + 25) / 50, centred: true, tone: Math.abs(live.stft) > 15 ? 'danger' : Math.abs(live.stft) > 8 ? 'warn' : 'ok' },
+    { label: 'MAP', value: f(live.sensedMap, 0), unit: ' kPa', pct: live.sensedMap / 250, scale: ['0', '125', '250'] },
+    { label: 'MAF', value: f(live.sensedMaf, 1), unit: ' g/s', pct: live.sensedMaf / 400, scale: ['0', '200', '400'] },
+    { label: 'Lambda', value: f(lam, 2), unit: ' λ', pct: (lam - 0.6) / 0.8, tone: lam > 1.08 || lam < 0.72 ? 'warn' : 'ok', scale: ['0.6', '1.0', '1.4'], zones: [{ from: 0, to: 0.15, tone: 'warn' }, { from: 0.6, to: 1, tone: 'warn' }], state: lam > 1.08 ? 'lean' : lam < 0.72 ? 'rich' : '' },
+    { label: 'Spark timing', value: f(timing, 0), unit: '°', pct: timing / 50, tone: live.ecu?.knockNow ? 'danger' : 'acc', scale: ['0', '25', '50'], state: live.ecu?.knockNow ? 'knock' : '' },
+    { label: 'Injector duty', value: f(duty, 0), unit: '%', pct: duty / 100, tone: duty > 90 ? 'danger' : 'acc', scale: ['0', '50', '100'], zones: [{ from: 0.9, to: 1, tone: 'danger' }], state: duty > 90 ? 'high' : '' },
+    { label: 'Coolant', value: f(live.sensedCoolant, 0), unit: ' °C', pct: live.sensedCoolant / 120, tone: live.sensedCoolant > 105 ? 'danger' : live.sensedCoolant < 80 ? 'warn' : 'ok', scale: ['0', '60', '120'], zones: [{ from: 0, to: 80 / 120, tone: 'warn' }, { from: 105 / 120, to: 1, tone: 'danger' }], state: live.sensedCoolant > 105 ? 'hot' : live.sensedCoolant < 80 ? 'cold' : '' },
+    { label: 'IAT', value: f(live.sensedIat, 0), unit: ' °C', pct: live.sensedIat / 90, tone: live.sensedIat > 65 ? 'danger' : 'acc', scale: ['0', '45', '90'], zones: [{ from: 65 / 90, to: 1, tone: 'danger' }], state: live.sensedIat > 65 ? 'hot' : '' },
+    { label: 'Fuel trim', value: `${live.stft > 0 ? '+' : ''}${f(live.stft, 1)}`, unit: '%', pct: (live.stft + 25) / 50, centred: true, tone: Math.abs(live.stft) > 15 ? 'danger' : Math.abs(live.stft) > 8 ? 'warn' : 'ok', scale: ['-25', '0', '+25'], zones: [{ from: 0, to: 0.2, tone: 'danger' }, { from: 0.2, to: 0.34, tone: 'warn' }, { from: 0.66, to: 0.8, tone: 'warn' }, { from: 0.8, to: 1, tone: 'danger' }], state: Math.abs(live.stft) > 8 ? (live.stft > 0 ? 'adding' : 'removing') : '' },
   ];
   return (
     <>

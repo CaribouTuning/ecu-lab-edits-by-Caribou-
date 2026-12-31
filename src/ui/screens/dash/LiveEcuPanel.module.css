@@ -22,10 +22,11 @@
   border-radius: var(--r-md);
 }
 
+/* Side by side where there is width, so the data log is in view under them. */
 .loads {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 6px 24px;
 }
 
 .sectionHead {
@@ -33,10 +34,9 @@
   align-items: center;
   gap: 6px;
   margin: var(--sp-lg) 0 var(--sp-sm);
-  font-size: var(--fs-micro);
+  font-size: 12.5px;
   font-weight: 600;
-
-  color: var(--ink2);
+  color: var(--ink);
 }
 
 .chip {

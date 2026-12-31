@@ -391,6 +391,8 @@
   .numInput { height: 40px; }
   .numCompact .step { width: 32px; height: 36px; }
   .numCompact .numInput { height: 36px; }
+  .step { position: relative; }
+  .step::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 }
 
 /* The page's name strip runs the head's width, the undo keys at its end. */

@@ -350,6 +350,15 @@ export function TuningGrid({ data, min, max, decimals, selection, setSelection, 
         <span className={styles.keyNote}>this table&apos;s lowest to highest cell</span>
       </div>
     )}
+    {!diff && overlay?.key && (
+      <div className={styles.key} aria-hidden="true">
+        <span className={styles.keyScale}>
+          <span className={styles.ramp} style={{ background: `linear-gradient(to right, ${overlay.key.stops.join(', ')})` }} />
+          <span className={styles.keyEnds}>{overlay.key.ends.map((e) => <span key={e}>{e}</span>)}</span>
+        </span>
+        <span className={styles.keyNote}>what the log read; a cell with no colour was not logged</span>
+      </div>
+    )}
     {notReached.size > 0 && (
       <div data-testid="unreached-note" className={styles.note}>
         <Info label="About the faded cells" text="Faded cells are above the boost this engine makes at that speed (on its last full-throttle pull, or its boost target before the first). They brighten once the engine reaches them.">

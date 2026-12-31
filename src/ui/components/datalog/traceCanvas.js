@@ -27,6 +27,13 @@ export function niceTicks(a, b, count) {
   return out;
 }
 
+/** A tick's figure, with the decimals its step needs: 0.80, 0.85, 0.90. */
+function tickText(t, ticks) {
+  if (Math.abs(t) >= 10000) return `${t / 1000}k`;
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : Math.abs(t) || 1;
+  return t.toFixed(Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9))));
+}
+
 /** The rows inside a view, with the one either side so a line runs to the edge. Rows ascend along `x`. */
 function visible(rows, x, [a, b]) {
   const first = (/** @type {(v: number) => boolean} */ past) => { let i = 0; let j = rows.length; while (i < j) { const m = (i + j) >> 1; if (past(rows[m][x])) j = m; else i = m + 1; } return i; };
@@ -157,7 +164,19 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
     const v = at?.[lane.id];
     const value = Number.isFinite(v) ? `${lane.to(v).toFixed(lane.digits)}${lane.unit ? ` ${lane.unit}` : ''}` : '–';
     ctx.fillText(value, right, top - 10);
-    const room = right - LANE.left - 26 - ctx.measureText(value).width;
+    let taken = ctx.measureText(value).width;
+    // Where there is width, the least and the most on screen beside the value, as the table has them.
+    if (width >= 560) {
+      const [least, most] = extent(rows, x, view, ids.slice(0, 1), width);
+      if (least <= most) {
+        ctx.font = `500 11px ${font}`; ctx.fillStyle = colours.ink2;
+        const text = `min ${lane.to(least).toFixed(lane.digits)}   max ${lane.to(most).toFixed(lane.digits)}`;
+        const at0 = Math.max(taken, 74) + 16;
+        ctx.fillText(text, right - at0, top - 10);
+        taken = at0 + ctx.measureText(text).width;
+      }
+    }
+    const room = right - LANE.left - 26 - taken;
     ctx.textAlign = 'left'; ctx.fillStyle = colours.ink2; ctx.font = `500 11px ${font}`;
     let name = lane.label;
     while (name.length > 4 && ctx.measureText(name).width > room) name = `${name.slice(0, -2).trimEnd()}…`;
@@ -168,31 +187,35 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
     inPlot(() => {
       for (const e of spans) {
         const p = pxAt(e.from, width, view); const q = pxAt(e.to, width, view);
-        ctx.globalAlpha = 0.14; ctx.fillStyle = colours[e.tone] ?? colours.warn;
+        ctx.globalAlpha = 0.08; ctx.fillStyle = colours[e.tone] ?? colours.warn;
         ctx.fillRect(p, top, Math.max(2, q - p), plot);
       }
     }, top, plot);
     ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = colours.line;
     for (const t of ticks) { const px = Math.round(pxAt(t, width, view)) + 0.5; if (px > LANE.left && px < right) { ctx.beginPath(); ctx.moveTo(px, top); ctx.lineTo(px, top + plot); ctx.stroke(); } }
+    // A solid bar along the top says where an event starts and stops; the tint alone fought the trace.
+    inPlot(() => {
+      for (const e of spans) {
+        const p = pxAt(e.from, width, view);
+        ctx.fillStyle = colours[e.tone] ?? colours.warn; ctx.fillRect(p, top, Math.max(2, pxAt(e.to, width, view) - p), 3);
+      }
+    }, top, plot);
     if (!range) return;
     const y = (/** @type {number} */ val) => top + plot - ((val - range[0]) / (range[1] - range[0])) * plot;
     ctx.fillStyle = colours.ink2; ctx.font = `10px ${font}`; ctx.textAlign = 'right';
     const shown = [lane.to(range[0]), lane.to(range[1])];
     // The scale is picked in the unit on screen, and placed back in the log's own.
     const perUnit = (range[1] - range[0]) / Math.max(1e-9, shown[1] - shown[0]);
-    // The least and the most on screen, written where they are, so every lane has its scale; then
-    // the round steps between, lettered where there is room.
-    const [least, most] = extent(rows, x, view, ids, width);
-    const short = (/** @type {number} */ n) => (Math.abs(n) >= 10000 ? `${Number((n / 1000).toFixed(1))}k` : n.toFixed(Math.min(lane.digits, 2)));
-    const taken = [];
-    for (const v of lane.to(least).toFixed(lane.digits) === lane.to(most).toFixed(lane.digits) ? [least] : [most, least]) {
-      taken.push(y(v)); ctx.fillText(short(lane.to(v)), LANE.left - 5, y(v));
-    }
-    for (const t of niceTicks(shown[0], shown[1], plot > 70 ? 4 : 3)) {
-      const py = y(range[0] + (t - shown[0]) * perUnit);
-      if (py < top + 4 || py > top + plot - 3) continue;
+    // Round steps, so a level reads off the grid. A lane too narrow for two of them is lettered
+    // with its least and most instead.
+    const steps = niceTicks(shown[0], shown[1], plot > 60 ? 4 : 3);
+    const placed = steps.map((t) => ({ t, py: y(range[0] + (t - shown[0]) * perUnit) })).filter((p) => p.py >= top + 5 && p.py <= top + plot - 4);
+    for (const { t, py } of placed) {
       ctx.beginPath(); ctx.moveTo(LANE.left, Math.round(py) + 0.5); ctx.lineTo(right, Math.round(py) + 0.5); ctx.stroke();
-      if (taken.every((p) => Math.abs(p - py) >= 12)) ctx.fillText(Math.abs(t) >= 10000 ? `${t / 1000}k` : String(t), LANE.left - 5, py);
+      ctx.fillText(tickText(t, steps), LANE.left - 6, py);
+    }
+    if (placed.length < 2) {
+      for (const v of extent(rows, x, view, ids, width)) if (placed.every((p) => Math.abs(p.py - y(v)) >= 12)) ctx.fillText(lane.to(v).toFixed(Math.min(lane.digits, 2)), LANE.left - 6, y(v));
     }
     inPlot(() => {
       if (reference) {
@@ -202,13 +225,20 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
         ctx.restore();
       }
       if (lane.target) { ctx.strokeStyle = colours.ink3; ctx.lineWidth = 1.25; line(ctx, rows, x, lane.target, view, width, y); }
-      ctx.strokeStyle = colours[lane.colour]; ctx.lineWidth = 1.75;
+      ctx.strokeStyle = colours[lane.colour]; ctx.lineWidth = 2;
       line(ctx, rows, x, lane.id, view, width, y);
-      if (at && Number.isFinite(v)) {
-        ctx.fillStyle = colours[lane.colour]; ctx.strokeStyle = colours.well; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(pxAt(at[x], width, view), y(v), 4, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
-      }
     }, top, plot);
+    // The cursor, in the lane and not through its name and value, then its dot whole at the edge.
+    for (const [where, colour] of /** @type {[number|null, string][]} */ ([[marks.a, colours.inkSoft], [marks.b, colours.inkSoft], [at ? at[x] : null, colours.ink]])) {
+      if (where == null) continue;
+      const px = Math.round(pxAt(where, width, view)) + 0.5;
+      if (px < LANE.left - 1 || px > right + 1) continue;
+      ctx.strokeStyle = colour; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, top); ctx.lineTo(px, top + plot); ctx.stroke();
+    }
+    if (at && Number.isFinite(v) && at[x] >= view[0] && at[x] <= view[1]) {
+      ctx.fillStyle = colours[lane.colour]; ctx.strokeStyle = colours.well; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(pxAt(at[x], width, view), y(v), 4, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
+    }
   });
 
   const foot = height - LANE.axis;
@@ -216,16 +246,11 @@ export function drawTraces(ctx, { width, plot, rows, x, reference, lanes, view, 
   for (const t of ticks) { const px = pxAt(t, width, view); if (px > LANE.left + 6 && px < right - 34) ctx.fillText(x === 'rpm' ? t.toLocaleString('en-US') : String(t), px, foot + 10); }
   ctx.textAlign = 'right'; ctx.fillText(x === 'rpm' ? 'rpm' : 's', right, foot + 10);
 
-  const upright = (/** @type {number} */ where, /** @type {string} */ colour, /** @type {string|null} */ name) => {
+  for (const [where, name] of /** @type {[number|null, string][]} */ ([[marks.a, 'A'], [marks.b, 'B']])) {
+    if (where == null) continue;
     const px = Math.round(pxAt(where, width, view)) + 0.5;
-    if (px < LANE.left - 1 || px > right + 1) return;
-    ctx.strokeStyle = colour; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, LANE.title); ctx.lineTo(px, foot); ctx.stroke();
-    if (name) {
-      ctx.fillStyle = colour; ctx.fillRect(px - 7, foot + 2, 14, 14);
-      ctx.fillStyle = colours.well2; ctx.font = `700 10px ${font}`; ctx.textAlign = 'center'; ctx.fillText(name, px, foot + 9.5);
-    }
-  };
-  if (marks.a != null) upright(marks.a, colours.inkSoft, 'A');
-  if (marks.b != null) upright(marks.b, colours.inkSoft, 'B');
-  if (at) upright(at[x], colours.ink, null);
+    if (px < LANE.left - 1 || px > right + 1) continue;
+    ctx.fillStyle = colours.inkSoft; ctx.fillRect(px - 7, foot + 2, 14, 14);
+    ctx.fillStyle = colours.well2; ctx.font = `700 10px ${font}`; ctx.textAlign = 'center'; ctx.fillText(name, px, foot + 9.5);
+  }
 }

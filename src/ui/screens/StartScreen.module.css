@@ -57,7 +57,7 @@
 .badge { width: 112px; height: auto; margin-bottom: 20px; filter: drop-shadow(0 6px 14px rgba(var(--shadow-rgb), 0.6)); }
 .title { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
 .subtitle { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--ink2); }
-.blurb { margin: 22px 0 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink2); }
+.blurb { text-wrap: balance; margin: 22px 0 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink2); }
 .version { margin-top: auto; padding-top: 24px; font-size: var(--fs-xs); color: var(--ink2); font-variant-numeric: tabular-nums; }
 
 /* The ways in: a list, each row an icon, a name and its line, a chevron. */
