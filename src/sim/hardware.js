@@ -454,10 +454,9 @@ const MITSUBISHI_INLET_DENSITY = 1.204;
  * Factory hot sides smaller than the size they are listed under. DERIVED FROM THE RATINGS, not from
  * a turbine map (none was found). Audi rates its 2.5 TFSI at full torque from 1700 RPM and 400 hp:
  * on the whole Medium area full torque waits until 2700, and much under this the power falls short.
- * On two whole Small ones the Supra Turbo makes 7% over its rated power.
  * @type {Record<string, number>}
  */
-const HOT_SIDE_SHARE = { ea855: 0.83, ct12b: 0.85 };
+const HOT_SIDE_SHARE = { ea855: 0.83 };
 /** Factory turbos whose cylinders reach the turbine in two groups. */
 const TWIN_SCROLL = new Set(['b58', 'mgt2259s', 'ea824', 'is20', 'is38']);
 

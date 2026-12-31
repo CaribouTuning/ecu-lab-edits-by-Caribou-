@@ -131,14 +131,17 @@ export function pulseManifoldKpa({ exhaustFlowKgS, exhaustK, effectiveAreaM2, ba
  * @param {number|null} [input.rpm] engine speed, for the blowdown pulse; without it the
  *   turbine sees steady flow only
  * @param {number} [input.cylPerScroll] cylinders sharing one turbine inlet
+ * @param {number} [input.wheelShare] share of the exhaust that goes through the wheel, the rest
+ *   round it through the wastegate; `empKpa` is the pressure that share needs
  * @returns {{boostPsi: number, map: ReturnType<typeof compressorMap>, spareW: number}} `spareW`
  *   is the turbine's power beyond what the compressor takes at `currentPr`: what spins the shaft up
  */
 export function achievableBoostPsi({
   airFlowKgS, fuelFlowKgS, exhaustK, intakeK, empKpa, turbine, compressor, currentPr = 1,
-  baroKpa = BARO_KPA, rpm = null, cylPerScroll = 3,
+  baroKpa = BARO_KPA, rpm = null, cylPerScroll = 3, wheelShare = 1,
 }) {
-  const exhaustFlowKgS = airFlowKgS + fuelFlowKgS;
+  // What the wastegate passes round the wheel does no work on it.
+  const exhaustFlowKgS = (airFlowKgS + fuelFlowKgS) * wheelShare;
   const expansionRatio = Math.max(1, empKpa / baroKpa);
   // Work the turbine can pull out of that expansion, as if the exhaust arrived steadily.
   const steadyShare = 1 - Math.pow(expansionRatio, -GAMMA_EXP);
@@ -288,7 +291,7 @@ export function solveInduction({
 
   // One turn of the loop at an assumed boost: the air that pressure pushes in, the
   // backpressure that flow meets at the turbine, and the boost the turbine could then hold.
-  const stateAt = (boostPsi) => {
+  const stateAt = (boostPsi, wheelShare = 1) => {
     const mapKpa = throttledKpa + boostPsi * PSI_TO_KPA;
     const airFlowKgS = airFlowAt(mapKpa, boostPsi);
     if (!turboOn) {
@@ -305,12 +308,12 @@ export function solveInduction({
       }
     }
     const fuelKgS = flowKgS / Math.max(1, lambda * COEFF.EXHAUST_STOICH_REF);
-    const empKpa = turbineBackPressureKpa(flowKgS + fuelKgS, exhaustK, turbine.effectiveAreaM2, baroKpa);
+    const empKpa = turbineBackPressureKpa((flowKgS + fuelKgS) * wheelShare, exhaustK, turbine.effectiveAreaM2, baroKpa);
     // The compressor's work is priced on the air it takes in (its inlet, before any heat of
     // compression or intercooling): W = cp T1 (PR^((γ-1)/γ) - 1) / η.
     const solved = achievableBoostPsi({
       airFlowKgS: flowKgS, fuelFlowKgS: fuelKgS, exhaustK, intakeK: intakeKAt(0),
-      empKpa, turbine, compressor, currentPr: mapKpa / baroKpa, baroKpa, rpm,
+      empKpa, turbine, compressor, currentPr: mapKpa / baroKpa, baroKpa, rpm, wheelShare,
       cylPerScroll: derived.cyl / ((turbine.count ?? 1) * (compressor.scrolls ?? 1)),
     });
     // CHOKE IS A MASS FLOW LIMIT, not merely an efficiency penalty. Once the inducer is
@@ -394,20 +397,18 @@ export function solveInduction({
   let empKpa = settled.empKpa;
   const mapState = settled.map;
 
-  // When the wastegate is holding boost down, it is also bleeding exhaust around the
-  // turbine, so the engine does not pay the full backpressure the turbine would need to
-  // pass everything. That is precisely why a bigger turbine on a wastegated setup is
-  // worth power even at the same boost.
-  //
-  // The gate opens only when the turbine could hold MORE than the ceiling, and it bleeds
-  // the excess: the share of turbine capability above the target. When the turbo cannot
-  // reach the target the gate is shut and every gram goes through the wheel. (This used
-  // to open the gate in proportion to the SHORTFALL — 1 − boost/target — which relieved
-  // backpressure on exactly the points where the gate is closed.)
-  if (turboOn && empKpa > baroKpa) {
-    const holding = target > 0 && boostPsi >= target - 1e-6;
-    const gateOpen = holding && settled.canMake > target ? clamp(1 - target / settled.canMake, 0, 1) : 0;
-    empKpa = baroKpa + (empKpa - baroKpa) * (1 - gateOpen * COEFF.WASTEGATE_RELIEF);
+  // THE WASTEGATE holds boost by sending exhaust round the wheel until the shaft balances: what is
+  // left through the turbine makes just the power the compressor takes at the target. The manifold
+  // sits at the pressure that share needs, so a turbine with power to spare costs the engine less
+  // backpressure (Watson & Janota ch. 4). A turbine that cannot reach the target has its gate shut
+  // and passes every gram.
+  if (turboOn && target > 0 && boostPsi >= target - 1e-6 && settled.canMake > boostPsi) {
+    let lo = 0; let hi = 1;
+    for (let i = 0; i < COEFF.INDUCTION_EDGE_PASSES; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (stateAt(boostPsi, mid).canMake >= boostPsi) hi = mid; else lo = mid;
+    }
+    empKpa = stateAt(boostPsi, hi).empKpa;
   }
 
   return {
