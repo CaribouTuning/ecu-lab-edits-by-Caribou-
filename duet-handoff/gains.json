@@ -1,0 +1,1328 @@
+{
+ "vq35de": [
+  {
+   "fuel": "87",
+   "lowPct": -2,
+   "highPct": 1,
+   "tqLowPct": -2,
+   "tqHighPct": 1,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate: retuned for 87, against stock on 91",
+   "sources": [
+    "https://my350z.com/forum/2003-2009-nissan-350z/175222-how-much-does-a-base-z-put-down-on-a-dynojet-2.html",
+    "https://my350z.com/forum/engine-and-drivetrain/31098-technosquare-ecu-dynojet-results.html",
+    "https://my350z.com/forum/engine-and-drivetrain/88359-my-technosquare-dyno-results.html",
+    "https://my350z.com/forum/tuning/569402-uprev-d-an-n-a-04-and-got-11hp-more-printthread.html",
+    "https://my350z.com/forum/engine-and-drivetrain/327798-dyno-rusults-from-uprev-osiris-tune.html",
+    "https://motoiq.com/project-350z-ecu-tuning-with-church-automotive-and-uprev/3/"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 2,
+   "highPct": 4,
+   "tqLowPct": 2,
+   "tqHighPct": 6,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://my350z.com/forum/2003-2009-nissan-350z/175222-how-much-does-a-base-z-put-down-on-a-dynojet-2.html",
+    "https://my350z.com/forum/engine-and-drivetrain/31098-technosquare-ecu-dynojet-results.html",
+    "https://my350z.com/forum/engine-and-drivetrain/88359-my-technosquare-dyno-results.html",
+    "https://my350z.com/forum/tuning/569402-uprev-d-an-n-a-04-and-got-11hp-more-printthread.html",
+    "https://my350z.com/forum/engine-and-drivetrain/327798-dyno-rusults-from-uprev-osiris-tune.html",
+    "https://motoiq.com/project-350z-ecu-tuning-with-church-automotive-and-uprev/3/"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 3,
+   "highPct": 5,
+   "tqLowPct": 3,
+   "tqHighPct": 6,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://my350z.com/forum/2003-2009-nissan-350z/175222-how-much-does-a-base-z-put-down-on-a-dynojet-2.html",
+    "https://my350z.com/forum/engine-and-drivetrain/31098-technosquare-ecu-dynojet-results.html",
+    "https://my350z.com/forum/engine-and-drivetrain/88359-my-technosquare-dyno-results.html",
+    "https://my350z.com/forum/tuning/569402-uprev-d-an-n-a-04-and-got-11hp-more-printthread.html",
+    "https://my350z.com/forum/engine-and-drivetrain/327798-dyno-rusults-from-uprev-osiris-tune.html",
+    "https://motoiq.com/project-350z-ecu-tuning-with-church-automotive-and-uprev/3/"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 3,
+   "highPct": 7,
+   "tqLowPct": 3,
+   "tqHighPct": 8,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate; port injectors limit it",
+   "sources": [
+    "https://my350z.com/forum/2003-2009-nissan-350z/175222-how-much-does-a-base-z-put-down-on-a-dynojet-2.html",
+    "https://my350z.com/forum/engine-and-drivetrain/31098-technosquare-ecu-dynojet-results.html",
+    "https://my350z.com/forum/engine-and-drivetrain/88359-my-technosquare-dyno-results.html",
+    "https://my350z.com/forum/tuning/569402-uprev-d-an-n-a-04-and-got-11hp-more-printthread.html",
+    "https://my350z.com/forum/engine-and-drivetrain/327798-dyno-rusults-from-uprev-osiris-tune.html",
+    "https://motoiq.com/project-350z-ecu-tuning-with-church-automotive-and-uprev/3/"
+   ]
+  }
+ ],
+ "vq35de-revup": [
+  {
+   "fuel": "87",
+   "lowPct": -2,
+   "highPct": 1,
+   "tqLowPct": -2,
+   "tqHighPct": 1,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate: retuned for 87, against stock on 91",
+   "sources": [
+    "https://my350z.com/forum/tuning/580747-2006-350z-before-and-after-tune.html",
+    "https://g35driver.com/forums/tuner-dyno/461666-06-6mt-uprev-tune-n-goodness-2.html",
+    "https://blog.specialtyz.com/?p=37"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 2,
+   "highPct": 5,
+   "tqLowPct": 3,
+   "tqHighPct": 7,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://my350z.com/forum/tuning/580747-2006-350z-before-and-after-tune.html",
+    "https://g35driver.com/forums/tuner-dyno/461666-06-6mt-uprev-tune-n-goodness-2.html",
+    "https://blog.specialtyz.com/?p=37"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 3,
+   "highPct": 6,
+   "tqLowPct": 4,
+   "tqHighPct": 8,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://my350z.com/forum/tuning/580747-2006-350z-before-and-after-tune.html",
+    "https://g35driver.com/forums/tuner-dyno/461666-06-6mt-uprev-tune-n-goodness-2.html",
+    "https://blog.specialtyz.com/?p=37"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 4,
+   "highPct": 8,
+   "tqLowPct": 4,
+   "tqHighPct": 9,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://my350z.com/forum/tuning/580747-2006-350z-before-and-after-tune.html",
+    "https://g35driver.com/forums/tuner-dyno/461666-06-6mt-uprev-tune-n-goodness-2.html",
+    "https://blog.specialtyz.com/?p=37"
+   ]
+  }
+ ],
+ "vq35hr": [
+  {
+   "fuel": "87",
+   "lowPct": -2,
+   "highPct": 1,
+   "tqLowPct": -2,
+   "tqHighPct": 1,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate: retuned for 87, against stock on 91",
+   "sources": [
+    "https://my350z.com/forum/engine-and-drivetrain/482352-bone-stock-07-350z-vq35hr-meets-the-dynojet.html",
+    "https://my350z.com/forum/vq35hr/426962-uprev-tune-on-exhaust-only-hr-20whp.html",
+    "https://my350z.com/forum/engine-and-drivetrain/518523-up-rev-tune-with-dyno-results-2007-350z.html",
+    "https://my350z.com/forum/vq35hr/465703-uprev-dyno-tune-07-350z.html"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 2,
+   "highPct": 4,
+   "tqLowPct": 2,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://my350z.com/forum/engine-and-drivetrain/482352-bone-stock-07-350z-vq35hr-meets-the-dynojet.html",
+    "https://my350z.com/forum/vq35hr/426962-uprev-tune-on-exhaust-only-hr-20whp.html",
+    "https://my350z.com/forum/engine-and-drivetrain/518523-up-rev-tune-with-dyno-results-2007-350z.html",
+    "https://my350z.com/forum/vq35hr/465703-uprev-dyno-tune-07-350z.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 3,
+   "highPct": 5,
+   "tqLowPct": 2,
+   "tqHighPct": 5,
+   "confidence": "high",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://my350z.com/forum/engine-and-drivetrain/482352-bone-stock-07-350z-vq35hr-meets-the-dynojet.html",
+    "https://my350z.com/forum/vq35hr/426962-uprev-tune-on-exhaust-only-hr-20whp.html",
+    "https://my350z.com/forum/engine-and-drivetrain/518523-up-rev-tune-with-dyno-results-2007-350z.html",
+    "https://my350z.com/forum/vq35hr/465703-uprev-dyno-tune-07-350z.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 4,
+   "highPct": 8,
+   "tqLowPct": 4,
+   "tqHighPct": 8,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://my350z.com/forum/engine-and-drivetrain/482352-bone-stock-07-350z-vq35hr-meets-the-dynojet.html",
+    "https://my350z.com/forum/vq35hr/426962-uprev-tune-on-exhaust-only-hr-20whp.html",
+    "https://my350z.com/forum/engine-and-drivetrain/518523-up-rev-tune-with-dyno-results-2007-350z.html",
+    "https://my350z.com/forum/vq35hr/465703-uprev-dyno-tune-07-350z.html"
+   ]
+  }
+ ],
+ "vq37vhr": [
+  {
+   "fuel": "87",
+   "lowPct": -2,
+   "highPct": 1,
+   "tqLowPct": -2,
+   "tqHighPct": 1,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate: retuned for 87, against stock on 91",
+   "sources": [
+    "https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/7143430/370Z+ProECU+Tuning+Guide",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/62004-2009-2012-nissan-370z-3-7l-dyno-charts.pdf",
+    "https://motoiq.com/project-infiniti-g37s-part-4-uprev-osiris-tuner/2"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 1,
+   "highPct": 3,
+   "tqLowPct": 1,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/7143430/370Z+ProECU+Tuning+Guide",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/62004-2009-2012-nissan-370z-3-7l-dyno-charts.pdf",
+    "https://motoiq.com/project-infiniti-g37s-part-4-uprev-osiris-tuner/2"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 1,
+   "highPct": 5,
+   "tqLowPct": 1,
+   "tqHighPct": 5,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/7143430/370Z+ProECU+Tuning+Guide",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/62004-2009-2012-nissan-370z-3-7l-dyno-charts.pdf",
+    "https://motoiq.com/project-infiniti-g37s-part-4-uprev-osiris-tuner/2"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 2,
+   "highPct": 6,
+   "tqLowPct": 2,
+   "tqHighPct": 7,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate; injectors ~84% on petrol",
+   "sources": [
+    "https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/7143430/370Z+ProECU+Tuning+Guide",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/62004-2009-2012-nissan-370z-3-7l-dyno-charts.pdf",
+    "https://motoiq.com/project-infiniti-g37s-part-4-uprev-osiris-tuner/2"
+   ]
+  }
+ ],
+ "n54": [
+  {
+   "fuel": "91",
+   "lowPct": 15,
+   "highPct": 26,
+   "tqLowPct": 22,
+   "tqHighPct": 34,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "no 91 before/after found",
+   "sources": [
+    "https://www.cobbtuning.com/bmw-n54-power-gains/",
+    "https://official.bankspower.com/?p=1687",
+    "https://acurazine.com/forums/car-talk-5/quick-335is-stock-dyno-run-836338/",
+    "https://g42.bimmerpost.com/forums/showthread.php?p=4824605"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 22,
+   "highPct": 31,
+   "tqLowPct": 30,
+   "tqHighPct": 40,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.cobbtuning.com/bmw-n54-power-gains/",
+    "https://official.bankspower.com/?p=1687",
+    "https://acurazine.com/forums/car-talk-5/quick-335is-stock-dyno-run-836338/",
+    "https://g42.bimmerpost.com/forums/showthread.php?p=4824605"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 28,
+   "highPct": 42,
+   "tqLowPct": 38,
+   "tqHighPct": 55,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate, E30-40 blend",
+   "sources": [
+    "https://www.cobbtuning.com/bmw-n54-power-gains/",
+    "https://official.bankspower.com/?p=1687",
+    "https://acurazine.com/forums/car-talk-5/quick-335is-stock-dyno-run-836338/",
+    "https://g42.bimmerpost.com/forums/showthread.php?p=4824605"
+   ]
+  }
+ ],
+ "b58-m0": [
+  {
+   "fuel": "91",
+   "lowPct": 12,
+   "highPct": 20,
+   "tqLowPct": 18,
+   "tqHighPct": 28,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://nationalspeedinc.com/?p=16419",
+    "https://spoolstreet.com/threads/mission-performance-b58-tune-dyno-results.3873",
+    "https://bmwtuning.co/bmw-b58-mhd-tuning-guide-info-hp-gains/"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 15,
+   "highPct": 31,
+   "tqLowPct": 20,
+   "tqHighPct": 32,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://nationalspeedinc.com/?p=16419",
+    "https://spoolstreet.com/threads/mission-performance-b58-tune-dyno-results.3873",
+    "https://bmwtuning.co/bmw-b58-mhd-tuning-guide-info-hp-gains/"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 20,
+   "highPct": 35,
+   "tqLowPct": 25,
+   "tqHighPct": 38,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "E30 blend, not straight E85",
+   "sources": [
+    "https://nationalspeedinc.com/?p=16419",
+    "https://spoolstreet.com/threads/mission-performance-b58-tune-dyno-results.3873",
+    "https://bmwtuning.co/bmw-b58-mhd-tuning-guide-info-hp-gains/"
+   ]
+  }
+ ],
+ "b58-m1": [
+  {
+   "fuel": "91",
+   "lowPct": 7,
+   "highPct": 14,
+   "tqLowPct": 10,
+   "tqHighPct": 20,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://www.motor1.com/news/423145/2021-toyota-supra-dyno/",
+    "https://www.supramkv.com/threads/2021-supra-dynoed.10926/post-157586",
+    "https://www.supramkv.com/threads/dyno-result-2021-supra-bootmod-3-ots-stage-1-e30-tune.14452/latest"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 10,
+   "highPct": 19,
+   "tqLowPct": 14,
+   "tqHighPct": 25,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate from E30 result and M0",
+   "sources": [
+    "https://www.motor1.com/news/423145/2021-toyota-supra-dyno/",
+    "https://www.supramkv.com/threads/2021-supra-dynoed.10926/post-157586",
+    "https://www.supramkv.com/threads/dyno-result-2021-supra-bootmod-3-ots-stage-1-e30-tune.14452/latest"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 14,
+   "highPct": 26,
+   "tqLowPct": 18,
+   "tqHighPct": 32,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "E30 blend",
+   "sources": [
+    "https://www.motor1.com/news/423145/2021-toyota-supra-dyno/",
+    "https://www.supramkv.com/threads/2021-supra-dynoed.10926/post-157586",
+    "https://www.supramkv.com/threads/dyno-result-2021-supra-bootmod-3-ots-stage-1-e30-tune.14452/latest"
+   ]
+  }
+ ],
+ "ea888-gti": [
+  {
+   "fuel": "91",
+   "lowPct": 14,
+   "highPct": 25,
+   "tqLowPct": 12,
+   "tqHighPct": 25,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.shopdap.com/blog/post/mk7-gti-performance-software-tuning-charlotte.html",
+    "https://grassrootsmotorsports.com/forum/grm/video-is-a-tune-worth-it-we/273529/page1",
+    "https://www.mishimoto.com/engineering/2015/11/volkswagen-mk7-gti-induction-part-3-dyno-testing-results",
+    "https://wayside-performance.co.uk/blogs/latest/mk7-golf-gti-is20-conservative-tune-for-nurburgring-use",
+    "https://www.getunitronic.com/ecu-tuning/volkswagen-gti-20l-tsi-ea888-2015-2015-stage1"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 18,
+   "highPct": 32,
+   "tqLowPct": 15,
+   "tqHighPct": 30,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.shopdap.com/blog/post/mk7-gti-performance-software-tuning-charlotte.html",
+    "https://grassrootsmotorsports.com/forum/grm/video-is-a-tune-worth-it-we/273529/page1",
+    "https://www.mishimoto.com/engineering/2015/11/volkswagen-mk7-gti-induction-part-3-dyno-testing-results",
+    "https://wayside-performance.co.uk/blogs/latest/mk7-golf-gti-is20-conservative-tune-for-nurburgring-use",
+    "https://www.getunitronic.com/ecu-tuning/volkswagen-gti-20l-tsi-ea888-2015-2015-stage1"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 22,
+   "highPct": 38,
+   "tqLowPct": 20,
+   "tqHighPct": 38,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate, E25-30 blend",
+   "sources": [
+    "https://www.shopdap.com/blog/post/mk7-gti-performance-software-tuning-charlotte.html",
+    "https://grassrootsmotorsports.com/forum/grm/video-is-a-tune-worth-it-we/273529/page1",
+    "https://www.mishimoto.com/engineering/2015/11/volkswagen-mk7-gti-induction-part-3-dyno-testing-results",
+    "https://wayside-performance.co.uk/blogs/latest/mk7-golf-gti-is20-conservative-tune-for-nurburgring-use",
+    "https://www.getunitronic.com/ecu-tuning/volkswagen-gti-20l-tsi-ea888-2015-2015-stage1"
+   ]
+  }
+ ],
+ "ea888-r": [
+  {
+   "fuel": "91",
+   "lowPct": 7,
+   "highPct": 13,
+   "tqLowPct": 15,
+   "tqHighPct": 23,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "cut below the vendor figure",
+   "sources": [
+    "https://cobbtuning.atlassian.net/wiki/x/O4FILQ",
+    "https://motoiq.com/volkswagen-golf-r-mk7-apr-intercooler-cobb-tuning-accessport-downpipe/8"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 12,
+   "highPct": 19,
+   "tqLowPct": 20,
+   "tqHighPct": 29,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://cobbtuning.atlassian.net/wiki/x/O4FILQ",
+    "https://motoiq.com/volkswagen-golf-r-mk7-apr-intercooler-cobb-tuning-accessport-downpipe/8"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 14,
+   "highPct": 24,
+   "tqLowPct": 22,
+   "tqHighPct": 34,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate, E30",
+   "sources": [
+    "https://cobbtuning.atlassian.net/wiki/x/O4FILQ",
+    "https://motoiq.com/volkswagen-golf-r-mk7-apr-intercooler-cobb-tuning-accessport-downpipe/8"
+   ]
+  }
+ ],
+ "fa20dit": [
+  {
+   "fuel": "91",
+   "lowPct": 3,
+   "highPct": 10,
+   "tqLowPct": 6,
+   "tqHighPct": 11,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://dsportmag.com/?p=29573",
+    "https://preracing.com/blogs/custom-builds/the-new-2015-subaru-wrx-stock-tuned-and-track-tested",
+    "https://www.cobbtuning.com/2015_wrx_tuning_results/"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 5,
+   "highPct": 14,
+   "tqLowPct": 7,
+   "tqHighPct": 14,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://dsportmag.com/?p=29573",
+    "https://preracing.com/blogs/custom-builds/the-new-2015-subaru-wrx-stock-tuned-and-track-tested",
+    "https://www.cobbtuning.com/2015_wrx_tuning_results/"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 12,
+   "highPct": 22,
+   "tqLowPct": 14,
+   "tqHighPct": 26,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate, E30; DI pump limits it",
+   "sources": [
+    "https://dsportmag.com/?p=29573",
+    "https://preracing.com/blogs/custom-builds/the-new-2015-subaru-wrx-stock-tuned-and-track-tested",
+    "https://www.cobbtuning.com/2015_wrx_tuning_results/"
+   ]
+  }
+ ],
+ "ej257": [
+  {
+   "fuel": "91",
+   "lowPct": 3,
+   "highPct": 11,
+   "tqLowPct": 5,
+   "tqHighPct": 16,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://dsportmag.com/the-tech/test-n-tune/2011-subaru-impreza-sti-gvb-part-1/2/",
+    "https://speed.academy/subaru-sti-dyno-test-cobb-tuning-stage-2-power-package/",
+    "https://perrin.com/blog/post/perrin-tunes-2015-sti-w-cobb-accessport"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 6,
+   "highPct": 15,
+   "tqLowPct": 6,
+   "tqHighPct": 18,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://dsportmag.com/the-tech/test-n-tune/2011-subaru-impreza-sti-gvb-part-1/2/",
+    "https://speed.academy/subaru-sti-dyno-test-cobb-tuning-stage-2-power-package/",
+    "https://perrin.com/blog/post/perrin-tunes-2015-sti-w-cobb-accessport"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 12,
+   "highPct": 22,
+   "tqLowPct": 15,
+   "tqHighPct": 28,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate; stock injectors limit it",
+   "sources": [
+    "https://dsportmag.com/the-tech/test-n-tune/2011-subaru-impreza-sti-gvb-part-1/2/",
+    "https://speed.academy/subaru-sti-dyno-test-cobb-tuning-stage-2-power-package/",
+    "https://perrin.com/blog/post/perrin-tunes-2015-sti-w-cobb-accessport"
+   ]
+  }
+ ],
+ "9a2-carrera": [
+  {
+   "fuel": "91",
+   "lowPct": 13,
+   "highPct": 18,
+   "tqLowPct": 25,
+   "tqHighPct": 34,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.cobbtuning.com/porsche-991-2-power-gains-with-accessport-tuning/",
+    "https://rennlist.com/forums/991/1144679-991-2-dyno-day-results-c2-ct-giac-ct-cobb-c2s-x51.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 15,
+   "highPct": 20,
+   "tqLowPct": 28,
+   "tqHighPct": 38,
+   "confidence": "high",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.cobbtuning.com/porsche-991-2-power-gains-with-accessport-tuning/",
+    "https://rennlist.com/forums/991/1144679-991-2-dyno-day-results-c2-ct-giac-ct-cobb-c2s-x51.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 20,
+   "highPct": 28,
+   "tqLowPct": 32,
+   "tqHighPct": 45,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://www.cobbtuning.com/porsche-991-2-power-gains-with-accessport-tuning/",
+    "https://rennlist.com/forums/991/1144679-991-2-dyno-day-results-c2-ct-giac-ct-cobb-c2s-x51.html"
+   ]
+  }
+ ],
+ "audi-25-tfsi": [
+  {
+   "fuel": "91",
+   "lowPct": 9,
+   "highPct": 17,
+   "tqLowPct": 14,
+   "tqHighPct": 25,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://audizine.com/forum/showthread.php/862051-My-bone-stock-2018-RS3-dyno-numbers",
+    "https://audizine.com/forum/showthread.php/992991-Very-last-review-034-stage-1",
+    "https://www.getunitronic.com/ecu-tuning/audi-rs3-2019-stage1",
+    "https://audizine.com/threads/the-apr-rs3-development-car-is-here.774677/"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 12,
+   "highPct": 21,
+   "tqLowPct": 17,
+   "tqHighPct": 28,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://audizine.com/forum/showthread.php/862051-My-bone-stock-2018-RS3-dyno-numbers",
+    "https://audizine.com/forum/showthread.php/992991-Very-last-review-034-stage-1",
+    "https://www.getunitronic.com/ecu-tuning/audi-rs3-2019-stage1",
+    "https://audizine.com/threads/the-apr-rs3-development-car-is-here.774677/"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 18,
+   "highPct": 30,
+   "tqLowPct": 22,
+   "tqHighPct": 38,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "vendor claims only",
+   "sources": [
+    "https://audizine.com/forum/showthread.php/862051-My-bone-stock-2018-RS3-dyno-numbers",
+    "https://audizine.com/forum/showthread.php/992991-Very-last-review-034-stage-1",
+    "https://www.getunitronic.com/ecu-tuning/audi-rs3-2019-stage1",
+    "https://audizine.com/threads/the-apr-rs3-development-car-is-here.774677/"
+   ]
+  }
+ ],
+ "audi-40-tfsi": [
+  {
+   "fuel": "91",
+   "lowPct": 7,
+   "highPct": 15,
+   "tqLowPct": 22,
+   "tqHighPct": 35,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.audizine.com/forum/showthread.php/714148-Dyno-Results-Stock-vs-APR-Stage-1-vs",
+    "https://www.audizine.com/forum/showthread.php/724598-Before-and-After-Dyno-Results-S6-EPL-Stage-1",
+    "https://audizine.com/forum/showthread.php/741521-2016-Audi-S6-Dyno-Results-Before-and-After-APR-Stage-I-Tune",
+    "https://forums.audirevolution.net/t/4-0-tfsi-stock-dyno-figures-s6-s7/4097"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 14,
+   "highPct": 26,
+   "tqLowPct": 24,
+   "tqHighPct": 45,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.audizine.com/forum/showthread.php/714148-Dyno-Results-Stock-vs-APR-Stage-1-vs",
+    "https://www.audizine.com/forum/showthread.php/724598-Before-and-After-Dyno-Results-S6-EPL-Stage-1",
+    "https://audizine.com/forum/showthread.php/741521-2016-Audi-S6-Dyno-Results-Before-and-After-APR-Stage-I-Tune",
+    "https://forums.audirevolution.net/t/4-0-tfsi-stock-dyno-figures-s6-s7/4097"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 18,
+   "highPct": 32,
+   "tqLowPct": 30,
+   "tqHighPct": 50,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "E25-36 blend; the same Mustang car made 433-454 with intake/downpipe",
+   "sources": [
+    "https://www.audizine.com/forum/showthread.php/714148-Dyno-Results-Stock-vs-APR-Stage-1-vs",
+    "https://www.audizine.com/forum/showthread.php/724598-Before-and-After-Dyno-Results-S6-EPL-Stage-1",
+    "https://audizine.com/forum/showthread.php/741521-2016-Audi-S6-Dyno-Results-Before-and-After-APR-Stage-I-Tune",
+    "https://forums.audirevolution.net/t/4-0-tfsi-stock-dyno-figures-s6-s7/4097"
+   ]
+  }
+ ],
+ "m177": [
+  {
+   "fuel": "91",
+   "lowPct": 8,
+   "highPct": 13,
+   "tqLowPct": 12,
+   "tqHighPct": 22,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate from 93",
+   "sources": [
+    "https://mbworld.org/forums/c63-c63s-amg/873511-2016-c63s-dyno-chart.html",
+    "https://mbworld.org/forums/c63-c63s-amg/632840-dyno-results.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 12,
+   "highPct": 15,
+   "tqLowPct": 15,
+   "tqHighPct": 25,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "torque baseline not found",
+   "sources": [
+    "https://mbworld.org/forums/c63-c63s-amg/873511-2016-c63s-dyno-chart.html",
+    "https://mbworld.org/forums/c63-c63s-amg/632840-dyno-results.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 15,
+   "highPct": 24,
+   "tqLowPct": 18,
+   "tqHighPct": 30,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://mbworld.org/forums/c63-c63s-amg/873511-2016-c63s-dyno-chart.html",
+    "https://mbworld.org/forums/c63-c63s-amg/632840-dyno-results.html"
+   ]
+  }
+ ],
+ "rb26dett": [
+  {
+   "fuel": "91",
+   "lowPct": 5,
+   "highPct": 12,
+   "tqLowPct": 5,
+   "tqHighPct": 12,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate; Japan spec is 100 RON",
+   "sources": [
+    "https://www.sau.com.au/forums/topic/296970-222rwkw-on-stock-boost",
+    "https://pop.zerotohundred.com/forums/threads/nissan-skyline-gt-r-tuning-guide.112238",
+    "https://www.sau.com.au/forums/topic/270342-just-got-my-car-tuned-r33-gtr/page/4"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 9,
+   "highPct": 18,
+   "tqLowPct": 9,
+   "tqHighPct": 18,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "stock restrictor in place; +20-26% if taken out",
+   "sources": [
+    "https://www.sau.com.au/forums/topic/296970-222rwkw-on-stock-boost",
+    "https://pop.zerotohundred.com/forums/threads/nissan-skyline-gt-r-tuning-guide.112238",
+    "https://www.sau.com.au/forums/topic/270342-just-got-my-car-tuned-r33-gtr/page/4"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 12,
+   "highPct": 22,
+   "tqLowPct": 12,
+   "tqHighPct": 25,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate; stock injectors run out",
+   "sources": [
+    "https://www.sau.com.au/forums/topic/296970-222rwkw-on-stock-boost",
+    "https://pop.zerotohundred.com/forums/threads/nissan-skyline-gt-r-tuning-guide.112238",
+    "https://www.sau.com.au/forums/topic/270342-just-got-my-car-tuned-r33-gtr/page/4"
+   ]
+  }
+ ],
+ "2jz-gte": [
+  {
+   "fuel": "91",
+   "lowPct": 5,
+   "highPct": 12,
+   "tqLowPct": 5,
+   "tqHighPct": 13,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://autos.yahoo.com//stock-mkiv-toyota-supra-runs-220400525.html",
+    "https://www.clublexus.com/forums/gs-2nd-gen-1998-2005/871132-dyno-run-1998-toyota-aristo-2jz-gte-vvt-i-bpu-only.html",
+    "https://www.streetdirectory.com/travel_guide/51/cars/faq_on_modifying_the_toyota_supra.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 8,
+   "highPct": 17,
+   "tqLowPct": 8,
+   "tqHighPct": 18,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "staying under the ~14 psi cut",
+   "sources": [
+    "https://autos.yahoo.com//stock-mkiv-toyota-supra-runs-220400525.html",
+    "https://www.clublexus.com/forums/gs-2nd-gen-1998-2005/871132-dyno-run-1998-toyota-aristo-2jz-gte-vvt-i-bpu-only.html",
+    "https://www.streetdirectory.com/travel_guide/51/cars/faq_on_modifying_the_toyota_supra.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 12,
+   "highPct": 22,
+   "tqLowPct": 14,
+   "tqHighPct": 26,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://autos.yahoo.com//stock-mkiv-toyota-supra-runs-220400525.html",
+    "https://www.clublexus.com/forums/gs-2nd-gen-1998-2005/871132-dyno-run-1998-toyota-aristo-2jz-gte-vvt-i-bpu-only.html",
+    "https://www.streetdirectory.com/travel_guide/51/cars/faq_on_modifying_the_toyota_supra.html"
+   ]
+  }
+ ],
+ "ls1": [
+  {
+   "fuel": "87",
+   "lowPct": -3,
+   "highPct": 0,
+   "tqLowPct": -3,
+   "tqHighPct": 0,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate: retune for 87, against stock on 91",
+   "sources": [
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/3992633-what-gains-from-a-tune.html",
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/396199-no-power-increase-with-ls1-edit.html",
+    "https://ls1tech.com/forums/pcm-diagnostics-tuning/100091-my-gains-ls1-edit.html",
+    "https://www.corvetteforum.com/forums/c5-tech/1291417-typical-gains-on-dyno.html"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 1,
+   "highPct": 4,
+   "tqLowPct": 1,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/3992633-what-gains-from-a-tune.html",
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/396199-no-power-increase-with-ls1-edit.html",
+    "https://ls1tech.com/forums/pcm-diagnostics-tuning/100091-my-gains-ls1-edit.html",
+    "https://www.corvetteforum.com/forums/c5-tech/1291417-typical-gains-on-dyno.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 1,
+   "highPct": 5,
+   "tqLowPct": 1,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/3992633-what-gains-from-a-tune.html",
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/396199-no-power-increase-with-ls1-edit.html",
+    "https://ls1tech.com/forums/pcm-diagnostics-tuning/100091-my-gains-ls1-edit.html",
+    "https://www.corvetteforum.com/forums/c5-tech/1291417-typical-gains-on-dyno.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 3,
+   "highPct": 7,
+   "tqLowPct": 3,
+   "tqHighPct": 7,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/3992633-what-gains-from-a-tune.html",
+    "https://www.corvetteforum.com/forums/c5-scan-and-tune/396199-no-power-increase-with-ls1-edit.html",
+    "https://ls1tech.com/forums/pcm-diagnostics-tuning/100091-my-gains-ls1-edit.html",
+    "https://www.corvetteforum.com/forums/c5-tech/1291417-typical-gains-on-dyno.html"
+   ]
+  }
+ ],
+ "ls6": [
+  {
+   "fuel": "91",
+   "lowPct": 1,
+   "highPct": 3,
+   "tqLowPct": 1,
+   "tqHighPct": 4,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.corvetteforum.com/forums/performance-results/3955411-cam-only-c5-z06-makes-440-430-sae-prev-thread.html",
+    "https://www.corvetteforum.com/forums/c5-general/2887084-z06-tune.html",
+    "https://ls1tech.com/forums/cadillac-cts-v-2004-2007-gen-i/1752831-04-cts-v-dyno-graphs-baseline-kooks-1-75-high-flow-cats-tune.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 1,
+   "highPct": 4,
+   "tqLowPct": 1,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://www.corvetteforum.com/forums/performance-results/3955411-cam-only-c5-z06-makes-440-430-sae-prev-thread.html",
+    "https://www.corvetteforum.com/forums/c5-general/2887084-z06-tune.html",
+    "https://ls1tech.com/forums/cadillac-cts-v-2004-2007-gen-i/1752831-04-cts-v-dyno-graphs-baseline-kooks-1-75-high-flow-cats-tune.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 3,
+   "highPct": 7,
+   "tqLowPct": 3,
+   "tqHighPct": 7,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://www.corvetteforum.com/forums/performance-results/3955411-cam-only-c5-z06-makes-440-430-sae-prev-thread.html",
+    "https://www.corvetteforum.com/forums/c5-general/2887084-z06-tune.html",
+    "https://ls1tech.com/forums/cadillac-cts-v-2004-2007-gen-i/1752831-04-cts-v-dyno-graphs-baseline-kooks-1-75-high-flow-cats-tune.html"
+   ]
+  }
+ ],
+ "lq4": [
+  {
+   "fuel": "87",
+   "lowPct": 1,
+   "highPct": 4,
+   "tqLowPct": 1,
+   "tqHighPct": 5,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-6-0l-dyno-charts.pdf"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 2,
+   "highPct": 6,
+   "tqLowPct": 2,
+   "tqHighPct": 6,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "against stock on 87",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-6-0l-dyno-charts.pdf"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 2,
+   "highPct": 7,
+   "tqLowPct": 2,
+   "tqHighPct": 7,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "against stock on 87",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-6-0l-dyno-charts.pdf"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 3,
+   "highPct": 8,
+   "tqLowPct": 4,
+   "tqHighPct": 9,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-6-0l-dyno-charts.pdf"
+   ]
+  }
+ ],
+ "lm7": [
+  {
+   "fuel": "87",
+   "lowPct": 2,
+   "highPct": 4,
+   "tqLowPct": 2,
+   "tqHighPct": 5,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-5-3l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/123289-dyno-day-results/",
+    "https://www.gm-trucks.com/forums/topic/138546-dynod-53-lm7-silverado/"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 3,
+   "highPct": 5,
+   "tqLowPct": 3,
+   "tqHighPct": 6,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "against stock on 87",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-5-3l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/123289-dyno-day-results/",
+    "https://www.gm-trucks.com/forums/topic/138546-dynod-53-lm7-silverado/"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 3,
+   "highPct": 6,
+   "tqLowPct": 4,
+   "tqHighPct": 6,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "against stock on 87",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-5-3l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/123289-dyno-day-results/",
+    "https://www.gm-trucks.com/forums/topic/138546-dynod-53-lm7-silverado/"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 4,
+   "highPct": 8,
+   "tqLowPct": 5,
+   "tqHighPct": 9,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2009-gm-truck-suv-5-3l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/123289-dyno-day-results/",
+    "https://www.gm-trucks.com/forums/topic/138546-dynod-53-lm7-silverado/"
+   ]
+  }
+ ],
+ "lr4": [
+  {
+   "fuel": "87",
+   "lowPct": 2,
+   "highPct": 4,
+   "tqLowPct": 1,
+   "tqHighPct": 3,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2007-2009-gm-truck-suv-4-8l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/12254-anybody-dynod-a-stick-48/"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 3,
+   "highPct": 5,
+   "tqLowPct": 2,
+   "tqHighPct": 4,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "against stock on 87",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2007-2009-gm-truck-suv-4-8l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/12254-anybody-dynod-a-stick-48/"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 3,
+   "highPct": 6,
+   "tqLowPct": 2,
+   "tqHighPct": 5,
+   "confidence": "low",
+   "basis": "measured-informed",
+   "note": "against stock on 87",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2007-2009-gm-truck-suv-4-8l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/12254-anybody-dynod-a-stick-48/"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 4,
+   "highPct": 8,
+   "tqLowPct": 4,
+   "tqHighPct": 8,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/32501-2007-2009-gm-truck-suv-4-8l-dyno-charts.pdf",
+    "https://www.gm-trucks.com/forums/topic/12254-anybody-dynod-a-stick-48/"
+   ]
+  }
+ ],
+ "hemi-392": [
+  {
+   "fuel": "87",
+   "lowPct": -5,
+   "highPct": -1,
+   "tqLowPct": -5,
+   "tqHighPct": -1,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate, against stock on 91",
+   "sources": [
+    "https://forum.hptuners.com/showthread.php?p=395912",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/705005-2011-2014-dodge-grand-cherokee-6-4l-dyno-charts.pdf"
+   ]
+  },
+  {
+   "fuel": "91",
+   "lowPct": 1,
+   "highPct": 4,
+   "tqLowPct": 1,
+   "tqHighPct": 3,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://forum.hptuners.com/showthread.php?p=395912",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/705005-2011-2014-dodge-grand-cherokee-6-4l-dyno-charts.pdf"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 2,
+   "highPct": 5,
+   "tqLowPct": 2,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://forum.hptuners.com/showthread.php?p=395912",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/705005-2011-2014-dodge-grand-cherokee-6-4l-dyno-charts.pdf"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 4,
+   "highPct": 8,
+   "tqLowPct": 4,
+   "tqHighPct": 8,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://forum.hptuners.com/showthread.php?p=395912",
+    "https://images.carid.com/hypertech/perfomance-chips/pdf/705005-2011-2014-dodge-grand-cherokee-6-4l-dyno-charts.pdf"
+   ]
+  }
+ ],
+ "fa20d": [
+  {
+   "fuel": "91",
+   "lowPct": 3,
+   "highPct": 6,
+   "tqLowPct": 3,
+   "tqHighPct": 5,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://perrin.com/blog/post/brz-fr-s-ecu-tuning-has-begun",
+    "https://www.hpacademy.com/forum/reflashing/show/toyota-gt86-ecutek-na1/",
+    "https://www.revscene.net/forums/689454-frs-dyno-results-tuned.html",
+    "https://www.delicioustuning.com/node/261"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 4,
+   "highPct": 7,
+   "tqLowPct": 3,
+   "tqHighPct": 6,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://perrin.com/blog/post/brz-fr-s-ecu-tuning-has-begun",
+    "https://www.hpacademy.com/forum/reflashing/show/toyota-gt86-ecutek-na1/",
+    "https://www.revscene.net/forums/689454-frs-dyno-results-tuned.html",
+    "https://www.delicioustuning.com/node/261"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 10,
+   "highPct": 18,
+   "tqLowPct": 8,
+   "tqHighPct": 15,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://perrin.com/blog/post/brz-fr-s-ecu-tuning-has-begun",
+    "https://www.hpacademy.com/forum/reflashing/show/toyota-gt86-ecutek-na1/",
+    "https://www.revscene.net/forums/689454-frs-dyno-results-tuned.html",
+    "https://www.delicioustuning.com/node/261"
+   ]
+  }
+ ],
+ "m156": [
+  {
+   "fuel": "91",
+   "lowPct": 2,
+   "highPct": 5,
+   "tqLowPct": 1,
+   "tqHighPct": 4,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://mbworld.org/forums/w211-amg/426261-e63-dyno-run-stock-vs-ecu-flash.html",
+    "https://mbworld.org/forums/c63-amg-w204/645436-eurocharged-v5-dyno-before-after.html",
+    "https://mbworld.org/forums/c63-amg-w204/493048-p31-tune-only-power.html",
+    "https://mbworld.org/forums/c63-amg-w204/351464-before-after-gintani-tune.html"
+   ]
+  },
+  {
+   "fuel": "93",
+   "lowPct": 3,
+   "highPct": 6,
+   "tqLowPct": 2,
+   "tqHighPct": 5,
+   "confidence": "medium",
+   "basis": "measured-informed",
+   "note": "",
+   "sources": [
+    "https://mbworld.org/forums/w211-amg/426261-e63-dyno-run-stock-vs-ecu-flash.html",
+    "https://mbworld.org/forums/c63-amg-w204/645436-eurocharged-v5-dyno-before-after.html",
+    "https://mbworld.org/forums/c63-amg-w204/493048-p31-tune-only-power.html",
+    "https://mbworld.org/forums/c63-amg-w204/351464-before-after-gintani-tune.html"
+   ]
+  },
+  {
+   "fuel": "e85",
+   "lowPct": 4,
+   "highPct": 9,
+   "tqLowPct": 4,
+   "tqHighPct": 9,
+   "confidence": "low",
+   "basis": "estimate",
+   "note": "estimate",
+   "sources": [
+    "https://mbworld.org/forums/w211-amg/426261-e63-dyno-run-stock-vs-ecu-flash.html",
+    "https://mbworld.org/forums/c63-amg-w204/645436-eurocharged-v5-dyno-before-after.html",
+    "https://mbworld.org/forums/c63-amg-w204/493048-p31-tune-only-power.html",
+    "https://mbworld.org/forums/c63-amg-w204/351464-before-after-gintani-tune.html"
+   ]
+  }
+ ]
+}
