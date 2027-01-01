@@ -24,7 +24,7 @@ import { PRESET_ECU_LAYOUT } from '../layouts.js';
 import { stockInjectorIdx } from '../presets.js';
 import { clamp } from '../math.js';
 import { read2 } from './ecuTables.js';
-import { VVT_OPTS, phaseSamplesOf, phaserRangeOf, burnedAtPhase, valveLossAtPhase, veAtPhase } from './vvt.js';
+import { VVT_OPTS, phaseSamplesOf, phaserRangeOf, valveLossAtPhase, veAtPhase } from './vvt.js';
 
 /**
  * The ECU-side hardware a build starts with. Chosen so that no existing build is
@@ -179,7 +179,6 @@ export function veTruthByPhaseFor(cfg, mods, hwForVe) {
     at.liftReader = reader;
     at.nominalLift = nominalLift;
     at.valveLossKpa = (rpm, kpa) => reader.lossAt(rpm, kpa, 0, nominalLift);
-    at.burnedAt = (rpm, kpa, exhaustRetDeg = 0) => reader.burnedAt(rpm, kpa, 0, nominalLift, exhaustRetDeg);
     return [at];
   }
   if (!vvt.intake) return [hardwareVeAt(cfg, mods, hwForVe)];
@@ -216,7 +215,6 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
     const at = (rpm, load) => stateAt(rpm, load).ve;
     at.stateAt = stateAt;
     at.valveLossKpa = (rpm, load) => stateAt(rpm, load).valveLossKpa;
-    at.burnedAt = (rpm, load) => stateAt(rpm, load).burnedRatio;
     return at;
   }
   const camAt = intakeCamAt(cfg, vvtCal);
@@ -224,7 +222,6 @@ export function scheduledVeAt(cfg, mods, hwForVe, vvtCal) {
   /** @type {import('../airflow.js').VeReader} */
   const at = (rpm, kpa) => veAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
   at.valveLossKpa = (rpm, kpa) => valveLossAtPhase(phases, rpm, kpa, camAt(rpm, kpa));
-  at.burnedAt = (rpm, kpa) => burnedAtPhase(phases, rpm, kpa, camOf(camAt, rpm, kpa));
   return at;
 }
 

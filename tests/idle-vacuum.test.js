@@ -15,7 +15,7 @@ function run(rig, { seconds = 14, pedal = (/** @type {number} */ _t) => /** @typ
   const rows = [];
   for (let i = 0; i < seconds * 20; i += 1) {
     s = S.liveStep(s, 0.05, { throttle: pedal(i * 0.05), load: 0 }, cfg);
-    rows.push({ t: i * 0.05, rpm: s.rpm, running: s.running, map: s.live?.map, residual: s.live?.residualFrac, volts: s.ecu.log.at(-1) });
+    rows.push({ t: i * 0.05, rpm: s.rpm, running: s.running, map: s.live?.map, volts: s.ecu.log.at(-1) });
   }
   return rows;
 }
@@ -45,13 +45,12 @@ describe('manifold vacuum on the running engine', () => {
     expect(Math.abs(mean(after.map((r) => r.rpm)) - 650)).toBeLessThan(15);
   });
 
-  it('a big cam idles rougher on less vacuum, from the exhaust its overlap lets back in', () => {
+  it('a big cam idles rougher on less vacuum', () => {
     const stock = S.buildRig({ preset: 'ls1' });
     const engineConfig = { ...stock.build.engineConfig, camDuration: 236, exhaustCamDuration: 242, lsaDeg: 110, iclDeg: 106 };
     const cam = S.buildRig({ preset: 'ls1', build: { engineConfig } });
     const [a, b] = [stock, cam].map((rig) => run(rig, { seconds: 16, idleRpm: 950 }).slice(-120));
     expect(b.every((r) => r.running)).toBe(true);
-    expect(mean(b.map((r) => r.residual))).toBeGreaterThan(mean(a.map((r) => r.residual)) + 0.1);
     expect(mean(b.map((r) => r.map))).toBeGreaterThan(mean(a.map((r) => r.map)) + 12);
     expect(spread(b.map((r) => r.rpm))).toBeGreaterThan(3 * spread(a.map((r) => r.rpm)));
   });
@@ -64,15 +63,5 @@ describe('manifold vacuum on the running engine', () => {
     // and the mixture is held near its target, not frozen on it
     expect(spread(rows.map((r) => r.lambda))).toBeGreaterThan(0.002);
     expect(spread(rows.map((r) => r.lambda))).toBeLessThan(0.02);
-  });
-});
-
-describe('the residual the gas exchange leaves', () => {
-  it('is the one the cycle burns with, and a retarded exhaust cam lowers it against a high backpressure', () => {
-    const p = S.buildRig({ preset: 'ls1' });
-    const read = p.hw.veTruthByPhase[0].burnedAt;
-    expect(read(2000, 30)).toBeGreaterThan(2 * read(2000, 100));
-    const ej = S.buildRig({ preset: 'ej257' }).hw.veTruthByPhase[0].burnedAt;
-    expect(ej(6400, 180, 30)).toBeLessThan(0.8 * ej(6400, 180, 0));
   });
 });

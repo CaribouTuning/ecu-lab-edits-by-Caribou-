@@ -48,7 +48,8 @@ describe('each cylinder\'s limit', () => {
     const full = dist.map((_, i) => solve(i).pt.threshold - avg.pt.threshold);
     expect(Math.max(...full) - Math.min(...full)).toBeGreaterThan(0.8);
     // Closest on the cylinders that knock first, which are the ones that count; those with room to
-    // spare are put a little nearer their limit than they are.
+    // spare are put a little nearer their limit than they are. 0.35 was 0.3 before the residual gas
+    // came from the gas exchange, which spread the cylinders a little further.
     full.forEach((d, i) => expect(Math.abs(st.room[i] - d), `cylinder ${i + 1}`).toBeLessThan(d <= 0 ? 0.35 : 0.6));
     expect(Math.min(...st.room)).toBe(st.room[full.indexOf(Math.min(...full))]);
   });

@@ -1,6 +1,6 @@
 /**
  * What a professional tuner's audit found, held fixed: a lean boosted pull is stopped, knock
- * never pays, the log sells no injectors a wrong flow rate asks for, and a Nissan VQ runs on its MAF.
+ * makes no power that spark under the limit would not, the log sells no injectors a wrong flow rate asks for, and a Nissan VQ runs on its MAF.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -45,9 +45,15 @@ describe('a turbo 350Z', { timeout: 120_000 }, () => {
     expect(Math.max(...clean.points.map((q) => q.knockPull))).toBe(0);
     const knocking = pull(mapTable(st, 'timing', (v, k) => (k >= 95 ? v + 8 : v)));
     expect(Math.max(...knocking.points.map((q) => q.knockPull))).toBeGreaterThan(3);
-    // The controller parked exactly on the limit once, and the knocking tune out-made the clean one.
-    const half = st.tune.ecu.ignition.knockStep / 2;
-    for (const q of knocking.points.filter((x) => x.knockPull > 3)) expect(q.margin + q.knockPull, `${q.rpm} rpm`).toBeGreaterThanOrEqual(half - 0.6);
+    // The controller parked exactly on the limit once.
+    for (const q of knocking.points.filter((x) => x.knockPull > 3)) expect(q.margin + q.knockPull, `${q.rpm} rpm`).toBeGreaterThan(0.4);
+    // It can out-make the clean tune, which leaves more in hand, but not the same engine timed up to
+    // its limit: the most power any knock-free table makes as spark goes in.
+    const knockFree = [1, 2, 3, 4, 5].map((d) => pull(mapTable(st, 'timing', (v, k) => (k >= 95 ? v + d : v))));
+    for (const q of knocking.points.filter((x) => x.rpm >= 4000)) {
+      const best = Math.max(...[clean, ...knockFree].map((p) => p.points.find((x) => x.rpm === q.rpm)).filter((x) => x.knockPull === 0).map((x) => x.hp));
+      expect(q.hp, `${q.rpm} rpm`).toBeLessThanOrEqual(best * 1.01);
+    }
   });
 
   it('with the wrong injector flow set, is never sent to buy injectors', () => {
@@ -55,7 +61,7 @@ describe('a turbo 350Z', { timeout: 120_000 }, () => {
     for (const e of p.events.filter((x) => x.type === 'dutyprot')) expect(e.fix).not.toMatch(/fit larger injectors/);
   });
 
-  it('past about 400 whp, is told its stock rods are overloaded; at 8 psi it is not', () => {
+  it('past its rods\' cylinder pressure, is told they are overloaded; at 8 psi it is not', () => {
     const limit = S.deriveEngine(S.presetById('vq35de-revup').engine).peakPressureLimitBar;
     expect(limit).toBe(82);
     expect(Math.max(...pull(turbo350z()).points.map((q) => q.peakPressure))).toBeLessThan(limit);

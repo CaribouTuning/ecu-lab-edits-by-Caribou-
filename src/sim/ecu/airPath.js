@@ -29,7 +29,7 @@ import { camStateOf, liftRangeOf } from '../lift.js';
 import { clamp } from '../math.js';
 import { inletDropKpa, throttleAreaM2, throttledMapKpa } from '../throttle.js';
 import { read1, read2 } from './ecuTables.js';
-import { ambientVeScale, phaserRangeOf, burnedAtPhase, valveLossAtPhase, veAtPhase, veOnTheDay } from './vvt.js';
+import { ambientVeScale, phaserRangeOf, valveLossAtPhase, veAtPhase, veOnTheDay } from './vvt.js';
 
 /** A request this close to full load is full load: the blade goes to its stop. */
 const WIDE_OPEN_LOAD_KPA = 0.995 * BARO_KPA;
@@ -187,11 +187,10 @@ export const refAirKpa = (vvtCal, rpm) => Math.max(5, read1(vvtCal.lift.refAir, 
  * cell of the VE, spark or fuel table describes.
  * @param {{cfg: any, breathing: any[], vvtCal: any, body: any}} engine
  * @param {number} rpm @param {number} loadKpa
- * @returns {AirState & {valveLossKpa: number, burnedRatio: number|null, veAtMap: (kpa: number) => number}}
+ * @returns {AirState & {valveLossKpa: number, veAtMap: (kpa: number) => number}}
  */
 export function airStateAtLoad({ cfg, breathing, vvtCal, body }, rpm, loadKpa) {
   const valves = liftTargets({ vvtCal, cfg, rpm, loadKpa });
   const s = solveAirState({ cfg, breathing, valves, requestKpa: loadKpa, refKpa: refAirKpa(vvtCal, rpm), rpm, body, boosted: loadKpa > BARO_KPA + 1 && !!body.boosted });
-  return { ...s, veAtMap: (m) => veAtPhase(breathing, rpm, m, valves.intakeAdvDeg, valves.lift), valveLossKpa: valveLossAtPhase(breathing, rpm, s.mapKpa, valves.intakeAdvDeg, valves.lift),
-    burnedRatio: burnedAtPhase(breathing, rpm, s.mapKpa, { ...valves, exhaustRetDeg: s.cam?.exhaustRetDeg ?? 0 }) };
+  return { ...s, veAtMap: (m) => veAtPhase(breathing, rpm, m, valves.intakeAdvDeg, valves.lift), valveLossKpa: valveLossAtPhase(breathing, rpm, s.mapKpa, valves.intakeAdvDeg, valves.lift) };
 }

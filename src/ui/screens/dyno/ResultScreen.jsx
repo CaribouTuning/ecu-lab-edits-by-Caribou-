@@ -151,7 +151,7 @@ function afrMiss(d) {
   return `, ${Math.abs(pct).toFixed(1)}% ${pct > 0 ? 'lean' : 'rich'}`;
 }
 /** Over the plot and at its left edge, where it is read first. */
-const LEGEND = /** @type {const} */ ({ verticalAlign: 'top', align: 'left', height: 28, iconType: 'plainline', wrapperStyle: { fontSize: 12.5, paddingLeft: 26 } });
+const LEGEND = /** @type {const} */ ({ verticalAlign: 'top', align: 'left', iconType: 'plainline', wrapperStyle: { fontSize: 12.5, paddingLeft: 26 } });
 const VALUE_AXIS = { stroke: 'var(--line-hi)', tickLine: false, axisLine: false, tick: { fill: 'var(--ink2)', fontSize: 11 } };
 const TOOLTIP = {
   contentStyle: { background: 'var(--panel2)', border: '1px solid var(--line-hi)', borderRadius: 6, fontSize: 12, padding: '6px 10px' },

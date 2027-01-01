@@ -97,6 +97,7 @@ export function AirflowScreen({ children, veLog }) {
         <div className={styles.main}>
           <Panel title="Volumetric efficiency" tools={<UndoControls />} className={styles.tablePanel}>
             <div className={styles.intro}>How full each cylinder gets, by rpm (columns) and manifold kPa (rows; 100 is wide open). Tap a cell for its numbers.</div>
+            {veLog?.airModel === 'maf' && <div className={styles.intro}><b>This ECU fuels from its MAF. Changing this table does nothing until you change the Air-mass strategy below.</b></div>}
             {/* One toolbar, as a table editor has: the axes, how a tap selects, what the cells show. */}
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6, margin: '8px 0 10px' }}>
               <LayoutSwitch />

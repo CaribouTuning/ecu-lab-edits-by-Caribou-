@@ -68,6 +68,7 @@ describe('moving a tune onto the Nissan rows', () => {
       const was = pull(st, load);
       for (const moved of [ms, back]) {
         const now = pull(moved, load);
+        // 1.5 before these engines fuelled from the MAF: BFS is now read off it, a tenth further on.
         expect(apart(was, now, 'commandedTiming')).toBeLessThanOrEqual(1.6);
         expect(apart(was, now, 'afrCommanded')).toBeLessThan(0.4);
       }

@@ -52,7 +52,7 @@ import { knockDetection, knockEar, knockThresholdAt } from './knockSensor.js';
 import { readAirMeter } from './mafSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { LIMP_SENSORS, deadSensors, readSensor } from './sensors.js';
-import { ambientNormalized, ambientVeScale, camTargets, burnedOnTheDay, valveLossAtPhase, veOnTheDay } from './vvt.js';
+import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
 
 
 /**
@@ -479,8 +479,6 @@ export function resolveEcuPoint({
       rpm, mapKpa, boostPsi,
       veVal, veActualVal: veActual * (dist?.air ?? 1),
       valveLossKpa: valveLossAtPhase(hw.veTruthByPhase, rpm, mapKpa, cam.intakeAdvDeg, cam.lift),
-      // The same gas exchange's, read as its VE is.
-      burnedRatio: burnedOnTheDay(hw.veTruthByPhase, rpm, mapKpa, cam, env),
       timingVal: timing, afrCommanded: afrCmd,
       fuel: hw.fuel, mods: { ...hw.mods, turboFitted: hw.turboOn },
       mafScalar: hw.mafScalar, mafErrorBase: hw.mafErrorBase,

@@ -66,8 +66,6 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   omission
  * @property {number} [valveLossKpa] the gas exchange's work beyond exhaust less intake manifold
  *   pressure, kPa (airflow.js `VeReader`); none charged without it
- * @property {number|null} [burnedRatio] the burned gas the same gas exchange left, per unit of
- *   fresh charge at one atmosphere of exhaust; estimated in closed form without it (thermo.js `residualFraction`)
  * @property {number|null} [airLoadKpa] calculated load, on an engine whose valve lift meters the air
  * @property {number} [empKpa] exhaust manifold pressure, when the caller has already
  *   solved the induction system and knows it. Omitted, it is computed here from this
@@ -173,7 +171,7 @@ export function evaluatePoint(input) {
     rpm, mapKpa, boostPsi, veVal, veActualVal, timingVal, afrCommanded,
     fuel, mods, mafScalar, mafErrorBase,
     injectorCc, ecuInjectorCc, derived, compressor, turbine = null, traceCycle = false, compressorEff = null,
-    empKpa: empOverride, valveLossKpa = 0, burnedRatio = null, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
+    empKpa: empOverride, valveLossKpa = 0, wastegateRelief = 0, ecu: E = null, blower = null, nitrous = null, cam = null, wear = null,
     exhaustDia = null, airLoadKpa: loadIn = null,
   } = input;
   // How hard the cylinder works, on the tables' load axis. Manifold pressure says it, except on
@@ -354,7 +352,7 @@ export function evaluatePoint(input) {
   // intake, so the MAF and the wideband above see the mixture as it was metered.
   const held = wear ? 1 - wear.ringLeakFrac : 1;
   const cyc = cycleInputsFor({
-    rpm, mapKpa, empKpa, burnedRatio, intakeK: cylChargeK,
+    rpm, mapKpa, empKpa, intakeK: cylChargeK,
     airChargeG: airChargeG * held, burnedFuelG: burnedFuelG * held, fuelMassG: totalFuelG * held,
     lambda: lambdaActual, fuel,
     ...(n2o ? { n2oG: n2o.n2oG, kitFuelG: n2o.fuelG } : {}),
@@ -377,7 +375,7 @@ export function evaluatePoint(input) {
   const lambdaTable = afrCommanded / 14.7;
   const thresholdAtTable = !n2o && lambdaTable > 0 && Math.abs(lambdaActual / lambdaTable - 1) * 100 > MIXTURE_TOLERANCE_PCT
     ? knockLimitedSpark(cycleInputsFor({
-      rpm, mapKpa, empKpa, burnedRatio, intakeK: cylChargeK,
+      rpm, mapKpa, empKpa, intakeK: cylChargeK,
       airChargeG: airChargeG * held,
       burnedFuelG: Math.min(airChargeG / (lambdaTable * fuel.stoich), airChargeG / fuel.stoich) * held,
       fuelMassG: (airChargeG / (lambdaTable * fuel.stoich)) * held,
@@ -790,8 +788,9 @@ function ecuKnockRetard(margin, K) {
   const step = K.stepDeg ?? 2;
   const uncovered = Math.max(0, deadband - step / 2);
   // It never sits ON the limit: each knock it hears takes out a whole step, past the limit,
-  // and it creeps back until the next, so over a pull it averages half a step under it. Settled
-  // exactly on the limit, a table 8 degrees over-advanced made more power than a clean one.
+  // and it creeps back until the next, so over a pull it averages half a step under it. That
+  // can still out-make a clean tune by 2-3%, because TUNE leaves more than that in hand; it never
+  // out-makes the same engine timed up to its limit (tests/audit-fixes.test.js).
   const heard = deficit > deadband ? Math.max(step, deficit - uncovered + step / 2) : 0;
   return clamp(Math.max(heard, K.falseRetardDeg ?? 0), 0, max);
 }

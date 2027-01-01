@@ -43,7 +43,7 @@ import { camStateOf } from './lift.js';
 import { deacCylinders } from './deactivation.js';
 import { read2 } from './ecu/ecuTables.js';
 import { factoryPedalRequest } from './ecu/pedalRequest.js';
-import { VVT_OPTS, burnedAtPhase, veAtPhase } from './ecu/vvt.js';
+import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
 import { clamp, curveAt, interp1 } from './math.js';
@@ -116,7 +116,8 @@ export const ENGINE_PRESETS = [
     engine: {
       // FITTED, not measured. Owners put the stock rods at about 400 whp under boost
       // (forums.nicoclub.com/boost-max-psi-on-a-vq35de-t451326.html); 82 bar is what this model reads
-      // there. The stock tune peaks at 65.
+      // there on pump fuel near the knock limit. It is a pressure, not a power: with the spark and fuel
+      // it is reached anywhere from about 360 to 470 whp. The stock tune peaks at 66.
       peakPressureLimitBar: 82,
       configuration: 'V6',
       // Nissan's 2006 350Z specifications publish 95.5 x 81.4 mm and 10.3:1.
@@ -147,7 +148,7 @@ export const ENGINE_PRESETS = [
       // Auto; Nissan's CVTCS). Their range is not published: the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 650, // 650 ± 50 warm in neutral (Nissan/Infiniti 2006 service data).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -184,7 +185,7 @@ export const ENGINE_PRESETS = [
       runnerMm: 480,
       vvt: 'intake', // continuous on the intake cam only (CVTCS)
       redline: 6600,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 650, // As the Rev-Up's: 650 ± 50.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -227,7 +228,7 @@ export const ENGINE_PRESETS = [
       // 6800 RPM: the HR's straight ports and twin plenums make it the shortest of the three.
       runnerMm: 380, vvt: 'dual',
       redline: 7500,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 650, // The VQ35's 650 ± 50.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -276,7 +277,7 @@ export const ENGINE_PRESETS = [
         law: [[25, 0.75], [70, 11.5], [77, 12.5]],
       },
       redline: 7500,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 650, // The VQ family's 650 ± 50, taken for this one.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -319,7 +320,7 @@ export const ENGINE_PRESETS = [
       // without a figure for this one, so the model's usual range (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 700, // ESTIMATE.
     },
     induction: {
@@ -375,7 +376,7 @@ export const ENGINE_PRESETS = [
       // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
-      gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      gearbox: 'automatic',
       idleRpm: 700, // ESTIMATE.
     },
     induction: {
@@ -428,7 +429,7 @@ export const ENGINE_PRESETS = [
       // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
-      gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      gearbox: 'automatic',
       idleRpm: 700, // ESTIMATE.
     },
     induction: {
@@ -489,8 +490,9 @@ export const ENGINE_PRESETS = [
         : r < 4500 ? 13 : r < 5500 ? 11.2 : r < 6500 ? 9.5 : 8.5)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
-    // The stock intercooler as ECS Tuning measured it on a tuned Mk7 (289 whp): 84% at 4500 RPM, 75%
-    // at 5500, 67% at 6250 as it heat soaks through the pull. The figure at 5500 stands for the pull.
+    // The stock intercooler as ECS Tuning measured it on a Mk7 (282 whp on it). Read off its graph: 84%
+    // at 4500 RPM, about 75% at 5500, 67% at 6250 as it heat soaks; it prints 89% at 3250. The figure at
+    // 5500 stands for the pull.
     // https://assets.ecstuning.com/edoc/PDF_23624_Volkswagen_MK7_Front_Mount_Intercooler_Testing_Results.pdf
     mods: { intake: false, exhaust: false, headers: false, intercooler: 0.75 },
   },
@@ -535,8 +537,9 @@ export const ENGINE_PRESETS = [
         : r < 4500 ? 17 : r < 5500 ? 16.5 : r < 6500 ? 15.8 : 15.2)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
-    // The stock intercooler as ECS Tuning measured it on a tuned Mk7 (289 whp): 84% at 4500 RPM, 75%
-    // at 5500, 67% at 6250 as it heat soaks through the pull. The figure at 5500 stands for the pull.
+    // The stock intercooler as ECS Tuning measured it on a Mk7 (282 whp on it). Read off its graph: 84%
+    // at 4500 RPM, about 75% at 5500, 67% at 6250 as it heat soaks; it prints 89% at 3250. The figure at
+    // 5500 stands for the pull.
     // https://assets.ecstuning.com/edoc/PDF_23624_Volkswagen_MK7_Front_Mount_Intercooler_Testing_Results.pdf
     mods: { intake: false, exhaust: false, headers: false, intercooler: 0.75 },
   },
@@ -594,7 +597,7 @@ export const ENGINE_PRESETS = [
       // about 90 mm of port to the valve.
       runnerMm: 350,
       redline: 6000,
-      powerSteering: 'hydraulic', gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic', gearbox: 'automatic',
       idleRpm: 650, // The automatic's 650 in neutral; six-speed cars hold 800 (ls1tech.com 639307).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -638,7 +641,7 @@ export const ENGINE_PRESETS = [
       // about 90 mm of port to the valve.
       runnerMm: 350,
       redline: 6500,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 800, // Six-speed only, as the manual LS1's 800 (ls1tech.com 639307).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -683,7 +686,7 @@ export const ENGINE_PRESETS = [
       // runner length was found; 300 mm is the model's own tuned length for the 5.3.
       runnerMm: 300,
       redline: 5600,
-      powerSteering: 'hydraulic', gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic', gearbox: 'automatic',
       idleRpm: 600, // Stock LS 550-600 (hpacademy.com, LS idle tuning).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -725,7 +728,7 @@ export const ENGINE_PRESETS = [
       // runner length was found; 300 mm is the model's own tuned length for the 5.3.
       runnerMm: 300,
       redline: 5800,
-      powerSteering: 'hydraulic', gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic', gearbox: 'automatic',
       idleRpm: 600, // Stock LS 550-600 (hpacademy.com, LS idle tuning).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -763,7 +766,7 @@ export const ENGINE_PRESETS = [
       // runner length was found; 300 mm is the model's own tuned length for the 5.3.
       runnerMm: 300,
       redline: 6000,
-      powerSteering: 'hydraulic', gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic', gearbox: 'automatic',
       idleRpm: 600, // Stock LS 550-600 (hpacademy.com, LS idle tuning).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -805,7 +808,7 @@ export const ENGINE_PRESETS = [
       camDuration: 215, exhaustCamDuration: 221, intakeLiftMm: 14.58, exhaustLiftMm: 13.74,
       lsaDeg: 121, iclDeg: 121, springRate: 73,
       redline: 6400,
-      powerSteering: 'hydraulic', gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic', gearbox: 'automatic',
       idleRpm: 650, // ESTIMATE.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -964,7 +967,7 @@ export const ENGINE_PRESETS = [
       iclDeg: 125, lsaDeg: 128.5, factoryExhaustRetardDeg: 30,
       vvt: 'dual', intakePhaserDeg: 30, exhaustPhaserDeg: 40,
       redline: 6700,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 700, // ESTIMATE.
     },
     induction: {
@@ -1096,7 +1099,7 @@ export const ENGINE_PRESETS = [
         factorySwitch: { rpm: [1000, 2000, 3000, 3700, 3800], kpa: [98, 112, 124, 126, 0], hystKpa: 12 },
       },
       redline: 7100,
-      gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      gearbox: 'automatic',
       idleRpm: 750, // ESTIMATE.
     },
     induction: {
@@ -1141,7 +1144,7 @@ export const ENGINE_PRESETS = [
       // this engine; ecu/deac.js has the window). The firing order is Audi's V8 order.
       deac: { cylinders: [2, 3, 5, 8], firingOrder: [1, 5, 4, 8, 6, 3, 7, 2] },
       redline: 6500,
-      gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      gearbox: 'automatic',
       idleRpm: 600, // ESTIMATE.
     },
     induction: {
@@ -1186,7 +1189,7 @@ export const ENGINE_PRESETS = [
       // Technology', read the same way).
       vvt: 'dual', intakePhaserDeg: 42, exhaustPhaserDeg: 42,
       redline: 7200,
-      powerSteering: 'hydraulic', gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic', gearbox: 'automatic',
       idleRpm: 650, // ESTIMATE.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
@@ -1224,7 +1227,7 @@ export const ENGINE_PRESETS = [
       // RPM, but AMG's release for that later car says it is the system's first use on a turbocharged
       // AMG engine, so the 2015 C 63 S came without it (mbusa.com, 'Mercedes-AMG-E63.pdf').
       redline: 7000,
-      gearbox: 'automatic', // what else idles with it (liveEcu.js carDragNm)
+      gearbox: 'automatic',
       idleRpm: 600, // ESTIMATE.
     },
     induction: {
@@ -1280,7 +1283,7 @@ export const ENGINE_PRESETS = [
       throttles: 6, throttleMm: 45,
       timingDrive: 'belt', // Wikipedia, 'Nissan RB engine'
       redline: 8000,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 900, // 900 ± 50 (nicoclub.com, quoting Nissan's list; owners also report 950).
     },
     induction: {
@@ -1331,7 +1334,7 @@ export const ENGINE_PRESETS = [
       sequential: { prespoolRpm: 3500, changeoverRpm: 4000 },
       timingDrive: 'belt', // Toyota RM502U
       redline: 6800,
-      powerSteering: 'hydraulic', // what else idles with it (liveEcu.js carDragNm)
+      powerSteering: 'hydraulic',
       idleRpm: 650, // 650 ± 50 in neutral (Toyota 1995 repair manual, manuals.autorepairshq.com).
     },
     induction: {
@@ -1495,10 +1498,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   const schedule = lifted ? null : factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
   if (schedule) ecu.vvt.intakeTarget = { ...ecu.vvt.intakeTarget, z: schedule };
   if (preset.engine.factoryExhaustRetardDeg) {
-    // Parked at idle: a late exhaust valve there holds a charge that is 40% burned gas. ESTIMATE of
-    // where idle ends; the makers' own tables are not published.
-    const { x, y, z } = ecu.vvt.exhaustTarget;
-    ecu.vvt.exhaustTarget = { ...ecu.vvt.exhaustTarget, z: z.map((row, i) => row.map((_, j) => (x[j] <= 1000 && y[i] <= 50 ? 0 : preset.engine.factoryExhaustRetardDeg))) };
+    ecu.vvt.exhaustTarget = { ...ecu.vvt.exhaustTarget, z: ecu.vvt.exhaustTarget.z.map((row) => row.map(() => preset.engine.factoryExhaustRetardDeg)) };
   }
   // A factory turbo engine rated as a torque plateau holds its rating with the engine computer's
   // torque limit, trimming boost as BMW's and VW's do: the rated torque, and above the plateau the
@@ -1613,7 +1613,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // written, read the way the running ECU reads it (interpolated to whatever pressure is
   // asked about, between rows too), then un-corrected for the MAF error it was
   // pre-compensated with. That is `evaluatePoint`'s own arithmetic.
-  const cellAt = (rpm, kpa, small = /** @type {{ve: number, cam: any, burnedRatio?: number|null}|null} */ (null), trimmed = true) => {
+  const cellAt = (rpm, kpa, small = /** @type {{ve: number, cam: any}|null} */ (null)) => {
     const induction = inductionAt(rpm, kpa);
     const veActual = small?.ve ?? veAt(rpm, kpa);
     const afrCommanded = readTable(afr, L.afr, rpm, loadOf(L.afr, rpm, kpa));
@@ -1624,8 +1624,8 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     // has to protect (point.js: airChargeBelievedG).
     const veTable = readTable(ve, L.ve, rpm, loadOf(L.ve, rpm, kpa));
     // In closed loop (below OPEN_LOOP_KPA) the trims hold the mixture on target whatever the
-    // VE table says; open loop gets the table's error, and so does closed loop asked untrimmed.
-    const lambda = small || (trimmed && kpa < OPEN_LOOP_KPA) ? afrCommanded / 14.7
+    // VE table says, as TUNE's advisor prices it; open loop gets the table's error.
+    const lambda = small || kpa < OPEN_LOOP_KPA ? afrCommanded / 14.7
       : (afrCommanded / 14.7) / effectiveMafFactor(mafErrorFactor(preset.mods, preset.induction.turboOn) * mafScalar, kpa)
         * (veActual / veTable);
     const chargeK = chargeKAt(rpm, kpa);
@@ -1648,7 +1648,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
     // Fuel through a kit evaporates off the valve, so cools this charge less.
     const kit = kitAt ? kitAt(rpm, kpa) : null;
     const cyc = cycleInputsFor({
-      rpm, mapKpa, empKpa, intakeK: chargeK, airChargeG, burnedRatio: small ? small.burnedRatio : /** @type {any} */ (veHw).burnedAt?.(rpm, kpa),
+      rpm, mapKpa, empKpa, intakeK: chargeK, airChargeG,
       burnedFuelG: Math.min(deliveredFuelG, airChargeG / fuel.stoich), fuelMassG: deliveredFuelG, lambda, fuel,
       derived: kit ? { ...derived, evapInCylinder: kit.evapInCylinder } : derived,
       ...(small ? { cam: small.cam } : stateAt ? { cam: stateAt(rpm, kpa).cam } : camAt ? { cam: camOf(camAt, rpm, kpa) } : {}),
@@ -1745,11 +1745,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       const entered = clamp((reach - T.load[ri]) / span, 0, 1);
       if (entered <= 0 || (unbounded[ri][ci] && unbounded[ri - 1][ci])) continue;
       const room = interpolationRoomDeg({
-        // Trimmed or before the trims have caught up, whichever knocks first: the advisor asks both.
-        ceilingAtFrac: (f) => {
-          const kpa = kpaOf(T, rpm, T.load[ri] + f * span);
-          return kpa < OPEN_LOOP_KPA ? Math.min(cellAt(rpm, kpa).safe, cellAt(rpm, kpa, null, false).safe) : cellAt(rpm, kpa).safe;
-        },
+        ceilingAtFrac: (f) => cellAt(rpm, kpaOf(T, rpm, T.load[ri] + f * span)).safe,
         aboveDeg: timing[ri - 1][ci],
         entered,
       });
@@ -1812,7 +1808,7 @@ const LOBE_KPA = [20, 27, 35, 50, 65, 80, 100, 125, 150];
  * only that the small lobes serve idle and part load, so for the 9A2 it is an ESTIMATE: as high as the small lobes can be used without the throttle running
  * out: 80 kPa to 3500 RPM, falling to nothing at 5000.
  * @param {Preset} preset @param {any} hw @param {any} vvt
- * @param {(rpm: number, kpa: number, small?: {ve: number, cam: any, burnedRatio?: number|null}) => number} sparkAt
+ * @param {(rpm: number, kpa: number, small?: {ve: number, cam: any}) => number} sparkAt
  * @param {(rpm: number, kpa: number) => number} tableAt the VE table as the ECU reads it, which is
  *   what the correction multiplies
  */
@@ -1826,7 +1822,7 @@ function lobeCalibration(preset, hw, vvt, sparkAt, tableAt) {
     const r = Math.min(rpm, top);
     const cam = onLobe(cfg, { intakeAdvDeg: read2(vvt.intakeTarget, r, kpa), exhaustRetDeg: read2(vvt.exhaustTarget, r, kpa) }, 0);
     const ve = veAtPhase(phases, r, kpa, cam.intakeAdvDeg, 0);
-    return { r, ve, burnedRatio: burnedAtPhase(phases, r, kpa, { ...cam, lift: 0 }), vePct: (100 * ve) / tableAt(rpm, kpa) - 100, cam: camStateOf(cfg, cam, 0) };
+    return { r, ve, vePct: (100 * ve) / tableAt(rpm, kpa) - 100, cam: camStateOf(cfg, cam, 0) };
   };
   const cells = LOBE_KPA.map((kpa) => rpmAx.map((rpm) => {
     const low = at(rpm, kpa);
@@ -1881,8 +1877,9 @@ export function factoryTorqueLimit(preset, torque) {
 }
 
 /**
- * Factory engines whose computer fuels from its MAF and holds no VE table to tune: Nissan's VQ
- * V6s (MotoIQ, Project 350Z, ECU tuning with UpRev: "runs off of a Mass Airflow Meter").
+ * Factory engines whose computer fuels from its MAF: Nissan's VQ V6s. MotoIQ says so of the early
+ * 350Z's VQ35DE (Project 350Z, ECU tuning with UpRev: "runs off of a Mass Airflow Meter"); the
+ * later three, and that none has a VE table to tune, are INFERRED from it.
  * Tuning one is its MAF curve, K, and the fuel and spark tables. The other engines keep the
  * default until a source says how theirs works.
  */

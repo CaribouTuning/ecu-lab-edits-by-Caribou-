@@ -32,9 +32,9 @@ function idleLambda({ preset, cc, build = {}, cal = {} }) {
   return rows.reduce((sum, r) => sum + r.lambda / r.lambdaTarget, 0) / rows.length;
 }
 
-/** An 0.8 L four: cylinders far smaller than anything shipped (the smallest is about 0.5 L). */
+/** A 0.6 L four (an idling car's own drag lifts an 0.8 L off the effect): cylinders far smaller than anything shipped (the smallest is about 0.5 L). */
 const TINY_FOUR = {
-  ...S.DEFAULT_ENGINE_CONFIG, configuration: 'I4', bore: 65, stroke: 60, displacementL: 0.796,
+  ...S.DEFAULT_ENGINE_CONFIG, configuration: 'I4', bore: 60, stroke: 53, displacementL: 0.599,
 };
 
 describe('ballistic threshold grows with flow rating', () => {
@@ -93,10 +93,11 @@ describe('idle cost of oversized injectors (T1–T5)', () => {
   });
 
   it('T5: costs less on E85, whose pulses are longer', () => {
-    // Each against the same engine and fuel on 315 cc, as T2.
-    const gas = idleLambda({ preset: 'vq35hr', cc: 1300 }) / idleLambda({ preset: 'vq35hr', cc: 315 });
-    const e85 = idleLambda({ preset: 'vq35hr', cc: 1300, build: { octaneIdx: E85 } }) / idleLambda({ preset: 'vq35hr', cc: 315, build: { octaneIdx: E85 } });
-    expect(Math.abs(e85 - 1)).toBeLessThan(Math.abs(gas - 1) + 0.001);
+    // On the engine small enough for the cost to show (T3), each against the same fuel on 315 cc.
+    const cost = (build) => Math.abs(idleLambda({ cc: 1300, build }) / idleLambda({ cc: 315, build }) - 1);
+    const gas = cost({ engineConfig: TINY_FOUR });
+    expect(gas).toBeGreaterThan(0.1);
+    expect(cost({ engineConfig: TINY_FOUR, octaneIdx: E85 })).toBeLessThan(gas / 2);
   });
 });
 

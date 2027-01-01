@@ -305,11 +305,11 @@ export const JOBS = [
       // A tenth of each charge lighting in the exhaust is a crackle the customer hears; the
       // factory overrun cuts the fuel and lights none (tests/burble.test.js).
       { type: 'pops', kind: 'complaint', min: 0.1, label: 'Pops and bangs when you lift off' },
-      // The overrun with the burble on runs this engine's exhaust at about 480 °C at the
-      // calibration's own timing, 520 °C at 25° after TDC, and 600 °C with every setting at its
+      // The overrun with the burble on runs this engine's exhaust at about 590 °C at the
+      // calibration's own timing, 700 °C at 25° after TDC, and 820 °C with every setting at its
       // most (35° after, 6 s, 6% air): heat the turbo and the catalyst take every time the driver
       // lifts. The cap passes a crackle and fails one cranked past sense, as the customer asks.
-      { type: 'overrunEgt', kind: 'safety', max: 560, label: 'Exhaust heat on the overrun kept in check' },
+      { type: 'overrunEgt', kind: 'safety', max: 740, label: 'Exhaust heat on the overrun kept in check' },
       ...SAFE,
     ],
     hint: 'It’s exactly as quiet as it was. I lift off and nothing happens.',

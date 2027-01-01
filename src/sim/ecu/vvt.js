@@ -173,37 +173,3 @@ export function valveLossAtPhase(tables, rpm, mapKpa, intakeAdvDeg, lift = null)
   const at = (/** @type {any} */ t) => t.valveLossKpa?.(rpm, mapKpa) ?? 0;
   return tables.length === 1 || !intakeAdvDeg ? at(tables[0]) : betweenPhases(tables, intakeAdvDeg, at);
 }
-
-/**
- * The burned gas the same gas exchange leaves per unit of fresh charge, with the exhaust at one
- * atmosphere, at the cams' positions; null where the breathing is a bare table, and the cycle
- * falls back on its closed-form estimate.
- * @param {Parameters<typeof veAtPhase>[0]} tables
- * @param {number} rpm
- * @param {number} mapKpa
- * @param {{intakeAdvDeg?: number, exhaustRetDeg?: number, lift?: number|null}} cam
- * @returns {number|null}
- */
-export function burnedAtPhase(tables, rpm, mapKpa, { intakeAdvDeg = 0, exhaustRetDeg = 0, lift = null } = {}) {
-  const L = /** @type {any} */ (tables?.[0]);
-  if (L?.liftReader) return L.liftReader.burnedAt(rpm, mapKpa, intakeAdvDeg, lift ?? L.nominalLift, exhaustRetDeg);
-  if (!L?.burnedAt) return null;
-  const at = (/** @type {any} */ t) => t.burnedAt(rpm, mapKpa, exhaustRetDeg);
-  return tables.length === 1 || !intakeAdvDeg ? at(L) : betweenPhases(tables, intakeAdvDeg, at);
-}
-
-/**
- * {@link burnedAtPhase} on the day's air, read at the pressure ratio the VE is read at. Per
- * standard atmosphere of exhaust still, so a thin day's lower backpressure is scaled back up.
- * @param {Parameters<typeof veAtPhase>[0]} tables
- * @param {number} rpm
- * @param {number} mapKpa
- * @param {{intakeAdvDeg?: number, exhaustRetDeg?: number, lift?: number|null}} cam
- * @param {{baroKpa?: number}} [env]
- * @returns {number|null}
- */
-export function burnedOnTheDay(tables, rpm, mapKpa, cam, env) {
-  const kpa = ambientNormalized(mapKpa, env?.baroKpa ?? BARO_KPA).mapKpa;
-  const burned = burnedAtPhase(tables, rpm, kpa, cam);
-  return burned == null ? null : burned * (kpa / mapKpa);
-}

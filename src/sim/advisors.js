@@ -225,7 +225,7 @@ export function veRecommendations(currentVe, cfg, mods, hw, axes = GAME_LAYOUT.v
  * @param {object} input
  * @returns {number} MBT spark advance, degrees BTDC
  */
-function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, turbine, exhaustDia = null, compressorEff = null, cam = null, burnedRatio = null }) {
+function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, turbine, exhaustDia = null, compressorEff = null, cam = null }) {
   const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
   // Heated as the dyno heats it: at the compressor map's efficiency at this cell.
   const chargeK = chargeTempK(boostPsi, mods.intercooler, undefined, chargeHeatEff({ boostPsi, compressorEff }));
@@ -240,7 +240,7 @@ function mbtAtRow({ rpm, mapKpa, veCell, afrCell, fuel, mods, derived, turboOn, 
   const deliveredFuelG = airG / (fuel.stoich * lambda);
   const burnedFuelG = Math.min(deliveredFuelG, airG / fuel.stoich);
   return mbtForCell({
-    rpm, mapKpa, intakeK: chargeK, airChargeG: airG, burnedFuelG, burnedRatio, ...(cam ? { cam } : {}),
+    rpm, mapKpa, intakeK: chargeK, airChargeG: airG, burnedFuelG, ...(cam ? { cam } : {}),
     fuelMassG: deliveredFuelG, lambda, fuel, derived,
     empKpa: exhaustManifoldKpa({
       turboOn, turbine: turboOn ? turbine : null,
@@ -587,7 +587,6 @@ export function calibrationAdvice({
     // on the ECU path: to the true filling, and through `derived` to the charge cooling.
     const run = (kit) => evaluatePoint({
       rpm, mapKpa, ...(truthAt?.stateAt ? { airLoadKpa: loadKpa, valveLossKpa: truthAt.valveLossKpa(rpm, loadKpa) } : {}),
-      burnedRatio: truthAt?.burnedAt?.(rpm, loadKpa),
       ...inductionAt(rpm, loadKpa),
       veVal, veActualVal: kit ? (veActualVal ?? veVal) * kit.veScale : veActualVal, timingVal, afrCommanded,
       // Where the phaser holds the intake cam here: it sets effective compression.
@@ -774,7 +773,7 @@ export function calibrationAdvice({
       const mbt = mbtAtRow({
         rpm, mapKpa: truthAt?.stateAt ? runAt(rpm, gradeKpa).mapKpa : gradeKpa, veCell, afrCell, ...(truthAt?.stateAt || camAt?.exhaust ? { cam: runAt(rpm, gradeKpa).cam } : {}),
         fuel, mods, derived: kitAt(rpm, gradeKpa, pt.fuelCmd / 1000)?.derived ?? derived, turboOn, turbine, exhaustDia,
-        compressorEff: inductionAt(rpm, gradeKpa).compressorEff ?? null, burnedRatio: truthAt?.burnedAt?.(rpm, gradeKpa),
+        compressorEff: inductionAt(rpm, gradeKpa).compressorEff ?? null,
       });
       const safeTiming = clamp(
         Math.floor(Math.min(knockCeiling, mbt) + 1e-9), SPARK_MIN_DEG, SPARK_MAX_DEG,

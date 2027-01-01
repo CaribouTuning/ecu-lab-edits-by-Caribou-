@@ -91,12 +91,10 @@ describe('the default calibration is the original model', () => {
 
   it.each(S.ENGINE_PRESETS.filter((p) => (p.engine.vvt ?? 'none') !== 'none').map((p) => [p.id]))('moves the %s preset\'s cam phaser for torque, never against it', (id) => {
     // The factory schedule picks the best-breathing phase per cell, so at full load it
-    // adds torque over the cams held still (fixed-cam model, above). Best filling is not quite best
-    // torque: the overlap also keeps a point more burned gas, which slows the burn. It costs up to
-    // 3 lb-ft of 340 in the mid-range of the B58 and EA888, and the pull as a whole still gains.
+    // can only add torque over the cams held still (fixed-cam model, above).
     const fixed = makeEngine({ preset: id, cal: { ...uncapped(id), ...parked(id) } }).pull(100);
     const phased = makeEngine({ preset: id, cal: uncapped(id) }).pull(100);
-    phased.points.forEach((p, i) => expect(p.torque).toBeGreaterThanOrEqual(fixed.points[i].torque * 0.99 - 1));
+    phased.points.forEach((p, i) => expect(p.torque).toBeGreaterThanOrEqual(fixed.points[i].torque - 1));
     expect(phased.points.reduce((s, p) => s + p.torque, 0)).toBeGreaterThan(fixed.points.reduce((s, p) => s + p.torque, 0));
   });
 

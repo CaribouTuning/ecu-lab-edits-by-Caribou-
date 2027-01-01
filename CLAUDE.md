@@ -132,7 +132,7 @@ remaining risk is the same Node major with a different libm, which is what step 
   presets.js (converted to 0.050 in through the model's own lift curve where quoted at
   another lift); only the B58s and EA888s, with no factory figure found, are fitted, and
   their comments say so. Known misses (`KNOWN_GAPS` in tests/presets.test.js, with the
-  measurements): the LR4 9% over its rated power and 15%
+  measurements): the LR4 8% over its rated power and 15%
   over its torque (the ratings are low: tests/published-dyno.test.js), the FA20D 12-13% over
   its torque in the mid-range; the VQ35HR reads 3-4% low, inside its tolerance. The FA20D and
   the VQ35DE Rev-Up still rise gently into their limiters (FLAT_TO_LIMITER in

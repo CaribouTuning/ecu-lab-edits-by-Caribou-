@@ -54,7 +54,7 @@ export const PAGE_GUIDES = {
   idle: {
     does: 'How the ECU holds the engine at idle by itself: air for slow drift, spark for quick dips, and extra air when the A/C or lights come on.',
     when: 'On the engine stand the idle hunts up and down, dips when the A/C switches on, or stalls.',
-    leave: 'The factory idle holds 800 RPM steadily.',
+    leave: 'The factory idle holds the engine’s own warm speed, 600–900 RPM.',
   },
   protect: {
     does: 'What the ECU does when something goes wrong: the rev limiter, lean and hot-exhaust protection, knock protection, limp mode.',
