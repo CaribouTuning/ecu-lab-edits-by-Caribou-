@@ -602,12 +602,13 @@ describe('the live engine runs its controllers in time', () => {
     const peak = (cal) => {
       const eng = makeEngine({ preset: 'b58-m1', cal: { ...uncapped('b58-m1'), ...cal } });
       const idle = runLive(eng, { seconds: 4 }).state;
-      const { rows } = runLive(eng, { seconds: 2.5, from: idle, pedal: () => 100 });
+      const { rows } = runLive(eng, { seconds: 5, from: idle, holdRpm: 2500, pedal: () => 100 });
       return Math.max(...rows.map((r) => r.boost - r.boostTarget));
     };
-    // A factory car overshoots by a psi or two as it comes on boost: 2.2 here, free-revving from idle.
+    // A factory car overshoots by a psi or two as it comes on boost: 1.5 here, loaded as on a road.
+    // (Revved in neutral it is at its limiter before the boost is up, and the figure says little.)
     const stock = peak({});
-    expect(stock).toBeLessThan(2.5);
+    expect(stock).toBeLessThan(2);
     expect(peak({ 'boost.ki': 40, 'boost.iWindowPsi': 30 })).toBeGreaterThan(stock + 0.5);
   });
 

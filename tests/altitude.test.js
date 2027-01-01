@@ -88,7 +88,7 @@ describe('Correct VE from logs at altitude', () => {
   it('a LIVE log teaches the table the same numbers in the mountains as at the coast', () => {
     const learned = (altitudeM) => {
       const ve = low();
-      const { rows } = runLive(engine(altitudeM, ve), { seconds: 24, holdRpm: 4000, pedal: (t) => (t < 6 ? 0 : Math.min(100, 15 + (t - 6) * 5)) });
+      const { rows } = runLive(engine(altitudeM, ve), { seconds: 30, holdRpm: 4000, pedal: (t) => (t < 6 ? 0 : Math.min(100, 15 + (t - 6) * 4)) });
       return S.applyVeCorrections(ve, S.veCorrections(S.veSamplesFromLive(rows, ve, axes), axes).ratio, 1);
     };
     const coast = learned(0); const mountain = learned(1600);
