@@ -65,7 +65,7 @@ describe('VQ37VHR: VVEL', () => {
   it('idles LIVE on small lift, and sets the code when the motor loses power', () => {
     const ok = runLive(r, { seconds: 20 });
     const last = ok.rows[ok.rows.length - 1];
-    expect(Math.abs(last.rpm - 800)).toBeLessThan(100);
+    expect(Math.abs(last.rpm - 650)).toBeLessThan(100);
     expect(last.vvelLift).toBeLessThan(5);
     expect(Object.keys(ok.state.ecu.dtc.codes)).toEqual([]);
     const bad = runLive(S.buildRig({ preset: 'vq37vhr', faults: { vvel: 'relay' } }), { seconds: 10 });

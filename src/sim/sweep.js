@@ -369,7 +369,7 @@ export function simulateSweep({
     points.push({
       ...evaluatePoint({
         rpm, mapKpa: man.mapKpa, boostPsi: man.boostPsi,
-        veVal, veActualVal, valveLossKpa: truthAt?.valveLossKpa?.(rpm, man.mapKpa) ?? 0, timingVal, afrCommanded, fuel, mods: modsWithTurbo,
+        veVal, veActualVal, valveLossKpa: truthAt?.valveLossKpa?.(rpm, man.mapKpa) ?? 0, burnedRatio: truthAt?.burnedAt?.(rpm, man.mapKpa), timingVal, afrCommanded, fuel, mods: modsWithTurbo,
         mafScalar, mafErrorBase, injectorCc, ecuInjectorCc, derived, compressor,
         turbine: turboOn ? turbine : null, empKpa: man.empKpa, compressorEff: turboOn ? man.compressorEff : null,
         ...(man.blower ? { blower: man.blower } : {}),

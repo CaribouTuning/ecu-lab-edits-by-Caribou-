@@ -100,6 +100,15 @@ export const ECU_COEFF = Object.freeze({
   LOAD_LIGHTS_A: 45,
   LOAD_AC_A: 16,
 
+  // ---- What else a running engine turns in a car, N·m at the crank, near constant with speed.
+  // Steering pump, no steering: owners measured about 200 W at 850 RPM and 500 W at 2000
+  // (ecomodder.com, thread 32895), 2.2-2.4 N·m at both.
+  STEERING_PUMP_NM: 2.4,
+  // The gearbox in neutral, warm. ESTIMATES: a manual's input shaft and layshaft in oil; an
+  // automatic's fluid pump at idle line pressure with its converter and open clutches.
+  GEARBOX_MANUAL_NM: 2.5,
+  GEARBOX_AUTO_NM: 7,
+
   // ---- Cranking.
   /** Friction mean effective pressure at cranking speed, Pa — cold rings and bearings. */
   CRANKING_FMEP_PA: 1.3e5,
@@ -121,13 +130,11 @@ export const ECU_COEFF = Object.freeze({
   /** Idle-valve travel the controller may use, percent. */
   IDLE_AIR_MIN_PCT: 0.1,
   IDLE_AIR_MAX_PCT: 15,
-  /** Where the idle valve bleeds back to while coasting down, percent. */
-  IDLE_COAST_AIR_PCT: 1.35,
+  /** Air each cycle takes on the overrun, as a share of the idle's: set to hold about 17-23 kPa,
+   *  the 23-25 inHg a vacuum gauge shows on a shut throttle. ESTIMATE. */
+  COAST_AIR_SHARE: 0.6,
   /** Above this the ECU is coasting, not idling. */
   IDLE_CAPTURE_RPM: 2000,
-  /** The overrun throttle follower holds idle's air per cycle up to this multiple of the
-   *  idle speed: the fuel's return, about twice idle on a warm engine and higher cold. */
-  IDLE_FOLLOWER_MAX_RATIO: 2.5,
   /** Below this idle spark control acts; above it (throttle shut) overrun retard does. */
   IDLE_SPARK_MAX_RPM: 1600,
   /** Share of the anti-stall kick applied per 50 ms step. */
@@ -191,16 +198,20 @@ export const ECU_COEFF = Object.freeze({
   // ---- Live engine hardware.
   /**
    * Crank, flywheel, clutch and accessories turning together: kg·m² for any engine, plus so
-   * much per litre. Set so that a free-revving throttle stab takes about half a second to
-   * the limiter, as a production flywheel does.
+   * much per litre. A 350Z's parts by weight: its stock flywheel, 28-31 lb (motoiq.com, z1motorsports.com,
+   * Exedy NF04), at a 0.11 m radius of gyration is 0.16; cover and disc about 0.07, crank 0.04,
+   * damper, cams and belt drive 0.03 (ESTIMATES): 0.30 for 3.5 L. It was 0.25, which spun a stock
+   * V6 as fast as Lexus quotes for the LFA (idle to 9000 RPM in 0.6 s).
    */
-  INERTIA_BASE: 0.10,
+  INERTIA_BASE: 0.15,
   INERTIA_PER_L: 0.042,
   /** Starter stall torque at the crank, Nm, and the crank speed it can no longer push past. */
   STARTER_STALL_NM: 180,
   STARTER_FREE_RPM: 330,
   /** Engine speed at which the ECU counts the engine as running. */
   RUNNING_RPM: 450,
+  /** Slowest speed LIVE solves a running engine's cycle at, RPM: under any engine's idle. */
+  CYCLE_MIN_RPM: 450,
   /** Intake plenum and runner volume as a multiple of displacement — a typical production
    * manifold. Sets how fast manifold pressure follows the throttle. */
   PLENUM_TO_DISPLACEMENT: 1.4,
@@ -232,6 +243,9 @@ export const ECU_COEFF = Object.freeze({
   KNOCK_SIGNAL_MIN_BAR: 15,
   /** Noise peaks against its mean, and the spread over which they cross a threshold. */
   KNOCK_NOISE_PEAK: 1.3,
+  /** Event-to-event scatter of that noise on the knock channels, share of its mean. ESTIMATE,
+   *  inside the peaks above. */
+  KNOCK_NOISE_SCATTER: 0.08,
   KNOCK_NOISE_SPREAD: 0.3,
   /** A factory threshold: this much above the engine's own noise, plus an offset. */
   KNOCK_FACTORY_MARGIN: 1.35,
@@ -403,6 +417,9 @@ export const ECU_COEFF = Object.freeze({
   FLAME_LEAN_PER_RESIDUAL: 1.2,
   FLAME_RICH_LIMIT: 0.45,
   FLAME_RICH_PER_RESIDUAL: 0.25,
+  /** One cylinder's mixture, cycle to cycle on a healthy engine, standard deviation. ESTIMATE:
+   *  a wideband on a warm idle wanders about a percent. */
+  MIXTURE_SCATTER: 0.015,
   FLAME_LEAN_SPREAD: 0.25,
   FLAME_RICH_SPREAD: 0.15,
   /**

@@ -50,7 +50,9 @@ describe('the overrun on a stock calibration', () => {
     old.fuel.dfcoMinEctC = 45; old.fuel.decelEnlean = 0.6; delete old.fuel.dfcoColdRpm; delete old.idle.sparkBase;
     const revs = (t) => (t > 3 && (t % 4) < 1.2 ? 100 : 0);
     const run = (cal) => { for (const k of Object.keys(cal)) eng.cal[k] = cal[k]; return runLive(eng, { seconds: 16, pedal: revs, coolantC: 20 }).rows; };
-    expect(pops(run(old))).toBeGreaterThan(20);
+    // A few at each lift, not all the way down: the overrun manifold sits at about 17 kPa, where the
+    // charge still burns, and no longer falls to the 6 kPa that misfired every cycle.
+    expect(pops(run(old))).toBeGreaterThan(5);
     expect(pops(run(upgradeEcuCalibration(old)))).toBe(0);
   });
 

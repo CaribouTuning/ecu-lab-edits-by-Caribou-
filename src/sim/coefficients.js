@@ -241,10 +241,11 @@ export const COEFF = {
   FLAME_DEV_SHARE_PER_O2_PT: 0.035,
   // Burn duration at the reference condition. NOTE this is the TOTAL Wiebe span, not the
   // 10-90% figure the literature quotes — at a=5, m=2 the 10-90% window is almost exactly
-  // half, so 42 here is a ~21 degree 10-90%, which is where a production engine sits.
+  // half, so 41 here is a ~21 degree 10-90%, which is where a production engine sits.
   // Duration in CRANK degrees is near speed-independent (turbulence scales with piston
   // speed), which is why BURN_PER_RPM is small rather than proportional.
-  BURN_DURATION_BASE_DEG: 42,
+  // 42 with the old dilution penalty: 41 holds the full-load burn (about 4.5% residual) where it was.
+  BURN_DURATION_BASE_DEG: 41,
   BURN_RPM_REF: 4000,
   BURN_PER_RPM: 0.00004,
   // Lambda that burns fastest — slightly rich, which is part of why best torque is rich.
@@ -257,10 +258,13 @@ export const COEFF = {
   BURN_LAMBDA_PENALTY_RICH: 1.4,
   BURN_LAMBDA_PENALTY_LEAN: 4.2,
   // Dilution slows the flame: residual gas carries no oxygen and soaks up heat. This is
-  // a big cam's lumpy idle. ANCHOR: 20 kPa cruise lands ~26% residual, a burn of about
-  // 85 degrees and 43 degrees of MBT (stock V6, 2000-2500 RPM), which is the 40-50 band
-  // real factory cruise maps carry (#34).
-  BURN_RESIDUAL_PENALTY: 3.8,
+  // a big cam's lumpy idle. ANCHOR: at a 20-40 kPa cruise (2000-2500 RPM) the burn is as long as
+  // before, about 85 degrees at 20 kPa with 43 degrees of MBT, the 40-50 band real factory
+  // cruise maps carry (#34). It was 3.8 on the closed-form residual, 26% there; the gas exchange
+  // leaves 20-21%, and five engines need 4.1-5.2 on it to burn as long. CHECK, not fitted:
+  // Rhodes and Keck's flame speed under dilution (SAE 850047, 1 - 2.06 x^0.77) at Hires' -2/3
+  // power gives 1.33 / 1.83 times the undiluted burn at 10 / 20% residual; this 1.45 / 1.90.
+  BURN_RESIDUAL_PENALTY: 4.5,
   // Fuel that finds oxygen and burns to completion. Real homogeneous SI combustion leaves
   // 1-3% in crevices and quench layers — this is why an engine has HC emissions.
   COMBUSTION_COMPLETENESS: 0.97,
@@ -482,6 +486,9 @@ export const COEFF = {
   RESIDUAL_PER_OVERLAP_DEG: 0.004,
   RESIDUAL_LOAD_EXP: 1.15,
   RESIDUAL_MAX: 0.35,
+  // Ceiling on the residual the gas exchange solves (breathing.js): past this there is no charge
+  // to burn. Only a big cam at a shut throttle gets near it.
+  RESIDUAL_SOLVED_MAX: 0.8,
   // Temperature the residual fraction is mixed in at, K. Exhaust gas in the chamber at
   // the end of blowdown, not peak in-cylinder temperature.
   RESIDUAL_TEMP_K: 1050,
