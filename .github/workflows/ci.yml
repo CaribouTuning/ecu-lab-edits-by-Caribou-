@@ -26,6 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ['20', '22']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
     steps:
       - uses: actions/checkout@v5
@@ -40,7 +41,7 @@ jobs:
       # The fingerprint is a float-sensitive hash, so running it on more than one Node
       # version also proves the physics is reproducible across V8 releases.
       - name: Test
-        run: npm test
+        run: npx vitest run --shard=${{ matrix.shard }}/16
 
       - name: Lint
         run: npm run lint
