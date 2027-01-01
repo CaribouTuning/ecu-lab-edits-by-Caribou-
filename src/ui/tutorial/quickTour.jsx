@@ -69,7 +69,7 @@ function ThreeTables() {
   const ve = d.state.tune.ve[lessonRow(100)][lessonCol(4500)];
   return (
     <>
-      <P>All three tables share one layout, the one real tuning software uses. Here is AIRFLOW, live:</P>
+      <P>All three tables share one layout, much like the ones in tuning software. Here is AIRFLOW, live:</P>
       <ScreenSnippet
         where="TUNE › AIRFLOW"
         demo={d}
@@ -102,7 +102,7 @@ function PullAndRead() {
           { at: '[data-tour="log-why"]', text: 'Why: the cause, in plain words.' },
           { at: '[data-tour="log-try"]', text: 'Try: the change that fixes it. The link below it opens that screen.' },
         ]}
-        caption={`The real Pull Log. That extra spark made ${d.result.peakHp} whp, against ${stock().result.peakHp} stock: no gain, because the ECU pulled timing back out wherever it heard knock.`}
+        caption={`The real Pull Log. That extra spark made ${d.result.peakHp} whp, against ${stock().result.peakHp} stock: next to no gain, because the ECU pulled timing back out wherever it heard knock.`}
       >
         <LogScreen />
       </ScreenSnippet>

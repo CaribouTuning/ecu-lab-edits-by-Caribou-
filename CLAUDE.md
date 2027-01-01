@@ -103,7 +103,7 @@ remaining risk is the same Node major with a different libm, which is what step 
   one cycle to the next); the runner is tuned so its torque peak lands on the published
   speed (`tunedRunnerM`). Every cell runs on the stoichiometric full-charge exhaust
   temperature (`INDUCTION_REF_EXHAUST_K`): the load-only probe correlation once starved
-  light load at high speed. One fitted constant, `BREATH_VALVE_CD` 0.61; a head with
+  light load at high speed. One constant for unbenched heads, `BREATH_VALVE_CD` 0.75 (the mean of the benched ones); a head with
   flow-bench data carries `intakePortCfm`. Bolt-ons change hardware, never add VE. Do not
   reintroduce a VE multiplier to fix a preset: the user's rule is that the air model is the
   physics. It is slow: the full suite takes over an hour on one core, so run the changed
@@ -132,7 +132,7 @@ remaining risk is the same Node major with a different libm, which is what step 
   presets.js (converted to 0.050 in through the model's own lift curve where quoted at
   another lift); only the B58s and EA888s, with no factory figure found, are fitted, and
   their comments say so. Known misses (`KNOWN_GAPS` in tests/presets.test.js, with the
-  measurements): the LR4 9% over its rated power and 15%
+  measurements): the LR4 8% over its rated power and 15%
   over its torque (the ratings are low: tests/published-dyno.test.js), the FA20D 12-13% over
   its torque in the mid-range; the VQ35HR reads 3-4% low, inside its tolerance. The FA20D and
   the VQ35DE Rev-Up still rise gently into their limiters (FLAT_TO_LIMITER in
@@ -254,6 +254,15 @@ remaining risk is the same Node major with a different libm, which is what step 
   (tests, jsdom) `warm` returns null and callers run at once. The player can change car while it
   works: an action that carries the answer also carries the bench it was asked for on (`bench`,
   `benchOf` in reducer.js) and is dropped on another (tests/ui/late-answers.test.jsx).
+- **Stock turbo timing comes from `factorySparkTurbo.js`, and its light-boost rows are estimates.** After
+  any change to turbines, intercoolers or charge heat, run "never contradicts the factory calibration" in
+  tests/physics.test.js: those rows end up past the engine's own knock limit first. It stops at the first
+  engine it finds, so list them all before fixing one.
+- **A protection that cuts boost trips while the turbo spools**, below the boost asked for. The log names the
+  rows from where it tripped (`leanTripKpa`, `knockTripKpa`); naming only the target sends the player to rows
+  the engine never reached.
+- **LIVE holds a torque limit as the pull does**: spark first, then boost (`torqueBoostCut` in liveEcu.js),
+  when the calibration's method is boost (tests/live-torque-limit.test.js).
 - **Live noise is seeded** (`liveCore.js liveRandom`, mulberry32 in `s.rng`), so a LIVE run
   replays exactly; do not call `Math.random` in the simulation.
 - **The overrun burble is physics, not a sound effect.** `ignition.burble*` keeps fuel on

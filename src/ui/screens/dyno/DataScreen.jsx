@@ -1,19 +1,19 @@
 /**
- * DYNO > DATALOG (the RPM scrubber and per-point readout, and the fuel-trim histogram).
+ * DYNO > DATALOG (the traces, the RPM scrubber and per-point readout, and the log histogram).
  *
- * Everything here reads the store directly rather than taking props — `result`,
- * `histogram` and `ve` are all plain state, not shell-level derivations, and
- * nothing here has a second consumer elsewhere in the app. `buildHistogram` and
- * `applyHistogram` moved down with the markup for the same reason: their only
- * caller was this section's two buttons.
+ * Everything here reads the store directly rather than taking props. The traces are the
+ * datalog viewer's (components/datalog), whose cursor this screen shares; the histogram is
+ * components/loghist's, the same samples and figures as TUNE > AIRFLOW.
  */
 
 import React from 'react';
 
 import { Grid3x3, Info } from 'lucide-react';
 
-import { clamp, layoutById, SWEEP_STEP_RPM, veCorrections, veSamplesFromPull } from '../../../sim/index.js';
+import { pullDatalog, SWEEP_STEP_RPM } from '../../../sim/index.js';
 import { buildName } from '../../state/baseMap.js';
+import { DatalogPanel } from '../../components/datalog/DatalogPanel.jsx';
+import { PullHistogram } from '../../components/loghist/PullHistogram.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
 import { downloadCsv, dynoSheetFilename, sweepToCsv } from '../../components/dynoCsv.js';
 import { eventBands } from '../../components/eventBands.js';
@@ -23,9 +23,8 @@ import { CorrectionStack } from '../../components/ecu/CorrectionStack.jsx';
 import { Button } from '../../primitives/Button.jsx';
 import { Eyebrow } from '../../primitives/Eyebrow.jsx';
 import { StatTile } from '../../primitives/StatTile.jsx';
-import { ACTIONS } from '../../state/reducer.js';
-import { useBuild, useSession, useTune } from '../../state/StoreProvider.jsx';
-import { deltaHeat, utilisationTone } from '../../theme.js';
+import { useBuild, useSession } from '../../state/StoreProvider.jsx';
+import { utilisationTone } from '../../theme.js';
 
 import styles from './DataScreen.module.css';
 
@@ -56,10 +55,11 @@ function PairRows({ point: p }) {
         : p.learnDeg > 0 ? `the ECU asked for ${p.learnDeg.toFixed(1)}° less than your table: knock learn is ${Math.round(p.knockLearn)}% toward the low-octane table` : 'ran your commanded value',
       ok: !p.knock },
     { id: 'mixture', k: 'Mixture', asked: `${p.afrCommanded}:1`, got: `${p.afr}:1`,
-      note: p.fuelLimited ? 'injectors out of time, so the mixture leaned out on its own'
+      note: p.hpfpLimited && p.afr > p.afrCommanded * 1.03 ? 'the high-pressure pump ran out, so the mixture leaned out on its own'
+        : p.fuelLimited ? 'injectors out of time, so the mixture leaned out on its own'
         : p.richRisk ? 'far richer than commanded: check injector scaling'
           : `lambda ${p.lambda}, best power here is ${p.bestAfr}:1`,
-      ok: !p.fuelLimited && !p.richRisk && !p.leanRisk },
+      ok: !p.fuelLimited && !p.hpfpLimited && !p.richRisk && !p.leanRisk },
   ];
   return (
     <div className={styles.cardBody}>
@@ -82,9 +82,8 @@ function PairRows({ point: p }) {
  * @returns {React.ReactElement}
  */
 export function DataScreen() {
-  const [session, dispatch] = useSession();
-  const { result, histogram } = session;
-  const [tune] = useTune();
+  const [session] = useSession();
+  const { result } = session;
   const [build] = useBuild();
   const U = useUnits();
 
@@ -99,9 +98,6 @@ export function DataScreen() {
     const name = buildName(build) ?? 'custom build';
     downloadCsv(sweepToCsv(result.points), dynoSheetFilename({ engineName: name }));
   };
-  const { ve } = tune;
-  // The VE table's breakpoints (sim/layouts.js): the histogram bins onto the cells it corrects.
-  const veAxes = layoutById(tune.layout).ve;
   const { logFocusRpm } = session;
   // Local, not session state. The store is one useReducer behind one context, so every
   // dispatch re-renders every consumer — the reason LiveScreen is its own file. A drag
@@ -161,34 +157,11 @@ export function DataScreen() {
     width: `${((b.rpmEnd - b.rpmStart) / span) * 100}%`,
   }));
 
-  // HISTOGRAM — the core real-world tuning workflow. A pull's lambda error is
-  // binned onto the same RPM x MAP grid as the VE table, so the correction can be
-  // applied cell-for-cell. This is what HP Tuners' scanner histogram does. It is
-  // the same measurement TUNE > AIRFLOW's correction runs on (src/sim/veLearn.js), so
-  // the two never disagree: the wideband's reading against the table's target, the
-  // MAF's own error left to the MAF calibration, and points the VE table did not set
-  // (nitrous, injectors at their limit, protection, fuel cut) left out.
-  //
-  // Sign convention, because getting it backwards makes the tool teach the exact wrong
-  // reflex: a positive number means the engine ran LEANER than commanded, so it
-  // swallowed MORE air than the table claimed, so the cell must come UP by that much.
-  const buildHistogram = () => {
-    if (!result) return;
-    const { ratio } = veCorrections(veSamplesFromPull(result.points), veAxes);
-    dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'histogram', value: ratio.map((row) => row.map((r) => (r == null ? null : (r - 1) * 100))) });
-  };
-  const applyHistogram = () => {
-    if (!histogram) return;
-    // SET_TABLE carries a value, not a function, so the old functional update
-    // (`setVeEdited((prev) => ...)`) is resolved here against the CURRENT `ve` — the
-    // one already in scope from the store — before dispatching.
-    const nextVe = ve.map((row, ri) => row.map((v, ci) => {
-      const e = histogram[ri][ci];
-      return e == null ? v : Number(clamp(v * (1 + e / 100), 10, 130).toFixed(1));
-    }));
-    dispatch({ type: ACTIONS.SET_TABLE, table: 've', value: nextVe });
-    dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'histogram', value: null });
-  };
+  // The viewer's log: the pull's points, with the pull log's own problems as its events, so
+  // the traces never judge the pull a second time. Its cursor is this screen's scrubber.
+  const log = React.useMemo(() => pullDatalog(result.points, eventBands(result.events).map((b) => ({
+    kind: 'problem', label: b.msg, from: b.rpmStart, to: b.rpmEnd, tone: b.tone,
+  }))), [result]);
 
   return (
     <>
@@ -196,6 +169,8 @@ export function DataScreen() {
       <div className={styles.intro}>
         Every point of the pull, one at a time. Each line pairs <b className={styles.em}>what you asked for</b> with <b className={styles.em}>what the engine actually did</b>. Where they differ, the ECU is telling you something.
       </div>
+
+      <DatalogPanel log={log} cursor={scrubRpm} onCursor={setScrubRpm} />
 
       {/* Native range, not a hand-built drag surface: keyboard, touch, pointer and
           screen-reader support all come with it, and #81 already tracks this
@@ -261,7 +236,11 @@ export function DataScreen() {
               <StatTile label="Unheard knock" value={(shown.knockUnheard ?? 0).toFixed(1)} unit="°" tone={shown.knockUnheard > 0.3 ? 'danger' : 'neutral'} />
               {shown.boostTarget > 0 && <StatTile label="Boost target" value={U.boost(shown.boostTarget).toFixed(U.boostDecimals)} unit={U.boostUnit} />}
               {shown.boostTarget > 0 && <StatTile label="Wastegate" value={shown.wgDuty} unit="%" />}
+              {shown.pedal != null && <StatTile label="Pedal / throttle" value={`${Math.round(shown.pedal)} / ${Math.round(shown.throttle)}`} unit="%" tone={shown.pedalAsk - shown.throttle >= 3 ? 'warn' : 'neutral'} />}
               <StatTile label="Fuel ΔP" value={shown.railDp} unit="kPa" tone={shown.fuelStarved ? 'danger' : 'neutral'} />
+              {shown.hpRail != null && <StatTile label="High-pressure rail" value={`${shown.hpRail} / ${shown.hpTarget}`} unit="bar" tone={shown.hpfpLimited ? 'danger' : 'neutral'} />}
+              {shown.hpRail != null && <StatTile label="High-pressure pump" value={shown.hpfpPct} unit="%" tone={shown.hpfpLimited ? 'danger' : shown.hpfpPct > 90 ? 'warn' : 'neutral'} />}
+              {shown.injDeg != null && <StatTile label="Injectors open" value={shown.injDeg} unit="° crank" />}
               <StatTile label="Misfire" value={shown.misfire} unit="%" tone={shown.misfire > 5 ? 'danger' : 'neutral'} />
               {shown.blowerRpm != null && <StatTile label="Blower" value={shown.blowerRpm.toLocaleString('en-US')} unit="rpm" tone={shown.blowerOverspeed ? 'danger' : 'neutral'} />}
               {shown.blowerHp != null && <StatTile label="Blower drive" value={Math.round(U.power(shown.blowerHp))} unit={U.powerUnit} />}
@@ -296,60 +275,14 @@ export function DataScreen() {
         </Button>
       </div>
 
-      <Eyebrow icon={Grid3x3}>Fuel Trim Histogram</Eyebrow>
-      <ExpandableInfo title="How real tuners actually correct a VE table">
-        This is the workflow every professional platform is built around. You log a pull, bin the difference between commanded and actual mixture onto the same RPM x MAP grid as your VE table, then apply that error back into the cells.
+      <Eyebrow icon={Grid3x3}>Log histogram</Eyebrow>
+      <ExpandableInfo title="How a VE table is corrected from a log">
+        You log a pull, sort the difference between commanded and actual mixture onto the same RPM and MAP cells as your VE table, then apply part of that error back into the cells.
         <br /><br />A cell reading <b className={styles.em}>+6%</b> means the engine ran 6% leaner than you commanded, which can only happen if it actually pulled 6% <i>more</i> air than your VE table claimed — so that cell should go <b className={styles.em}>up</b> 6%. A negative cell means the opposite: the table is over-reporting airflow, the ECU is over-fuelling, and the number should come down.
-        <br /><br />The ECU has no way to measure cylinder filling directly. It fuels from your table and nothing else, so a wrong table means wrong fuel, every time. Blue cells are within tolerance; red means your table is lying to the ECU at that point. Correct, re-pull, repeat until it is flat. A cell you hit squarely lands on the truth in one pass; the rest take a couple, because every logged point is interpolated between four cells.
-        <br /><br />With a MAF blended into the fuel, part of the error is the MAF's own: a new intake housing changes what it reads. That part is taken out here and left for TUNE › SENSORS, because folding it into VE would have to be undone the moment the MAF is fixed. Points the table did not fuel (nitrous, maxed injectors, protection, fuel cut) are left out. TUNE › AIRFLOW runs the same numbers with the working shown per cell, and lets you apply half.
+        <br /><br />The ECU has no way to measure cylinder filling directly. It fuels from your table and nothing else, so a wrong table means wrong fuel, every time. Red cells ran lean and blue cells ran rich, stronger with more error. Correct, pull again, repeat until it is flat. A cell you hit squarely lands on the truth in one pass; the rest take a couple, because every logged point is blended between four cells. Hits show how much data each cell rests on: a cell with a fraction of one sample is a guess, and Least hits leaves such cells out.
+        <br /><br />With a MAF blended into the fuel, part of the error is the MAF's own: a new intake housing changes what it reads. That part is taken out here and left for TUNE › SENSORS, because folding it into VE would have to be undone the moment the MAF is fixed. Points the table did not fuel (nitrous, maxed injectors, protection, fuel cut) are left out. TUNE › AIRFLOW runs the same numbers with the working shown per cell.
       </ExpandableInfo>
-      {!histogram ? (
-        /* Not cyan: that is the chart-series hue. This takes the accent
-           like every other action. */
-        <div className={styles.buildWrap}>
-          <Button onClick={buildHistogram}>
-            Build histogram from this pull
-          </Button>
-        </div>
-      ) : (
-        <div className={styles.tableWrap}>
-          <div className={styles.tableScroll}>
-            <div className={styles.tableInner}>
-              <div className={styles.tableRow}>
-                <div className={styles.cornerCell} />
-                {veAxes.rpm.map((r) => (
-                  <div key={r} className={styles.headerCell}>{r}</div>
-                ))}
-              </div>
-              {veAxes.load.map((m, ri) => (
-                <div key={m} className={styles.tableRow}>
-                  <div className={styles.loadCell}>{m}</div>
-                  {veAxes.rpm.map((_, ci) => {
-                    const e = histogram[ri][ci];
-                    const bg = e == null ? 'var(--panel2)' : deltaHeat(e);
-                    return (
-                      <div key={ci} className={styles.dataCell} data-empty={e == null ? 'true' : 'false'} style={{ background: bg }}>
-                        {e == null ? '—' : `${e > 0 ? '+' : ''}${e.toFixed(1)}`}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className={styles.legend}>Cells show % airflow error (blank = not visited during this pull). Rows are MAP kPa, columns RPM.</div>
-          <div className={styles.actions}>
-            <Button style={{ flex: 2 }} onClick={applyHistogram}>
-              Apply corrections to VE
-            </Button>
-            {/* Not `danger`: discarding throws away a histogram that
-                BUILD HISTOGRAM regenerates from the same pull. */}
-            <Button variant="ghost" style={{ flex: 1 }} onClick={() => dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'histogram', value: null })}>
-              Discard
-            </Button>
-          </div>
-        </div>
-      )}
+      <PullHistogram />
     </>
   );
 }

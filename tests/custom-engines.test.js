@@ -17,14 +17,14 @@ import { ownEnginePatch } from '../src/ui/state/ownEngine.js';
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
 import { boostSteps, safeBaseMap } from '../src/ui/state/safeBaseMap.js';
 import { guidedSteps } from '../src/ui/state/tuneStart.js';
-import { advice, pull, round, setCal } from './guidedPlayer.js';
+import { advice, enterSheet, pull, round, setCal } from './guidedPlayer.js';
 import { randomBuild } from './randomBuilds.js';
 
 const set = (s, field, value) => reducer(s, { type: ACTIONS.SET_BUILD_FIELD, field, value });
 const B = set;
 const E = (st, patch) => reducer(st, { type: ACTIONS.SET_ENGINE_CONFIG_PATCH, patch });
 const LEAN = ['lean', 'leanprot', 'knock', 'unheardknock', 'knockprot'];
-const FAULTS = ['backpressure', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable', 'valve', 'piston', 'leanprot', 'knockprot', 'egtprot', 'dutyprot', 'iatprot', 'rail', 'underboost', 'float'];
+const FAULTS = ['backpressure', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable', 'valve', 'piston', 'leanprot', 'knockprot', 'egtprot', 'dutyprot', 'iatprot', 'rail', 'hprail', 'underboost', 'float'];
 
 /** Correct VE from logs, from these pulls. */
 function veFromLogs(st, pulls) {
@@ -44,9 +44,9 @@ function followTheGuide(st0) {
   let st = st0;
   const steps = guidedSteps({ build: st.build, tune: st.tune, target: t, samples: made.samples });
   const ids = steps.map((s) => s.id);
-  // 1. The injector scaling, the size the step names; then the MAF scalar where a step names one.
+  // 1. The injectors' data sheet, for the size the step names; then the MAF scalar where a step names one.
   const inj = steps.find((x) => x.id === 'injectors');
-  if (inj) st = set(st, 'ecuInjectorCc', Number(/set ECU Injector Scaling to (\d+)/.exec(inj.text)[1]));
+  if (inj) st = enterSheet(st, Number(/set ECU Injector Scaling to (\d+)/.exec(inj.text)[1]));
   const maf = steps.find((x) => x.id === 'maf');
   if (maf) st = set(st, 'mafScalar', Number(/set the MAF scalar to (\d+\.\d+)/.exec(maf.text)[1]));
   // 2 and 3. Mixture no leaner than the targets, spark no higher, in the full-load rows: the

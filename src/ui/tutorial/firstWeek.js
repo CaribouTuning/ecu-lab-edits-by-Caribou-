@@ -64,6 +64,7 @@ export const FIRST_WEEK = [
     tasks: [
       { text: 'Fit the cold air intake. Pull, and find the MAF entry in the log.', href: '#/build/boltons', label: 'BUILD › BOLT-ONS' },
       { text: 'Set the MAF scalar, then pull again.', href: '#/tune/sensors', label: 'TUNE › SENSORS' },
+      { text: 'A stock Nissan ECU fuels from its MAF and has no VE table. Set the Air-mass strategy to Speed-density + MAF trim, as an aftermarket ECU works, for the next two steps.', href: '#/tune/airflow', label: 'TUNE › AIRFLOW' },
       { text: 'Fit the headers and the cat-back too, and pull. The MAF is right now, so what is still lean is the VE table: the engine breathes better than it says.', href: '#/build/boltons', label: 'BUILD › BOLT-ONS' },
       { text: 'Work one VE cell out by hand, table × measured ÷ asked, and check it against the log correction. Then apply half, pull, and repeat until every cell is inside 2%.', href: '#/tune/airflow', label: 'TUNE › AIRFLOW' },
       { text: 'In CAREER, do Marcus’s job.', href: '#/shop', label: 'CAREER' },
@@ -72,7 +73,7 @@ export const FIRST_WEEK = [
       { ask: 'A cell holds 90% VE. You asked for 12.6:1 and logged 13.2:1. The new value is about', options: ['86%', '90%', '94%'], answer: 2,
         why: '90 × 13.2 ÷ 12.6 = 94.3. It ran lean, so there was more air than the table said.' },
       { ask: 'After an intake change the error is the same 10% at every speed. It is most likely', options: ['The MAF calibration', 'The VE table', 'The spark table'], answer: 0,
-        why: 'A new housing scales the sensor’s reading by one factor. A VE error has a shape: different in every cell.' },
+        why: 'In this app a new housing scales the sensor’s reading by one factor, and a VE error is different in every cell. On a real car the MAF’s error usually varies with airflow too.' },
     ],
   },
   {

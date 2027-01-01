@@ -83,9 +83,11 @@ describe('the first tune file', () => {
 });
 
 describe('Coastline’s fresh build', () => {
-  it('stalls at idle as it comes in, and the customer says so', () => {
+  it('hunts at idle as it comes in, and the customer says so', () => {
     const job = jobById('full-session');
-    expect(idleTest(customerCar(job.car)).running).toBe(false);
-    expect(job.says).toMatch(/floods and won’t hold an idle/);
+    // Twice the fuel it asks for: it stays running on the trims and wanders. The tuned one holds within 20 RPM.
+    expect(idleTest(customerCar(job.car)).swingRpm).toBeGreaterThan(120);
+    expect(idleTest(STORY_FIXES['full-session'](customerCar(job.car))).swingRpm).toBeLessThan(60);
+    expect(job.says).toMatch(/the idle hunts up and down/);
   });
 });

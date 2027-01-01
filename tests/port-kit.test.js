@@ -83,7 +83,7 @@ describe('metering through a staged kit (T6–T9)', () => {
     const ev = pull.events.find((e) => e.type === 'ballistic');
     expect(ev.msg).toMatch(/^Port injectors/);
     // The fix names the setting that hands the short pulses back, rounded up to clear the threshold.
-    expect(ev.fix).toContain('set the port kit minimum pulse to about 0.45 ms');
+    expect(ev.fix).toContain('set the port kit minimum pulse to about 0.35 ms');
     expect(pullAtKpa(b58(), 60).events.some((e) => e.type === 'ballistic')).toBe(false);
   });
 
@@ -124,7 +124,8 @@ describe('metering through a staged kit (T6–T9)', () => {
     // A 315 cc direct set on a boosted B58 saturates. Without a kit nothing about the
     // events may change: the strings below are what the parent of the port kit work printed (with the boost target
     // on TUNE → BOOST, where it moved, and "(stock)" only on the injector the engine left the
-    // factory with: the B58's was 850 cc).
+    // factory with: the B58's was 850 cc). The cause and the size to fit have since changed, with or
+    // without a kit: a direct injector runs out of crank angle before it runs out of duty.
     const eng = b58({ injIdx: idx(315), ecuInjectorCc: 315 }, UNCAPPED);
     const pull = eng.pull(100);
     expect(pull.points.some((p) => p.fuelLimited)).toBe(true);
@@ -132,13 +133,13 @@ describe('metering through a staged kit (T6–T9)', () => {
 
     const fuel = pull.events.find((e) => e.type === 'fuel');
     expect(fuel.msg).toMatch(/^Injectors maxed across \d+–\d+ RPM \(up to \d+% duty\) — mixture leaned to [\d.]+:1$/);
-    expect(fuel.cause).toMatch(/^Required pulse width \([\d.]+ ms\) exceeds 90% of the [\d.]+ ms available per engine cycle at \d+ RPM, so the 315cc injectors physically cannot deliver the commanded fuel\.$/);
-    expect(fuel.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 80–85% duty at peak — then enter their flow rate on TUNE → INJECTORS. Or lower the boost target in this range on TUNE → BOOST so demand fits the injectors you have.');
+    expect(fuel.cause).toMatch(/^A direct injector sprays into the cylinder, .* about 300° of the crank, .* 315cc injectors need longer for this fuel with the rail at its full pressure\.$/);
+    expect(fuel.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — size them to run about 70–75% duty at peak — then enter their flow rate on TUNE → INJECTORS. Or lower the boost target in this range on TUNE → BOOST so demand fits the injectors you have.');
 
     const prot = pull.events.find((e) => e.type === 'dutyprot');
     expect(prot.msg).toMatch(/^Injector duty protection cut boost across \d+–\d+ RPM$/);
     expect(prot.cause).toMatch(/^Duty passed \d+%\. Beyond it the injectors cannot add fuel as boost adds air\.$/);
-    expect(prot.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about 80–85% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.');
+    expect(prot.fix).toBe('On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about 70–75% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.');
   });
 
   it('names the port kit in the duty protection event when the kit tripped it', () => {
@@ -316,7 +317,8 @@ describe('a kitted direct engine on the stock calibration tells one story', () =
     // 100 kPa spark row may come down: the ECU blends it with the boosted row above, and
     // the kit carries fuel between them.)
     for (const { ri } of rows(L.ve, (v) => v <= 100)) expect(kitted.ve[ri]).toEqual(bare.ve[ri]);
-    for (const { ri } of rows(L.timing, (v) => v < 100)) expect(kitted.timing[ri]).toEqual(bare.timing[ri]);
+    // (Under 1000 RPM the 90 kPa cells sit on the same blend, so half a degree is allowed there.)
+    for (const { ri } of rows(L.timing, (v) => v < 100)) kitted.timing[ri].forEach((v, ci) => expect(Math.abs(v - bare.timing[ri][ci])).toBeLessThanOrEqual(L.timing.rpm[ci] < 1000 ? 0.5 : 0));
     const boosted = rows(L.ve, (v) => v >= 150);
     expect(boosted.length).toBeGreaterThan(0);
     for (const { ri } of boosted) kitted.ve[ri].forEach((v, ci) => expect(v).toBeLessThan(bare.ve[ri][ci]));

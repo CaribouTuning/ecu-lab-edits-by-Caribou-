@@ -14,7 +14,6 @@ import { BARO_KPA, DRIVETRAIN_EFF, PSI_TO_KPA } from './constants.js';
 import { COEFF } from './coefficients.js';
 import { frictionTorqueNm } from './friction.js';
 import { clamp, curveAt } from './math.js';
-import { turbineInUse } from './hardware.js';
 import { solveInduction } from './turbo.js';
 import { chargeTempK, INDUCTION_REF_EXHAUST_K } from './thermo.js';
 import { evaluatePoint } from './point.js';
@@ -135,23 +134,13 @@ export function liveStep(st, dt, input, cfg) {
       veAt: (mapKpa) => flowAt(rpmClamped, mapKpa),
       derived,
       intakeKAt: (boostPsi) => chargeTempK(boostPsi, mods.intercooler),
-      lambda: 1, exhaustK: INDUCTION_REF_EXHAUST_K,
+      lambda: 1, exhaustK: INDUCTION_REF_EXHAUST_K, spool: { boostPsi: s.boostPsi, dtS: dt },
     });
-    // --- SHAFT INERTIA, i.e. turbo lag. The balance says where the turbo ENDS UP; a real
-    // one has to spin a wheel up to get there. Spool-UP is energy-limited, so it is slow
-    // at low exhaust flow and fast at high; spool-DOWN is quicker, since a shut throttle
-    // leaves the compressor pumping with nothing driving it.
-    //
-    // Only the live engine sees this — a dyno sweep holds each point until it settles,
-    // which is what makes it a steady-state measurement.
-    const spooling = steady.boostPsi > s.boostPsi;
-    const flowFrac = clamp(rpmClamped / Math.max(1, derived.redline) * aFrac, 0.02, 1);
-    const tau = spooling
-      ? COEFF.TURBO_SPOOL_TAU_S / Math.max(0.05, flowFrac) * turbineInUse(turbine, rpmClamped).inertiaScale
-      : COEFF.TURBO_DECAY_TAU_S;
-    const boostPsi = turboOn
-      ? s.boostPsi + (steady.boostPsi - s.boostPsi) * clamp(dt / Math.max(dt, tau), 0, 1)
-      : 0;
+    // TURBO LAG. Going up, the solve above has already spent the turbine's spare power on the
+    // shaft for this step (turboShaft.js). Coming down is quicker than that, since a shut
+    // throttle leaves the compressor pumping with nothing driving it.
+    const boostPsi = !turboOn ? 0 : steady.boostPsi >= s.boostPsi ? steady.boostPsi
+      : s.boostPsi + (steady.boostPsi - s.boostPsi) * clamp(dt / Math.max(dt, COEFF.TURBO_DECAY_TAU_S), 0, 1);
     s.boostPsi = boostPsi;
     const man = {
       ...steady,

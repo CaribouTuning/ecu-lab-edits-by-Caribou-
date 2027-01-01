@@ -16,7 +16,7 @@
  */
 
 import {
-  applyPreset, calibrationAdvice, intakeCamAt, layoutById, readEcuTable, isLocatable, presetById, simulateSweep, veCorrections, veSamplesFromPull,
+  applyPreset, calibrationAdvice, intakeCamAt, layoutById, onStandaloneEcu, readEcuTable, isLocatable, presetById, simulateSweep, veCorrections, veSamplesFromPull,
 } from '../../sim/index.js';
 import { eventBands } from '../components/eventBands.js';
 import { problemsOf } from '../components/fixOrder.js';
@@ -27,8 +27,8 @@ import { ACTIONS, reducer } from '../state/reducer.js';
 /** The prebuilt engine the lessons and the practice missions are written around. */
 export const LESSON_ENGINE = 'vq35de-revup';
 
-/** The store a player has after picking the lesson engine on BUILD, untouched. */
-const lessonStart = () => reducer(makeInitialState({ blank: true }), { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(LESSON_ENGINE)) });
+/** The store a player has after picking the lesson engine on BUILD, on an ECU with a VE table. */
+const lessonStart = () => reducer(makeInitialState({ blank: true }), { type: ACTIONS.APPLY_PRESET, preset: onStandaloneEcu(applyPreset(presetById(LESSON_ENGINE))) });
 
 /** @typedef {import('../state/initialState.js').StoreState} StoreState */
 

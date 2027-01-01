@@ -19,6 +19,8 @@ import {
 } from './cycle.js';
 import { factoryLeanestAfr } from './factoryFuel.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
+import { adderAt, injectorSheet, openingOf } from './ecu/injectorData.js';
+import { highPressureRail } from './ecu/highPressurePump.js';
 import { exhaustManifoldKpa, rubbingFmepPa, pumpingFmepPa } from './friction.js';
 import { chargeIndexOf } from './knock.js';
 import { bestPowerAfr } from './manifold.js';
@@ -113,6 +115,7 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   sensor's: at altitude, manifold pressure over the day's outside air
  * @property {number} [airSumKpa] the pressure the ECU's air sum runs on, when it is not
  *   the MAP sensor (alpha-N: the barometric pressure)
+ * @property {number} [bfsMs] Nissan's base fuel schedule, as the ECU read its tables by it, ms
  * @property {number} [mafNetFactor] the MAF's total reading error after the ECU's own
  *   transfer-function correction, as a multiplier on true airflow
  * @property {number} [airLoadKpa] the cylinder's true load on the tables' axis, on an engine whose
@@ -127,18 +130,22 @@ const LEAN_FACTORY_SLACK_AFR = 0.3;
  *   enrichments, trims, per-cylinder trim. Commanded, so it changes pulse width
  * @property {number} [vapourShare] the share of that fuel that is vapour while cranking, 0-1 (the
  *   rest is liquid, and enough of it wets the plug)
+ * @property {number} [wallFuelG] fuel evaporating off the port wall into the cylinder this cycle, g
  * @property {number} [cylinderFuelFactor] fraction of the injected fuel that actually
  *   reaches the cylinder this cycle — the port wall film on a transient. Physical, so the
  *   ECU cannot see it
  * @property {{actualFlowScale?: number, ecuFlowScale?: number, deadActualMs?: number,
- *   deadEcuMs?: number, minPwMs?: number, maxDutyFrac?: number, railDeltaKpa?: number}} [inj]
+ *   deadEcuMs?: number, shortActual?: import('./ecu/ecuTables.js').Curve, shortEcu?: import('./ecu/ecuTables.js').Curve, minPwMs?: number, maxDutyFrac?: number, railDeltaKpa?: number}} [inj]
  *   injector reality versus belief: real flow from the pressure across it and the
  *   pump's capacity, the flow the ECU assumes, true and assumed dead time, the shortest
- *   pulse the ECU will command, and the duty ceiling
+ *   pulse the ECU will command, and the duty ceiling. `shortActual` and `shortEcu` are the
+ *   injector's own short pulse adder and the ECU's copy of it (ecu/injectorData.js)
  * @property {{injectorCc: number, ecuInjectorCc: number, share: number, minOpenMs?: number}} [portKit] a
  *   port injection kit staged over direct injection: its fitted and believed sizes, the
  *   share (0–1) of this cycle's fuel the port share table asks of it, and the shortest
  *   opening the ECU will give it (`stagedPortShare`)
+ * @property {import('./ecu/highPressurePump.js').DirectPump} [directPump] a direct-injected
+ *   engine's high-pressure pump: its rail feeds the direct injectors, never a port kit's
  * @property {{retardDeg?: number, deadbandDeg?: number, falseRetardDeg?: number,
  *   maxRetardDeg?: number, enabled?: boolean, stepDeg?: number}} [knock] knock control. `retardDeg` is a
  *   live controller's current retard; without it the steady-state controller settles at
@@ -272,10 +279,22 @@ export function evaluatePoint(input) {
   // A kit handed all of the fuel leaves the direct injectors shut. Metered anyway, they
   // would still be commanded the minimum pulse for no fuel at all, open inside their
   // ballistic region, and deliver fuel nobody asked for.
-  const base = meterBank({
-    fuelG: fuelMassG * (1 - portShare), cc: injectorCc, ecuCc: ecuInjectorCc, inj, ecuFuel, fuel, cycleTimeMs, E,
-    minPwMs: inj?.minPwMs ?? 0, shut: portShare >= 1,
-  });
+  const directBank = { fuelG: fuelMassG * (1 - portShare), cc: injectorCc, ecuCc: ecuInjectorCc, inj, ecuFuel, fuel, cycleTimeMs, E, minPwMs: inj?.minPwMs ?? 0, shut: portShare >= 1 };
+  // The high-pressure rail they spray from. The ECU reads its pressure and corrects the pulse for
+  // it, so belief and flow move together; past the pump the pulse runs out of crank angle.
+  const hpr = derived.injection === 'direct' && E?.directPump
+    ? highPressureRail({
+      pump: E.directPump, rpm, mapKpa, cyl: derived.cyl, cc: injectorCc * (inj?.actualFlowScale ?? 1),
+      wantCc: directBank.shut ? 0 : wantedG(directBank) / fuel.density,
+    }) : null;
+  const metered = meterBank(hpr ? {
+    ...directBank, maxOpenMs: hpr.maxOpenMs,
+    inj: { ...inj, ecuFlowScale: (inj?.ecuFlowScale ?? 1) * hpr.flowScale, actualFlowScale: (inj?.actualFlowScale ?? 1) * hpr.flowScale },
+  } : directBank);
+  // Held open to the end of the window on a rail the pump has lost, the injectors are not what
+  // ran out: the pull log and the advice name the pump, and the pulse logged is the one they got.
+  const base = hpr?.limited && metered.fuelLimited
+    ? { ...metered, fuelLimited: false, pulseWidthMs: metered.openMs + metered.deadActualMs, dutyPct: ((metered.openMs + metered.deadActualMs) / cycleTimeMs) * 100 } : metered;
   // The port set rides on the same rail and the same dead-time table as the direct
   // injectors (both simplifications, see the spec): only its size and share differ. The
   // direct injectors' minimum pulse is theirs: the kit's short pulses were handed back above.
@@ -287,7 +306,7 @@ export function evaluatePoint(input) {
     : null;
   const { ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs, dutyPct } = base;
   const fuelLimited = base.fuelLimited || !!portBank?.fuelLimited;
-  const deliveredFuelG = Math.max(1e-6, base.deliveredG + (portBank?.deliveredG ?? 0));
+  const deliveredFuelG = Math.max(1e-6, base.deliveredG + (portBank?.deliveredG ?? 0) + (E?.wallFuelG ?? 0));
   // A wet kit's fuel arrives through its own nozzle, beside the injectors. The nitrous
   // brings oxygen worth 1.57 times its mass in air, so lambda counts it: this is what the
   // flame and the wideband both see.
@@ -455,14 +474,19 @@ export function evaluatePoint(input) {
     sensedIat: Number(((E.sensedIatK ?? chargeK) - KELVIN_OFFSET).toFixed(0)),
     fuelMass: Number((deliveredFuelG * 1000).toFixed(2)),
     fuelCmd: Number((fuelMassG * 1000).toFixed(2)),
+    // Sprayed over commanded, for the live engine's port film (ecu/liveEcu.js).
+    ...(E?.wallFuelG != null ? { sprayRatio: (base.deliveredG + (portBank?.deliveredG ?? 0)) / Math.max(1e-9, (E.cylinderFuelFactor ?? 1) * fuelMassG) } : {}),
     // Base fuel schedule: the pulse the ECU would need for lambda 1 on the air it
-    // believes, before targets, corrections and dead time. Nissan logs load as this.
-    bfs: Number(((airChargeBelievedG / ecuFuel.stoich) / ecuGramsPerMs).toFixed(2)),
+    // believes, before targets, corrections and dead time. Nissan logs load as this, and on its
+    // layout (ecu/loadAxis.js) it is the number the spark and mixture tables were read by.
+    bfs: Number((E.bfsMs ?? (airChargeBelievedG / ecuFuel.stoich) / (ecuGramsPerMs / (hpr?.flowScale ?? 1))).toFixed(2)),
     deadTime: Number(deadEcuMs.toFixed(3)),
     deadTimeActual: Number(deadActualMs.toFixed(3)),
     // The base bank's real opening, and whether it fell inside its ballistic region:
     // what the pull log reports when an injector is too big for the fuel this load needs.
     injOpen: Number(base.openMs.toFixed(3)),
+    // The opening the ECU meant by that pulse, on its own dead time and adder.
+    injOpenCmd: Number(base.askedMs.toFixed(3)),
     ballistic: base.ballistic,
     ...(portBank ? {
       portPw: Number(portBank.pulseWidthMs.toFixed(2)),
@@ -472,6 +496,12 @@ export function evaluatePoint(input) {
       portShare: Number(portShare.toFixed(3)),
     } : {}),
     railDp: Number((inj?.railDeltaKpa ?? 300).toFixed(0)),
+    // The high-pressure rail: what it holds, what the ECU asked for, how much of the pump that
+    // takes, and how many crank degrees the direct injectors are open for.
+    ...(hpr ? {
+      hpRail: Math.round(hpr.bar), hpTarget: Math.round(hpr.targetBar), hpfpPct: Math.round(hpr.loadPct),
+      hpfpLimited: hpr.limited, injDeg: Math.round(Math.max(0, base.openMs) * hpr.degPerMs),
+    } : {}),
     // What a wideband in the collector sees: cut cylinders pass their air straight
     // through, so a fuel cut reads lean even though every firing cylinder is on target.
     lambdaExhaust: Number((E.cutType === 'fuel' && (E.cutFrac ?? 0) > 0
@@ -637,14 +667,14 @@ export function busiestBank(p) {
 /**
  * The open time below which an injector is ballistic: the pintle is still accelerating
  * and never reaches full lift. It grows with the flow rating, because a bigger injector
- * has a heavier armature to lift (`BALLISTIC_FLOW_EXP`), and that is the whole cost of
- * oversizing: the bigger the injector, the more of idle and light load falls inside it.
+ * has a heavier armature to lift (`BALLISTIC_FLOW_EXP`), except where the injector's maker
+ * publishes its own limit: the big modern ones are designed for short pulses.
  *
  * @param {number} cc static flow rating, cc/min
  * @returns {number} ms
  */
 export function ballisticFromMs(cc) {
-  return ECU_COEFF.BALLISTIC_OPEN_MS * (cc / ECU_COEFF.BALLISTIC_REF_CC) ** ECU_COEFF.BALLISTIC_FLOW_EXP;
+  return injectorSheet(cc).ballisticMs ?? ECU_COEFF.BALLISTIC_OPEN_MS * (cc / ECU_COEFF.BALLISTIC_REF_CC) ** ECU_COEFF.BALLISTIC_FLOW_EXP;
 }
 
 /**
@@ -668,6 +698,18 @@ export function ballisticOpenMs(openMs, cc = ECU_COEFF.BALLISTIC_REF_CC) {
 }
 
 /**
+ * The fuel a bank would deliver with nothing in its way, g: what its pulse is meant to pass, with
+ * the ECU's mistakes about size, pressure and dead time in it.
+ * @param {{fuelG: number, cc: number, ecuCc: number, inj?: any, ecuFuel: {density: number}, fuel: {density: number}}} b
+ */
+function wantedG({ fuelG, cc, ecuCc, inj, ecuFuel, fuel }) {
+  const askedMs = fuelG / ((ecuCc * ecuFuel.density) / 60000 * (inj?.ecuFlowScale ?? 1));
+  const pulseMs = askedMs + adderAt(inj?.shortEcu, askedMs) + (inj?.deadEcuMs ?? INJ_DEADTIME_MS);
+  const openMs = openingOf(inj?.shortActual, pulseMs - (inj?.deadActualMs ?? INJ_DEADTIME_MS));
+  return Math.max(0, openMs) * (cc * fuel.density) / 60000 * (inj?.actualFlowScale ?? 1);
+}
+
+/**
  * One bank of injectors metering its share of a cycle's fuel: the pulse the ECU commands
  * for the size it has been TOLD is fitted, and what the injectors really deliver.
  *
@@ -681,33 +723,39 @@ export function ballisticOpenMs(openMs, cc = ECU_COEFF.BALLISTIC_REF_CC) {
  * @param {number} b.cycleTimeMs one engine cycle, ms
  * @param {object|null} b.E the ECU context, when there is one
  * @param {number} b.minPwMs the shortest pulse the ECU will command this bank, ms
+ * @param {number} [b.maxOpenMs] the longest it may be open whatever the duty allows: a direct
+ *   injector's window (highPressurePump.js)
  * @param {boolean} [b.shut] the bank is not fired at all this cycle: no pulse, no fuel
  * @returns {{ecuGramsPerMs: number, deadEcuMs: number, deadActualMs: number, pulseWidthMs: number,
- *   dutyPct: number, openMs: number, fuelLimited: boolean, deliveredG: number, ballistic: boolean}}
+ *   dutyPct: number, openMs: number, askedMs: number, fuelLimited: boolean, deliveredG: number, ballistic: boolean}}
  */
-function meterBank({ fuelG, cc, ecuCc, inj, ecuFuel, fuel, cycleTimeMs, E, minPwMs, shut = false }) {
+function meterBank({ fuelG, cc, ecuCc, inj, ecuFuel, fuel, cycleTimeMs, E, minPwMs, maxOpenMs = Infinity, shut = false }) {
   const ecuGramsPerMs = (ecuCc * ecuFuel.density) / 60000 * (inj?.ecuFlowScale ?? 1);
   const actualGramsPerMs = (cc * fuel.density) / 60000 * (inj?.actualFlowScale ?? 1);
   const deadEcuMs = inj?.deadEcuMs ?? INJ_DEADTIME_MS;
   const deadActualMs = inj?.deadActualMs ?? INJ_DEADTIME_MS;
   if (shut) {
     return {
-      ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs: 0, openMs: 0,
+      ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs: 0, openMs: 0, askedMs: 0,
       dutyPct: 0, fuelLimited: false, deliveredG: 0, ballistic: false,
     };
   }
   // The shortest pulse the ECU will command: below it an injector is in its ballistic
   // region, where the needle never reaches full lift and flow stops being proportional
   // to time. Clamping trades a slightly rich idle for a repeatable one.
-  const pulseWidthMs = Math.max(fuelG / ecuGramsPerMs + deadEcuMs, minPwMs);
-  const maxPulseMs = cycleTimeMs * (inj?.maxDutyFrac ?? 0.9);
+  const wantedMs = fuelG / ecuGramsPerMs;
+  const pulseWidthMs = Math.max(wantedMs + adderAt(inj?.shortEcu, wantedMs) + deadEcuMs, minPwMs);
+  const maxPulseMs = Math.min(cycleTimeMs * (inj?.maxDutyFrac ?? 0.9), maxOpenMs + deadActualMs);
   const cappedPw = Math.min(pulseWidthMs, maxPulseMs);
-  const openMs = cappedPw - deadActualMs;
+  // What the pulse makes of itself: the injector's own dead time comes off it, and its own
+  // short-pulse behaviour, whatever the ECU allowed for either.
+  const openMs = openingOf(inj?.shortActual, cappedPw - deadActualMs);
+  const askedMs = openingOf(inj?.shortEcu, cappedPw - deadEcuMs);
   return {
-    ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs, openMs,
+    ecuGramsPerMs, deadEcuMs, deadActualMs, pulseWidthMs, openMs, askedMs,
     dutyPct: clamp((pulseWidthMs / cycleTimeMs) * 100, 0, 220),
     fuelLimited: pulseWidthMs > maxPulseMs,
-    deliveredG: (E ? ballisticOpenMs(openMs, cc) : openMs) * actualGramsPerMs * (E?.cylinderFuelFactor ?? 1),
+    deliveredG: (E ? ballisticOpenMs(Math.max(0, openMs), cc) : openMs) * actualGramsPerMs * (E?.cylinderFuelFactor ?? 1),
     // The epsilon keeps a minimum pulse set exactly to the threshold from flagging on
     // the rounding of (pulse + dead) − dead.
     ballistic: !!E && openMs > 0 && openMs < ballisticFromMs(cc) - 1e-9,
@@ -739,7 +787,11 @@ function ecuKnockRetard(margin, K) {
   const deadband = K.deadbandDeg ?? 0;
   const step = K.stepDeg ?? 2;
   const uncovered = Math.max(0, deadband - step / 2);
-  const heard = deficit > deadband ? Math.max(step, deficit - uncovered) : 0;
+  // It never sits ON the limit: each knock it hears takes out a whole step, past the limit,
+  // and it creeps back until the next, so over a pull it averages half a step under it. That
+  // can still out-make a clean tune by 2-3%, because TUNE leaves more than that in hand; it never
+  // out-makes the same engine timed up to its limit (tests/audit-fixes.test.js).
+  const heard = deficit > deadband ? Math.max(step, deficit - uncovered + step / 2) : 0;
   return clamp(Math.max(heard, K.falseRetardDeg ?? 0), 0, max);
 }
 

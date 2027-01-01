@@ -6,6 +6,7 @@
  * hardware the ECU reads — the engine itself is reported by the physics events.
  */
 
+import { RAIL_REPORT_SHARE, highPressureEvents, highPressureFix, highPressureOut } from './highPressurePump.js';
 import { COEFF } from '../coefficients.js';
 import { BARO_KPA, GASOLINE_STOICH, PSI_TO_KPA } from '../constants.js';
 import { clamp, groupRuns, mergeNearbyRuns } from '../math.js';
@@ -19,6 +20,7 @@ import { LINEAR_SCALES } from './sensors.js';
 import { hasLiftControl } from './airPath.js';
 import { hasDeac } from './deac.js';
 import { read1 } from './ecuTables.js';
+import { pedalCapEvents } from './pedalRequest.js';
 import { bestFillingValves } from './context.js';
 
 /**
@@ -50,13 +52,15 @@ const REPORT = Object.freeze({
  * @param {import('./strategy.js').EcuHardware} ctx.hw
  * @param {number} ctx.hardCut
  * @param {number} ctx.endRpm
- * @param {boolean} [ctx.intercooled] an intercooler is fitted: the iatprot fix cannot ask for one
+ * @param {boolean} [ctx.intercooled] an aftermarket intercooler is fitted: the iatprot fix cannot ask for one
+ * @param {boolean} [ctx.factoryCooler] the car's own small one is fitted: it can ask for a larger
  * @param {number} [ctx.volts] battery voltage the pull ran at
  * @param {Record<string, any>} [ctx.faults] sensors failed on LIVE, still failed on the pull
+ * @param {boolean} [ctx.byBfs] the spark table is read by Nissan's base fuel schedule (loadAxis.js)
  * @param {boolean} [ctx.betterFuel] a fuel with more knock margin than this one can still be bought
  * @returns {object[]}
  */
-export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, volts = 13.5, faults = {}, betterFuel = true }) {
+export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled = false, factoryCooler = false, volts = 13.5, faults = {}, betterFuel = true, byBfs = false }) {
   const events = [];
   if (!points.length) return events;
   const label = (run) => (run[0].rpm === run[run.length - 1].rpm ? `${run[0].rpm} RPM` : `${run[0].rpm}–${run[run.length - 1].rpm} RPM`);
@@ -130,8 +134,12 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const from = trips.length ? Math.round(Math.min(...trips)) : asked;
     const starved = cut.filter((p) => p.pumpTripped);
     if (starved.length * 2 >= cut.length) return `It went lean because the fuel pump ran out: at about ${asked} kPa across ${label(starved)} the engine wanted more fuel than the pump can move, so the rail pressure fell. No number in the VE table can fix it, and more base pressure makes a pump move less. On BUILD → FUEL SYSTEM, fit a higher-flow fuel pump. Or ask for less boost there on TUNE → BOOST.`;
+    const direct = cut.filter((p) => p.hpTripBar != null);
+    // The pump also where it was behind the leanest of them, though the rest tripped on the way up.
+    const leanest = cut.reduce((a, b) => ((b.leanTripLambda ?? 0) > (a.leanTripLambda ?? 0) ? b : a));
+    if (direct.length * 2 >= cut.length || leanest.hpTripBar != null) return `It went lean because the high-pressure fuel pump ran out: at about ${asked} kPa across ${label(direct)} the engine wanted more fuel than it can move, so the rail pressure fell. ${highPressureFix(hw)}`;
     const maxed = cut.filter((p) => p.leanTripMaxed);
-    if (maxed.length * 2 >= cut.length) return `It went lean because the injectors ran out: at about ${asked} kPa across ${label(maxed)} they were held open as long as the engine speed allows and it still wanted more fuel, so no number in the VE table can fix it. On BUILD → FUEL SYSTEM, fit larger injectors, sized to run about 80–85% duty at peak, and enter their flow rate on TUNE → INJECTORS. Or ask for less boost there on TUNE → BOOST.`;
+    if (maxed.length * 2 >= cut.length) return `It went lean because the injectors ran out: at about ${asked} kPa across ${label(maxed)} they were held open as long as the engine speed allows and it still wanted more fuel, so no number in the VE table can fix it. On BUILD → FUEL SYSTEM, fit larger injectors, sized to run about ${hw.directPump ? '70–75' : '80–85'}% duty at peak, and enter their flow rate on TUNE → INJECTORS. Or ask for less boost there on TUNE → BOOST.`;
     const wanted = (cut[0].afrCommanded ?? GASOLINE_STOICH) / GASOLINE_STOICH;
     const pct = Math.max(1, Math.round((tripLambda / wanted - 1) * 100));
     const rows = from < asked - LEAN_ROWS_SPAN_KPA ? `the rows from ${from} to ${asked} kPa` : `the rows around ${asked} kPa`;
@@ -276,7 +284,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
       // An intercooler already fitted cannot be fitted again: the boost there is the lever.
       fix: intercooled
         ? `The intercooler is already doing its work: the charge comes out of the compressor too hot for it at this boost. Lower the boost target across ${label(run)} on TUNE → BOOST (Boost target curve)${betterFuel ? ', or run better fuel, which takes the heat with less retard' : ''}. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`
-        : 'Cool the charge: fit an intercooler on BUILD → INDUCTION, or lower the boost target on TUNE → BOOST. Raising the IAT limit on TUNE → PROTECT only removes the safety net.',
+        : `Cool the charge: fit ${factoryCooler ? 'a larger' : 'an'} intercooler on BUILD → INDUCTION, or lower the boost target on TUNE → BOOST. Raising the IAT limit on TUNE → PROTECT only removes the safety net.`,
     });
   });
 
@@ -288,7 +296,16 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     const trip = Math.max(...cut.map((p) => p.knockTripDeg));
     const asked = Math.round(BARO_KPA + Math.max(...cut.map(request)) * PSI_TO_KPA);
     const take = Math.max(2, Math.round(trip - 1));
-    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° asking for about ${asked} kPa: on TUNE → SPARK take about ${take}° out of the cells in the rows around ${asked} kPa across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
+    // The row that boost reads: its pressure, or on a BFS axis the pulse its air would make, scaled
+    // from the boost the point did run.
+    const worst = cut.reduce((a, b) => (request(b) > request(a) ? b : a));
+    const at = (kpa) => (byBfs && worst.map > 0 ? `${((worst.bfs * kpa) / worst.map).toFixed(1)} ms` : `${kpa} kPa`);
+    // While the turbo spools the knock was met on the way up: naming only the boost asked for sent
+    // the player to rows the engine never reached, pull after pull, and the cells that knocked kept
+    // their spark (a VQ35DE at 14 psi on a big turbine never came clean).
+    const from = Math.min(asked, ...cut.map((p) => p.knockTripKpa).filter((k) => k > 0));
+    const rows = asked - from > 8 ? `in the rows from ${at(from)} up to ${at(asked)}` : `in the rows around ${at(asked)}`;
+    return `The protection took the boost out, so this pull logged the engine below the boost that knocked, and the knock entry it would have made is not here. It tripped with the knock control pulling ${trip.toFixed(1)}° ${asked - from > 8 ? `at about ${from} kPa, on the way to the ${asked} kPa asked for` : `asking for about ${asked} kPa`}: on TUNE → SPARK take about ${take}° out of the cells ${rows} across ${label(cut)}, then pull again. ${betterFuel ? 'Better fuel or less' : 'Less'} boost there (BUILD) raises or meets the limit instead.`;
   };
   groupRuns(points, (p) => has(p, 'knock')).forEach((run) => {
     // Point at the entry that is actually driving it: noise, the spray, or real knock.
@@ -332,6 +349,9 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     // still shows more than the limit.)
     const busiest = run.reduce((a, b) => (busiestBank(b).duty > busiestBank(a).duty ? b : a));
     const { port } = busiestBank(busiest);
+    // Told the wrong injector size, the ECU over- or under-pulses all of them: the duty means
+    // nothing until that is put right, and bigger injectors would only move the error.
+    const wrongSize = !port && hw.injectorCc && hw.ecuInjectorCc && Math.abs(hw.injectorCc / hw.ecuInjectorCc - 1) > 0.03;
     events.push({
       type: 'dutyprot', severity: 2, impact: imp(8, run), ...span(run),
       msg: `${port ? 'Port kit duty' : 'Injector duty'} protection cut boost across ${label(run)}`,
@@ -340,7 +360,8 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         : `Duty passed ${cal.protect.dutyLimitPct}%. Beyond it the injectors cannot add fuel as boost adds air.`,
       fix: port
         ? 'On BUILD → FUEL SYSTEM, fit a larger port injection kit (then set its ECU scaling on TUNE → INJECTORS), or lower the port share where it runs out on TUNE → INJECTORS so the direct injectors carry more. Or lower the boost target on TUNE → BOOST.'
-        : 'On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about 80–85% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.',
+        : wrongSize ? `Set the injector flow rate on TUNE → INJECTORS first: the ECU is set for ${hw.ecuInjectorCc} cc and ${hw.injectorCc} cc are fitted, so this duty is not what the engine needs. Then pull again before buying anything.`
+        : `On BUILD → FUEL SYSTEM, fit larger injectors — sized to run about ${hw.directPump ? '70–75' : '80–85'}% duty at peak — and enter their flow rate on TUNE → INJECTORS. Or lower the boost target on TUNE → BOOST.`,
     });
   });
 
@@ -363,7 +384,7 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     events.push({
       type: 'ballistic', severity: 2, impact: imp(6, run), ...span(run),
       msg: `${port ? 'Port injectors' : 'Injectors'} too big for this load across ${label(run)}: open ${open} ms, short of the ${need} ms a ${cc}cc injector needs to lift fully`,
-      cause: `At this load each cylinder needs so little fuel that the ${cc}cc injectors are open only ${open} ms. Below about ${need} ms the needle never reaches full lift, so they deliver less than the ECU calculated, and the mixture runs lean and varies from pulse to pulse. A bigger injector has a longer region like this, so it misses most at idle and light load, where an engine spends most of its life.`,
+      cause: `At this load each cylinder needs so little fuel that the ${cc}cc injectors are open only ${open} ms. Below about ${need} ms the needle never reaches full lift, so they deliver less than the ECU calculated, and the mixture runs lean and varies from pulse to pulse. A bigger injector passes the same fuel in less time, so it falls in there first, and most at idle and light load, where an engine spends most of its life.`,
       fix: port
         ? `On TUNE → INJECTORS, set the port kit minimum pulse to about ${setTo} ms: where the port share would open the kit for less, the ECU hands that share to the direct injectors, as the factory value does. Or lower the port share at light load, so the port set only comes in where the direct injectors run out.`
         : `On TUNE → INJECTORS, set the minimum effective pulse to about ${setTo} ms. The engine idles slightly rich but steady, and the trims pull it back. If it still sits past the trim limit, the injectors are too big for this engine: fit smaller ones on BUILD → FUEL SYSTEM${hw.cfg?.injection === 'direct' && !hw.portKit ? ', or keep smaller direct injectors and add a port injection kit for the top end' : ''}.`,
@@ -381,10 +402,12 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
         ? 'Spark retard took the torque out: the burn phases late, so less of it pushes the piston and more of it heats the exhaust.'
         : cal.torque.method === 'throttle' ? 'The throttle closed to hold torque at the limit — the cleanest way, less air and less fuel.'
           : cal.torque.method === 'boost' ? 'Boost was reduced to hold torque at the limit.' : 'Cylinders were cut to hold torque at the limit.',
-      fix: `This is the engine computer's own torque limit, not a fault: a factory turbo engine is rated as a torque plateau and its computer trims ${cal.torque.method === 'boost' ? 'boost' : 'torque'} to hold it (the hardware could make more). While it holds, asking for more boost changes nothing: the computer takes it back out. To go further, raise Crank torque limit by RPM on TUNE → TORQUE where the engine's own pistons and rods, and the drivetrain, can take it (the maker set it to protect all of them), then tune what the extra load needs: the boost, the mixture and the timing, a step at a time, reading this log after each pull.`,
+      fix: `This is the engine computer's own torque limit, not a fault: a factory turbo engine is rated as a torque plateau and its computer trims ${cal.torque.method === 'boost' ? 'boost' : 'torque'} to hold it (the hardware could make more). While it holds, asking for more boost or more timing changes nothing: the computer takes it back out. This is what holds the power. To go further, raise Crank torque limit by RPM on TUNE → TORQUE where the engine's own pistons and rods, and the drivetrain, can take it (the maker set it to protect all of them), then tune what the extra load needs: the boost, the mixture and the timing, a step at a time, reading this log after each pull.`,
       note: true,
     });
   });
+
+  events.push(...pedalCapEvents(points, cal, hw.factoryPedalId, { groupRuns, span, imp, label }));
 
   groupRuns(points, (p) => has(p, 'oil')).forEach((run) => {
     events.push({
@@ -395,7 +418,12 @@ export function ecuSweepEvents(points, { cal, hw, hardCut, endRpm, intercooled =
     });
   });
 
-  groupRuns(points, (p) => has(p, 'fuelpressure') || p.fuelStarved || p.pumpTripped).forEach((run) => {
+  // A direct engine's own pump, on the cam (highPressurePump.js): named apart from the one in the tank.
+  if (hw.directPump) {
+    events.push(...highPressureEvents(groupRuns(points, (p) => highPressureOut(p) && (p.hpTripBar != null || p.hpRail < RAIL_REPORT_SHARE * p.hpTarget)), { hw, label, span, imp }));
+  }
+
+  groupRuns(points, (p) => (has(p, 'fuelpressure') && p.hpTripBar == null) || p.fuelStarved || p.pumpTripped).forEach((run) => {
     const peak = run.reduce((a, b) => (b.railDp < a.railDp ? b : a));
     // Out of pump at any point of the run is the cause, though a protection that then took the boost
     // out leaves the logged point with the pump keeping up.
@@ -567,6 +595,7 @@ const SENSOR_LOSS = {
   wideband: ['Wideband', 'it runs on its tables alone: nothing trims the mixture, and lean protection cannot see'],
   fuelPressure: ['Fuel pressure sensor', 'it assumes the rail holds its rated pressure, so low-pressure protection cannot see'],
   oilPressure: ['Oil pressure sensor', 'oil pressure protection cannot work'],
+  maf: ['Air meter (MAF)', 'it works the air out from manifold pressure and the VE table instead, so any error in that table reaches the fuel'],
   tps: ['Throttle position sensor', 'it reads the throttle as shut'],
 };
 

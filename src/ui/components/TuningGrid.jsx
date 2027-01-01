@@ -48,10 +48,10 @@ const NUDGE = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1 };
 const NUDGE_BY_KEY = { '=': 1, '+': 1, '-': -1, _: -1 };
 
 /** What a load axis measures, for its header. */
-export const LOAD_UNIT_LABEL = Object.freeze({ kPa: 'MAP kPa', 'g/cyl': 'AIR g/cyl', 'mg/cyl': 'AIR mg/cyl' });
+export const LOAD_UNIT_LABEL = Object.freeze({ kPa: 'MAP kPa', 'g/cyl': 'AIR g/cyl', 'mg/cyl': 'AIR mg/cyl', ms: 'BFS ms' });
 
 /** A load breakpoint as its axis writes it. */
-export const loadText = (unit, v) => (unit === 'g/cyl' ? v.toFixed(2) : String(v));
+export const loadText = (unit, v) => (unit === 'g/cyl' ? v.toFixed(2) : unit === 'ms' ? String(Number(v.toFixed(2))) : String(v));
 
 /**
  * 'load' on an engine whose valve lift meters the air: its rows are calculated load, in the same
@@ -71,7 +71,7 @@ export const ThrottleLoadContext = React.createContext(/** @type {boolean|'load'
 export function loadAxisText(unit, throttle) {
   if (throttle === 'load' && unit === 'kPa') return { label: 'LOAD kPa', unit: 'kPa', word: ' load', text: (v) => loadText(unit, v) };
   if (!(throttle && unit === 'kPa')) {
-    return { label: LOAD_UNIT_LABEL[unit] ?? unit, unit: unit === 'kPa' ? 'kPa' : unit, word: unit === 'kPa' ? ' MAP' : ' air', text: (v) => loadText(unit, v) };
+    return { label: LOAD_UNIT_LABEL[unit] ?? unit, unit: unit === 'kPa' ? 'kPa' : unit, word: unit === 'kPa' ? ' MAP' : unit === 'ms' ? ' BFS' : ' air', text: (v) => loadText(unit, v) };
   }
   // Past a wide-open throttle the ECU reads the top row it can reach: rows above it are
   // boost rows, which a throttle-indexed table cannot address.
@@ -115,9 +115,13 @@ export function advisedMarks(cells) {
  *   makes at that column's speed (state/reach.js): greyed, still editable
  * @param {Record<string, number>|null} [props.marks] cells (`row:col`) TUNE's advisor names, with the
  *   figure it gives: edged, the figure under the value, so the cells to change are found on the table
+ * @param {import('./loghist/logOverlay.js').CellOverlay|null} [props.overlay] what a log measured in
+ *   each cell: it takes the cell's tint, and its figure goes under the value
+ * @param {boolean} [props.overlayOnly] draw the log's figure in place of the value, for a log
+ *   that is not of this table
  * @returns {React.ReactElement}
  */
-export function TuningGrid({ data, min, max, decimals, selection, setSelection, rangeMode = false, setData, baseline, diffView = false, diffScale = 1, axes = GAME_LAYOUT.ve, untuned = null, unreached = null, marks = null }) {
+export function TuningGrid({ data, min, max, decimals, selection, setSelection, rangeMode = false, setData, baseline, diffView = false, diffScale = 1, axes = GAME_LAYOUT.ve, untuned = null, unreached = null, marks = null, overlay = null, overlayOnly = false }) {
   const notTuned = React.useMemo(() => new Set(untuned ?? []), [untuned]);
   const notReached = React.useMemo(() => new Set(unreached ?? []), [unreached]);
   const clampR = (r) => Math.min(Math.max(r, 0), axes.load.length - 1);
@@ -305,6 +309,7 @@ export function TuningGrid({ data, min, max, decimals, selection, setSelection, 
                 const untunedHere = notTuned.has(`${ri}:${ci}`);
                 const want = marks?.[`${ri}:${ci}`];
                 const marked = want != null && !diff;
+                const logged = overlay ? overlay.text(ri, ci) : null;
                 const selected = isSelected(ri, ci);
                 return (
                   <td key={ci}>
@@ -312,7 +317,8 @@ export function TuningGrid({ data, min, max, decimals, selection, setSelection, 
                       type="button"
                       className={styles.cell}
                       data-rc={`${ri}:${ci}`}
-                      aria-label={`${axes.rpm[ci]} RPM, ${lx.text(load)} ${lx.unit}${untunedHere ? ', not tuned' : ''}${notReached.has(`${ri}:${ci}`) ? ', not reached yet' : ''}${marked ? `, the advisor gives ${fmtWant(want)}` : ''}`}
+                      aria-label={`${axes.rpm[ci]} RPM, ${lx.text(load)} ${lx.unit}${untunedHere ? ', not tuned' : ''}${notReached.has(`${ri}:${ci}`) ? ', not reached yet' : ''}${marked ? `, the advisor gives ${fmtWant(want)}` : ''}${overlay ? `, ${overlay.name(ri, ci)}` : ''}`}
+                      data-logged={overlay && !overlayOnly ? (logged == null ? 'none' : 'true') : undefined}
                       data-mark={marked ? 'true' : undefined}
                       data-untuned={untunedHere ? 'true' : undefined}
                       data-unreached={notReached.has(`${ri}:${ci}`) ? 'true' : undefined}
@@ -324,10 +330,10 @@ export function TuningGrid({ data, min, max, decimals, selection, setSelection, 
                       onClick={(e) => onCellClick(e, ri, ci)}
                       style={{
                         // Not tuned: no heat colour, so it does not pass for a value someone chose.
-                        background: untunedHere && !diff ? undefined
+                        background: overlay ? overlay.tint(ri, ci) : untunedHere && !diff ? undefined
                           : !diff ? heat(val, lo, hi) : diff[ri][ci] === 0 ? undefined : diffTint(diff[ri][ci], diffScale),
                       }}
-                    >{diff ? formatDelta(diff[ri][ci], decimals) : fmt(val)}{marked && <span className={styles.want} aria-hidden="true">→{fmtWant(want)}</span>}</button>
+                    >{overlayOnly ? logged ?? '·' : diff ? formatDelta(diff[ri][ci], decimals) : fmt(val)}{overlay && !overlayOnly ? <span className={styles.log} aria-hidden="true">{logged ?? '·'}</span> : marked && <span className={styles.want} aria-hidden="true">→{fmtWant(want)}</span>}</button>
                   </td>
                 );
               })}
@@ -336,12 +342,21 @@ export function TuningGrid({ data, min, max, decimals, selection, setSelection, 
         </tbody>
       </table>
     </div>
-    {!diff && (
+    {!diff && !overlay && (
       <div className={styles.key} aria-hidden="true">
         <span>{fmt(lo)}</span>
         <span className={styles.ramp} style={{ background: `linear-gradient(to right, ${[0, 0.25, 0.5, 0.66, 0.83, 1].map((t) => heat(lo + t * (hi - lo), lo, hi)).join(', ')})` }} />
         <span>{fmt(hi)}</span>
         <span className={styles.keyNote}>this table&apos;s lowest to highest cell</span>
+      </div>
+    )}
+    {!diff && overlay?.key && (
+      <div className={styles.key} aria-hidden="true">
+        <span className={styles.keyScale}>
+          <span className={styles.ramp} style={{ background: `linear-gradient(to right, ${overlay.key.stops.join(', ')})` }} />
+          <span className={styles.keyEnds}>{overlay.key.ends.map((e) => <span key={e}>{e}</span>)}</span>
+        </span>
+        <span className={styles.keyNote}>what the log read; a cell with no colour was not logged</span>
       </div>
     )}
     {notReached.size > 0 && (

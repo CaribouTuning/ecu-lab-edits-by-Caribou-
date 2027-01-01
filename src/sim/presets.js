@@ -17,14 +17,14 @@
  */
 
 import {
-  COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS, TURBINE_OPTS,
-  VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineWithCount, factoryCompressorIdx,
+  COMPRESSOR_OPTS, CONFIG_OPTS, CYL_COUNT, EXHAUST_DIA_OPTS, FUEL_CHOICES, INJECTOR_OPTS, MATERIAL_OPTS, OCTANE_OPTS,
+  VALVES_PER_CYL_OPTS, VALVETRAIN_OPTS, compressorWithCount, idealExhaustDiameter, turbineFitted, factoryCompressorIdx,
   compressorInUse, sequenceOf, withSequence,
 } from './hardware.js';
 import { blowerCurve } from './blowerPreview.js';
-import { BARO_KPA, HP_TO_W, INJ_DEADTIME_MS, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
+import { BARO_KPA, HP_TO_W, NM_PER_LBFT, PSI_TO_KPA, RHO_AIR, R_AIR } from './constants.js';
 import { COEFF } from './coefficients.js';
-import { GAME_LAYOUT, engineLayout, fitsGameGrid, layoutById, readEcuTable, readTable } from './layouts.js';
+import { GAME_LAYOUT, engineLayout, fitsGameGrid, kpaForLoad, layoutById, loadForKpa, readEcuTable, readTable } from './layouts.js';
 import { chargeIndexOf } from './knock.js';
 import { cycleInputsFor, knockLimitedSpark, mbtFromBurn, trappedAirGrams } from './cycle.js';
 import { exhaustManifoldKpa } from './friction.js';
@@ -33,6 +33,7 @@ import { peakMapKpaOf, reachableKpa } from './manifold.js';
 import { mafErrorFactor } from './sweep.js';
 import { chargeHeatEff, chargeTempK, exhaustTempK } from './thermo.js';
 import { defaultEcuCalibration, portShareAt } from './ecu/calibration.js';
+import { injectorDeadTimeMs } from './ecu/injectorData.js';
 import { ECU_COEFF } from './ecu/ecuCoefficients.js';
 import { vvelFactoryMaps } from './ecu/vvelMaps.js';
 import { DEFAULT_ECU_HW, airBodyOf, camOf, factoryIntakeSchedule, intakeCamAt, portKitOf, scheduledVeAt, tankFuel, veTruthByPhaseFor, wideOpenFillKpa } from './ecu/context.js';
@@ -41,12 +42,14 @@ import { onLobe } from './ecu/lobes.js';
 import { camStateOf } from './lift.js';
 import { deacCylinders } from './deactivation.js';
 import { read2 } from './ecu/ecuTables.js';
+import { factoryPedalRequest } from './ecu/pedalRequest.js';
 import { VVT_OPTS, veAtPhase } from './ecu/vvt.js';
 import { deriveEngine, springRateFor } from './engine.js';
 import { BOTTOM_END_OPTS, DEFAULT_BOTTOM_END } from './bottomEnd.js';
-import { clamp, curveAt, interp1, solveIncreasing } from './math.js';
+import { clamp, curveAt, interp1 } from './math.js';
 import { portKitBlend, stagedPortShare } from './point.js';
 import { inductionAtFullThrottle, inductionAtMap } from './turbo.js';
+import { FACTORY_SPARK, factorySparkAt } from './factorySpark.js';
 import { compressorMap } from './compressorMap.js';
 import {
   CURVE_RPM, effectiveMafFactor, IDLE_COLUMN_MAX_RPM, interpolationRoomDeg, OPEN_LOOP_KPA, RPM, SPARK_MAX_DEG,
@@ -58,7 +61,8 @@ import {
  *
  * Manufacturers leave margin for fuel quality, altitude, heat soak and engine
  * wear — they do not calibrate to the edge the way a dyno tune can. This margin is
- * why the factory tune is beatable, which is the whole exercise.
+ * one reason the factory tune is beatable; the rest is the maker's own full-load
+ * spark and mixture, engine by engine (factorySpark.js, factoryFuel.js).
  *
  * Exported deliberately, not because anything outside this module currently imports
  * it: it is part of this module's documented interface (the number a reader or a
@@ -110,6 +114,11 @@ export const ENGINE_PRESETS = [
       displacementL: 3.50,
     },
     engine: {
+      // FITTED, not measured. Owners put the stock rods at about 400 whp under boost
+      // (forums.nicoclub.com/boost-max-psi-on-a-vq35de-t451326.html); 82 bar is what this model reads
+      // there on pump fuel near the knock limit. It is a pressure, not a power: with the spark and fuel
+      // it is reached anywhere from about 360 to 470 whp. The stock tune peaks at 66.
+      peakPressureLimitBar: 82,
       configuration: 'V6',
       // Nissan's 2006 350Z specifications publish 95.5 x 81.4 mm and 10.3:1.
       // These are also the geometry and compression the simulator's generic default
@@ -139,6 +148,8 @@ export const ENGINE_PRESETS = [
       // Auto; Nissan's CVTCS). Their range is not published: the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
+      powerSteering: 'hydraulic',
+      idleRpm: 650, // 650 ± 50 warm in neutral (Nissan/Infiniti 2006 service data).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: 0 },
@@ -156,6 +167,8 @@ export const ENGINE_PRESETS = [
       displacementL: 3.50,
     },
     engine: {
+      // The Rev-Up's stock-rod limit (above).
+      peakPressureLimitBar: 82,
       configuration: 'V6',
       bore: 95.5, stroke: 81.4, compression: 10.3,
       blockMaterial: 'Aluminum', headMaterial: 'Aluminum', injection: 'port',
@@ -172,6 +185,8 @@ export const ENGINE_PRESETS = [
       runnerMm: 480,
       vvt: 'intake', // continuous on the intake cam only (CVTCS)
       redline: 6600,
+      powerSteering: 'hydraulic',
+      idleRpm: 650, // As the Rev-Up's: 650 ± 50.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: 0 },
@@ -213,6 +228,8 @@ export const ENGINE_PRESETS = [
       // 6800 RPM: the HR's straight ports and twin plenums make it the shortest of the three.
       runnerMm: 380, vvt: 'dual',
       redline: 7500,
+      powerSteering: 'hydraulic',
+      idleRpm: 650, // The VQ35's 650 ± 50.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // The 315 cc option, the smallest the parts list carries and the nearest to the real
@@ -260,6 +277,8 @@ export const ENGINE_PRESETS = [
         law: [[25, 0.75], [70, 11.5], [77, 12.5]],
       },
       redline: 7500,
+      powerSteering: 'hydraulic',
+      idleRpm: 650, // The VQ family's 650 ± 50, taken for this one.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // The real injectors are 370 cc at 84% duty (EcuTek). The parts list has no 370, and the 315
@@ -301,6 +320,8 @@ export const ENGINE_PRESETS = [
       // without a figure for this one, so the model's usual range (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
+      powerSteering: 'hydraulic',
+      idleRpm: 700, // ESTIMATE.
     },
     induction: {
       turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('td03-10tk3'),
@@ -310,15 +331,18 @@ export const ENGINE_PRESETS = [
       // one before it starts choking, and a pair of small compressors twice the air, which
       // is the whole reason a manufacturer fits two small turbos instead of one big one.
       turbineCount: 2,
-      // Twin small turbos spool early (0.6 bar / 8.5 psi target by 3500), but the
-      // factory ECU tapers boost above that as exhaust backpressure and heat climb
-      // toward redline — the well-documented N54 "boost taper" that trades away
-      // top-end for turbo longevity rather than chasing peak power to the limiter.
-      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : r < 4500 ? 8.5
-        : r < 5500 ? 7.2 : r < 6500 ? 6.2 : 5.2)),
+      // Twin small turbos spool early (0.6 bar / 8.5 psi target by 2500), and a stock 335i
+      // still held 8.75 psi at 5545 RPM (official.bankspower.com, '2007 BMW 335i Dyno Test').
+      // The torque limit trims it to the rating, on the spark BMW runs (factorySparkTurbo.js):
+      // about 6-7 psi here, because the model fills a little better per psi than the real engine.
+      boost: RPM.map((r) => (r < 1500 ? 0 : r < 2500 ? 7 : 8.5)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // The factory intercooler, small and quickly heat soaked. Banks' stock 335i (8.75 psi, 17-20 °C
+    // day) had 124-151 °F in the manifold from 5000 to 6600 RPM, and 159-213 °F on Stage 1. Against
+    // what a 70% compressor puts out, that removes about 45% of the heat at the start of the pull and
+    // under a quarter at its end; 35% is the middle (official.bankspower.com/?p=1687).
+    mods: { intake: false, exhaust: false, headers: false, intercooler: 0.35 },
   },
   {
     id: 'b58-m0',
@@ -352,6 +376,8 @@ export const ENGINE_PRESETS = [
       // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
+      gearbox: 'automatic',
+      idleRpm: 700, // ESTIMATE.
     },
     induction: {
       turboOn: true, turbineIdx: 1, compressorIdx: factoryCompressorIdx('b58'),
@@ -362,29 +388,12 @@ export const ENGINE_PRESETS = [
       // plateau is rated from 1380. It then tapers toward redline for the same reasons
       // the N54's does: backpressure and heat.
       //
-      // PEAK is the published figure — 13 psi, ~0.9 bar — and does not move. The SHAPE
-      // across RPM is not published, and it is the only thing fitted here: 13 psi held
-      // to 2500, then a taper down to about 6.75 psi at the 7000 limiter (the curve's
-      // last node, 6.5, sits at 7500 and is never reached; redline cuts the pull
-      // first). That taper is steeper than the real engine's, and deliberately so. This
-      // model was calibrated on a naturally aspirated V6, and it reports more torque per
-      // unit of manifold pressure than a real high-compression boosted six makes — hold
-      // 13 psi flat to 4500 here and the pull returns about 340 wlb-ft against a 281
-      // target. Everything above the torque peak
-      // is where that error can be absorbed without contradicting a published number,
-      // so that is where it is absorbed.
-      //
-      // WHAT THIS PRESET DOES NOT REPRODUCE: the rated torque plateau. BMW publishes
-      // 330 lb-ft flat from 1380 RPM; this preset reaches 64% of its 281 wlb-ft target
-      // at 1500 and its target by 3000 (180 / 238 / 285 / 293 wlb-ft at 1500 / 2000 /
-      // 2500 / 3000). The line above about boost "commanded from just above idle"
-      // describes the curve this preset asks for, not torque it delivers down there.
-      // The N54 above has the same gap and no test asserts torque-peak placement, so
-      // this is a shared limit of the model rather than a fault in this data — the
-      // same absent term tracked as issue #31, which costs nothing for stacking
-      // compression on boost and shows up here in the torque channel.
-      boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 13 : r < 4500 ? 11
-        : r < 5500 ? 9 : r < 6500 ? 8 : r < 7500 ? 7 : 6.5)),
+      // PEAK is the published figure — 13 psi, ~0.9 bar. The top end is what owners log on a stock
+      // car, 10.5 psi at 6500 RPM (f30.bimmerpost.com, B58 log review thread, the row the stock
+      // spark comes from too); between the two is a straight line, an ESTIMATE. The model reports
+      // more torque per unit of manifold pressure than the real engine makes, so the engine
+      // computer's torque limit, which holds the rating, runs it several psi under this target.
+      boost: [0, 13, 13, 12.4, 11.8, 11.1, 10.5, 10],
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 1 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
@@ -420,6 +429,8 @@ export const ENGINE_PRESETS = [
       // Double VANOS; its range is not published, so the model's usual (ecu/vvt.js).
       vvt: 'dual',
       redline: 7000,
+      gearbox: 'automatic',
+      idleRpm: 700, // ESTIMATE.
     },
     induction: {
       turboOn: true, turbineIdx: 1, compressorIdx: factoryCompressorIdx('b58'),
@@ -427,39 +438,9 @@ export const ENGINE_PRESETS = [
       // architecture — roughly 1.2 bar against 0.9. Nothing about the short block
       // changed, which is the entire lesson of shipping both.
       //
-      // Peak is the published 17 psi and does not move; as on the M0, only the taper is
-      // fitted, and it absorbs the same model error the M0's does (see that comment
-      // above) — this physics reports more torque per unit of manifold pressure than
-      // an 11.0:1 boosted six really makes, and the taper is where the excess is
-      // absorbed without contradicting a published number. It is a far gentler taper
-      // than the M0's: 17 psi held to 2500 — as on the M0, the last node carrying peak
-      // is 2500, not 3500, so the plateau is already falling by 3000 (15.5 psi) — then
-      // tapering to about 10.75 psi at the 7000 limiter (the curve's last node, 10.5,
-      // sits at 7500 and is never reached), against the M0's 13 held to the same 2500
-      // and tapering to about 6.75 at its own 7000 limiter. The two engines differ in
-      // the DEPTH of the taper, not in where it starts — but that depth is still NOT
-      // the same relationship the Golf R has to the GTI
-      // below. Each retained-boost figure is that engine's boost curve linearly
-      // interpolated at its own redline (the same way the sim samples it), divided by
-      // its peak boost — not the value written last in each curve's ternary, which
-      // sits at the 7500 breakpoint, past every one of these four engines' redlines,
-      // and so is never itself sampled: the Golf R interpolates to 15.2 psi at its
-      // 6800 limiter, 15.2/17 = 89% of peak; the GTI's 6500 limiter lands exactly on
-      // an RPM breakpoint at 8.5 psi, 8.5/14 = 61% (coincidentally the same number as
-      // that curve's final ternary clause); and the M1 interpolates to 10.75 psi at
-      // its 7000 limiter, 10.75/17 = 63% — still on the GTI's side of that split, not
-      // the Golf R's. The real reason the M1 needs a gentler taper is a fitting
-      // constraint, not a wastegate schedule: its power target is 19% above the
-      // M0's while its torque target is only 12% above, so less of the M0's curve can be
-      // cut before power falls out of tolerance. Together the two published targets
-      // give a 62 hp gap (382-320); the two simulated curves give 40 whp (320-280) —
-      // the model doesn't reproduce the full published gap, but the direction and most
-      // of the magnitude are there.
-      //
-      // WHAT THIS PRESET DOES NOT REPRODUCE: the rated torque plateau, exactly as on
-      // the M0. Published 369 lb-ft flat from 1800 RPM; this preset reaches 56% of its
-      // 314 wlb-ft target at 1500 and its target by 2500 (176 / 232 / 314 / 321 wlb-ft at
-      // 1500 / 2000 / 2500 / 3000). Same shared limit, same issue #31.
+      // Peak is the published 17 psi and does not move. The shape is fitted: no stock M1 boost log
+      // was found. 17 psi to 2500, then a taper to about 10.75 psi at the 7000 limiter, near the
+      // 10.5 owners log on a stock M0 at 6500. The torque limit trims it to the rating below that.
       boost: RPM.map((r) => (r < 1500 ? 0 : r < 3500 ? 17 : r < 4500 ? 14
         : r < 6500 ? 12 : r < 7500 ? 11 : 10.5)),
     },
@@ -496,6 +477,7 @@ export const ENGINE_PRESETS = [
       // the generation before (automotivetechinfo.com, '2.0L EA888 TSI Engine').
       vvt: 'dual', intakePhaserDeg: 60,
       redline: 6500,
+      idleRpm: 750, // ESTIMATE.
     },
     induction: {
       turboOn: true, turbineIdx: 0, compressorIdx: factoryCompressorIdx('is20'),
@@ -508,7 +490,11 @@ export const ENGINE_PRESETS = [
         : r < 4500 ? 13 : r < 5500 ? 11.2 : r < 6500 ? 9.5 : 8.5)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 2, exhaustDiaIdx: 1, octaneIdx: 1 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // The stock intercooler as ECS Tuning measured it on a Mk7 (282 whp on it). Read off its graph: 84%
+    // at 4500 RPM, about 75% at 5500, 67% at 6250 as it heat soaks; it prints 89% at 3250. The figure at
+    // 5500 stands for the pull.
+    // https://assets.ecstuning.com/edoc/PDF_23624_Volkswagen_MK7_Front_Mount_Intercooler_Testing_Results.pdf
+    mods: { intake: false, exhaust: false, headers: false, intercooler: 0.75 },
   },
   {
     id: 'ea888-r',
@@ -537,6 +523,7 @@ export const ENGINE_PRESETS = [
       // the generation before (automotivetechinfo.com, '2.0L EA888 TSI Engine').
       vvt: 'dual', intakePhaserDeg: 60,
       redline: 6800,
+      idleRpm: 750, // ESTIMATE.
     },
     induction: {
       turboOn: true, turbineIdx: 1, compressorIdx: factoryCompressorIdx('is38'),
@@ -550,7 +537,11 @@ export const ENGINE_PRESETS = [
         : r < 4500 ? 17 : r < 5500 ? 16.5 : r < 6500 ? 15.8 : 15.2)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 1, octaneIdx: 1 },
-    mods: { intake: false, exhaust: false, headers: false, intercooler: true },
+    // The stock intercooler as ECS Tuning measured it on a Mk7 (282 whp on it). Read off its graph: 84%
+    // at 4500 RPM, about 75% at 5500, 67% at 6250 as it heat soaks; it prints 89% at 3250. The figure at
+    // 5500 stands for the pull.
+    // https://assets.ecstuning.com/edoc/PDF_23624_Volkswagen_MK7_Front_Mount_Intercooler_Testing_Results.pdf
+    mods: { intake: false, exhaust: false, headers: false, intercooler: 0.75 },
   },
   // ---------------------------------------------------------------------------------
   // PUSHROD V8s. Two valves per cylinder worked by pushrods and roller lifters, so the
@@ -606,6 +597,8 @@ export const ENGINE_PRESETS = [
       // about 90 mm of port to the valve.
       runnerMm: 350,
       redline: 6000,
+      powerSteering: 'hydraulic', gearbox: 'automatic',
+      idleRpm: 650, // The automatic's 650 in neutral; six-speed cars hold 800 (ls1tech.com 639307).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // Factory injectors are about 28-29 lb/hr (about 300 cc/min); the 315 cc option is
@@ -648,6 +641,8 @@ export const ENGINE_PRESETS = [
       // about 90 mm of port to the valve.
       runnerMm: 350,
       redline: 6500,
+      powerSteering: 'hydraulic',
+      idleRpm: 800, // Six-speed only, as the manual LS1's 800 (ls1tech.com 639307).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 0, exhaustDiaIdx: 3, octaneIdx: 0 },
@@ -691,6 +686,8 @@ export const ENGINE_PRESETS = [
       // runner length was found; 300 mm is the model's own tuned length for the 5.3.
       runnerMm: 300,
       redline: 5600,
+      powerSteering: 'hydraulic', gearbox: 'automatic',
+      idleRpm: 600, // Stock LS 550-600 (hpacademy.com, LS idle tuning).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // GM rates its trucks on 87 regular, which this game's fuel list does not carry; 91
@@ -731,6 +728,8 @@ export const ENGINE_PRESETS = [
       // runner length was found; 300 mm is the model's own tuned length for the 5.3.
       runnerMm: 300,
       redline: 5800,
+      powerSteering: 'hydraulic', gearbox: 'automatic',
+      idleRpm: 600, // Stock LS 550-600 (hpacademy.com, LS idle tuning).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: REGULAR_87 },
@@ -767,6 +766,8 @@ export const ENGINE_PRESETS = [
       // runner length was found; 300 mm is the model's own tuned length for the 5.3.
       runnerMm: 300,
       redline: 6000,
+      powerSteering: 'hydraulic', gearbox: 'automatic',
+      idleRpm: 600, // Stock LS 550-600 (hpacademy.com, LS idle tuning).
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 0, exhaustDiaIdx: 2, octaneIdx: REGULAR_87 },
@@ -807,6 +808,8 @@ export const ENGINE_PRESETS = [
       camDuration: 215, exhaustCamDuration: 221, intakeLiftMm: 14.58, exhaustLiftMm: 13.74,
       lsaDeg: 121, iclDeg: 121, springRate: 73,
       redline: 6400,
+      powerSteering: 'hydraulic', gearbox: 'automatic',
+      idleRpm: 650, // ESTIMATE.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // Factory injectors are about 40 lb/hr (about 420 cc/min): the 440 cc option.
@@ -863,6 +866,7 @@ export const ENGINE_PRESETS = [
       // moves the intake cam to best filling (factoryIntakeSchedule).
       vvt: 'dual', intakePhaserDeg: 68, exhaustPhaserDeg: 54,
       redline: 7450,
+      idleRpm: 700, // ESTIMATE.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     // US premium (91): Subaru rates and requires it.
@@ -903,6 +907,7 @@ export const ENGINE_PRESETS = [
       // model's usual phaser range (phaserRangeOf in ecu/vvt.js).
       vvt: 'dual',
       redline: 6700,
+      idleRpm: 700, // ESTIMATE.
     },
     induction: {
       // Garrett MGT2259S twin-scroll on the small turbine (COMPRESSOR_OPTS). The target follows
@@ -962,6 +967,8 @@ export const ENGINE_PRESETS = [
       iclDeg: 125, lsaDeg: 128.5, factoryExhaustRetardDeg: 30,
       vvt: 'dual', intakePhaserDeg: 30, exhaustPhaserDeg: 40,
       redline: 6700,
+      powerSteering: 'hydraulic',
+      idleRpm: 700, // ESTIMATE.
     },
     induction: {
       // IHI VF48 (COMPRESSOR_OPTS) on the small turbine. The target is what stock STI logs
@@ -975,6 +982,8 @@ export const ENGINE_PRESETS = [
         : r < 5500 ? 15.5 : r < 6500 ? 15 : 13)),
     },
     parts: { plugGapMm: 0.8, injectorIdx: 3, exhaustDiaIdx: 2, octaneIdx: 0 },
+    // 70% is what Mishimoto measured on a stock STI top mount (2004-on core):
+    // https://www.mishimoto.com/mwdownloads/download/link/id/71
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
   },
   // ---------------------------------------------------------------------------------
@@ -1024,6 +1033,7 @@ export const ENGINE_PRESETS = [
       intakeLiftMm: 8.8, iclDeg: 120, lsaDeg: 120,
       lift: { type: 'steps', steps: [{ durationDeg: 148, liftMm: 3.6, iclDeg: 114 }, { durationDeg: 190, liftMm: 8.8, iclDeg: 120 }] },
       redline: 7500,
+      idleRpm: 700, // ESTIMATE.
     },
     induction: {
       // Two small BorgWarner turbos, one per bank, 13 psi peak on the base Carrera (COBB
@@ -1089,12 +1099,14 @@ export const ENGINE_PRESETS = [
         factorySwitch: { rpm: [1000, 2000, 3000, 3700, 3800], kpa: [98, 112, 124, 126, 0], hystKpa: 12 },
       },
       redline: 7100,
+      gearbox: 'automatic',
+      idleRpm: 750, // ESTIMATE.
     },
     induction: {
       // 19.6 psi (1.35 bar) maximum, one turbo (the same programme). Peak published, shape fitted.
       turboOn: true, turbineIdx: 1, compressorIdx: factoryCompressorIdx('ea855'),
-      // Eased off past 5500, where the charge would otherwise heat into the ECU's intake limit.
-      boost: [0, 12, 17, 19.6, 19.6, 19, 17.5, 17],
+      // Held near its maximum to the limiter: the power Audi rates to 7000 RPM needs it.
+      boost: [0, 12, 17, 19.6, 19.6, 19.3, 19.3, 18.8],
     },
     parts: { plugGapMm: 0.8, injectorIdx: 4, exhaustDiaIdx: 2, octaneIdx: 0 },
     mods: { intake: false, exhaust: false, headers: false, intercooler: true },
@@ -1132,6 +1144,8 @@ export const ENGINE_PRESETS = [
       // this engine; ecu/deac.js has the window). The firing order is Audi's V8 order.
       deac: { cylinders: [2, 3, 5, 8], firingOrder: [1, 5, 4, 8, 6, 3, 7, 2] },
       redline: 6500,
+      gearbox: 'automatic',
+      idleRpm: 600, // ESTIMATE.
     },
     induction: {
       // Two twin-scroll turbos, one per bank. Audi publishes no boost figure for the S6 tune, so
@@ -1175,6 +1189,8 @@ export const ENGINE_PRESETS = [
       // Technology', read the same way).
       vvt: 'dual', intakePhaserDeg: 42, exhaustPhaserDeg: 42,
       redline: 7200,
+      powerSteering: 'hydraulic', gearbox: 'automatic',
+      idleRpm: 650, // ESTIMATE.
     },
     induction: { turboOn: false, turbineIdx: 1, compressorIdx: 1, boost: RPM.map(() => 0) },
     parts: { injectorIdx: 1, exhaustDiaIdx: 3, octaneIdx: 0 },
@@ -1211,6 +1227,8 @@ export const ENGINE_PRESETS = [
       // RPM, but AMG's release for that later car says it is the system's first use on a turbocharged
       // AMG engine, so the 2015 C 63 S came without it (mbusa.com, 'Mercedes-AMG-E63.pdf').
       redline: 7000,
+      gearbox: 'automatic',
+      idleRpm: 600, // ESTIMATE.
     },
     induction: {
       // Two turbos inside the vee, one per bank, 1.2 bar (17 psi) maximum charge pressure
@@ -1265,6 +1283,8 @@ export const ENGINE_PRESETS = [
       throttles: 6, throttleMm: 45,
       timingDrive: 'belt', // Wikipedia, 'Nissan RB engine'
       redline: 8000,
+      powerSteering: 'hydraulic',
+      idleRpm: 900, // 900 ± 50 (nicoclub.com, quoting Nissan's list; owners also report 950).
     },
     induction: {
       // Two T28-type turbos in parallel, three cylinders each. The wastegates hold about 10 psi
@@ -1314,6 +1334,8 @@ export const ENGINE_PRESETS = [
       sequential: { prespoolRpm: 3500, changeoverRpm: 4000 },
       timingDrive: 'belt', // Toyota RM502U
       redline: 6800,
+      powerSteering: 'hydraulic',
+      idleRpm: 650, // 650 ± 50 in neutral (Toyota 1995 repair manual, manuals.autorepairshq.com).
     },
     induction: {
       // 8.8-10.8 psi past 5600 RPM (Toyota RM502U, 'Inspect turbocharging pressure'): the low end,
@@ -1338,7 +1360,7 @@ export const ENGINE_PRESETS = [
 export function presetTurbine(preset) {
   const { turboOn, turbineIdx, turbineCount = 1 } = preset.induction;
   if (!turboOn) return null;
-  return withSequence(turbineWithCount(TURBINE_OPTS[turbineIdx], turbineCount), sequenceOf(preset.engine, null, turbineCount));
+  return withSequence(turbineFitted(turbineIdx, preset.induction.compressorIdx, turbineCount), sequenceOf(preset.engine, null, turbineCount));
 }
 
 /**
@@ -1470,7 +1492,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // An engine with cam phasers is calibrated with them working: the factory schedule puts
   // the intake cam where it fills the cylinder best, on the ECU's own VVT breakpoints, and
   // every table below is written for the cylinder filling at that phase.
-  const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing });
+  const ecu = defaultEcuCalibration({ derived, gate: DEFAULT_ECU_HW.gate, axes: L.timing, injectorCc: INJECTOR_OPTS[preset.parts.injectorIdx].cc });
   const lifted = /** @type {any} */ (preset.engine).lift?.maps === 'vvel';
   if (lifted) ecu.vvt = vvelCalibration(preset, hw, ecu.vvt);
   const schedule = lifted ? null : factoryIntakeSchedule(preset.engine, preset.mods, hw, ecu.vvt.intakeTarget.x, ecu.vvt.intakeTarget.y);
@@ -1483,6 +1505,7 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   // rated power at each speed. The hardware could make more (docs/realism.md); raising the limit is
   // part of tuning it, as it is on the real cars.
   ecu.torque = factoryTorqueLimit(preset, ecu.torque);
+  ecu.torque.pedalRequest = factoryPedalRequest(preset.stockOfId ?? preset.id, L.timing.rpm);
   const veHw = scheduledVeAt(preset.engine, preset.mods, hw, schedule || lifted ? ecu.vvt : null);
   // On an engine whose valve lift meters the air, a row is a load, not a pressure (ecu/airPath.js):
   // `mapOf` is the manifold pressure it runs that load at. Everywhere else the row is the pressure.
@@ -1575,12 +1598,8 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   const veAt = kitAt ? (rpm, kpa) => veHw(rpm, kpa) * (kitAt(rpm, kpa)?.veScale ?? 1) : veHw;
   const airAt = (rpm, kpa) => trappedAirGrams({ veActual: veAt(rpm, kpa), mapKpa: mapOf(rpm, kpa), chargeK: chargeKAt(rpm, kpa), sweptM3 });
   /** Manifold pressure for a load-axis value: itself, or the pressure trapping that air. */
-  const kpaOf = (axes, rpm, v) => {
-    if (axes.loadUnit === 'kPa') return v;
-    const g = axes.loadUnit === 'mg/cyl' ? v / 1000 : v;
-    return solveIncreasing((kpa) => airAt(rpm, kpa), g, 5, 600);
-  };
-  const loadOf = (axes, rpm, kpa) => (axes.loadUnit === 'kPa' ? kpa : airAt(rpm, kpa) * (axes.loadUnit === 'mg/cyl' ? 1000 : 1));
+  const kpaOf = (axes, rpm, v) => kpaForLoad(axes, rpm, v, airAt);
+  const loadOf = (axes, rpm, kpa) => loadForKpa(axes, rpm, kpa, airAt);
   const grid = (axes, f) => axes.load.map((v) => axes.rpm.map((rpm) => f(rpm, kpaOf(axes, rpm, v))));
 
   // VE: the engine's breathing at each cell. FUEL: the engine's own factory strategy
@@ -1687,6 +1706,18 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
       if (gm < timing[ri][ci]) timing[ri][ci] = Number(clamp(gm, SPARK_MIN_DEG, SPARK_MAX_DEG).toFixed(1));
     }));
   }
+  // THE MAKER'S OWN FULL-LOAD SPARK on every other factory engine (factorySpark.js): what its stock
+  // calibration leaves under the physics' best. Only the stock engine's, as GM's above; it only
+  // ever lowers a cell, so the knock walk below still has the last word.
+  const sparkPlan = FACTORY_SPARK[/** @type {string} */ (preset.stockOfId ?? preset.id)];
+  if (sparkPlan) {
+    T.load.forEach((v, ri) => T.rpm.forEach((rpm, ci) => {
+      const kpa = kpaOf(T, rpm, v);
+      if (rpm <= IDLE_COLUMN_MAX_RPM || kpa < OPEN_LOOP_KPA) return;
+      const deg = factorySparkAt(sparkPlan, rpm, kpa, timing[ri][ci]);
+      if (deg < timing[ri][ci]) timing[ri][ci] = Number(clamp(deg, SPARK_MIN_DEG, SPARK_MAX_DEG).toFixed(1));
+    }));
+  }
   // IDLE SPARK RESERVE: the idle columns held under best power, at the engine's own MBT at
   // that speed and COEFF.IDLE_SPARK_REF_KPA less COEFF.IDLE_SPARK_RESERVE_DEG (GM's pattern).
   // Only ever lowers a cell, so the knock walk below still has the last word.
@@ -1752,6 +1783,8 @@ export function factoryCalibration(preset, layout = null, opts = {}) {
   if (boost.some((b, i) => b !== preset.induction.boost[i])) {
     return factoryCalibration({ ...preset, induction: { ...preset.induction, boost } }, layout, opts);
   }
+  ecu.protect.leanLambda = factoryLeanLimit(ecu.protect, afr, L.afr.load);
+  if (METERS_BY_MAF.has(preset.stockOfId ?? preset.id)) ecu.config.airModel = 'maf';
   return { ve, timing, afr, mafScalar, layout: L, ecu, boost };
 }
 
@@ -1841,6 +1874,41 @@ export function factoryTorqueLimit(preset, torque) {
     method: 'boost',
     limitByRpm: { ...torque.limitByRpm, z: torque.limitByRpm.x.map((r) => Math.round(Math.min(tqNm, watts / ((2 * Math.PI * r) / 60)))) },
   };
+}
+
+/**
+ * Factory engines whose computer fuels from its MAF: Nissan's VQ V6s. MotoIQ says so of the early
+ * 350Z's VQ35DE (Project 350Z, ECU tuning with UpRev: "runs off of a Mass Airflow Meter"); the
+ * later three, and that none has a VE table to tune, are INFERRED from it.
+ * Tuning one is its MAF curve, K, and the fuel and spark tables. The other engines keep the
+ * default until a source says how theirs works.
+ */
+const METERS_BY_MAF = new Set(['vq35de-revup', 'vq35de', 'vq35hr', 'vq37vhr']);
+
+/**
+ * An engine's calibration on an aftermarket ECU that works its air out from a VE table with a MAF
+ * trim, which a Nissan's own computer does not. The lessons and the career's customer cars run one,
+ * so there is a VE table to teach on.
+ * @template {{ecu?: any}} T
+ * @param {T} patch an `applyPreset` patch
+ * @returns {T}
+ */
+export const onStandaloneEcu = (patch) => (patch.ecu?.config?.airModel === 'maf'
+  ? { ...patch, ecu: { ...patch.ecu, config: { ...patch.ecu.config, airModel: 'blend' } } } : patch);
+
+/** A base map loads into the ECU the car has: how it works out its air is the ECU's, not the map's. */
+export const keepAirModel = (/** @type {any} */ ecu, /** @type {any} */ from) => (from?.config?.airModel ? { ...ecu, config: { ...ecu.config, airModel: from.config.airModel } } : ecu);
+
+/**
+ * The lean protection limit a factory calibration ships with: the default, or just past the
+ * leanest mixture the maker itself runs on boost (a stoichiometric direct-injected engine).
+ * @param {{leanLambda: number, leanMinKpa: number}} protect
+ * @param {number[][]} afr
+ * @param {number[]} load kPa
+ */
+export function factoryLeanLimit(protect, afr, load) {
+  const onBoost = load.flatMap((k, ri) => (k > protect.leanMinKpa ? afr[ri] : []));
+  return onBoost.length ? Number(Math.max(protect.leanLambda, Math.max(...onBoost) / 14.7 + 0.02).toFixed(2)) : protect.leanLambda;
 }
 
 /**
@@ -2132,14 +2200,14 @@ export function customEnginePatch(engine, assumed = []) {
   const speeds = [];
   for (let r = 1500; r < engine.redline; r += 250) speeds.push(r);
   speeds.push(engine.redline);
-  const neededCc = Math.max(...speeds.map((rpm) => {
+  const neededCc = (deadMs) => Math.max(...speeds.map((rpm) => {
     const airPerCylG = (readEcuTable(cal, 've', rpm, { mapKpa: BARO_KPA }) / 100) * (derived.displacementL / 1000 / cylinders) * RHO_AIR * 1000;
     const fuelPerCylG = airPerCylG / ((readEcuTable(cal, 'afr', rpm, { mapKpa: BARO_KPA }) / 14.7) * fuel.stoich);
-    const openMs = INJECTOR_SIZING_MAX_DUTY * (120000 / rpm) - INJ_DEADTIME_MS;
+    const openMs = INJECTOR_SIZING_MAX_DUTY * (120000 / rpm) - deadMs;
     return (fuelPerCylG * 60000) / (fuel.density * openMs);
   }));
   // The smallest that covers it; the largest stocked when none does.
-  const fits = INJECTOR_OPTS.findIndex((o) => o.cc >= neededCc);
+  const fits = INJECTOR_OPTS.findIndex((o) => o.cc >= neededCc(injectorDeadTimeMs(13.5, undefined, o.cc)));
   const injectorIdx = fits === -1 ? INJECTOR_OPTS.length - 1 : fits;
   const patch = applyPreset(adHoc(injectorIdx));
   // Not a catalogue engine: its pistons and rods are what the player said they are
@@ -2155,12 +2223,12 @@ export function customEnginePatch(engine, assumed = []) {
  * engine in the catalogue has one. Taking it off left a stock N54 or Golf R logging IAT and
  * EGT protection on its next pull.
  *
- * @param {{mods?: {intercooler?: boolean}, turboOn?: boolean, blowerId?: string|null}} build
- * @returns {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean}}
+ * @param {{mods?: {intercooler?: boolean|number}, turboOn?: boolean, blowerId?: string|null}} build
+ * @returns {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean|number}}
  */
 export function stockModsOf(build) {
   const forced = !!build.turboOn || !!build.blowerId;
-  return { intake: false, exhaust: false, headers: false, intercooler: forced && !!build.mods?.intercooler };
+  return { intake: false, exhaust: false, headers: false, intercooler: forced && (build.mods?.intercooler ?? false) };
 }
 
 /**

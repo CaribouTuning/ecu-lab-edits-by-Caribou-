@@ -22,6 +22,8 @@ import { wearEffects } from './damage.js';
 import { loadOfPoint, manifoldAt } from './ecu/airPath.js';
 import { camOf } from './ecu/context.js';
 import { setupCause } from './ecu/fuelCauses.js';
+import { mafCauseOf } from './ecu/mafEvents.js';
+import { bfsMsPerG, bindLoadAxis, kFuelledCc } from './ecu/loadAxis.js';
 import { bestPowerAfr, reachableKpa } from './manifold.js';
 import { inductionAtMap } from './turbo.js';
 import { veCorrections, veSamplesFromPull } from './veLearn.js';
@@ -103,19 +105,21 @@ export const offSpray = (p) => !((p.nitrousLbMin ?? 0) > 0);
 
 /**
  * Why the engine missed the mixture its AFR table asks for, in the order a tuner checks:
- * injectors out of time, the pump, the injector flow the ECU is set for, any other constant that
+ * injectors out of time, a direct engine's high-pressure pump, the pump in the tank, the injector flow the ECU is set for, any other constant that
  * does not describe the parts fitted (`setupCause`: the MAF, a sensor, the fuel, its pressure, the
  * dead time), and only then the ECU's air estimate (the VE table).
  * @param {object[]} points the pull points where it missed
  * @param {{injectorCc?: number, ecuInjectorCc?: number}} parts
- * @returns {'injectors'|'pump'|'injscale'|'ve'|keyof typeof import('./ecu/fuelCauses.js').SETUP_CAUSES}
+ * @returns {'injectors'|'hpfp'|'pump'|'injscale'|'ve'|keyof typeof import('./ecu/fuelCauses.js').SETUP_CAUSES}
  */
 export function missedMixCause(points, { injectorCc, ecuInjectorCc } = {}) {
   const lean = points.some((p) => p.afr > p.afrCommanded);
   if (lean && points.some((p) => p.fuelLimited)) return 'injectors';
+  if (lean && points.some((p) => p.hpfpLimited)) return 'hpfp';
   if (lean && points.some((p) => p.fuelStarved)) return 'pump';
   if (injectorCc && ecuInjectorCc && Math.abs(injectorCc / ecuInjectorCc - 1) > 0.02) return 'injscale';
-  return setupCause(points) ?? (points.some((p) => p.mafFlag) ? 'maf' : 've');
+  const flagged = points.find((p) => p.mafFlag);
+  return setupCause(points) ?? (flagged ? mafCauseOf(flagged) ?? 'maf' : 've');
 }
 
 /** The mixtures a production calibration actually runs at full load, as lambda. */
@@ -392,6 +396,23 @@ export function reachKpaAt({ turboOn, boostCurve, pull = null }) {
 }
 
 /**
+ * The air the ECU believes one cylinder holds at a speed and load row, grams, from its own VE table.
+ * On an engine whose valve lift meters the air a row is a load, not a pressure (ecu/airPath.js):
+ * `truthAt.stateAt` gives the manifold pressure it runs that load at.
+ * @param {{tables: any, truthAt?: any, mods: {intercooler?: boolean|number}, sweptM3: number}} input
+ * @returns {(rpm: number, kpa: number) => number}
+ */
+function ecuAirReader({ tables, truthAt = null, mods, sweptM3 }) {
+  return (rpm, kpa) => {
+    const mapKpa = truthAt?.stateAt ? manifoldAt(truthAt, rpm, kpa).mapKpa : kpa;
+    return trappedAirGrams({
+      veActual: readEcuTable(tables, 've', rpm, { mapKpa: kpa }), mapKpa,
+      chargeK: chargeTempK(Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA), mods.intercooler), sweptM3,
+    });
+  };
+}
+
+/**
  * Reports, cell by cell, what the current hardware would actually tolerate for spark
  * and mixture — so the player can see where their tune has gone stale and fix it
  * themselves. Spark and fuel are never auto-changed.
@@ -436,29 +457,28 @@ export function reachKpaAt({ turboOn, boostCurve, pull = null }) {
  *   at a speed and pressure (crank degrees), when the engine has an intake phaser,
  *   `health`, the engine's condition (absent: as new), and `portKit`, a fitted port kit's
  *   staging on the calibration the pull runs (`portStagingOf` in ecu/calibration.js)
- * @returns {{spark: object[], fuelAdv: object[], overAdvanced: object[], underAdvanced: object[], pastMbt: object[], wrongMix: object[], missedMix?: object[], spray?: {knockDeg: number, mixOffPct: number, rich: boolean}|null}}
+ * @returns {{spark: object[], fuelAdv: object[], overAdvanced: object[], underAdvanced: object[], pastMbt: object[], wrongMix: object[], missedMix?: object[], spray?: {knockDeg: number, mixOffPct: number, rich: boolean}|null, torqueHeld?: ReturnType<typeof torqueHeldOn>}}
  *   `spray`: what a pull met while its nitrous sprayed (worst knock past the limit, worst
  *   mixture miss), which the base tables are not judged on
  */
 export function calibrationAdvice({
   ve, veTruth, timing, afr, layout = null, derived, fuel, mods, turboOn, boostCurve,
-  compressor, turbine, injectorCc, ecuInjectorCc, mafScalar, mafErrorBase, pull = null, camAt = null, health = null,
+  compressor, turbine, injectorCc, ecuInjectorCc: setCc, mafScalar, mafErrorBase, pull = null, camAt = null, health = null,
   exhaustDia = null, portKit = null,
 }) {
   const wear = wearEffects(health, derived.cyl);
+  // The injector flow the ECU works with: the size it is set for, over the K the pull ran with.
+  const ecuInjectorCc = kFuelledCc(setCc, /** @type {any} */ (pull)?.kFuelPct);
   const spark = [], fuelAdv = [];
   // The breakpoints each table is on: an engine-sized layout, an engine computer's own,
   // or the old 8 × 6 grid when the tables carry none.
-  const L = layoutById(layout);
+  const L = bindLoadAxis(layoutById(layout), bfsMsPerG(ecuInjectorCc, fuel) * (mafErrorBase ?? 1) * (mafScalar ?? 1));
   const tables = { ve, timing, afr, layout: layout ? L : null };
   const truthAt = truthReader(veTruth, layout ? L.ve : null);
   const sweptM3 = (derived.displacementL / derived.cyl) / 1000;
   /** The air the ECU believes one cylinder holds, from its own VE table: what an
    *  air-per-cylinder axis is read with. */
-  const ecuAirAt = (rpm, kpa) => trappedAirGrams({
-    veActual: readEcuTable(tables, 've', rpm, { mapKpa: kpa }), mapKpa: kpa,
-    chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), mods.intercooler), sweptM3,
-  });
+  const ecuAirAt = ecuAirReader({ tables, truthAt, mods, sweptM3 });
   const airmass = needsAirmass(tables.layout);
   const read = (name, rpm, kpa) => readEcuTable(tables, name, rpm, { mapKpa: kpa, airmassG: airmass ? ecuAirAt(rpm, kpa) : 0 });
   const kpaOf = (axes, rpm, v) => kpaForLoad(axes, rpm, v, ecuAirAt);
@@ -479,7 +499,7 @@ export function calibrationAdvice({
    */
   // Kept across calls for the same engine (the same breathing function): the solve
   // depends on the hardware and the boost asked for, not on the tables being judged.
-  const hardwareKey = JSON.stringify([turbine ?? null, compressor ?? null, !!mods.intercooler]);
+  const hardwareKey = JSON.stringify([turbine ?? null, compressor ?? null, mods.intercooler || false]);
   let inductionMemo = new Map();
   if (truthAt) {
     if (!INDUCTION_MEMO.has(truthAt)) INDUCTION_MEMO.set(truthAt, new Map());
@@ -1079,7 +1099,7 @@ export function calibrationAdvice({
     const ranCell = new Set(spark.filter((c) => c.pullMargin != null).map((c) => `${c.ri}|${c.ci}`));
     const judgedSpark = boosted ? beyondReachCells(timing, T, reachFull, kpaOf, 'spark',
       advisedIn(spark.filter((c) => judged.overAdvanced.includes(c) || c.atSuggestion)), (ri, ci) => ranCell.has(`${ri}|${ci}`)) : [];
-    return { spark, fuelAdv, wrongMix: withBeyond(wrongMix, beyondAfr), missedMix, spray, ...judged, overAdvanced: withBeyond(judged.overAdvanced, judgedSpark) };
+    return { spark, fuelAdv, wrongMix: withBeyond(wrongMix, beyondAfr), missedMix, spray, torqueHeld: torqueHeldOn(pull.points), ...judged, overAdvanced: withBeyond(judged.overAdvanced, judgedSpark) };
   }
   // Nor is a cell called dangerous for knock in the idle column where no spark the table can
   // hold would protect it: full throttle at idle speed is the same tip-in as above, not a
@@ -1090,6 +1110,18 @@ export function calibrationAdvice({
     && c.current - c.mbt > PAST_MBT_TOLERANCE_DEG);
   const underAdvanced = spark.filter((c) => !c.bracketOnly && c.delta > UNDER_ADVANCED_DEG);
   return { spark, fuelAdv, overAdvanced: withBeyond(overAdvanced, beyondSpark), underAdvanced, pastMbt, wrongMix: withBeyond(wrongMix, beyondAfr) };
+}
+
+/**
+ * Where the engine computer's torque limit held a pull: more timing (or boost) there makes no more
+ * power until the limit is raised on TUNE → TORQUE, so the timing advice has to say so.
+ * @param {{rpm: number, protect?: string[], torqueLimitNm?: number}[]} points
+ * @returns {{fromRpm: number, toRpm: number, limitNm: number}|null} null where it held nothing
+ */
+export function torqueHeldOn(points) {
+  const held = (points ?? []).filter((p) => p.protect?.includes('torque'));
+  if (!held.length) return null;
+  return { fromRpm: held[0].rpm, toRpm: held[held.length - 1].rpm, limitNm: Math.max(...held.map((p) => p.torqueLimitNm ?? 0)) };
 }
 
 /** A cell carrying less than this share of a point's timing is not "in force" there. */
@@ -1205,28 +1237,26 @@ export const ROOM_SHARE = 0.5;
  * the table with, at the point's manifold pressure, and on an air-per-cylinder axis at the air
  * the ECU's own VE table says the cylinder holds there. The pull log and TUNE both find a
  * point's cells with this, so they always name the same ones.
- * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean}}} input
- * @returns {(p: {rpm: number, map: number}) => {ri: number, ci: number, w: number}[]}
+ * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean|number}, truthAt?: any}} input
+ *   `truthAt`: the engine's breathing, which a variable-lift engine's rows need
+ * @returns {(p: {rpm: number, map: number, bfs?: number}) => {ri: number, ci: number, w: number}[]}
  */
-export function pullSparkCells({ tables, derived, mods }) {
-  return pullTableCells({ tables, derived, mods }, 'timing');
+export function pullSparkCells({ tables, derived, mods, truthAt = null }) {
+  return pullTableCells({ tables, derived, mods, truthAt }, 'timing');
 }
 
 /**
  * The cells of one table a pull's point reads, with each one's share and its row's manifold
  * pressure at that speed: `pullSparkCells` for any of the three tables.
- * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean}}} input
+ * @param {{tables: {ve: number[][], timing: number[][], afr: number[][], layout: any}, derived: {displacementL: number, cyl: number}, mods: {intercooler?: boolean|number}, truthAt?: any}} input
  * @param {'ve'|'timing'|'afr'} name
- * @returns {(p: {rpm: number, map: number}) => {ri: number, ci: number, w: number, rowKpa: number}[]}
+ * @returns {(p: {rpm: number, map: number, bfs?: number}) => {ri: number, ci: number, w: number, rowKpa: number}[]}
  */
-export function pullTableCells({ tables, derived, mods }, name) {
+export function pullTableCells({ tables, derived, mods, truthAt = null }, name) {
   const axes = (tables.layout ?? GAME_LAYOUT)[name];
   const sweptM3 = (derived.displacementL / derived.cyl) / 1000;
-  const ecuAirAt = (rpm, kpa) => trappedAirGrams({
-    veActual: readEcuTable(tables, 've', rpm, { mapKpa: kpa }), mapKpa: kpa,
-    chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), mods.intercooler), sweptM3,
-  });
-  return (p) => cellsInForce(p.rpm, loadForKpa(axes, p.rpm, loadOfPoint(p), ecuAirAt), axes)
+  const ecuAirAt = ecuAirReader({ tables, truthAt, mods, sweptM3 });
+  return (p) => cellsInForce(p.rpm, axes.loadUnit === 'ms' && p.bfs != null ? p.bfs : loadForKpa(axes, p.rpm, loadOfPoint(p), ecuAirAt), axes)
     .map((c) => ({ ...c, rowKpa: kpaForLoad(axes, axes.rpm[c.ci], axes.load[c.ri], ecuAirAt) }));
 }
 
@@ -1405,14 +1435,14 @@ export function cellsInForce(rpm, load, axes = GAME_LAYOUT.timing) {
  *
  * @template {{ri: number, ci: number}} C
  * @param {C[]} cells
- * @param {{points: {rpm: number, map: number, airCharge?: number}[]}} pull a `simulateSweep` result
+ * @param {{points: {rpm: number, map: number, airCharge?: number, bfs?: number}[]}} pull a `simulateSweep` result
  * @param {import('./layouts.js').TableAxes} [axes] the spark table's breakpoints; the old 8 × 6 grid when absent
  * @returns {C[]}
  */
 export function cellsNotRunBy(cells, pull, axes = GAME_LAYOUT.timing) {
   const run = new Set();
   for (const p of pull.points) {
-    const load = loadForKpa(axes, p.rpm, loadOfPoint(p), () => p.airCharge ?? 0);
+    const load = axes.loadUnit === 'ms' && p.bfs != null ? p.bfs : loadForKpa(axes, p.rpm, loadOfPoint(p), () => p.airCharge ?? 0);
     for (const { ri, ci, w } of cellsInForce(p.rpm, load, axes)) if (w >= IN_FORCE_WEIGHT) run.add(`${ri}|${ci}`);
   }
   return cells.filter((c) => !run.has(`${c.ri}|${c.ci}`));

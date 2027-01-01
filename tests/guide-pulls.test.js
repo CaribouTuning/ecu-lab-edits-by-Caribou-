@@ -63,11 +63,17 @@ describe('a build its injectors cannot feed', () => {
     // The Next bar takes the player to the same part of the bench.
     expect(nextStep(/** @type {any} */ ({ mode: 'sandbox', attention: [], guide: { n: 1, of: steps.length, title: now.short, go: now.go, checkable: true } }))).toMatchObject({ go: 'build:fuel', label: 'Build bench' });
 
-    const fitted = set(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === cc));
+    // Fed, it draws more air than the factory meter can read (5.12 V), as a blown BRZ does: the log
+    // asks for a bigger meter, and that is the last part in its way.
+    const fed = set(st, 'injIdx', S.INJECTOR_OPTS.findIndex((o) => o.cc === cc));
+    expect(guide(fed).made.parts.map((e) => e.type)).toEqual(['mafsat']);
+    const fitted = set(fed, 'sensorHw', { ...fed.build.sensorHw, maf: 'hit76' });
     const after = guide(fitted);
     expect(after.made.clean).toBe(true);
     expect(after.made.parts.map((e) => e.type)).not.toContain('fuel');
     expect(after.steps.map((s) => s.id)).not.toContain('bigger-injectors');
-    expect(guideStepNow(after.steps).id).toBe('injectors');
+    // Next, the new meter's curve, then the injectors' own figures.
+    expect(guideStepNow(after.steps).id).toBe('maf-curve');
+    expect(after.steps.map((s) => s.id)).toContain('injectors');
   }, 300_000);
 });

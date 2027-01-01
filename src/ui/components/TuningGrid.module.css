@@ -91,14 +91,26 @@
   color: var(--ink); opacity: 0.85; pointer-events: none;
 }
 .cell[data-mark] { padding-bottom: 8px; }
+/* What the log measured here: the figure under the table's value, on the log's own tint. */
+.log { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 10px; font-weight: 700; line-height: 1; color: var(--ink); pointer-events: none; }
+.cell[data-logged] { padding-bottom: 10px; color: var(--ink-soft); font-weight: 500; }
+.cell[data-logged='none'] { color: var(--ink2); }
+/* Not logged: the table's own value alone, centred. A dot under every one was a field of noise. */
+.cell[data-logged='none'] { padding-bottom: 0; }
+.cell[data-logged='none'] .log { display: none; }
+.grid[data-dense] .cell[data-logged] { font-size: 10px; }
+.grid[data-dense] .log { font-size: 9.5px; bottom: 2px; }
 .grid[data-dense] .want { font-size: 10px; bottom: 2px; }
 
 /* What the colours mean: the scale, from this table's lowest cell to its highest. */
 .key {
   display: flex; align-items: center; gap: 8px; margin-top: 8px;
-  font-size: var(--fs-xs); color: var(--ink2); font-variant-numeric: tabular-nums;
+  font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums;
 }
-.ramp { width: 110px; height: 7px; border-radius: 4px; box-shadow: inset 0 1px 0 var(--glass-hi); }
+.ramp { width: 180px; height: 8px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.keyScale { display: inline-flex; flex-direction: column; gap: 3px; }
+.keyScale .ramp { width: 240px; }
+.keyEnds { display: flex; justify-content: space-between; }
 .keyNote { margin-left: 4px; }
 .note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink2); }
 

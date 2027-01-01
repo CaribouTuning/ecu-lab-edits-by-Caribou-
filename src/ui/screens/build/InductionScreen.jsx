@@ -12,8 +12,8 @@ import { Wind } from 'lucide-react';
 import React from 'react';
 
 import {
-  BLOWER_OPTS, COEFF, COMPRESSOR_OPTS, DEFAULT_ECU_HW, ECU_COEFF, KELVIN_OFFSET, LINEAR_SCALES,
-  TURBINE_OPTS, WASTEGATE_OPTS, blowerCurve, blowerOf, bottlePressurePsi, clamp, compressorWithCount, deriveEngine,
+  BLOWER_OPTS, COEFF, IC_EFFECTIVENESS, COMPRESSOR_OPTS, DEFAULT_ECU_HW, ECU_COEFF, KELVIN_OFFSET, LINEAR_SCALES,
+  TURBINE_OPTS, WASTEGATE_OPTS, airMetersFor, blowerCurve, blowerOf, bottlePressurePsi, clamp, compressorWithCount, deriveEngine,
   envFrom, starterRatio, tankFuel, turboAirflowNeedKgS,
 } from '../../../sim/index.js';
 import { BuildSection } from '../../components/BuildSection.jsx';
@@ -26,6 +26,7 @@ import { Panel } from '../../primitives/Panel.jsx';
 import { Seg } from '../../primitives/Seg.jsx';
 import { Toggle } from '../../primitives/Toggle.jsx';
 import { ACTIONS } from '../../state/reducer.js';
+import { originPreset } from '../../state/baseMap.js';
 import { useBuild, useSession } from '../../state/StoreProvider.jsx';
 
 import styles from './InductionScreen.module.css';
@@ -40,6 +41,26 @@ const LB_MIN_PER_KG_S = 132.277;
 
 /** What each kind of supercharger is called on the picker. */
 const BLOWER_KIND = { roots: 'Roots', twinscrew: 'Twin-screw', centrifugal: 'Centrifugal' };
+
+/**
+ * The intercooler: fitted or not, and on an engine whose factory one was measured, that one or a
+ * bigger one in its place.
+ */
+function IntercoolerPick() {
+  const [build, dispatch] = useBuild();
+  const { mods } = build;
+  const set = (/** @type {boolean|number} */ v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'mods', value: { ...mods, intercooler: v } });
+  const factory = originPreset(build)?.mods?.intercooler;
+  if (typeof factory !== 'number') return <Toggle label="Intercooler" sub="Cools charge air, buys knock margin under boost" checked={!!mods.intercooler} onChange={set} />;
+  const now = !mods.intercooler ? 'none' : mods.intercooler === true ? 'large' : 'factory';
+  return (
+    <>
+      <Seg variant="rule" label="Intercooler" value={now} equal onChange={(v) => set(v === 'none' ? false : v === 'large' ? true : factory)}
+        options={[{ id: 'none', label: 'None' }, { id: 'factory', label: 'Factory' }, { id: 'large', label: 'Larger' }]} />
+      <div className={styles.hint}>The factory one takes out about {Math.round(factory * 100)}% of the heat the turbo puts in, a larger one about {Math.round(IC_EFFECTIVENESS * 100)}%. It matters more the more boost you run.</div>
+    </>
+  );
+}
 
 /** The one choice that decides what else on this screen applies. */
 const FORCED_OPTS = [{ id: 'none', label: 'None' }, { id: 'turbo', label: 'Turbocharger' }, { id: 'blower', label: 'Supercharger' }];
@@ -61,7 +82,7 @@ export function InductionScreen({ active, onToggle }) {
   const U = useUnits();
   const [session] = useSession();
   const {
-    turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, mods, nitrous,
+    turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, nitrous,
   } = build;
   const set = (field, value) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field, value });
 
@@ -104,7 +125,7 @@ export function InductionScreen({ active, onToggle }) {
   const needLbMin = turboAirflowNeedKgS(displacementL, redline, peakPsi) * LB_MIN_PER_KG_S;
   const chokes = needLbMin > chokeLbMin;
   const gate = build.wastegate ?? DEFAULT_ECU_HW.gate;
-  const sensorHw = build.sensorHw ?? DEFAULT_ECU_HW.sensorHw;
+  const sensorHw = /** @type {import('../../state/initialState.js').BuildState['sensorHw']} */ (build.sensorHw ?? DEFAULT_ECU_HW.sensorHw);
   const setGate = (patch) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'wastegate', value: { ...gate, ...patch } });
 
   return (
@@ -167,7 +188,7 @@ export function InductionScreen({ active, onToggle }) {
           {!blower && (
             <div className={styles.intercoolerRow}>
               <div className={styles.subhead}>Charge cooling <span>colder air is denser and slower to knock</span></div>
-              <Toggle label="Intercooler" sub="Cools charge air, buys knock margin under boost" checked={mods.intercooler} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'mods', value: { ...mods, intercooler: v } })} />
+              <IntercoolerPick />
             </div>
           )}
 
@@ -242,7 +263,7 @@ export function InductionScreen({ active, onToggle }) {
 
           <div className={styles.intercoolerRow}>
             <div className={styles.subhead}>Charge cooling <span>colder air is denser and slower to knock</span></div>
-            <Toggle label="Intercooler" sub="Cools charge air, buys knock margin under boost" checked={mods.intercooler} onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'mods', value: { ...mods, intercooler: v } })} />
+            <IntercoolerPick />
           </div>
 
           <Note tone="warn">A supercharger makes boost from the first press of the throttle, and the stock SPARK table was never tuned for it. Take timing out of the boost rows on TUNE › SPARK and run a pull before you trust it.</Note>
@@ -285,6 +306,17 @@ export function InductionScreen({ active, onToggle }) {
           </ExpandableInfo>
         </>
       )}
+      </section>
+
+      <section className={styles.group} aria-label="Air meter">
+      <div className={styles.groupTitle}>Air meter (MAF)</div>
+      <p className={styles.groupWhat}>A hot wire in the intake that tells the ECU how much air goes by. It makes no power: it decides how much air the ECU can see before the signal goes flat.</p>
+      <PickList label="Air meter" value={sensorHw.maf ?? ''} options={airMetersFor(build).map((m) => ({ value: m.id, label: m.label, sub: `Reads to about ${Math.round(m.full)} g/s, ${((m.full / 1000) * LB_MIN_PER_KG_S).toFixed(0)} lb/min` }))}
+        onChange={(v) => dispatch({ type: ACTIONS.SET_BUILD_FIELD, field: 'sensorHw', value: { ...sensorHw, maf: v } })} />
+      <div className={styles.hint}>{sensorHw.maf
+        ? 'The same sensor in a bigger tube reads more air, and gives a weaker signal at idle. Each meter needs its own curve in the ECU.'
+        : 'This car was saved before air meters had a ceiling, so its meter reads any airflow. Pick one to fit a real one.'}</div>
+      <SetupNote paths={['airflow.mafCurve']} okText={sensorHw.maf ? 'The ECU holds this meter\'s curve, or one you have shaped.' : undefined} />
       </section>
 
       <section className={styles.group} aria-label="Manifold pressure sensor">

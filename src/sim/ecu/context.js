@@ -17,7 +17,11 @@ import { DYNO_GEAR } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import { baroAtAltitude } from './ecuHardware.js';
 import { blendFuel } from './fuelBlend.js';
+import { airMeterHw } from './mafSensor.js';
+import { NISSAN_BFS_PRESETS } from './loadAxis.js';
+import { directPumpOf } from './highPressurePump.js';
 import { PRESET_ECU_LAYOUT } from '../layouts.js';
+import { stockInjectorIdx } from '../presets.js';
 import { clamp } from '../math.js';
 import { read2 } from './ecuTables.js';
 import { VVT_OPTS, phaseSamplesOf, phaserRangeOf, valveLossAtPhase, veAtPhase } from './vvt.js';
@@ -102,6 +106,18 @@ export function ecuHardwareOf(build) {
     plugGapMm: build.plugGapMm ?? DEFAULT_ECU_HW.plugGapMm,
     cfg: build.engineConfig,
     portKit: portKitOf(build),
+    injectorCc: INJECTOR_OPTS[build.injIdx]?.cc,
+    /** The injectors it left the factory with, cc/min: bigger ones wet the port more (fuelFilm.js). */
+    stockInjectorCc: INJECTOR_OPTS[stockInjectorIdx(build) ?? -1]?.cc ?? null,
+    fittedInjectorCc: INJECTOR_OPTS[build.injIdx ?? -1]?.cc ?? null,
+    /** The air meter, where the build has one modelled (mafSensor.js). */
+    ...(build.sensorHw?.maf ? { airMeter: airMeterHw(build) } : {}),
+    /** The factory engine whose own pedal table it left with (pedalRequest.js). */
+    factoryPedalId: build.originPresetId ?? build.presetId ?? null,
+    /** A 350Z, G35 or 370Z's computer, whose K scales the fuel and the load together (loadAxis.js). */
+    ...(NISSAN_BFS_PRESETS.includes(build.originPresetId ?? build.presetId ?? '') ? { nissanK: true } : {}),
+    // The cam-driven pump and its rail (highPressurePump.js), on a direct-injected engine.
+    ...(build.engineConfig?.injection === 'direct' ? { directPump: directPumpOf(build, deriveEngine(build.engineConfig).displacementL) } : {}),
     /** A GM Gen III computer, which holds a high- and a low-octane spark table (knockLearn.js). */
     gmKnockLearn: PRESET_ECU_LAYOUT[build.originPresetId ?? build.presetId ?? ''] === 'gm-gen3',
   };

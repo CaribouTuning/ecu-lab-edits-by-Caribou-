@@ -50,6 +50,39 @@ export function factoryKnockThresholdV(rpm, derived) {
   return E.KNOCK_FACTORY_MARGIN * knockNoiseV(rpm, derived) + E.KNOCK_FACTORY_OFFSET_V;
 }
 
+/** Share of a ring heard by a window from `from` to `to`, degrees after TDC. The ring starts as
+ *  the end gas goes off and dies away in time, so in degrees it lasts longer at speed. */
+const ringShare = (from, to, rpm) => {
+  const span = (E.KNOCK_RING_MS / 1000) * 6 * Math.max(300, rpm);
+  const at = (deg) => Math.exp(-Math.max(0, deg - E.KNOCK_ONSET_ATDC) / span);
+  return Math.max(0, at(from) - at(to));
+};
+
+/**
+ * What the ECU's own settings do to the noise and to the ring: the crank-angle window it listens
+ * in, and the gain it gives a cylinder. Both 1 on the factory's window and gains. A gain raises
+ * the two together, so it cannot make knock stand out from noise; a window can.
+ *
+ * @param {any} ig the calibration's ignition section
+ * @param {number} rpm
+ * @param {number|null} [cyl] the cylinder listened to, or none for the engine as one: the
+ *   average gain, since each cylinder answers for its own
+ * @returns {{noise: number, ring: number}}
+ */
+export function knockEar(ig, rpm, cyl = null) {
+  const [from0, to0] = [E.KNOCK_WINDOW_FROM_ATDC, E.KNOCK_WINDOW_FROM_ATDC + E.KNOCK_WINDOW_LENGTH_DEG];
+  const from = ig.knockWindowFrom ?? from0;
+  const length = ig.knockWindowLength ?? E.KNOCK_WINDOW_LENGTH_DEG;
+  const gains = ig.knockGain ?? [];
+  const pct = cyl != null ? gains[cyl] ?? 0 : gains.length ? gains.reduce((s, v) => s + v, 0) / gains.length : 0;
+  const gain = 1 + pct / 100;
+  if (from === from0 && from + length === to0) return { noise: gain, ring: gain };
+  return {
+    noise: gain * Math.pow(Math.max(1, length) / E.KNOCK_WINDOW_LENGTH_DEG, E.KNOCK_WINDOW_NOISE_EXP),
+    ring: gain * (ringShare(from, from + length, rpm) / ringShare(from0, to0, rpm)),
+  };
+}
+
 /**
  * What a steady knock controller can and cannot do at one point.
  *
@@ -59,18 +92,20 @@ export function factoryKnockThresholdV(rpm, derived) {
  * @param {number} input.thresholdV the ECU's threshold here
  * @param {{springRate?: number, camDuration?: number}} input.derived
  * @param {number} input.maxRetardDeg
- * @returns {{deadbandDeg: number, falseRetardDeg: number, noiseV: number}}
+ * @param {number} [input.noiseGain] what the ECU's window and gain do to the noise (knockEar)
+ * @param {number} [input.ringGain] and to a ring
+ * @returns {{deadbandDeg: number, falseRetardDeg: number, noiseV: number, perDegV: number}}
  *   `deadbandDeg`: how far past the limit knock can go before it is heard.
  *   `falseRetardDeg`: retard the controller settles at from noise alone.
  */
-export function knockDetection({ rpm, peakBar, thresholdV, derived, maxRetardDeg }) {
-  const noise = knockNoiseV(rpm, derived);
-  const perDeg = knockSignalPerDegV(peakBar);
+export function knockDetection({ rpm, peakBar, thresholdV, derived, maxRetardDeg, noiseGain = 1, ringGain = 1 }) {
+  const noise = knockNoiseV(rpm, derived) * noiseGain;
+  const perDeg = Math.max(1e-6, knockSignalPerDegV(peakBar) * ringGain);
   const deadbandDeg = Math.max(0, thresholdV - noise) / perDeg;
   // Fraction of the time noise peaks cross the threshold. Each crossing is a retard step
   // and recovery is slow, so even a modest crossing rate pins the retard near its limit.
   const cross = clamp((E.KNOCK_NOISE_PEAK * noise - thresholdV) / (E.KNOCK_NOISE_SPREAD * noise), 0, 1);
-  return { deadbandDeg, falseRetardDeg: maxRetardDeg * Math.sqrt(cross), noiseV: noise };
+  return { deadbandDeg, falseRetardDeg: maxRetardDeg * Math.sqrt(cross), noiseV: noise, perDegV: perDeg };
 }
 
 /**

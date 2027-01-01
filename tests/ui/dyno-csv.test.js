@@ -78,11 +78,11 @@ describe('dyno sheet export', () => {
   // The flag is `knockPull > 0`, so it adds no information, but it makes "how many
   // points knocked" a SUM() instead of a threshold the reader has to write themselves.
   // Asserted against the sim's own flag so the two cannot drift. The stock pull never
-  // knocks, which would make the sum 0 against 0. The factory spark sits about 2° under
-  // the knock limit, so 3° of advance knocks most of the pull but not all of it, and both
+  // knocks, which would make the sum 0 against 0. BMW's own spark sits several degrees
+  // under the knock limit (factorySparkTurbo.js): this much advance knocks part of the pull, and both
   // values of the flag are on the page.
   it('exports the knock flag as a column a spreadsheet can sum', () => {
-    const { points } = realPull({ advance: 3 });
+    const { points } = realPull({ advance: 6 });
     const knocking = points.filter((p) => p.knock).length;
     expect(knocking).toBeGreaterThan(0);
     expect(knocking).toBeLessThan(points.length);

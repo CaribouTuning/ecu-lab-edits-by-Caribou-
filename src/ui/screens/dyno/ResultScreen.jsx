@@ -57,12 +57,12 @@ import { envFrom } from '../../../sim/ecu/index.js';
  * dispatched one does — so wiring `onClick` here cannot double-fire with the chart's
  * own click handler.
  *
- * @param {{band: import('../../components/eventBands.js').EventBand,
+ * @param {{band: import('../../components/eventBands.js').EventBand, index?: number,
  *   onSelectRpm: (rpm: number) => void, x?: number, y?: number,
  *   width?: number, height?: number, focusable?: boolean}} props
  * @returns {React.ReactElement}
  */
-function Band({ band, onSelectRpm, x, y, width, height, focusable = true }) {
+function Band({ band, index = 0, onSelectRpm, x, y, width, height, focusable = true }) {
   // `ReferenceArea.render` returns null only when neither `rect` nor `shape` is
   // present; with a `shape` given, a `getRect` that comes back null still reaches
   // here with x/y/width/height all undefined. Rendering that would be a phantom
@@ -76,11 +76,16 @@ function Band({ band, onSelectRpm, x, y, width, height, focusable = true }) {
   // RPMs the player never actually clicked.
   const drawnWidth = Math.max(Number(width) || 0, 3);
   const single = band.rpmStart === band.rpmEnd;
+  // The band's solid bar along the top of the plot, one step lower for each finding, so two over
+  // the same speeds both show. The tint under it is faint: the curves are what is read here.
+  const barY = Number(y) + (index % 6) * 6;
   return (
+    <>
+    <path className={styles.bandBar} data-of={band.tone} d={`M${Number(x)} ${barY}h${drawnWidth}v4h${-drawnWidth}z`} pointerEvents="none" aria-hidden="true" />
     <rect
       x={x} y={y} width={drawnWidth} height={height}
       className={styles.band} data-tone={band.tone}
-      fillOpacity={0.13} strokeOpacity={0.45}
+      fillOpacity={0.05} strokeOpacity={0}
       pointerEvents="none"
       tabIndex={focusable ? 0 : -1} role="button"
       aria-hidden={focusable ? undefined : 'true'}
@@ -94,6 +99,7 @@ function Band({ band, onSelectRpm, x, y, width, height, focusable = true }) {
         activate();
       }}
     />
+    </>
   );
 }
 
@@ -144,6 +150,8 @@ function afrMiss(d) {
   if (Math.abs(pct) < 0.5) return ', on target';
   return `, ${Math.abs(pct).toFixed(1)}% ${pct > 0 ? 'lean' : 'rich'}`;
 }
+/** Over the plot and at its left edge, where it is read first. */
+const LEGEND = /** @type {const} */ ({ verticalAlign: 'top', align: 'left', iconType: 'plainline', wrapperStyle: { fontSize: 12.5, paddingLeft: 26 } });
 const VALUE_AXIS = { stroke: 'var(--line-hi)', tickLine: false, axisLine: false, tick: { fill: 'var(--ink2)', fontSize: 11 } };
 const TOOLTIP = {
   contentStyle: { background: 'var(--panel2)', border: '1px solid var(--line-hi)', borderRadius: 6, fontSize: 12, padding: '6px 10px' },
@@ -187,6 +195,12 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
   const last = chartData.at(-1)?.rpm ?? first;
   const peakAt = chartData.reduce((b, d) => (d.hp > (b?.hp ?? -Infinity) ? d : b), null)?.rpm ?? last;
   const sweeping = !!running;
+  // The two peaks, marked on the curves as a dyno sheet marks them.
+  const peakOf = (/** @type {'hp'|'torque'} */ k) => chartData.reduce((b, d) => (d[k] > (b?.[k] ?? -Infinity) ? d : b), null);
+  const peaks = sweeping || chartData.length < 2 ? [] : /** @type {const} */ ([['hp', 'var(--acc-ink)', U.metric ? 'kW' : 'whp'], ['torque', 'var(--data2)', U.torqueUnit]])
+    .map(([k, colour, unit]) => ({ k, colour, unit, d: peakOf(k) })).filter((p) => Number.isFinite(p.d?.[p.k]));
+  // The slider's thumb stands under the cursor's line: the track covers the speeds pulled, on the chart's own axis.
+  const onAxis = (/** @type {number} */ r) => Math.min(1, Math.max(0, (r - 1500) / Math.max(1, dynoChartMaxRpm - 1500)));
   const cursorRpm = sweeping ? last : Math.min(last, Math.max(first, picked ?? peakAt));
   // Dyno sheets state their correction. The curve here is what the wheels made that day.
   const airDay = envFrom(air);
@@ -223,7 +237,8 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             {Number.isFinite(at.prevHp) && <span className={styles.cursorPrev}>{at.hp - at.prevHp >= 0 ? '+' : ''}{Math.round(at.hp - at.prevHp)} vs {ghostLabel}</span>}
           </div>
         )}
-        <ResponsiveContainer width="100%" height={200}>
+        <div className={styles.plot} data-chart="power">
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart
             // The spark axis below takes 36 px at the right; the same room here keeps one rpm at one
             // place on both charts.
@@ -236,24 +251,39 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             {cursorLine(null)}
             <Tooltip {...TOOLTIP} formatter={(v, name) => [Math.round(Number(v)), /torque$/i.test(String(name)) ? `${name}, ${U.torqueUnit}` : `${name}, ${U.powerUnit}`]} />
             {/* Above the chart, where it is read first: at the foot of a small screen it was missed. */}
-            <Legend verticalAlign="top" height={26} iconType="plainline" wrapperStyle={{ fontSize: 12.5 }} />
-            {bands.map((b) => (
+            <Legend {...LEGEND} />
+            {bands.map((b, i) => (
               <ReferenceArea
                 key={b.id} x1={b.rpmStart} x2={b.rpmEnd}
-                shape={(shapeProps) => <Band {...shapeProps} band={b} onSelectRpm={onSelectRpm} />}
+                shape={(shapeProps) => <Band {...shapeProps} band={b} index={i} onSelectRpm={onSelectRpm} />}
               />
             ))}
             {ghostLabel && <Line dataKey="prevHp" name={`${ghostLabel}, wheel ${U.metric ? 'kW' : 'hp'}`} stroke="var(--acc)" strokeWidth={1.5} strokeDasharray="5 4" opacity={0.5} dot={false} isAnimationActive={false} />}
             {ghostLabel && <Line dataKey="prevTorque" name={`${ghostLabel}, torque`} stroke="var(--data2)" strokeWidth={1.5} strokeDasharray="5 4" opacity={0.5} dot={false} isAnimationActive={false} />}
             <Line dataKey="hp" name={whp} stroke="var(--acc)" strokeWidth={2} dot={false} isAnimationActive={false} />
             <Line dataKey="torque" name="Torque" stroke="var(--data2)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            {peaks.map((p) => (
+              <ReferenceDot
+                key={p.k} x={p.d.rpm} y={p.d[p.k]} r={3} fill="var(--panel2)" stroke={p.colour} strokeWidth={1.5}
+                label={{ value: `${Math.round(p.d[p.k])} ${p.unit}`, position: 'top', offset: 9, fill: p.colour, fontSize: 12, fontWeight: 700, ...(at?.rpm === p.d.rpm ? { dx: -36 } : {}) }} // beside the cursor's line, not under it
+              />
+            ))}
             {at && <ReferenceDot x={at.rpm} y={at.hp} r={4.5} fill="var(--acc)" stroke="var(--bg)" strokeWidth={2} />}
             {at && <ReferenceDot x={at.rpm} y={at.torque} r={4.5} fill="var(--data2)" stroke="var(--bg)" strokeWidth={2} />}
           </LineChart>
         </ResponsiveContainer>
+        </div>
+        {bands.length > 0 && !sweeping && (
+          <ul className={styles.bandKey} aria-hidden="true">
+            {bands.map((b) => (
+              <li key={b.id} data-of={b.tone}>{b.msg}<span>{b.rpmStart === b.rpmEnd ? b.rpmStart.toLocaleString('en-US') : `${b.rpmStart.toLocaleString('en-US')} to ${b.rpmEnd.toLocaleString('en-US')}`} rpm</span></li>
+            ))}
+          </ul>
+        )}
         {chartData.length > 1 && !sweeping && (
           <input
-            type="range" className={styles.cursorSlider} min={first} max={last} step={chartData[1].rpm - chartData[0].rpm}
+            type="range" className={styles.cursorSlider}
+            style={{ marginLeft: `calc(22px + (100% - 78px) * ${onAxis(first).toFixed(4)})`, width: `calc(16px + (100% - 78px) * ${(onAxis(last) - onAxis(first)).toFixed(4)})` }} min={first} max={last} step={chartData[1].rpm - chartData[0].rpm}
             value={at?.rpm ?? first} onChange={(e) => setPicked(Number(e.target.value))}
             aria-label="Dyno cursor" aria-valuetext={at ? `${at.rpm} rpm, ${Math.round(at.hp)} ${U.metric ? 'kilowatts' : 'wheel horsepower'}, ${Math.round(at.torque)} ${U.torqueUnit}` : undefined}
           />
@@ -275,7 +305,8 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             <span className={styles.cursorTq}>{Number(at.timing).toFixed(1)}<small>° spark</small></span>
           </div>
         )}
-        <ResponsiveContainer width="100%" height={180}>
+        <div className={styles.plot} data-chart="afr">
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={chartData} margin={{ top: 4, right: 12, left: -14, bottom: 0 }}
             onClick={handleChartClick} {...dragProps}
@@ -288,8 +319,8 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             <YAxis {...VALUE_AXIS} yAxisId="afr" width={44} interval={0} {...afrAxis} tickFormatter={(v) => Number(v).toFixed(1)} />
             <YAxis {...VALUE_AXIS} yAxisId="deg" orientation="right" width={36} tickFormatter={(v) => `${v}°`} />
             <Tooltip {...TOOLTIP} formatter={(v, name) => [Number(v).toFixed(1), /Timing/.test(String(name)) ? `${name}, ° BTDC` : `${name}, :1`]} />
-            <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
-            {bands.map((b) => (
+            <Legend {...LEGEND} />
+            {bands.map((b, i) => (
               <ReferenceArea
                 key={b.id} x1={b.rpmStart} x2={b.rpmEnd} yAxisId="afr"
                 // This chart's bands are the second copy of every event — see the
@@ -297,7 +328,7 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
                 // overlap is the intended visual), but only one copy should be a tab
                 // stop: two focusable nodes per event with identical accessible names
                 // would double every announcement in the a11y tree.
-                shape={(shapeProps) => <Band {...shapeProps} band={b} onSelectRpm={onSelectRpm} focusable={false} />}
+                shape={(shapeProps) => <Band {...shapeProps} band={b} index={i} onSelectRpm={onSelectRpm} focusable={false} />}
               />
             ))}
             <Line yAxisId="afr" dataKey="afrCommanded" name="AFR commanded" stroke="var(--ink2)" strokeDasharray="3 3" dot={false} isAnimationActive={false} />
@@ -308,6 +339,7 @@ export function ResultScreen({ chartData, engineDerived, ghostLabel, bands = [],
             <Line yAxisId="deg" dataKey="timing" name="Timing used" stroke="var(--data2)" strokeWidth={2} dot={false} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
+        </div>
       </Panel>
 
       {wholePullCount > 0 && (

@@ -25,6 +25,8 @@ function appPull(presetId, change = {}) {
     octaneIdx: change.octaneIdx ?? p.octaneIdx, injIdx: p.injIdx, ecuInjectorCc: p.ecuInjectorCc,
     turbineIdx: p.turbineIdx, turbineCount: p.turbineCount, compressorIdx: p.compressorIdx,
     exhaustDiaIdx: p.exhaustDiaIdx, ethanolPct: 0,
+    // APPLY_PRESET records which engine it is: the VQ37VHR's own pedal cap is a note on that engine.
+    presetId: p.presetId, originPresetId: p.presetId,
   };
   const fuel = S.tankFuel(build);
   const { turbine, compressor } = S.turbosFitted(build, p.ecu);

@@ -34,6 +34,6 @@ export const CHALLENGE_SOLUTIONS = {
   'big-turbo-91': (s) => sparkClean(reset(moreBoost(setBuild(s, { octaneIdx: 0, compressorIdx: 2 }), 7))),
   // E85 (OCTANE_OPTS[3]), 850 cc injectors (INJECTOR_OPTS[4]) and 6 psi more.
   'e85-gti': (s) => sparkClean(airAndFuel(reset(moreBoost(setBuild(s, { octaneIdx: 3, injIdx: 4 }), 6)))),
-  // 1 psi more puts back what the altitude took; 3 is a tuner's margin.
+  // About 2.5 psi more puts back what the altitude took; 3 is a tuner's margin.
   'mile-high': (s) => sparkClean(reset(moreBoost(s, 3))),
 };

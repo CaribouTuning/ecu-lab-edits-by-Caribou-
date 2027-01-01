@@ -14,7 +14,7 @@ import { AlertTriangle, ChevronDown, RotateCcw } from 'lucide-react';
 import React from 'react';
 
 import {
-  ECU_META, GAME_LAYOUT, defaultEcuCalibration, deriveEngine, ecuHardwareOf, engineLayout, factoryTorqueLimit, fieldOn, factoryVvtOf, fitsGameGrid, getCal, peakMapKpaOf, presetById, presetLayout, setCal, setupMismatches,
+  ECU_META, GAME_LAYOUT, INJECTOR_OPTS, defaultEcuCalibration, deriveEngine, ecuHardwareOf, engineLayout, factoryPedalRequest, factoryTorqueLimit, fieldOn, factoryVvtOf, fitsGameGrid, getCal, peakMapKpaOf, presetById, presetLayout, setCal, setupMismatches,
 } from '../../../sim/index.js';
 import { Eyebrow } from '../../primitives/Eyebrow.jsx';
 import { Info } from '../../primitives/Info.jsx';
@@ -31,8 +31,8 @@ import { PAGE_GUIDES, tipFor } from './guides.js';
 
 /** Which live variable each table axis is read on, for the operating-point marker. */
 const AXIS_VAR = {
-  RPM: 'rpm', 'MAP kPa': 'map', 'Load kPa': 'airLoad', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts',
-  'Baro kPa': 'baro', 'Throttle %': 'tps', 'Pedal %': 'pedal', 'Airflow g/s': 'maf',
+  RPM: 'rpm', 'MAP kPa': 'map', 'Load kPa': 'airLoad', 'Coolant °C': 'ect', 'IAT °C': 'iat', 'Battery V': 'volts', 'Across injector kPa': 'railDp', 'Open time ms': 'injOpenCmd',
+  'Baro kPa': 'baro', 'Throttle %': 'tps', 'Pedal %': 'pedal', 'Airflow g/s': 'maf', 'MAF volts': 'mafSig', 'MAF Hz': 'mafSig',
   'Throttle rate %/s': 'tpsRate', 'Target psi': 'boostTarget', 'Intake cam °': 'camIn', Gear: 'gear',
 };
 
@@ -64,13 +64,13 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
     const peakMapKpa = peakMapKpaOf({ turboOn: !!f?.turboOn, boostCurve: f?.boostCurve ?? [] });
     const origin = presetById(build.originPresetId ?? build.presetId ?? '');
     const stock = origin ? presetLayout(origin) : fitsGameGrid({ redline, peakMapKpa }) ? GAME_LAYOUT : engineLayout({ redline, peakMapKpa });
-    const d = defaultEcuCalibration({ derived: deriveEngine(build.engineConfig), gate: ecuHardwareOf(build).gate, axes: stock.timing });
+    const d = defaultEcuCalibration({ derived: deriveEngine(build.engineConfig), gate: ecuHardwareOf(build).gate, axes: stock.timing, injectorCc: INJECTOR_OPTS[build.factoryInjIdx ?? build.injIdx]?.cc });
     // A factory turbo engine rated as a torque plateau left the factory with its torque limit
     // set (presets.js factoryTorqueLimit): that is its factory setting, not a change.
     if (!origin) return d;
     // So did one with cam phasers, with the schedule its tables were written for.
     const phased = section === 'vvt' && origin.engine.vvt && origin.engine.vvt !== 'none';
-    return { ...d, torque: factoryTorqueLimit(origin, d.torque), ...(phased ? { vvt: factoryVvtOf(origin) } : {}) };
+    return { ...d, torque: { ...factoryTorqueLimit(origin, d.torque), pedalRequest: factoryPedalRequest(origin.id, stock.timing.rpm) }, ...(phased ? { vvt: factoryVvtOf(origin) } : {}) };
   }, [build, section]);
   const hwNow = ecuHardwareOf(build);
   // A field that only means something with a part fitted (the port share table needs a
@@ -80,6 +80,8 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
   const fitted = (m) => !m.needs || !!hwNow[m.needs];
   const fitsKit = (m) => !m.nitrousKit || m.nitrousKit === build.nitrous?.kit;
   const fields = ECU_META.filter((m) => m.section === section && fitted(m) && (showPro || !m.pro) && fitsKit(m)).map((m) => fieldOn(m, hwNow));
+  // The air meter's curve is kept as nothing at all while it is the factory meter's own.
+  const stockOf = (m) => (m.path === 'airflow.mafCurve' ? hwNow.airMeter?.factory.table : undefined);
   const hiddenPro = ECU_META.filter((m) => m.section === section && fitted(m) && m.pro).length;
   const groups = [];
   for (const f of fields) {
@@ -137,7 +139,7 @@ export function EcuSection({ section, title, icon, intro, liveVars = null, embed
         <div key={g.name} className={styles.group}>
           <div className={styles.groupName}>{g.name}</div>
           {g.fields.map((m) => (
-            <Field key={m.path} meta={m} value={getCal(cal, m.path)} def={getCal(def, m.path)}
+            <Field key={m.path} meta={m} value={getCal(cal, m.path) ?? stockOf(m)} def={getCal(def, m.path) ?? stockOf(m)}
               onChange={(v) => set(m.path, v)} liveVars={liveVars} />
           ))}
         </div>

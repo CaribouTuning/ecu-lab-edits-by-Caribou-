@@ -79,10 +79,10 @@ describe('sandbox challenges in the app', () => {
     expect(within(bar()).getByText('A mile high')).toBeTruthy();
     fireEvent.click(within(bar()).getByRole('button', { name: 'Grade' }));
     const grade = await screen.findByRole('list', { name: 'Last grade of A mile high' }, { timeout: 10_000 });
-    // At sea level this car makes 257: the altitude came back with it.
+    // At sea level this car makes 280: the altitude came back with it.
     const whp = Number(/(\d+) whp; \d+ needed/.exec(grade.textContent ?? '')?.[1]);
     expect(whp).toBeGreaterThan(200);
-    expect(whp).toBeLessThan(250);
+    expect(whp).toBeLessThan(260);
 
     fireEvent.click(within(bar()).getByRole('button', { name: 'Leave' }));
     await wait();

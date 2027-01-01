@@ -19,7 +19,7 @@ import { LOAD, RPM } from './tables.js';
  * logs airflow.
  *
  * @param {import('./engine.js').EngineConfig} cfg short-block design
- * @param {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean, catalyst?: 'ceramic'|'metallic'|'none'}} mods bolt-ons
+ * @param {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean|number, catalyst?: 'ceramic'|'metallic'|'none'}} mods bolt-ons
  * @param {object} [hw] induction hardware
  * @param {boolean} [hw.turboOn]
  * @param {{effectiveAreaM2: number}|null} [hw.turbine] the housing: its effective area sets
@@ -241,7 +241,7 @@ export function breathingGeometry(cfg, phase = {}) {
  * fuel evaporating in the charge (direct injection, ethanol), the head's heat, valve float.
  *
  * @param {import('./engine.js').EngineConfig} cfg
- * @param {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean, catalyst?: 'ceramic'|'metallic'|'none'}} mods
+ * @param {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean|number, catalyst?: 'ceramic'|'metallic'|'none'}} mods
  * @param {object} [hw] as for computeHardwareVE
  * @returns {VeReader} VE, percent
  */
@@ -253,7 +253,7 @@ export function hardwareVeAt(cfg, mods, hw = {}) {
   // The same engine's breathing is asked for by its factory calibration, its VE truth, the
   // advisor and every pull: one grid per engine, kept, so no cell is solved twice.
   const { bottomEndRatedRpm: _rated, bottomEnd: _parts, ...breathed } = cfg;
-  const key = JSON.stringify([breathed, !!mods.headers, !!mods.intercooler, turboOn, turbine?.effectiveAreaM2 ?? null, turbine?.sequential ?? null,
+  const key = JSON.stringify([breathed, !!mods.headers, mods.intercooler || false, turboOn, turbine?.effectiveAreaM2 ?? null, turbine?.sequential ?? null,
     exhaustDia, fuel?.stoich ?? null, intakeCamAdvanceDeg, exhaustCamRetardDeg, COEFF.BREATH_VALVE_CD]);
   const kept = VE_READERS.get(key);
   if (kept) { VE_READERS.delete(key); VE_READERS.set(key, kept); return kept; }
@@ -347,7 +347,7 @@ function veFinish(cfg, fuel) {
  */
 function solveBreathingNode(g, { rpm, mapKpa, cyl, mods, turboOn, turbine, pipeDiaIn, stoich, finish }) {
   const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
-  const intakeK = chargeTempK(boostPsi, !!mods.intercooler);
+  const intakeK = chargeTempK(boostPsi, mods.intercooler || false);
   // Exhaust manifold pressure is set by the flow it passes, which is set by the breathing:
   // repeated substitution from atmospheric; three passes settle it well inside 0.1% VE.
   const tex = INDUCTION_REF_EXHAUST_K;
@@ -388,7 +388,7 @@ const LIFT_KEY = { ri: 64 * 64, pi: 64 * 64 * 64, xi: 64 * 64 * 64 * 16, loss: 2
 export function liftVeAt(cfg, mods, hw = {}) {
   const { turboOn = false, turbine = null, exhaustDia = null, fuel = null } = hw;
   const { bottomEndRatedRpm: _rated, bottomEnd: _parts, ...breathed } = cfg;
-  const key = JSON.stringify(['lift', breathed, !!mods.headers, !!mods.intercooler, !!mods.exhaust, mods.catalyst ?? null, turboOn, turbine?.effectiveAreaM2 ?? null, turbine?.sequential ?? null, exhaustDia, fuel?.stoich ?? null]);
+  const key = JSON.stringify(['lift', breathed, !!mods.headers, mods.intercooler || false, !!mods.exhaust, mods.catalyst ?? null, turboOn, turbine?.effectiveAreaM2 ?? null, turbine?.sequential ?? null, exhaustDia, fuel?.stoich ?? null]);
   const kept = VE_READERS.get(key);
   if (kept) { VE_READERS.delete(key); VE_READERS.set(key, kept); return kept; }
   const cache = VE_SEEDS.get(key) ?? new Map();
@@ -451,7 +451,7 @@ export function liftVeAt(cfg, mods, hw = {}) {
 /**
  * `hardwareVeAt`'s reader, built fresh.
  * @param {import('./engine.js').EngineConfig} cfg
- * @param {{headers?: boolean, intercooler?: boolean}} mods
+ * @param {{headers?: boolean, intercooler?: boolean|number}} mods
  * @param {object} hw
  * @param {string|null} [key] the grid's key in `VE_READERS`, to register its nodes under
  * @returns {VeReader}
@@ -566,7 +566,7 @@ export function gasExchangeTrace(cfg, mods, hw, rpm, mapKpa) {
   const pipeDiaIn = exhaustDia ?? STOCK_EXHAUST_DIA_IN;
   const stoich = fuel?.stoich ?? GASOLINE_STOICH;
   const boostPsi = Math.max(0, (mapKpa - BARO_KPA) / PSI_TO_KPA);
-  const intakeK = chargeTempK(boostPsi, !!mods.intercooler);
+  const intakeK = chargeTempK(boostPsi, mods.intercooler || false);
   const tex = INDUCTION_REF_EXHAUST_K;
   let emp = BARO_KPA;
   let r = null;

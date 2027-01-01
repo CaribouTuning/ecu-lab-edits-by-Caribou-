@@ -14,7 +14,7 @@ import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
 import { advice, pull, round, solve } from './guidedPlayer.js';
 
 /** The faults a finished tune has none of: what the log asks the player to act on. */
-const FAULTS = ['backpressure', 'underboost', 'leanprot', 'iatprot', 'rail', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable'];
+const FAULTS = ['backpressure', 'underboost', 'leanprot', 'iatprot', 'rail', 'hprail', 'knock', 'unheardknock', 'lean', 'rich', 'missedmix', 'maf', 'mafsat', 'mafcurve', 'mafrev', 'injscale', 'misfire', 'fuel', 'falseknock', 'nitrousknock', 'nitrouslean', 'timing', 'pastTable'];
 
 const build = (st, field, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value });
 const preset = (id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) });
@@ -133,7 +133,7 @@ describe('a turbo on any naturally aspirated engine, fitted as BUILD fits one, t
     if (ic) st = build(st, 'mods', { ...st.build.mods, intercooler: true });
     return st;
   };
-  it.each([['vq35hr', 6, true], ['vq35hr', 10, false], ['vq35hr', 14, true], ['ls1', 10, true], ['lr4', 14, false], ['hemi-392', 6, true]])('%s at %i psi (intercooler: %s)', (id, psi, ic) => {
+  it.each([['vq35de-revup', 14, true], ['vq35hr', 6, true], ['vq35hr', 10, false], ['vq35hr', 14, true], ['ls1', 10, true], ['lr4', 14, false], ['hemi-392', 6, true]])('%s at %i psi (intercooler: %s)', (id, psi, ic) => {
     process.env.GUIDED_FULL_ONLY = '1';
     try {
       const stock = pull(preset(id)).peakHp;

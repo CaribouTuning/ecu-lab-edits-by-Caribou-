@@ -15,10 +15,21 @@
  */
 
 import {
-  BARO_KPA, ECU_LAYOUTS, GAME_LAYOUT, PSI_TO_KPA, blowerCurve, chargeTempK, deriveEngine, engineLayout,
-  extendAxesTo, factoryCalibrationOn, layoutById, oemLayout, peakMapKpaOf, presetById, readTable, resampleTable,
-  solveIncreasing, tankFuel, trappedAirGrams,
+  airMeterHw, BARO_KPA, ECU_LAYOUTS, GAME_LAYOUT, LOAD_AXIS_SLACK, NISSAN_LAYOUT_ID, PSI_TO_KPA, bfsAxisOf, bfsMsPerG, bindLoadAxis,
+  blowerCurve, chargeTempK, deriveEngine, ecuFuelBelief, ecuHardwareOf, engineLayout, extendAxesTo, factoryCalibrationOn,
+  hasLiftControl, kFuelPctOf, kFuelledCc, layoutById, loadShift, mafErrorFactor, meterErrorBase, manifoldAt, nissanLayout, oemLayout, peakMapKpaOf, presetById, readTable,
+  rescaleLoadAxis, resampleTable, solveIncreasing, tankFuel, trappedAirGrams,
 } from '../../sim/index.js';
+import { pullInputs } from './pullInputs.js';
+
+/** The most manifold pressure the engine as built makes, kPa. @param {StoreState['build']} build */
+function peakKpaOf(build) {
+  const wot = build.blowerId ? blowerCurve(build, tankFuel(build)) : [];
+  return peakMapKpaOf({
+    turboOn: build.turboOn, boostCurve: build.boostCurve,
+    blowerPeakPsi: wot.length ? Math.max(...wot.map((p) => p.boostPsi)) : 0,
+  });
+}
 
 /**
  * The breakpoints sized to the engine as built: from cranking to just past its limiter,
@@ -28,34 +39,87 @@ import {
  * @param {StoreState['build']} build
  */
 function buildLayout(build) {
-  const wot = build.blowerId ? blowerCurve(build, tankFuel(build)) : [];
-  return engineLayout({
-    redline: build.engineConfig.redline ?? 7000,
-    peakMapKpa: peakMapKpaOf({
-      turboOn: build.turboOn, boostCurve: build.boostCurve,
-      blowerPeakPsi: wot.length ? Math.max(...wot.map((p) => p.boostPsi)) : 0,
-    }),
-  });
+  return engineLayout({ redline: build.engineConfig.redline ?? 7000, peakMapKpa: peakKpaOf(build) });
 }
 
 /**
  * The layout a TUNE layout choice names, for this build: `game` for the game's 8 × 6 grid,
  * `engine` for breakpoints sized to it, or an engine computer's own (an ECU_LAYOUTS id),
- * whose tables it gives no breakpoints for sit on the engine's.
+ * whose tables it gives no breakpoints for sit on the engine's. `nissan-bfs` puts spark and mixture
+ * on base fuel schedule and leaves the VE table on the breakpoints it has.
  *
  * @param {StoreState['build']} build
  * @param {string} choice
+ * @param {StoreState['tune']|null} [tune] the tune it is for: its K, and the VE table's breakpoints
  */
-export function layoutFor(build, choice) {
+export function layoutFor(build, choice, tune = null) {
   // The game's own 8 × 6 grid: where every engine that fits it starts (presets.js
   // `presetLayout`), and where a player who tried the finer grid comes back to.
   if (choice === 'game') return GAME_LAYOUT;
   const engine = buildLayout(build);
+  if (choice === NISSAN_LAYOUT_ID) {
+    const now = tune ? layoutById(tune.layout) : null;
+    const ve = now && now.ve.loadUnit === 'kPa' && !ECU_LAYOUTS[now.id] ? now.ve : engine.ve;
+    const msPerG = bfsNow({ build, tune });
+    const made = nissanLayout({ ...engine.ve }, topFillG(build) * msPerG, msPerG);
+    return { ...made, ve };
+  }
   return ECU_LAYOUTS[choice] ? oemLayout(choice, engine.ve) : engine;
 }
 
-/** The layouts whose breakpoints are the game's to add to: its own grid and the sized one. */
-const EXTENDABLE = new Set(['game', 'engine']);
+/** How full a cylinder a BFS axis has to reach, against outside air: past the best the VQs fill to. */
+const TOP_FILL_PCT = 105;
+
+/** The most air the axis has to reach, grams a cylinder: full throttle, or the boost asked for. @param {StoreState['build']} build */
+function topFillG(build) {
+  const derived = deriveEngine(build.engineConfig);
+  const kpa = Math.max(BARO_KPA, peakKpaOf(build));
+  return trappedAirGrams({
+    veActual: TOP_FILL_PCT, mapKpa: kpa, sweptM3: derived.displacementL / derived.cyl / 1000,
+    chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), build.mods?.intercooler ?? false),
+  });
+}
+
+/**
+ * What a gram of air is worth in base fuel schedule on this build and tune, ms: the injector flow
+ * the ECU is set for, its K, and the fuel it believes is in the tank (sim/ecu/loadAxis.js).
+ * @param {{build: StoreState['build'], tune: StoreState['tune']|null}} state
+ */
+export function bfsNow({ build, tune }) {
+  const cal = /** @type {any} */ (tune)?.ecu;
+  const hw = ecuHardwareOf(build);
+  const fuel = cal?.config ? ecuFuelBelief(cal, hw, hw.sensorHw?.flex ? hw.ethanolPct ?? 0 : null) : tankFuel(build);
+  return bfsMsPerG(kFuelledCc(build.ecuInjectorCc, kFuelPctOf(cal)), fuel);
+}
+
+/**
+ * Whether K, the injector scaling or the fuel has moved the ECU's load off what a BFS axis was
+ * written for, as the pull log judges it (`loadAxisEvents`).
+ * @param {Pick<StoreState, 'build'|'tune'>} state
+ * @returns {number|null} the load now over the load then, or null where they agree
+ */
+export function movedLoadAxis({ build, tune }) {
+  if (!bfsAxisOf(tune.layout)) return null;
+  const shift = loadShift(tune.layout, bfsNow({ build, tune }));
+  return Math.abs(shift - 1) > LOAD_AXIS_SLACK ? shift : null;
+}
+
+/**
+ * The SET_LAYOUT that multiplies the BFS rows by as much as the load moved: every operating point
+ * reads the cells it read before, and no cell changes.
+ * @param {Pick<StoreState, 'build'|'tune'>} state
+ * @returns {import('./reducer.js').SetLayoutAction}
+ */
+export function rescaleAxis({ build, tune }) {
+  const { ve, timing, afr, baseline } = tune;
+  return { type: 'SET_LAYOUT', layout: rescaleLoadAxis(/** @type {any} */ (tune.layout), bfsNow({ build, tune })), ve, timing, afr, baseline, untuned: tune.untuned ?? null };
+}
+
+/** The layouts whose breakpoints are the game's to add to: its own grid, the sized one, and the BFS rows made for this engine. */
+const EXTENDABLE = new Set(['game', 'engine', NISSAN_LAYOUT_ID]);
+
+/** The top of a BFS axis this build needs, in the ms its rows were written in. A moved axis is rescaled, not extended. */
+const topMsFor = (/** @type {StoreState['build']} */ build, /** @type {any} */ axis) => topFillG(build) * axis.msPerG;
 
 /**
  * Whether the engine reaches past its tables' breakpoints: more boost than the top load row,
@@ -68,6 +132,8 @@ export function engineOutgrowsTables(state) {
   if (!tune.layout || typeof tune.layout !== 'object' || !EXTENDABLE.has(tune.layout.id)) return false;
   const want = buildLayout(build).ve;
   const have = tune.layout.ve;
+  const bfs = bfsAxisOf(tune.layout);
+  if (bfs && bfs.load[0] < topMsFor(build, bfs) - 1e-6) return true;
   return want.load[0] > have.load[0] + 0.5 || want.rpm[want.rpm.length - 1] > have.rpm[have.rpm.length - 1] + 0.5;
 }
 
@@ -87,7 +153,7 @@ export function extendAxes(state) {
   const names = /** @type {const} */ (['ve', 'timing', 'afr']);
   /** @type {Record<string, ReturnType<typeof extendAxesTo>>} */
   const grown = {};
-  for (const n of names) grown[n] = extendAxesTo(from[n], wantAt);
+  for (const n of names) grown[n] = extendAxesTo(from[n], from[n].loadUnit === 'ms' ? { ...wantAt, loadMs: topMsFor(build, from[n]) } : wantAt);
   const to = { ...from, ve: grown.ve.axes, timing: grown.timing.axes, afr: grown.afr.axes };
   const grow = (table, n) => {
     const { addRows, addCols } = grown[n];
@@ -137,8 +203,14 @@ function extendTable(t, addRows, addCols) {
  * @returns {import('./reducer.js').SetLayoutAction}
  */
 function carried(state, to) {
-  const { tune } = state;
-  const from = layoutById(tune.layout);
+  const { build, tune } = state;
+  // A BFS axis is read with what a gram of air is worth to this ECU now, its air meter's error
+  // included, so the tune reads the same at every operating point after the move as before it.
+  const model = /** @type {any} */ (tune).ecu?.config?.airModel;
+  const meter = airMeterHw(build);
+  const metered = model === 'sd' || model === 'alphan' ? 1 : meterErrorBase(mafErrorFactor(build.mods, build.turboOn, meter), meter, tune.ecu) * build.mafScalar;
+  const bound = (/** @type {any} */ l) => bindLoadAxis(l, bfsNow(state) * metered);
+  const from = bound(layoutById(tune.layout));
   const conv = airmassConversion(state);
   const past = (axes, fromAxes) => {
     if (axes.loadUnit !== 'kPa' || fromAxes.loadUnit !== 'kPa') return [];
@@ -149,8 +221,8 @@ function carried(state, to) {
     return keys;
   };
   return {
-    type: /** @type {const} */ ('SET_LAYOUT'), layout: to, ...moveTables(tune, from, to, conv),
-    baseline: moveTables(tune.baseline, from, to, conv),
+    type: /** @type {const} */ ('SET_LAYOUT'), layout: to, ...moveTables(tune, from, bound(to), conv),
+    baseline: moveTables(tune.baseline, from, bound(to), conv),
     untuned: { ve: past(to.ve, from.ve), timing: past(to.timing, from.timing), afr: past(to.afr, from.afr) },
   };
 }
@@ -164,13 +236,18 @@ function carried(state, to) {
  */
 function airmassConversion(state) {
   const { build, tune } = state;
+  // On an engine whose valve lift meters the air a row is a load: the manifold pressure it runs
+  // that load at comes from the engine's own breathing (ecu/airPath.js).
+  const lifted = hasLiftControl(/** @type {any} */ (build.engineConfig), /** @type {any} */ (tune).ecu?.vvt)
+    ? pullInputs(/** @type {any} */ ({ build, tune, session: { loadKpa: 100, faults: {} } })).veTruth : null;
+  const mapOf = lifted ? (rpm, kpa) => manifoldAt(lifted, rpm, kpa).mapKpa : (_, kpa) => kpa;
   const axes = layoutById(tune.layout).ve;
   const derived = deriveEngine(build.engineConfig);
   const sweptM3 = derived.displacementL / derived.cyl / 1000;
   const airmassAt = (rpm, kpa) => trappedAirGrams({
     veActual: readTable(tune.ve, axes, rpm, kpa),
-    mapKpa: kpa,
-    chargeK: chargeTempK(Math.max(0, (kpa - BARO_KPA) / PSI_TO_KPA), !!build.mods?.intercooler),
+    mapKpa: mapOf(rpm, kpa),
+    chargeK: chargeTempK(Math.max(0, (mapOf(rpm, kpa) - BARO_KPA) / PSI_TO_KPA), build.mods?.intercooler ?? false),
     sweptM3,
   });
   const kpaFor = (rpm, g) => solveIncreasing((kpa) => airmassAt(rpm, kpa), g, 5, 600);
@@ -185,12 +262,13 @@ function airmassConversion(state) {
  */
 export function layoutSwitch(state, layoutId) {
   const { build, tune } = state;
-  const to = layoutFor(build, layoutId ?? 'engine');
+  const to = layoutFor(build, layoutId ?? 'engine', tune);
   const preset = build.presetId ? presetById(build.presetId) : null;
   // Untouched tables on a factory engine are its factory calibration, generated afresh on the
   // new breakpoints.
   const stockInduction = preset && !!build.turboOn === !!preset.induction.turboOn && !build.blowerId && !build.nitrous;
-  if (preset && !tune.tablesDirty && stockInduction) {
+  const kAsSet = !bfsAxisOf(to) || kFuelPctOf(tune.ecu) === 100;
+  if (preset && !tune.tablesDirty && stockInduction && kAsSet) {
     const f = factoryCalibrationOn(preset, to);
     const tables = { ve: f.ve, timing: f.timing, afr: f.afr };
     return { type: 'SET_LAYOUT', layout: to, ...tables, baseline: tables, untuned: null };

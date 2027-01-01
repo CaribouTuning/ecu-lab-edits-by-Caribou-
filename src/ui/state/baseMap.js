@@ -4,10 +4,16 @@
  * applied by a build change (CLAUDE.md: the game never fills tables for the player).
  */
 
-import { baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById } from '../../sim/index.js';
+import { INJECTOR_OPTS, airMeterHw, baseMapFor, defaultEcuCalibration, deriveEngine, ecuHardwareOf, layoutById, presetById, setCal } from '../../sim/index.js';
 
 import { layoutFor } from './layoutSwitch.js';
 import { ACTIONS } from './reducer.js';
+
+/** The engine management's defaults for these parts, with what the tables were written against: the cam schedule and the lean limit their own targets clear. */
+function baseEcu(build, m, derived, gate) {
+  const ecu = defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing, injectorCc: INJECTOR_OPTS[build.injIdx]?.cc });
+  return { ...ecu, vvt: m.ecu.vvt, protect: { ...ecu.protect, leanLambda: m.ecu.protect.leanLambda } };
+}
 
 /**
  * The LOAD_BASE_MAP for the engine as built: its tables, their breakpoints, the MAF scaling
@@ -20,11 +26,24 @@ export function baseMapAction(build) {
   const derived = deriveEngine(build.engineConfig);
   const m = baseMapFor(/** @type {any} */ (build));
   const gate = ecuHardwareOf(build).gate;
-  return {
+  return forMeter({
     type: /** @type {'LOAD_BASE_MAP'} */ (ACTIONS.LOAD_BASE_MAP),
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
-    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing }), vvt: m.ecu.vvt },
-  };
+    ecu: baseEcu(build, m, derived, gate),
+  }, build);
+}
+
+/**
+ * A calibration told which air meter is fitted: its own curve where it is not the factory's, and
+ * the scalar at 1, since a meter in its own housing does not care what tube is around it.
+ * @template {{mafScalar?: number, ecu: any}} T
+ * @param {T} map @param {any} build
+ * @returns {T}
+ */
+function forMeter(map, build) {
+  const m = airMeterHw(build)?.fitted;
+  if (!m?.own) return map;
+  return { ...map, mafScalar: 1, ecu: setCal(map.ecu, 'airflow.mafCurve', { x: [...m.table.x], z: [...m.table.z] }) };
 }
 
 /** The engine's own figures each part decides, by part: what "changed from stock" compares. */
@@ -38,7 +57,7 @@ const HEAD_KEYS = ['camDuration', 'exhaustCamDuration', 'springRate', 'valvetrai
  * Which of the engine's parts differ from the factory engine it started as: none on a stock
  * engine, the changed ones on a modified one.
  * @param {any} build @param {any} preset the factory engine, or null for one of the player's own
- * @returns {Set<string>} part ids: block, head, ignition, induction, fuel, boltons
+ * @returns {Set<string>} part ids: block, head, ignition, induction, fuel, boltons, meter
  */
 export function changedParts(build, preset) {
   const out = new Set();
@@ -52,11 +71,13 @@ export function changedParts(build, preset) {
   if (differs(['sparkPlugs']) || (build.coil ?? 'stock') !== 'stock' || (build.plugGapMm ?? 1.0) !== (preset.parts.plugGapMm ?? 1.0)) out.add('ignition');
   const ind = preset.induction;
   const factoryBoost = build.factoryInduction?.boostCurve ?? null;
-  if (!!build.turboOn !== !!ind.turboOn || !!build.blowerId || !!build.nitrous || !!mods.intercooler !== !!pm.intercooler
+  if (!!build.turboOn !== !!ind.turboOn || !!build.blowerId || !!build.nitrous || (mods.intercooler || false) !== (pm.intercooler || false)
     || (build.turboOn && (build.turbineIdx !== ind.turbineIdx || (build.turbineCount ?? 1) !== (ind.turbineCount ?? 1) || build.compressorIdx !== ind.compressorIdx))
     || (build.turboOn && factoryBoost && build.boostCurve.some((b, i) => Math.abs(b - (factoryBoost[i] ?? 0)) > 0.05))) out.add('induction');
   if (build.injIdx !== preset.parts.injectorIdx || build.octaneIdx !== preset.parts.octaneIdx) out.add('fuel');
   if (build.exhaustDiaIdx !== preset.parts.exhaustDiaIdx || !!mods.exhaust !== !!pm.exhaust || !!mods.headers !== !!pm.headers || !!mods.intake !== !!pm.intake) out.add('boltons');
+  // Another air meter in the intake (none on a car saved before they were modelled).
+  if ((build.sensorHw?.maf ?? 'stock') !== 'stock') out.add('meter');
   return out;
 }
 
@@ -116,8 +137,8 @@ export function ownEngineBaseMap(build, layoutChoice = null) {
   const m = baseMapFor(/** @type {any} */ ({ ...build, ...asCreated, blowerId: null }), layoutChoice && layoutChoice !== 'game' ? layoutFor(build, layoutChoice) : null);
   const derived = deriveEngine(build.engineConfig);
   const gate = ecuHardwareOf(build).gate;
-  return {
+  return forMeter({
     ve: m.ve, timing: m.timing, afr: m.afr, mafScalar: m.mafScalar, layout: m.layout,
-    ecu: { ...defaultEcuCalibration({ derived, gate, axes: layoutById(m.layout).timing }), vvt: m.ecu.vvt },
-  };
+    ecu: baseEcu(build, m, derived, gate),
+  }, build);
 }

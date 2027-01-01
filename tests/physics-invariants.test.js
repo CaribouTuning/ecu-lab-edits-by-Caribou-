@@ -333,6 +333,9 @@ describe('whole pulls on random builds', () => {
           // and where the turbo runs out of flow it can shut the gate a step sooner (random
           // build 10020 at 4700 RPM: 218 against 196 kPa ahead of the turbine at the same
           // boost).
+          // Injectors its data does not describe: it opens them by the dead time and short-pulse figures
+          // of the set it was told about, which the original model, with one dead time, has not got.
+          || (S.INJECTOR_OPTS[build.injIdx].cc !== S.INJECTOR_OPTS[0].cc && Math.abs(p.afr - l.afr) > 0.05)
           || Math.abs((p.boostPsi ?? 0) - (l.boostPsi ?? 0)) > 0.05 || Math.abs((p.emp ?? 0) - (l.emp ?? 0)) > 1;
         // One unit of rounding: the ECU prices the injector pulse through its own dead time,
         // which on a mis-scaled injector moves the charge by a hundredth of a percent.

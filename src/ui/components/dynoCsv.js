@@ -82,11 +82,28 @@ const LEARN_COLUMNS = [
   ['knock_learn_deg', 'learnDeg'],
 ];
 
+/** The air meter's own signal and what the ECU read from it, where the build has one modelled. @type {[string, string][]} */
+const METER_COLUMNS = [
+  ['maf_signal', 'mafSig'],
+  ['maf_read_gps', 'mafRead'],
+];
+
+/**
+ * The driver's pedal beside the throttle the ECU gave it, on the end of a sheet whose pull ran
+ * through the ECU. @type {[string, string][]}
+ */
+const PEDAL_COLUMNS = [
+  ['pedal_pct', 'pedal'],
+  ['throttle_pct', 'throttle'],
+];
+
 /** @param {object[]} points @returns {[string, string][]} the columns this pull has */
 const columnsOf = (points) => [
   ...DYNO_COLUMNS,
   ...(points.some((p) => p.stft != null) ? TRIM_COLUMNS : []),
   ...(points.some((p) => p.knockLearn != null) ? LEARN_COLUMNS : []),
+  ...(points.some((p) => p.mafSig != null) ? METER_COLUMNS : []),
+  ...(points.some((p) => p.pedal != null) ? PEDAL_COLUMNS : []),
 ];
 
 /**

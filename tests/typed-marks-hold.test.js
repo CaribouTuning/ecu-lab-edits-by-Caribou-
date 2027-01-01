@@ -14,7 +14,7 @@ import { makeInitialState } from '../src/ui/state/initialState.js';
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
 import { safeBaseMap } from '../src/ui/state/safeBaseMap.js';
 import { guidedSteps } from '../src/ui/state/tuneStart.js';
-import { advice, pull } from './guidedPlayer.js';
+import { advice, enterSheet, pull } from './guidedPlayer.js';
 
 const preset = (id) => reducer(makeInitialState(), { type: ACTIONS.APPLY_PRESET, preset: S.applyPreset(S.presetById(id)) });
 const set = (s, field, value) => reducer(s, { type: ACTIONS.SET_BUILD_FIELD, field, value });
@@ -38,7 +38,7 @@ function followTheMarks(st0) {
   const made = safeBaseMap(st);
   const g = guidedSteps({ build: st.build, tune: st.tune, target: made.action, samples: made.samples });
   const inj = g.find((x) => x.id === 'injectors');
-  if (inj) st = set(st, 'ecuInjectorCc', Number(/set ECU Injector Scaling to (\d+)/.exec(inj.text)[1]));
+  if (inj) st = enterSheet(st, Number(/set ECU Injector Scaling to (\d+)/.exec(inj.text)[1]));
   const maf = g.find((x) => x.id === 'maf');
   if (maf) st = set(st, 'mafScalar', Number(/set the MAF scalar to (\d+\.\d+)/.exec(maf.text)[1]));
   const typed = new Map();

@@ -113,6 +113,33 @@ describe('the guided base map', () => {
   }, 120_000);
 });
 
+describe('a build that draws more air than its meter can report', () => {
+  const boosted = () => {
+    let st = preset('vq35de-revup');
+    st = set(set(st, 'turboOn', true), 'boostCurve', [0, 5, 14, 14, 14, 14, 14, 14]);
+    return set(set(set(st, 'mods', { ...st.build.mods, intercooler: true }), 'compressorIdx', 2), 'injIdx', 6);
+  };
+  it('the safe base map is not called safe, and the guide starts with the meter', () => {
+    const st = boosted();
+    const m = safeBaseMap(st);
+    expect(m.clean).toBe(false);
+    expect(m.still).toMatch(/air meter|meter can report/);
+    expect(m.parts.map((e) => e.type)).toContain('mafsat');
+    const steps = guidedSteps({ build: st.build, tune: st.tune, target: m.action, samples: m.samples, clean: m.clean, parts: m.parts });
+    expect(steps[0]).toMatchObject({ id: 'bigger-meter', go: 'build:induction', done: false });
+  }, 300_000);
+  it('with a bigger meter fitted, the guide has its curve loaded and its scalar at 1', () => {
+    const st = set(boosted(), 'sensorHw', { ...boosted().build.sensorHw, maf: 'hfm82' });
+    const m = safeBaseMap(st);
+    expect(m.parts.map((e) => e.type)).not.toContain('mafsat');
+    expect(m.action.mafScalar).toBe(1);
+    expect(buildChanges(st.build)).toContain('another air meter');
+    const ids = guidedSteps({ build: st.build, tune: st.tune, target: m.action, samples: m.samples, clean: m.clean, parts: m.parts }).map((x) => x.id);
+    expect(ids).toContain('maf-curve');
+    expect(ids).not.toContain('bigger-meter');
+  }, 300_000);
+});
+
 describe('the guide on a turbo VQ35DE on 550 cc injectors (a player found it stuck on its first step)', () => {
   it('takes the injector scaling and the MAF scaling one step at a time, in order', () => {
     let st = preset('vq35de-revup');
@@ -123,8 +150,11 @@ describe('the guide on a turbo VQ35DE on 550 cc injectors (a player found it stu
     const first = steps(st);
     expect(first.slice(0, 2).map((x) => x.id)).toEqual(['injectors', 'maf']);
     expect(guideStepNow(first).id).toBe('injectors');
-    // The injectors set: that step ticks on its own, and the guide moves on to the MAF.
-    const inj = set(st, 'ecuInjectorCc', 550);
+    // The size alone leaves the step open: the rest of their data sheet is still the old set's.
+    const size = set(st, 'ecuInjectorCc', 550);
+    expect(steps(size)[0].done).toBe(false);
+    // The injectors' data sheet entered: that step ticks on its own, and the guide moves on to the MAF.
+    const inj = { ...size, tune: { ...size.tune, ecu: S.tellInjector(size.tune.ecu, 550) } };
     expect(steps(inj)[0].done).toBe(true);
     expect(guideStepNow(steps(inj)).id).toBe('maf');
     // The scalar the step names, as the slider sets it (0.01 a step): the guide moves on again.

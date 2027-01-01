@@ -21,17 +21,19 @@ import { clamp } from '../math.js';
 import { LOAD, RPM } from '../tables.js';
 import { dutyForHold } from './boost.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
-import { injectorDeadTimeMs } from './ecuHardware.js';
 import { curve, map2, read2 } from './ecuTables.js';
+import { DEADTIME_DP_AXIS, DEADTIME_VOLT_AXIS, injectorDataFor, injectorDeadTimeMs } from './injectorData.js';
+import { stockFilmTables } from './fuelFilm.js';
 import { stockLowOctaneDrop } from './knockLearn.js';
 import { factoryKnockThresholdV } from './knockSensor.js';
+import { neutralPedalRequest } from './pedalRequest.js';
 
 /** Calibration format version, for saved calibrations. */
 export const ECU_CAL_VERSION = 1;
 
 export const ECT_AXIS = [-20, 0, 20, 40, 60, 80, 100, 120];
 export const IAT_AXIS = [-10, 10, 30, 50, 70, 90];
-export const VOLT_AXIS = [8, 9, 10, 11, 12, 13, 13.5, 14, 15, 16];
+export const VOLT_AXIS = DEADTIME_VOLT_AXIS;
 export const BARO_AXIS = [70, 80, 90, 100, 105];
 export const PCT_AXIS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 export const GEAR_AXIS = [1, 2, 3, 4, 5, 6];
@@ -100,16 +102,19 @@ export function portStagingOf(cal, kit) {
  * Everything else is generic.
  *
  * @param {object} [input]
- * @param {{cyl?: number, springRate?: number, camDuration?: number, redline?: number}} [input.derived]
+ * @param {{cyl?: number, springRate?: number, camDuration?: number, redline?: number, idleRpm?: number}} [input.derived]
  * @param {{type: string, springPsi: number}} [input.gate]
  * @param {import('../layouts.js').TableAxes|null} [input.axes] the main tables' breakpoints: the
  *   RPM- and MAP-indexed tables here use the same engine speeds and (when it is manifold
  *   pressure) the same load, so they reach as far up the rev range and the boost as the
  *   main tables do. The old 8 × 6 grid's when absent
+ * @param {number} [input.injectorCc] the injector whose data sheet the ECU holds: the one the
+ *   engine left the factory with. The 315 cc reference when absent
  * @returns {object}
  */
-export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic', springPsi: 7 }, axes = null } = {}) {
+export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic', springPsi: 7 }, axes = null, injectorCc = undefined } = {}) {
   const cyl = derived.cyl ?? 6;
+  const idleRpm = derived.idleRpm ?? 800;
   const rpmAx = axes?.rpm ?? RPM;
   const mapAx = axes && axes.loadUnit === 'kPa' ? [...axes.load].reverse() : MAP_AXIS;
   return {
@@ -126,7 +131,8 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       clMinEctC: 45,
       stftLimit: COEFF.TRIM_LIMIT,
       ltftLimit: COEFF.TRIM_LIMIT,
-      stftGain: COEFF.STFT_GAIN,
+      stftGain: E.STFT_GAIN_STOCK,
+      stftP: E.STFT_P_STOCK,
       ltftRate: COEFF.LTFT_LEARN_RATE,
       warmup: curve(ECT_AXIS, (t) => Math.max(0, (80 - t) * 0.4)),
       afterStart: curve(ECT_AXIS, (t) => Math.max(3, 15 - t * 0.15)),
@@ -136,9 +142,13 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       accelColdMult: curve(ECT_AXIS, (t) => Math.max(1, 2.0 - t * 0.0125)),
       accelDecayS: 0.35,
       decelEnlean: 1,
+      // The port wall film as the factory measured it on this engine (fuelFilm.js).
+      ...stockFilmTables(rpmAx),
       dfcoEnabled: true,
-      dfcoEnterRpm: 1850,
-      dfcoExitRpm: 1600,
+      // Fuel off and back on this far above the engine's own warm idle, so the revs fall most of
+      // the way to it on the cut. ESTIMATE.
+      dfcoEnterRpm: idleRpm + 950,
+      dfcoExitRpm: idleRpm + 600,
       dfcoMinEctC: -10,
       // Cut and return speeds raised with the engine cold (a calibration: the patents give
       // the mechanism, not this table): +600 RPM at 20 °C, nothing once warm.
@@ -150,7 +160,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       clStoichOnly: false,
     },
     injector: {
-      deadTime: curve(VOLT_AXIS, (v) => injectorDeadTimeMs(v)),
+      ...injectorDataFor(injectorCc),
       minEffPwMs: 0,
       pressureComp: 'none',
       refPressureKpa: 300,
@@ -158,6 +168,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       // Only read when a port kit is fitted (BUILD → FUEL SYSTEM, direct-injected engines).
       portShare: map2(rpmAx, mapAx, (_, m) => factoryPortSharePct(m)),
       portMinPwMs: E.PORT_MIN_OPEN_MS,
+      kFuelPct: 100,
     },
     ignition: {
       iatCorr: curve(IAT_AXIS, () => 0),
@@ -167,7 +178,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       cylTrim: Array.from({ length: cyl }, () => 0),
       crankingDeg: 8,
       decelRetard: 0,
-      // The overrun burble ("pops and bangs"): off, as every factory calibration ships it.
+      // The overrun burble ("pops and bangs"): off, as most factory calibrations ship it.
       burbleEnabled: false,
       burbleSparkDeg: -15,
       burbleMinRpm: 1800,
@@ -181,6 +192,9 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       knockRecoveryDegS: 1.5,
       knockRecoveryDelayS: 0.8,
       knockPerCylinder: true,
+      knockGain: Array.from({ length: cyl }, () => 0),
+      knockWindowFrom: E.KNOCK_WINDOW_FROM_ATDC,
+      knockWindowLength: E.KNOCK_WINDOW_LENGTH_DEG,
       knockThreshold: curve(rpmAx, (r) => factoryKnockThresholdV(r, derived)),
       knockMinRpm: 0,
       knockMinKpa: 0,
@@ -192,6 +206,8 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       lowOctaneDrop: stockLowOctaneDrop(rpmAx, mapAx),
     },
     airflow: {
+      // The meter's signal to g/s; null is the factory meter's own curve (mafSensor.js).
+      mafCurve: /** @type {import('./ecuTables.js').Curve|null} */ (null),
       mafTrim: curve(MAF_AXIS, () => 0),
       camVeCorr: map2(rpmAx, CAM_AXIS, () => 0),
       pedalMap: curve(PCT_AXIS, (p) => p),
@@ -221,14 +237,15 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       minOilC: 20,
     },
     idle: {
-      // Fast idle on a cold engine, down to the warm speed by 70 °C: about 1,100 RPM at 20 °C.
-      target: curve(ECT_AXIS, (t) => 800 + Math.min(500, Math.max(0, 70 - t) * 6)),
+      // The engine's own warm idle speed (presets.js `idleRpm`), raised on a cold engine and down
+      // to it by 70 °C: about 300 RPM more at 20 °C.
+      target: curve(ECT_AXIS, (t) => idleRpm + Math.min(500, Math.max(0, 70 - t) * 6)),
       // Idle air is throttle opening (throttle.js): a plate's open area grows quickly off its
       // rest, so a warm engine idles on about 3%, a cold one on a little more.
       baseAir: curve(ECT_AXIS, (t) => Math.max(2.7, 3.8 - t * 0.0135)),
       startHoldS: 0.4,
       gainUp: 0.00135,
-      gainDown: 0.00045,
+      gainDown: 0.0009, // was 0.00045, which hung a blip above idle for 7 s
       damp: 0.018,
       bleed: COEFF.IDLE_BLEED_RATE,
       // The spark a closed throttle idles on, short of MBT so the idle controller has spark
@@ -277,7 +294,10 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
     },
     protect: {
       leanEnabled: true,
-      leanLambda: 1.02,
+      // On boost a safe mixture is about lambda 0.78-0.85 (HP Academy), so 1.02 let a pull at
+      // stoichiometric run to the redline. 0.95 is the nitrous lean cut's figure: ESTIMATE. An engine
+      // whose maker runs it leaner than that on boost gets its own (presets.js factoryLeanLimit).
+      leanLambda: 0.95,
       leanMinKpa: 110,
       leanAction: 'boost-cut',
       egtEnabled: true,
@@ -323,6 +343,7 @@ export function defaultEcuCalibration({ derived = {}, gate = { type: 'electronic
       limitByGear: curve(GEAR_AXIS, () => 2000),
       limitByRpm: curve(rpmAx, () => 2000),
       method: 'spark',
+      pedalRequest: neutralPedalRequest(rpmAx),
     },
   };
 }
@@ -371,8 +392,10 @@ export const ECU_META = [
     help: 'The most the fast trim may correct. An error bigger than the trims can reach is left in the mixture.' },
   { path: 'fuel.ltftLimit', section: 'fuel', group: 'Closed loop', label: 'Long-term trim limit', kind: 'number', unit: '%', min: 0, max: 40, step: 1, pro: true,
     help: 'The most the learned trim may correct.' },
-  { path: 'fuel.stftGain', section: 'fuel', group: 'Closed loop', label: 'Short-term trim gain', kind: 'number', min: 0, max: 150, step: 1, pro: true,
-    help: 'How hard the trim reacts to a lambda error. Too high and the mixture oscillates around target instead of settling on it.' },
+  { path: 'fuel.stftGain', section: 'fuel', group: 'Closed loop', label: 'Short-term trim gain', kind: 'number', min: 0, max: 150, step: 1,
+    help: 'How fast the trim builds up a correction while the O2 sensor reads off target: at 20, 1% of trim every second for each 1% of error. The exhaust takes time to reach the sensor, most of a second at idle, so the ECU always acts on old news. Too high for that delay and it corrects the same error twice, overshoots, and the mixture swings back and forth for ever.' },
+  { path: 'fuel.stftP', section: 'fuel', group: 'Closed loop', label: 'Short-term trim proportional', kind: 'number', unit: '×', min: 0, max: 2, step: 0.05, decimals: 2,
+    help: 'The part of the trim that answers the error at once: 0.2 adds 0.2% of fuel for each 1% lean. It steadies the slower gain above. Near 1 it swings by itself, because the correction it makes is not seen until the exhaust reaches the sensor.' },
   { path: 'fuel.ltftRate', section: 'fuel', group: 'Closed loop', label: 'Long-term learn rate', kind: 'number', min: 0, max: 0.05, step: 0.001, decimals: 3, pro: true,
     help: 'How fast the short-term trim is learned into the long-term one.' },
   { path: 'fuel.clMinEctC', section: 'fuel', group: 'Closed loop', label: 'Closed loop from', kind: 'number', unit: '°C', min: 0, max: 90, step: 1, pro: true,
@@ -386,13 +409,19 @@ export const ECU_META = [
   { path: 'fuel.cranking', section: 'fuel', group: 'Enrichment', label: 'Cranking fuel', kind: 'curve', unit: '%', xLabel: 'Coolant °C', min: 0, max: 400, step: 5,
     help: 'Fuel on top of the base calculation while cranking. Too little and nothing lights; too much and the plugs wet and it floods.' },
   { path: 'fuel.accel', section: 'fuel', group: 'Transient', label: 'Acceleration enrichment', kind: 'curve', unit: '%', xLabel: 'Throttle rate %/s', min: 0, max: 80, step: 1,
-    help: 'Fuel added when the throttle opens fast. A sudden rise in manifold pressure deposits fuel on the port walls instead of in the cylinder, so without this a tip-in goes lean and stumbles.' },
+    help: 'Fuel added when the throttle opens fast, before the pressure sensor has seen the air. The wall-film tables below work out what the port wall takes; the ECU uses whichever of the two is larger, so this only does something where it asks for more than they do.' },
   { path: 'fuel.accelColdMult', section: 'fuel', group: 'Transient', label: 'Accel enrichment, cold multiplier', kind: 'curve', unit: '×', xLabel: 'Coolant °C', min: 0.5, max: 4, step: 0.1, decimals: 1, pro: true,
     help: 'Cold walls hold more fuel and release it slower, so a cold tip-in needs more.' },
   { path: 'fuel.accelDecayS', section: 'fuel', group: 'Transient', label: 'Accel enrichment decay', kind: 'number', unit: 's', min: 0.05, max: 2, step: 0.05, decimals: 2, pro: true,
     help: 'How long the added fuel lasts. It should match how long the wall film takes to build.' },
-  { path: 'fuel.decelEnlean', section: 'fuel', group: 'Transient', label: 'Decel enleanment', kind: 'number', unit: '×', min: 0, max: 2, step: 0.05, decimals: 2, pro: true,
+  { path: 'fuel.decelEnlean', section: 'fuel', group: 'Transient', label: 'Decel enleanment', kind: 'number', unit: '×', min: 0, max: 2, step: 0.05, decimals: 2,
     help: 'How much of the port wall film\'s returning fuel the ECU takes out of its injections, for as long as the film drains: 1 is all of what its film model estimates. The film gives its fuel back as the manifold empties after a lift, most of all on a cold engine, so with less a lift goes rich, and a cold overrun goes rich enough to misfire and pop in the exhaust.' },
+  { path: 'fuel.filmX', section: 'fuel', group: 'Wall film', label: 'Fuel landing on the port wall', kind: 'map', unit: '%', xLabel: 'Coolant °C', yLabel: 'MAP kPa', min: 0, max: 90, step: 1, decimals: 1,
+    help: 'The share of each injection the ECU thinks lands on the port wall instead of going in with the air. When the throttle opens it adds this much more so the cylinder is not left short. It describes the injectors and fuel, not a wish: bigger injectors wet the wall more, and so does E85. Too low and every throttle opening goes lean; too high and it goes rich. A direct-injected engine uses a quarter of it.' },
+  { path: 'fuel.filmTau', section: 'fuel', group: 'Wall film', label: 'Wall film evaporation time', kind: 'map', unit: 's', xLabel: 'Coolant °C', yLabel: 'MAP kPa', min: 0.05, max: 4, step: 0.05, decimals: 2,
+    help: 'How long the ECU thinks the fuel on the wall takes to come back. It sets how long the extra fuel lasts after the throttle opens, and how long fuel is held back after it closes. E85 evaporates slower than gasoline, most of all cold. Too short and the mixture recovers, then sags lean again; too long and it ends up rich.' },
+  { path: 'fuel.filmTauRpm', section: 'fuel', group: 'Wall film', label: 'Evaporation time by RPM', kind: 'curve', unit: '×', xLabel: 'RPM', min: 0.2, max: 3, step: 0.05, decimals: 2, pro: true,
+    help: 'Faster air dries the wall sooner. Multiplies the evaporation time above.' },
   { path: 'fuel.dfcoEnabled', section: 'fuel', group: 'Transient', label: 'Overrun fuel cut', kind: 'bool', options: onOff,
     help: 'Closed throttle above idle, the injectors switch off entirely: engine braking, no fuel burned.' },
   { path: 'fuel.dfcoEnterRpm', section: 'fuel', group: 'Transient', label: 'Fuel cut above', kind: 'number', unit: 'RPM', min: 1000, max: 4000, step: 50, pro: true,
@@ -413,10 +442,12 @@ export const ECU_META = [
     help: 'Fuel added to a whole bank of a V engine, on top of the cylinder trims.' },
 
   // ---- INJECTORS ----
-  { path: 'injector.deadTime', section: 'injectors', group: 'Injector data', label: 'Dead time', kind: 'curve', unit: 'ms', xLabel: 'Battery V', min: 0, max: 4, step: 0.02, decimals: 2,
-    help: 'The delay between the ECU opening an injector and fuel flowing, while the coil builds enough force to lift the needle. It grows as voltage falls. Get it wrong and every pulse is off by the error — worst at idle and cranking, where pulses are short.' },
+  { path: 'injector.deadTime', section: 'injectors', group: 'Injector data', label: 'Dead time', kind: 'map', unit: 'ms', xLabel: 'Battery V', yLabel: 'Across injector kPa', min: 0, max: 6, step: 0.01, decimals: 2,
+    help: 'The delay between the ECU opening an injector and fuel flowing, while the coil builds enough force to lift the needle. It grows as voltage falls, and as the fuel pressure holding the needle shut rises. It belongs to the injector: take it from the data sheet of the set you fitted. Get it wrong and every pulse is off by the same time, which is a large share of a short pulse at idle and cranking and almost nothing of a long one.' },
+  { path: 'injector.shortPulse', section: 'injectors', group: 'Injector data', label: 'Short pulse adder', kind: 'curve', unit: 'ms', xLabel: 'Open time ms', min: -0.5, max: 0.5, step: 0.005, decimals: 3,
+    help: 'Time added to a short pulse because the injector is not linear there: the needle spends much of the pulse opening and closing. The axis is the effective opening, the pulse less its dead time. Positive where the injector passes less than its flow rating says, negative where it passes more; both kinds exist. It is zero once the pulse is long enough, so it only touches idle, cruise and overrun. It comes from the injector\'s data sheet.' },
   { path: 'injector.minEffPwMs', section: 'injectors', group: 'Injector data', label: 'Minimum effective pulse', kind: 'number', unit: 'ms', min: 0, max: 1, step: 0.05, decimals: 2,
-    help: 'The shortest opening the ECU will command. Below it an injector is ballistic: the needle never fully lifts and delivers less than its rating predicts. About 0.35 ms on a stock 315 cc injector and longer on bigger ones (0.45 ms clears it at 1300 cc), which is why oversized injectors idle badly until this is set.' },
+    help: 'The shortest opening the ECU will command. Below it an injector is ballistic: the needle never fully lifts and delivers less than its rating predicts. The short pulse adder covers an injector down to this point and no further. About 0.35 ms on a stock 315 cc injector and 0.41 ms on the 850s; the 1050s and 1300s are built for it and hold to 0.32 ms.' },
   { path: 'injector.pressureComp', section: 'injectors', group: 'Fuel pressure', label: 'Pressure compensation', kind: 'enum',
     options: [{ id: 'none', label: 'None (assumes constant)' }, { id: 'manifold', label: 'Fixed rail, MAP-referenced' }, { id: 'sensor', label: 'Rail pressure sensor' }],
     help: 'An injector flows as the square root of the pressure across it. A return-style regulator keeps that constant; a returnless rail does not, and under boost the injectors flow less unless the ECU compensates.' },
@@ -424,6 +455,8 @@ export const ECU_META = [
     help: 'The rail pressure the ECU sizes every pulse for: held constant across the injectors with no compensation, or at atmospheric manifold pressure on a fixed rail. Set it to the base pressure on BUILD → FUEL SYSTEM. A rail pressure sensor measures the pressure instead.' },
   { path: 'injector.maxDutyPct', section: 'injectors', group: 'Fuel pressure', label: 'Maximum duty', kind: 'number', unit: '%', min: 50, max: 100, step: 1,
     help: 'The longest pulse the ECU will command as a share of the cycle. Past about 90% an injector never fully closes between events and stops metering.' },
+  { path: 'injector.kFuelPct', section: 'injectors', group: 'K fuel multiplier', label: 'K fuel multiplier', kind: 'number', unit: '%', min: 20, max: 300, step: 0.5, decimals: 1, needs: 'nissanK',
+    help: 'Nissan\'s K: the ECU multiplies its airflow reading by it, over engine speed, to get the base fuel schedule in ms. 100% is K for the injector flow set above. The tools show the real constant instead (26,806 stock on the VQ35HR and VQ37VHR). K scales all the fuel, and base fuel schedule is also the load a Nissan reads its spark and mixture tables by, so with the tables on the Nissan BFS layout a change of K moves every cell the ECU reads. To fix a rich or lean spot, correct the airflow instead.' },
   { path: 'injector.portShare', section: 'injectors', group: 'Port injection kit', label: 'Port share', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 100, step: 1, needs: 'portKit',
     help: 'How much of each cycle\'s fuel goes through the port injectors; the direct injectors carry the rest. The factory stages the port set in only on boost. Port fuel at idle means short port pulses, deep in the ballistic region, and port fuel cools the valve rather than the charge, so every percent here gives back some of direct injection\'s knock margin.' },
   { path: 'injector.portMinPwMs', section: 'injectors', group: 'Port injection kit', label: 'Port kit minimum pulse', kind: 'number', unit: 'ms', min: 0, max: 1, step: 0.05, decimals: 2, needs: 'portKit',
@@ -447,7 +480,7 @@ export const ECU_META = [
   { path: 'ignition.decelRetard', section: 'spark', group: 'Special cases', label: 'Overrun retard', kind: 'number', unit: '°', min: 0, max: 20, step: 1, pro: true,
     help: 'Timing taken out on a closed throttle with fuel still on, for a softer transition into engine braking.' },
   { path: 'ignition.burbleEnabled', section: 'spark', group: 'Overrun burble', label: 'Burble (pops on overrun)', kind: 'bool', options: onOff,
-    help: 'On a closed throttle the ECU keeps fuelling instead of cutting fuel, cracks the throttle for air, and fires the spark long after top dead centre. The flame is still crossing the chamber when the exhaust valve opens, so the charge finishes burning in the manifold: the pops. It costs EGT, turbine and catalyst heat; no factory calibration ships it.' },
+    help: 'On a closed throttle the ECU keeps fuelling instead of cutting fuel, cracks the throttle for air, and fires the spark long after top dead centre. The flame is still crossing the chamber when the exhaust valve opens, so the charge finishes burning in the manifold: the pops. It costs EGT, turbine and catalyst heat; some performance cars ship a mild version, and most factory calibrations cut the fuel instead.' },
   { path: 'ignition.burbleSparkDeg', section: 'spark', group: 'Overrun burble', label: 'Burble timing', kind: 'number', unit: '° BTDC', min: -35, max: 10, step: 1,
     help: 'The spark on the overrun, negative after top dead centre. About -10 is a soft crackle; -20 to -30 sends most of the charge into the manifold still burning, the loud bangs, and the hottest exhaust.' },
   { path: 'ignition.burbleMinRpm', section: 'spark', group: 'Overrun burble', label: 'Burble above', kind: 'number', unit: 'RPM', min: 1000, max: 5000, step: 100, pro: true,
@@ -464,6 +497,12 @@ export const ECU_META = [
     help: 'Off, the ECU never retards for knock — whatever timing it commands is what the engine gets, knock or not.' },
   { path: 'ignition.knockThreshold', section: 'spark', group: 'Knock control', label: 'Knock threshold', kind: 'curve', unit: 'V', xLabel: 'RPM', min: 0.05, max: 2, step: 0.01, decimals: 2,
     help: 'Signal level the ECU calls knock. The sensor hears the valvetrain too, louder with RPM and with stiffer springs. Too low and valve noise is "knock" at high RPM; too high and real knock goes unheard.' },
+  { path: 'ignition.knockGain', section: 'spark', group: 'Knock control', label: 'Knock gain by cylinder', kind: 'cyl', unit: '%', min: -80, max: 200, step: 5,
+    help: 'Turns up or down how loudly the ECU hears one cylinder. At zero every cylinder is heard alike. The ones at the ends of the bank sit furthest from the sensor, so their knock reads fainter and has to go a little further before it is heard. A gain raises that cylinder\'s valve noise along with its knock, so too much makes the ECU pull timing from a cylinder that is not knocking, more the faster the engine turns.' },
+  { path: 'ignition.knockWindowFrom', section: 'spark', group: 'Knock control', label: 'Listen from', kind: 'number', unit: '° ATDC', min: -20, max: 90, step: 1,
+    help: 'Where in the cycle the ECU starts listening to each cylinder, after top dead centre. Knock rings soon after TDC, so a window that opens late misses the loudest part.' },
+  { path: 'ignition.knockWindowLength', section: 'spark', group: 'Knock control', label: 'Listen for', kind: 'number', unit: '°', min: 5, max: 180, step: 5,
+    help: 'How long the ECU listens to each cylinder. Too short and it misses knock; too long and it lets in more of the noise of valves closing on the other cylinders.' },
   { path: 'ignition.knockMinRpm', section: 'spark', group: 'Knock control', label: 'Knock window from', kind: 'number', unit: 'RPM', min: 0, max: 6000, step: 100, pro: true,
     help: 'Knock control only listens above this speed. Below it the ECU trusts the table — which is why a tune that knocks low down gets no help.' },
   { path: 'ignition.knockMinKpa', section: 'spark', group: 'Knock control', label: 'Knock window above', kind: 'number', unit: 'kPa', min: 0, max: 150, step: 5, pro: true,
@@ -481,7 +520,7 @@ export const ECU_META = [
   { path: 'ignition.knockMaxRetard', section: 'spark', group: 'Knock control', label: 'Maximum retard', kind: 'number', unit: '°', min: 0, max: 25, step: 1, pro: true,
     help: 'The most knock control may pull.' },
   { path: 'ignition.knockPerCylinder', section: 'spark', group: 'Knock control', label: 'Per-cylinder knock control', kind: 'bool', options: onOff, pro: true,
-    help: 'Retard only the cylinder that knocked, rather than all of them. Needs cylinder modelling on to make a difference.' },
+    help: 'Retard only the cylinder that knocked, rather than all of them. On the engine stand this always shows; on the dyno it needs cylinder modelling on.' },
   { path: 'ignition.knockLearnEnabled', section: 'spark', group: 'High and low octane tables', label: 'Low-octane table', kind: 'bool', options: onOff, needs: 'gmKnockLearn',
     help: 'GM Gen III computers hold two spark tables and run a blend of them. The table at the top of this page is the high-octane one. Each time knock control pulls more than about 2°, the ECU learns toward the low-octane table; running without knock brings it slowly back. The learned value is kept between pulls, so a pull can run less spark than you typed long after the knock has gone. Off, the ECU always runs the table you typed, less whatever knock control pulls at that moment.' },
   { path: 'ignition.lowOctaneDrop', section: 'spark', group: 'High and low octane tables', label: 'Low-octane table, below main', kind: 'map', unit: '°', xLabel: 'RPM', yLabel: 'MAP kPa', min: 0, max: 20, step: 0.5, decimals: 1, needs: 'gmKnockLearn',
@@ -490,7 +529,7 @@ export const ECU_META = [
   // ---- AIRFLOW ----
   { path: 'config.airModel', section: 'airflow', group: 'Load calculation', label: 'Air-mass strategy', kind: 'enum',
     options: [{ id: 'blend', label: 'Speed-density + MAF trim' }, { id: 'sd', label: 'Speed-density' }, { id: 'maf', label: 'MAF' }, { id: 'alphan', label: 'Alpha-N (throttle position)' }],
-    help: 'How the ECU works out air per cylinder. Speed-density uses MAP, IAT and the VE table; MAF measures airflow directly and ignores VE. Alpha-N reads the VE, spark and mixture tables by throttle opening instead of MAP, and works the air out from the barometric pressure: the usual first step converting a carburetted engine, and the choice for big cams and individual throttle bodies, whose manifold pressure is too unsteady to read at idle. It cannot see boost, a blocked filter or a different intake, only where the blade is, so the VE table carries all of that and must be retuned for it. The load rows then mean throttle opening. The default is the original model: VE for fuel, the MAF\'s error feeding the trims.' },
+    help: 'How the ECU works out air per cylinder. Speed-density uses MAP, IAT and the VE table; MAF measures airflow directly and ignores VE. Alpha-N reads the VE, spark and mixture tables by throttle opening instead of MAP, and works the air out from the barometric pressure: the choice for very big cams and individual throttle bodies, whose manifold pressure is too unsteady to read at idle. It cannot see boost, a blocked filter or a different intake, only where the blade is, so the VE table carries all of that and must be retuned for it. The load rows then mean throttle opening. The default is the original model: VE for fuel, the MAF\'s error feeding the trims.' },
   { path: 'config.cylinderModel', section: 'airflow', group: 'Load calculation', label: 'Model cylinder-to-cylinder distribution', kind: 'bool', options: onOff,
     help: 'Solve each cylinder separately. Real intake manifolds feed some runners better than others and middle cylinders run hotter, so cylinders differ in mixture and knock limit. Slower to compute.' },
   { path: 'airflow.mafTrim', section: 'airflow', group: 'MAF', label: 'MAF transfer correction', kind: 'curve', unit: '%', xLabel: 'Airflow g/s', min: -30, max: 30, step: 0.5, decimals: 1,
@@ -498,7 +537,7 @@ export const ECU_META = [
   { path: 'airflow.camVeCorr', section: 'airflow', group: 'VE', label: 'VE by intake cam angle', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'Intake cam °', min: -30, max: 30, step: 0.5, decimals: 1,
     help: 'Moving the intake cam changes how the cylinder fills, and the VE table does not know. This correction does: calibrated, speed-density fuelling stays right as the phaser moves.' },
   { path: 'airflow.pedalMap', section: 'airflow', group: 'Throttle', label: 'Pedal to throttle', kind: 'curve', unit: '%', xLabel: 'Pedal %', min: 0, max: 100, step: 1,
-    help: 'Electronic throttle: how far the blade opens for each pedal position. It changes how the car responds, not what it can make.' },
+    help: 'Electronic throttle: how far the blade opens for each pedal position. Its shape changes how the car responds. If it ends under 100%, full pedal is not full throttle, in LIVE and on a dyno pull. Pedal request on TORQUE can hold the blade lower at chosen engine speeds.' },
   { path: 'airflow.etbRatePctS', section: 'airflow', group: 'Throttle', label: 'Throttle slew rate', kind: 'number', unit: '%/s', min: 50, max: 2000, step: 50, pro: true,
     help: 'How fast the electronic throttle is allowed to move.' },
 
@@ -658,7 +697,7 @@ export const ECU_META = [
   { path: 'protect.leanEnabled', section: 'protect', group: 'Lean protection', label: 'Lean protection', kind: 'bool', options: onOff,
     help: 'Under boost, a wideband reading leaner than the limit makes the ECU intervene. It acts on what the wideband SAYS — a mis-scaled wideband fools it both ways.' },
   { path: 'protect.leanLambda', section: 'protect', group: 'Lean protection', label: 'Lean limit', kind: 'number', unit: 'λ', min: 0.8, max: 1.3, step: 0.01, decimals: 2,
-    help: 'Measured lambda above which the protection acts.' },
+    help: 'Measured lambda above which the protection acts. Set it a little leaner than the mixture you ask for on boost: too close and it trips on ordinary misses, too far and the engine is hurt before it acts.' },
   { path: 'protect.leanMinKpa', section: 'protect', group: 'Lean protection', label: 'Active above', kind: 'number', unit: 'kPa', min: 60, max: 250, step: 5, pro: true,
     help: 'Manifold pressure above which lean protection is armed.' },
   { path: 'protect.leanAction', section: 'protect', group: 'Lean protection', label: 'Action', kind: 'enum', options: actions,
@@ -709,10 +748,12 @@ export const ECU_META = [
     help: 'How much target boost a protection set to "cut boost" takes away.' },
 
   // ---- TORQUE ----
+  { path: 'torque.pedalRequest', section: 'torque', group: 'Pedal request', label: 'Pedal request', kind: 'map', unit: '%', xLabel: 'RPM', yLabel: 'Pedal %', min: 0, max: 100, step: 1,
+    help: 'Electronic throttle: how far the blade may open for each pedal position at each engine speed. A cell below its own row holds the throttle partly shut even with the pedal on the floor, in LIVE and on a dyno pull. A Nissan computer does this in steps (pedal, then an air flow request it calls QH0, then a torque request, then the blade); here the steps are one table, in the opening they end in. The log shows pedal and throttle side by side.' },
   { path: 'torque.limitByGear', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by gear', kind: 'curve', unit: 'Nm', xLabel: 'Gear', min: 50, max: 2000, step: 10,
     help: 'Most torque allowed in each gear — protecting a gearbox, or keeping first gear usable. The dyno runs in 4th.' },
   { path: 'torque.limitByRpm', section: 'torque', group: 'Torque limits', label: 'Crank torque limit by RPM', kind: 'curve', unit: 'Nm', xLabel: 'RPM', min: 50, max: 2000, step: 10,
-    help: 'Most torque allowed at each engine speed.' },
+    help: 'Most torque allowed at each engine speed. A factory turbo engine leaves with it set to its rating, and its computer trims boost to hold it there: until it is raised, more boost or timing makes no more power.' },
   { path: 'torque.method', section: 'torque', group: 'Torque limits', label: 'Reduce torque with', kind: 'enum',
     options: [{ id: 'spark', label: 'Spark retard' }, { id: 'throttle', label: 'Throttle' }, { id: 'boost', label: 'Boost' }, { id: 'fuel', label: 'Cylinder cut' }],
     help: 'Spark is instant but burns later and hotter. Throttle is clean but takes a few cycles to empty the manifold. Boost is slowest. Cutting cylinders is instant and coarse.' },
@@ -728,6 +769,8 @@ export const ECU_META = [
     help: 'Spark on the two-step. Retarded far enough the burn is still going when the exhaust valve opens, so the manifold runs hot — the energy an anti-lag strategy uses to spool a turbo on the line.' },
 
   // ---- SENSORS ----
+  { path: 'airflow.mafCurve', section: 'sensors', group: 'Air meter', label: 'MAF curve', kind: 'curve', unit: 'g/s', xLabel: 'MAF volts', min: 0, max: 1500, step: 0.5, decimals: 1, needs: 'airMeter',
+    help: 'What airflow each signal from the air meter means. The meter is a hot wire: near the bottom a tenth of a volt is a gram or two a second, near the top it is tens of grams, so an error in volts matters most up high. The MAF scalar moves the whole curve by one share; this shapes it point by point. A meter of another size needs its own curve before anything else is tuned.' },
   { path: 'sensors.map', section: 'sensors', group: 'Scaling', label: 'MAP sensor scaling', kind: 'enum',
     options: [{ id: 'auto', label: 'Auto' }, { id: '1bar', label: '1 bar' }, { id: '2.5bar', label: '2.5 bar' }, { id: '3bar', label: '3 bar' }, { id: '4bar', label: '4 bar' }],
     help: 'The voltage-to-pressure line the ECU applies. Wrong, and every table is read at the wrong load and speed-density fuels for the wrong air.' },
@@ -781,11 +824,28 @@ export function setCal(cal, path, value) {
 const STOCK_CHANGES = [
   ['fuel.dfcoMinEctC', 45, -10],
   ['fuel.decelEnlean', 0.6, 1],
+  // The O2 loop had no delay in it; with one, the old gain swings.
+  ['fuel.stftGain', COEFF.STFT_GAIN, E.STFT_GAIN_STOCK],
 ];
+
+/**
+ * The dead time table of a save from before it had a pressure axis. That build gave every
+ * injector the same dead time, so a value still at stock was right for whatever the ECU was set
+ * for and becomes that injector's own; a voltage the player changed keeps their number, at every
+ * pressure, as that ECU read it.
+ * @param {any} saved @param {any} fresh this build's table for the injector the ECU is set for
+ */
+function upgradeDeadTime(saved, fresh) {
+  if (!saved?.x || saved.y) return saved ?? fresh;
+  const stock = saved.x.map((v, i) => Math.abs(saved.z[i] - injectorDeadTimeMs(v)) < 0.0051);
+  return { x: [...saved.x], y: [...DEADTIME_DP_AXIS], z: DEADTIME_DP_AXIS.map((dp) => saved.x.map((v, i) => (stock[i] ? read2(fresh, v, dp) : saved.z[i]))) };
+}
 
 /** Lays the defaults under a saved section: fills keys that did not exist when it was saved. */
 function fillMissing(saved, fresh) {
   if (saved == null) return fresh;
+  // A default of null has nothing to lay under what was saved (the air meter's curve).
+  if (fresh == null) return saved;
   if (typeof fresh !== 'object' || Array.isArray(fresh) || typeof saved !== 'object' || Array.isArray(saved)) return saved;
   // A curve or a map is one value: {x, z} or {x, y, z}, never merged key by key.
   if ('z' in fresh || 'z' in saved) return saved;
@@ -797,24 +857,28 @@ function fillMissing(saved, fresh) {
 const getPath = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 
 /**
- * A field as it stands on this engine. With VVEL the cam table is read by load, not manifold
+ * A field as it stands on this engine. A GM air meter puts out a frequency, not volts. With VVEL the cam table is read by load, not manifold
  * pressure (airPath.js), and its phaser swings further than the 50 degrees the field allows.
- * @param {EcuFieldMeta} meta @param {{vvel?: boolean}} hw
+ * @param {EcuFieldMeta} meta @param {{vvel?: boolean, airMeter?: any}} hw
  * @returns {EcuFieldMeta}
  */
-export const fieldOn = (meta, hw) => (hw?.vvel && meta.path === 'vvt.intakeTarget' ? { ...meta, yLabel: 'Load kPa', max: 65 } : meta);
+export const fieldOn = (meta, hw) => (hw?.airMeter?.fitted.unit === 'Hz' && meta.path === 'airflow.mafCurve' ? { ...meta, xLabel: 'MAF Hz' } : hw?.vvel && meta.path === 'vvt.intakeTarget' ? { ...meta, yLabel: 'Load kPa', max: 65 } : meta);
 
 /**
  * Brings a saved ECU calibration up to this build: settings that did not exist when it was
  * saved come in at their stock value, and a stock value a later build changed moves with it
  * where the player left it at the old stock. Nothing the player set is touched.
  * @param {object|null|undefined} cal a saved calibration
+ * @param {number} [injectorCc] the injector size that ECU is set for, whose data a save from
+ *   before the injector tables existed was running on
  * @returns {object|null|undefined}
  */
-export function upgradeEcuCalibration(cal) {
+export function upgradeEcuCalibration(cal, injectorCc) {
   if (!cal || typeof cal !== 'object') return cal;
   const cyl = cal.fuel?.cylTrim?.length ?? cal.ignition?.cylTrim?.length ?? 6;
-  let out = fillMissing(cal, defaultEcuCalibration({ derived: { cyl } }));
+  const fresh = defaultEcuCalibration({ derived: { cyl }, injectorCc });
+  let out = fillMissing(cal, fresh);
+  out = setCal(out, 'injector.deadTime', upgradeDeadTime(out.injector.deadTime, fresh.injector.deadTime));
   for (const [path, from, to] of STOCK_CHANGES) {
     if (getPath(cal, path) === from) out = setCal(out, path, to);
   }

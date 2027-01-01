@@ -83,7 +83,7 @@ const MIX_OFF_SPRAY_PCT = 6;
  * @returns {AdvisorReport}
  */
 function sparkReportOf(calAdvice, selection) {
-  const { spark, overAdvanced, underAdvanced, pastMbt } = calAdvice;
+  const { spark, overAdvanced, underAdvanced, pastMbt, torqueHeld = null } = calAdvice;
 
   if (selection && selection.type === 'cell') {
     const cell = spark.find((c) => c.ri === selection.row && c.ci === selection.col);
@@ -115,7 +115,7 @@ function sparkReportOf(calAdvice, selection) {
         tone: 'warn',
         headline: `${cell.delta.toFixed(1)} deg below what this build allows`,
         state: 'cell-under',
-        detail: { cell },
+        detail: { cell, torqueHeld: torqueHeld && cell.rpm >= torqueHeld.fromRpm && cell.rpm <= torqueHeld.toRpm ? torqueHeld : null },
       };
     }
     // At its number, but the pull still knocked where it blends: the cells beside it, which are
@@ -161,12 +161,14 @@ function sparkReportOf(calAdvice, selection) {
     };
   }
   if (underAdvanced.length > 4) {
-    return { tone: 'warn', headline: 'Timing left on the table', state: 'table-under', detail: { count: underAdvanced.length } };
+    return { tone: 'warn', headline: 'Timing left on the table', state: 'table-under', detail: { count: underAdvanced.length, torqueHeld } };
   }
   if (pastMbt.length > 0) {
     return { tone: 'warn', headline: 'Past peak torque', state: 'table-past-mbt', detail: { count: pastMbt.length } };
   }
-  return { tone: 'ok', headline: 'Within the knock limit', state: 'table-clean', detail: {} };
+  // Four cells or fewer is no warning, but a stock map holds timing back in just such a handful on
+  // the game's coarser grid, and the player looking for power is told it is there.
+  return { tone: 'ok', headline: 'Within the knock limit', state: 'table-clean', detail: underAdvanced.length ? { under: underAdvanced.length } : {} };
 }
 
 /**

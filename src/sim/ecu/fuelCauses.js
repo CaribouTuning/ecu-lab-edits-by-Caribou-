@@ -14,8 +14,10 @@
  */
 
 import { ECU_COEFF as E } from './ecuCoefficients.js';
-import { injectorDeadTimeMs, injectorFlowScale } from './ecuHardware.js';
+import { injectorFlowScale } from './ecuHardware.js';
+import { SHORT_PULSE_AXIS, injectorDataError, injectorDeadTimeMs, injectorShortPulse, adderAt } from './injectorData.js';
 import { read1 } from './ecuTables.js';
+import { mafCauseOf } from './mafEvents.js';
 
 /**
  * Each setup mistake: the pull log entry that names it, the page that fixes it, and how the
@@ -24,6 +26,10 @@ import { read1 } from './ecuTables.js';
  */
 export const SETUP_CAUSES = {
   maf: { type: 'maf', page: 'TUNE → SENSORS', name: 'the MAF scalar' },
+  mafsat: { type: 'mafsat', page: 'BUILD → INDUCTION', name: 'the air meter' },
+  mafcurve: { type: 'mafcurve', page: 'TUNE → SENSORS', name: 'the MAF curve' },
+  mafdirty: { type: 'mafdirty', page: 'the engine stand', name: 'the air meter' },
+  mafrev: { type: 'mafrev', page: 'TUNE → AIRFLOW', name: 'the air meter\'s reading' },
   map: { type: 'mapsensor', page: 'TUNE → SENSORS', name: 'the MAP sensor scaling' },
   iat: { type: 'tempsensor', page: 'TUNE → SENSORS', name: 'the intake air sensor curve' },
   ect: { type: 'tempsensor', page: 'TUNE → SENSORS', name: 'the coolant sensor curve' },
@@ -31,6 +37,7 @@ export const SETUP_CAUSES = {
   portscale: { type: 'portscale', page: 'TUNE → INJECTORS', name: 'the port kit\'s injector scaling' },
   press: { type: 'fuelpress', page: 'TUNE → INJECTORS', name: 'the fuel pressure the ECU assumes' },
   dead: { type: 'deadtime', page: 'TUNE → INJECTORS', name: 'the injector dead time' },
+  short: { type: 'shortpulse', page: 'TUNE → INJECTORS', name: 'the injector short pulse adder' },
 };
 
 /**
@@ -42,13 +49,14 @@ export const SETUP_CAUSES = {
  * @param {object} a.hw the ECU's hardware (`EcuHardware`)
  * @param {object} a.pt the solved point (`evaluatePoint`)
  * @param {object} a.input what it was solved from (`resolveEcuPoint().input`)
+ * @param {number} [a.volts] battery voltage at the injectors
  * @param {number} a.ectC the true coolant temperature
  * @param {number} a.sEctC the ECU's reading of it
  * @param {number} a.chargeK the true charge temperature
  * @param {boolean} [a.starved] the pump cannot hold the rail up
  * @returns {Record<string, number>|null}
  */
-export function fuelErrorsAt({ cal, hw, pt, input, ectC, sEctC, chargeK, starved = false }) {
+export function fuelErrorsAt({ cal, hw, pt, volts = 13.5, input, ectC, sEctC, chargeK, starved = false }) {
   const e = input.ecu;
   /** @type {Record<string, number>} */
   const out = {};
@@ -56,7 +64,7 @@ export function fuelErrorsAt({ cal, hw, pt, input, ectC, sEctC, chargeK, starved
     const pct = (factor - 1) * 100;
     if (Number.isFinite(pct) && Math.abs(pct) >= E.SETUP_ERROR_MIN_PCT) out[id] = Number(pct.toFixed(1));
   };
-  put('maf', 1 + (pt.trimPct ?? 0) / 100);
+  put(mafCauseOf(pt) ?? 'maf', 1 + (pt.trimPct ?? 0) / 100);
   // Speed-density works its air out from pressure and temperature; the MAF from neither, and
   // alpha-N takes its load from the throttle.
   if (e.airModel !== 'maf') {
@@ -72,9 +80,13 @@ export function fuelErrorsAt({ cal, hw, pt, input, ectC, sEctC, chargeK, starved
   if (!starved && inj.railDeltaKpa > 0) put('press', injectorFlowScale(inj.railDeltaKpa) / inj.ecuFlowScale);
   // Told too long a dead time, every pulse is longer than the fuel needs by the difference, so
   // the shorter the pulse the bigger the share: worst at idle, least at full load.
-  const extraMs = inj.deadEcuMs - inj.deadActualMs;
-  const wantedMs = pt.pw - inj.deadEcuMs;
-  if (wantedMs > 0 && Math.abs(extraMs) > E.DEADTIME_TOLERANCE_MS) put('dead', 1 + extraMs / wantedMs);
+  // Judged at the pressure really across the injector: an ECU told the wrong pressure reads its
+  // dead time table in the wrong row, and that is the pressure's mistake.
+  if (pt.injOpenCmd > 0) {
+    const d = injectorDataError({ injector: cal.injector, cc: hw.injectorCc, volts, dpKpa: inj.railDeltaKpa, openMs: pt.injOpenCmd });
+    if (Math.abs(d.dead.set - d.dead.right) > E.DEADTIME_TOLERANCE_MS) put('dead', 1 + d.dead.pct / 100);
+    if (Math.abs(d.short.set - d.short.right) > E.SHORT_PULSE_TOLERANCE_MS) put('short', 1 + d.short.pct / 100);
+  }
   return Object.keys(out).length ? out : null;
 }
 
@@ -113,6 +125,9 @@ export function setupFixText(id) {
   const c = SETUP_CAUSES[id];
   // The scaling or the sensor itself: its entry says which.
   if (id === 'map') return 'The MAP sensor reads the wrong pressure, so the ECU fuels for air that is not there or misses air that is. Fix that first (its own entry in this log), then pull again before touching the VE or AFR tables.';
+  if (id === 'mafsat') return 'The air meter is at its ceiling, so the ECU cannot see the air past it and no table is right there. Fix that first (its own entry in this log): a bigger air meter on BUILD → INDUCTION, or Speed-density on TUNE → AIRFLOW.';
+  if (id === 'mafdirty') return 'The air meter\'s wire is dirty and reads low, so the ECU fuels for less air than there is. Clean it first (its own entry in this log), then pull again before touching any table.';
+  if (id === 'mafrev') return 'The air meter counts air the cam pushes back out twice, so it reads high here. Its own entry in this log says what to do.';
   return `${c.name.charAt(0).toUpperCase()}${c.name.slice(1)} does not match the parts fitted, so every pulse is wrong by it, whatever the tables say. Fix that first on ${c.page} (its own entry in this log), then pull again before touching the VE or AFR tables.`;
 }
 
@@ -140,13 +155,30 @@ export function setupEvents(points, { cal, hw, volts }) {
   if (dead) {
     const pct = dead.fuelErr.dead;
     const least = points.reduce((a, b) => (Math.abs(b.fuelErr?.dead ?? 0) < Math.abs(a.fuelErr?.dead ?? 0) ? b : a));
-    // The whole curve of this injector at this rail's pressure, the way its data sheet lists it.
-    const right = injectorDeadTimeMs(volts, dead.railDp);
+    // This injector's row of the table at this rail's pressure, the way its data sheet lists it.
+    const right = injectorDeadTimeMs(volts, dead.railDp, hw.injectorCc);
+    const set = dead.deadTime;
     events.push({
       type: 'deadtime', severity: 2, impact: impact(pct),
-      msg: `Injector dead time is set ${dead.deadTime > right ? 'too long' : 'too short'}: the ECU allows ${dead.deadTime.toFixed(2)} ms at ${volts.toFixed(1)} V and these injectors take ${right.toFixed(2)} ms to open`,
-      cause: `An injector passes no fuel until its needle lifts, so the ECU adds that delay to every pulse. Every pulse here is ${Math.abs(dead.deadTime - dead.deadTimeActual).toFixed(2)} ms ${pct > 0 ? 'longer' : 'shorter'} than the fuel needs. That is a fixed time, not a share: it is ${size(pct)}% of the fuel at ${dead.rpm} RPM, where the pulse is short, ${Math.abs(least.fuelErr?.dead ?? 0) < Math.abs(pct) - 1 ? `about ${size(least.fuelErr?.dead ?? 0)}% at ${least.rpm} RPM, ` : ''}and far more at idle. An error that shrinks as the pulses get longer is how a tuner tells dead time from flow rate, which is off by the same share everywhere.`,
-      fix: `On TUNE → INJECTORS, set Dead time from this injector's data: ${[12, 13, 14].map((v) => `${injectorDeadTimeMs(v, dead.railDp).toFixed(2)} ms at ${v} V`).join(', ')}, or reset the curve to stock. Then pull again before touching the VE table: a VE table bent around a wrong dead time is right at one load and wrong at every other.`,
+      msg: `Injector dead time is set ${set > right ? 'too long' : 'too short'}: the ECU allows ${set.toFixed(2)} ms at ${volts.toFixed(1)} V and these injectors take ${right.toFixed(2)} ms to open`,
+      cause: `An injector passes no fuel until its needle lifts, so the ECU adds that delay to every pulse. Every pulse here is ${Math.abs(set - right).toFixed(2)} ms ${pct > 0 ? 'longer' : 'shorter'} than the fuel needs. That is a fixed time, not a share: it is ${size(pct)}% of the fuel at ${dead.rpm} RPM, where the pulse is short, ${Math.abs(least.fuelErr?.dead ?? 0) < Math.abs(pct) - 1 ? `about ${size(least.fuelErr?.dead ?? 0)}% at ${least.rpm} RPM, ` : ''}and far more at idle. An error that shrinks as the pulses get longer is how a tuner tells dead time from flow rate, which is off by the same share everywhere.`,
+      fix: `On TUNE → INJECTORS, set Dead time from the data sheet of the ${hw.injectorCc ?? 315} cc injectors fitted: ${[12, 13, 14].map((v) => `${injectorDeadTimeMs(v, dead.railDp, hw.injectorCc).toFixed(2)} ms at ${v} V`).join(', ')}, with ${dead.railDp} kPa across them. The sheet is on that page, with a button that enters all of it. Then pull again before touching the VE table: a VE table bent around a wrong dead time is right at one load and wrong at every other.`,
+    });
+  }
+
+  const short = worstOf('short');
+  if (short) {
+    const pct = short.fuelErr.short;
+    const open = short.injOpenCmd;
+    const own = injectorShortPulse(hw.injectorCc);
+    const has = adderAt(cal.injector.shortPulse, open); const right = adderAt(own, open);
+    const signed = (ms) => `${ms > 0 ? '+' : ''}${ms.toFixed(3)}`;
+    const clearMs = SHORT_PULSE_AXIS.find((t, i) => SHORT_PULSE_AXIS.slice(i).every((u) => Math.abs(adderAt(own, u) - adderAt(cal.injector.shortPulse, u)) <= E.SHORT_PULSE_TOLERANCE_MS));
+    events.push({
+      type: 'shortpulse', severity: 2, impact: impact(pct),
+      msg: `Short pulse adder does not match the injectors: at ${open.toFixed(2)} ms open the ECU adds ${signed(has)} ms and these need ${signed(right)} ms`,
+      cause: `On a short pulse the needle spends much of the time opening and closing, so the fuel is not flow times time. The adder is the injector's own correction for that, and this one is off by ${Math.abs(has - right).toFixed(3)} ms at ${short.rpm} RPM, where the pulse is short: ${size(pct)}% ${way(pct)}.${clearMs ? ` It stops mattering once the injectors are open longer than about ${clearMs} ms, so full load looks right while idle and cruise do not.` : ''}`,
+      fix: `On TUNE → INJECTORS, set Short pulse adder from the data sheet of the ${hw.injectorCc ?? 315} cc injectors fitted: ${[0.25, 0.5, 0.75, 1].map((t) => `${signed(adderAt(own, t))} ms at ${t} ms open`).join(', ')}. The sheet is on that page, with a button that enters all of it. Then pull again before touching the VE table: bent around this, it is wrong as soon as the pulse length changes.`,
     });
   }
 

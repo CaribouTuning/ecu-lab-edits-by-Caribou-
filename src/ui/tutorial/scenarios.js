@@ -20,13 +20,13 @@ const withBoltOns = (s) => ({ ...s, build: { ...s.build, mods: { ...s.build.mods
 export const stock = () => runDemo('stock');
 
 /**
- * SPARK's rows at 70 kPa and up, 4° more advanced: past the knock limit on 91. At full
+ * SPARK's rows at 70 kPa and up, 6° more advanced: past the knock limit on 91. At full
  * throttle this engine is knock-limited through the low and middle revs, as a real 10.3:1
- * engine on pump fuel is, and the stock table sits about 2° short of that limit.
+ * engine on pump fuel is, and Nissan's own timing sits a few degrees short of that limit (factorySparkNa.js).
  */
 export const overAdvanced = () => runDemo('over-advanced', (s) => ({
   ...s,
-  tune: { ...s.tune, timing: s.tune.timing.map((row, ri) => row.map((v) => (layoutById(s.tune.layout).timing.load[ri] >= 70 ? v + 4 : v))) },
+  tune: { ...s.tune, timing: s.tune.timing.map((row, ri) => row.map((v) => (layoutById(s.tune.layout).timing.load[ri] >= 70 ? v + 6 : v))) },
 }));
 
 /** A cold air intake fitted, and nothing retuned. */

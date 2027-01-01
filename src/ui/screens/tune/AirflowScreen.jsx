@@ -20,7 +20,11 @@ import { VeLogCorrection } from '../../components/VeLogCorrection.jsx';
 import { ExpandableInfo } from '../../components/ExpandableInfo.jsx';
 import { UndoControls } from '../../components/UndoControls.jsx';
 import { Panel } from '../../primitives/Panel.jsx';
-import { layoutById, mafErrorPct, veCorrections } from '../../../sim/index.js';
+import { SelectedCorrection } from '../../components/loghist/SelectedCorrection.jsx';
+import { useOverlayChoice } from '../../components/loghist/overlayChoice.js';
+import { useTableLog } from '../../components/loghist/TableLog.jsx';
+import { useWriteVe } from '../../components/loghist/useTuneLogs.js';
+import { applyVeCorrections, layoutById, mafErrorPct, veCorrections } from '../../../sim/index.js';
 import { LayoutSwitch } from '../../components/LayoutSwitch.jsx';
 import { ACTIONS } from '../../state/reducer.js';
 import { useUnreached } from '../../state/reach.js';
@@ -71,7 +75,18 @@ export function AirflowScreen({ children, veLog }) {
   // A handful of `.some()`-free array reads, no allocation in the hot path —
   // plainly on every render, matching SparkScreen/FuelScreen.
   const samples = React.useMemo(() => (veLog ? [...veLog.pull, ...veLog.live] : []), [veLog]);
-  const corr = React.useMemo(() => veCorrections(samples, axes), [samples, axes]);
+  // The least-hits filter is the overlay's, and it is the correction's too: a cell the table
+  // shows as not logged must not be the one Apply changes.
+  const { view, minHits } = useOverlayChoice();
+  const filter = view === 'off' ? 0 : minHits;
+  const corr = React.useMemo(() => veCorrections(samples, axes, filter), [samples, axes, filter]);
+  const logged = React.useMemo(() => (veLog ? { ratio: corr.ratio, samples } : null), [veLog, corr, samples]);
+  const log = useTableLog('ve', axes, logged);
+  const writeVe = useWriteVe();
+  // With no filter the shell applies the correction, as it always has.
+  const applyShare = (/** @type {number} */ share) => (filter
+    ? writeVe(applyVeCorrections(ve, corr.ratio, share), `VE from logs (${share === 1 ? 'all' : 'half'})`)
+    : veLog?.onApply(share));
   const report = veLogReport(veLog ? {
     corr, ve, airModel: veLog.airModel, pullInfo: veLog.pullInfo, liveSamples: veLog.live.length, axes,
   } : null, selection);
@@ -82,13 +97,15 @@ export function AirflowScreen({ children, veLog }) {
         <div className={styles.main}>
           <Panel title="Volumetric efficiency" tools={<UndoControls />} className={styles.tablePanel}>
             <div className={styles.intro}>How full each cylinder gets, by rpm (columns) and manifold kPa (rows; 100 is wide open). Tap a cell for its numbers.</div>
+            {veLog?.airModel === 'maf' && <div className={styles.intro}><b>This ECU fuels from its MAF. Changing this table does nothing until you change the Air-mass strategy below.</b></div>}
             {/* One toolbar, as a table editor has: the axes, how a tap selects, what the cells show. */}
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6, margin: '8px 0 10px' }}>
               <LayoutSwitch />
               <SelectModeBar rangeMode={rangeMode} setRangeMode={setRangeMode} setSelection={setSelection} diffView={diffView} setDiffView={setDiffView} dims={dims} />
             </div>
+            {log.bar}
             <GridOrSurface data={ve} min={10} max={130} decimals={0} unit="%" title="Volumetric efficiency" axes={axes}>
-              <TuningGrid data={ve} min={10} max={130} decimals={0} selection={selection} setSelection={setSelection} rangeMode={rangeMode} setData={setTable} baseline={baseline.ve} diffView={diffView} diffScale={10} axes={axes} untuned={tune.untuned?.ve ?? null} unreached={unreached} />
+              <TuningGrid data={ve} min={10} max={130} decimals={0} selection={selection} setSelection={setSelection} rangeMode={rangeMode} setData={setTable} baseline={baseline.ve} diffView={diffView} diffScale={10} axes={axes} untuned={tune.untuned?.ve ?? null} unreached={unreached} overlay={log.overlay} />
             </GridOrSurface>
           </Panel>
           {/* The advisor reads this table: right under it, where the eye is, not after the settings. */}
@@ -97,7 +114,10 @@ export function AirflowScreen({ children, veLog }) {
           </AdvisorPanel>
           {veLog && (
             <VeLogCorrection corr={corr} axes={axes} pullCount={veLog.pull.length} liveCount={veLog.live.length}
-              pullInfo={veLog.pullInfo} mafPct={mafErrorPct(samples)} airModel={veLog.airModel} onApply={veLog.onApply} />
+              pullInfo={veLog.pullInfo} mafPct={mafErrorPct(samples)} airModel={veLog.airModel} onApply={applyShare}
+              selected={selection
+                ? <SelectedCorrection ve={ve} ratio={corr.ratio} samples={samples} axes={axes} selection={selection} onWrite={writeVe} />
+                : <p className={styles.pickHint}>To correct only some of them, select those cells on the table above.</p>} />
           )}
 
           <ExpandableInfo quiet title="What VE actually means">

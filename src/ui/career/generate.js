@@ -130,7 +130,7 @@ const FAULTS = {
     },
     build: (p) => () => ({ injIdx: p.injIdx }),
     checks: () => [
-      { type: 'events', kind: 'complaint', types: ['rich', 'injscale'], label: 'No longer drowning in fuel' },
+      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'deadtime', 'shortpulse'], label: 'No longer drowning in fuel' },
       { type: 'untouched', kind: 'request', table: 'afr', tol: 0.3, label: 'Fixed the cause, not by bending the fuel targets' },
     ],
     symptom: (r, p) => r.pick([
@@ -186,9 +186,10 @@ const TEMPLATES = /** @type {Template[]} */ ([
     id: 'idle', minLevel: 0, cars: ['v6', 'hr', 'de'], needs: { training: ['idle'] },
     make: ({ r, level }) => {
       // Another shop's "fix": the idle controller's integral gains turned up and its damping
-      // turned down. Raised gains alone still settle; with the damping cut the idle hunts.
+      // turned down. Gains raised this far still settle; with the damping cut the idle hunts. (Past
+      // about 3.5 times, they hunt on a VQ with the damping right.)
       const damp = Number(r.range(0.003, 0.006).toFixed(4));
-      const gain = Number(r.range(4, 5).toFixed(2));
+      const gain = Number(r.range(2.2, 2.8).toFixed(2));
       return {
         tier: 1, pay: payAt(320, level, r), rep: 4,
         says: r.pick([
@@ -277,7 +278,7 @@ const TEMPLATES = /** @type {Template[]} */ ([
         work: ['Check the ethanol content', 'Correct the calibration for the injectors and fuel'],
         carBuild: () => ({ octaneIdx: 3, injIdx }), params: { injIdx },
         checks: [
-          { type: 'events', kind: 'complaint', types: ['injscale', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
+          { type: 'events', kind: 'complaint', types: ['injscale', 'deadtime', 'shortpulse', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
           { type: 'mixture', kind: 'complaint', pct: mixPct(level), label: 'Full-throttle mixture where it should be' },
           ...SAFE, idleAt(level),
         ],

@@ -11,6 +11,10 @@
  * when the player asks.
  */
 
+import { ECU_COEFF as E } from './ecuCoefficients.js';
+import { filmScale } from './fuelFilm.js';
+import { SHEET_DP_KPA, injectorDataFor, injectorDataMatches, injectorDeadTimeMs, injectorShortPulse, adderAt, deadTimeOf } from './injectorData.js';
+import { foreignCurve } from './mafEvents.js';
 import { sensorMismatches } from './sensors.js';
 
 /**
@@ -25,9 +29,9 @@ import { sensorMismatches } from './sensors.js';
 /**
  * @param {{fuelSystem: {regulator: string, basePressureKpa?: number}, sensorHw: {map?: string, wideband?: string, iat?: string,
  *   ect?: string, flex?: boolean}, flexTank?: boolean,
- *   ethanolPct?: number}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
- * @param {{config: {stoichMode: string, flexEnabled: boolean}, injector: {pressureComp: string, refPressureKpa: number},
- *   sensors: Record<string, any>}} cal
+ *   ethanolPct?: number, injectorCc?: number, stockInjectorCc?: number|null, fittedInjectorCc?: number|null, cfg?: any, airMeter?: any}} hw the ECU-side hardware of the build (`ecuHardwareOf`)
+ * @param {{config: {stoichMode: string, flexEnabled: boolean}, airflow?: any, injector: {pressureComp: string, refPressureKpa: number, deadTime: any, shortPulse?: any},
+ *   fuel?: any, sensors: Record<string, any>}} cal
  * @returns {SetupMismatch[]}
  */
 export function setupMismatches(hw, cal) {
@@ -38,6 +42,38 @@ export function setupMismatches(hw, cal) {
       section: 'sensors', path: m.path,
       text: `${m.what}: fitted ${m.fitted}, but the ECU is set to ${m.told}, so it will misread it.`,
       fix: { label: 'Set ECU to match', value: m.value },
+    });
+  }
+
+  if (hw.injectorCc) {
+    const cc = hw.injectorCc;
+    const dp = hw.fuelSystem?.basePressureKpa ?? SHEET_DP_KPA;
+    const ok = injectorDataMatches(cal.injector, cc, dp);
+    const data = ok.dead && ok.short ? null : injectorDataFor(cc);
+    if (!ok.dead) {
+      const has = deadTimeOf(cal.injector.deadTime, 14, dp); const right = injectorDeadTimeMs(14, dp, cc);
+      out.push({
+        section: 'injectors', path: 'injector.deadTime',
+        text: `Dead time is not that of the ${cc} cc injectors fitted: at 14 V and ${dp} kPa the ECU allows ${has.toFixed(2)} ms and their data sheet says ${right.toFixed(2)} ms. The error is the same on every pulse, so it is worst at idle and small at full load.`,
+        fix: { label: 'Enter their dead time', value: data?.deadTime },
+      });
+    }
+    if (!ok.short) {
+      out.push({
+        section: 'injectors', path: 'injector.shortPulse',
+        text: `The short pulse adder is not that of the ${cc} cc injectors fitted: open for 0.5 ms the ECU adds ${adderAt(cal.injector.shortPulse, 0.5).toFixed(3)} ms and their data sheet says ${adderAt(injectorShortPulse(cc), 0.5).toFixed(3)} ms. It shows at idle and light load only.`,
+        fix: { label: 'Enter their adder', value: data?.shortPulse },
+      });
+    }
+  }
+
+  const maf = hw.airMeter;
+  const foreign = maf ? foreignCurve(cal, maf) : null;
+  if (maf && foreign) {
+    out.push({
+      section: 'sensors', path: 'airflow.mafCurve',
+      text: `Air meter: fitted ${maf.fitted.label}, but the ECU still reads it with the curve of the ${foreign.id === 'stock' ? 'factory meter' : foreign.label}, so every airflow comes out wrong.`,
+      fix: { label: 'Load this meter\'s curve', value: maf.fitted.id === 'stock' ? null : { x: [...maf.fitted.table.x], z: [...maf.fitted.table.z] } },
     });
   }
 
@@ -99,6 +135,23 @@ export function setupMismatches(hw, cal) {
         section: 'fuel', path: 'config.stoichMode',
         text: `The ECU is set for ${saysE85 ? 'E85' : 'gasoline'}, but the tank holds ${hw.flexTank ? `a flex blend (E${Math.round(hw.ethanolPct ?? 0)})` : e85Tank ? 'E85' : 'gasoline'}. Every cylinder gets the wrong amount of fuel.`,
         fix: { label: 'Match the tank', value: 'auto' },
+      });
+    }
+  }
+
+  // The wall film tables describe the factory injectors on gasoline. A direct injector wets no
+  // port to speak of.
+  const film = { ethanol: (hw.ethanolPct ?? 0) / 100, injectorRatio: hw.stockInjectorCc && hw.fittedInjectorCc ? hw.fittedInjectorCc / hw.stockInjectorCc : 1 };
+  if (cal.fuel?.filmX && hw.cfg?.injection !== 'direct') {
+    const warm = filmScale(cal.fuel, { coolantC: 90, ...film });
+    const cold = filmScale(cal.fuel, { coolantC: 0, ...film });
+    const held = warm.x * warm.tau;
+    if (Math.abs(held - 1) >= E.FILM_FLAG_BY) {
+      const by = (/** @type {'x'|'tau'} */ k) => `×${warm[k].toFixed(2)} warm and ×${cold[k].toFixed(2)} at 0 °C`;
+      out.push({
+        section: 'fuel', path: 'fuel.filmX',
+        text: `The wall film tables do not describe these injectors and this fuel: the port wall holds ${held > 1 ? 'more' : 'less'} than they say, so opening the throttle goes ${held > 1 ? 'lean and closing it goes rich' : 'rich and closing it goes lean'}. A cold start can catch and die for the same reason. Steady running is not affected. Scale Fuel landing on the port wall by ${by('x')}, and Wall film evaporation time by ${by('tau')}.`,
+        fix: null,
       });
     }
   }

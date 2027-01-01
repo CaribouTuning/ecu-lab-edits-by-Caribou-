@@ -56,8 +56,9 @@ export const COEFF = {
   FMEP_BALANCE_SHAFT_FRAC: 0.06,
 
   // --- Engine cycle: geometry and integration (see cycle.js) ---
-  // Integration step, crank degrees. 133 steps over the closed period. Halving it moves
-  // indicated work under 0.2% and doubles the cost of every knock search — not worth it.
+  // Integration step, crank degrees. 133 steps over the closed period. NOT CONVERGED:
+  // halving it raises indicated work 2-4%, and the ratings were matched at this step. docs/accuracy.md
+  // ("The closed cycle's energy") says what a cycle that closes does to them.
   CYCLE_STEP_DEG: 2,
   // Rod length / crank RADIUS, which is what the slider-crank geometry (cylinderVolumeM3)
   // takes. Production petrol engines run 1.5-1.9 rod length per STROKE — 3.0-3.8 per crank
@@ -286,7 +287,7 @@ export const COEFF = {
   // scale factor for the engine it is applied to. It absorbs, in one place, what the
   // cycle does not model — chamber shape, turbulence, hot spots.
   //
-  // It sits near 1 (1.3; see the refit note below), close to the published correlation, because the two things
+  // It sits at 2.5 (see the refit note below), above the published correlation's 1, though the two things
   // that used to hide inside it are now modelled: where the injectors spray (the charge
   // cooling of FUEL_EVAP_IN_CYLINDER_*), and that pump fuel is not a reference fuel —
   // the correlation now reads the octane index RON − K·(RON − MON), with K from the
@@ -493,27 +494,52 @@ export const COEFF = {
   CP_EXHAUST: 1150,
   // Bearing and windage losses across the shaft.
   TURBO_MECH_EFF: 0.95,
-  // Turbine flow parameter (mass flow · sqrt(inlet T) / effective area) to the pressure
-  // needed upstream — the nozzle relation collapsed to one constant. This is what makes
-  // backpressure scale with FLOW rather than boost.
-  //
-  // At 0.16 kg/s (a 2.0 L four at 16 psi, 3500 RPM) and the reference exhaust
-  // temperature, measured: the small housing holds the exhaust manifold at about 1.2x
-  // the intake manifold's absolute pressure, the medium at about 0.9x and the large at
-  // about 0.8x — the sizing trade, emergent rather than a multiplier. (This comment once
-  // quoted 1.4x / over 2x / under 1x; those figures predate later changes.)
-  TURBINE_FLOW_TO_KPA: 0.04,
+  // TURBINE FLOW CAPACITY: corrected flow over effective area at choke, in the ellipse law of
+  // turbineBackPressureKpa (kg/s sqrt(K) / m^2 / kPa). Set so the small housing holds what it always
+  // has at the anchor the sizes were fitted at, 0.16 kg/s (a 2.0 L four at 16 psi, 3500 RPM) and
+  // the reference exhaust temperature: 1.2x the intake's absolute pressure. It makes the three
+  // sizes choke at 19.5, 31 and 46 lb/min (turbineChokeFlowLbMin), which is real hardware: Perrin
+  // reads a GT3076R's 0.82 A/R and a GT3582R's 0.63 at about 23 and the GT3582R's 0.82 at about 28
+  // (perrin.com, "Garrett GTX turbo comparo part 2"). So Small is a GT28-GT30 housing, Medium a
+  // GT35's and Large a GT42's: each step is a frame size, more than one A/R step.
+  TURBINE_FLOW_CAPACITY: 17.8,
+  // THE ROTOR (turboShaft.js). J / r^2 of the Medium turbo's rotor, kg; the options' inertiaScale
+  // takes it to the others. From one published turbocharger, 3e-5 kg m^2 on a 60 mm compressor and
+  // a 50 mm turbine (Ng et al., arXiv 2002.03201, table S4), which is the Small: 0.0333 kg over
+  // its 0.55. Inertia grows with the fifth power of size and J / r^2 with the third, so a 68 and
+  // an 80 mm turbine come out at 0.07 and 0.11, against the 0.061 and 0.115 the scale gives.
+  ROTOR_MASS_KG: 0.0606,
+  // Compressor work over tip speed squared. ESTIMATE: 0.6-0.75 is usual for backswept wheels.
+  COMPRESSOR_WORK_COEFF: 0.7,
+  // Blade speed ratio of best turbine efficiency, and the turbine wheel's diameter over the
+  // compressor's (50 over 60 mm; a GT3582R is 68 over 82): the same published turbocharger.
+  TURBINE_BEST_BLADE_SPEED: 0.7,
+  TURBINE_TO_COMPRESSOR_DIA: 0.83,
+  // Tip speed the wheel idles round at with no boost, m/s: 25,000 rpm on a 60 mm wheel. ESTIMATE.
+  ROTOR_COAST_TIP_MS: 80,
+  // Compressor efficiency the shaft's speed is read at. Fixed, so the energy only ever rises with
+  // boost: a wheel in a poor part of its map turns a little faster than this says.
+  ROTOR_REF_EFF: 0.72,
   // BLOWDOWN PULSE ENERGY at the turbine (turbo.js, achievableBoostPsi). Share of the
-  // pulse's extra available energy (over the steady-flow expansion) a production manifold
-  // and turbine recover. Watson & Janota (1982, ch. 7) put practical pulse systems at
-  // roughly a third to a half of the blowdown energy. FITTED on one engine only, the N54's
-  // published torque plateau (300 lb-ft from 1400 RPM); the B58s and the EA888s are the
-  // check (docs/accuracy.md, "Turbo spool").
+  // pulse's extra available energy (over the steady-flow expansion) the turbine recovers, on the
+  // pressure the pulse raises in the manifold. FITTED on one engine only, the N54's
+  // published torque plateau (300 lb-ft from 1400 RPM); the others are the check.
   // Passes of the turbo's flow-and-efficiency solve: the charge heat depends on where the
   // point sits on the compressor map, which depends on the flow the heat allows. Two settle
   // it to well under a tenth of a percent of flow (a numerical setting, not a fitted one).
   COMPRESSOR_EFF_PASSES: 2,
   TURBINE_PULSE_RECOVERY: 0.35,
+  // Crank degrees one cylinder's blowdown takes to pass the turbine. ESTIMATE: from the exhaust
+  // valve opening, some 50 degrees before bottom dead centre, to about the bottom.
+  BLOWDOWN_PULSE_DEG: 45,
+  // The recovery is fitted on three cylinders to a turbine, close to the ports. Joining more
+  // cylinders ahead of one inlet joins their runners too, and the same pulse in twice the
+  // volume raises half the pressure. ESTIMATE: in proportion.
+  PULSE_REF_CYLINDERS: 3,
+  // How much cooler the turbine's gas is at 1500 RPM, K, and the speed it is at its hottest from
+  // (turbo.js turbineInletK): the model's own cycle, not a measured engine's.
+  TURBINE_INLET_DROP_K: 95,
+  TURBINE_FULL_HEAT_RPM: 6000,
   // Cylinder pressure at exhaust valve opening over manifold pressure, as a line in RPM
   // through the crank-angle cycle's own full-load values (turbo.js exhaustPulsePressureKpa),
   // at the cycle's opening: the exhaust lobe's checking height.
@@ -622,17 +648,7 @@ export const COEFF = {
   // Pressure ratio below which surge is not a meaningful condition — near atmospheric
   // there is no pressure for the flow to reverse against.
   SURGE_MIN_PR: 1.15,
-  // --- Turbo shaft inertia (live engine only) ---
-  // Time constant for boost to reach the steady-state balance, seconds, at FULL exhaust
-  // flow. Divided by how much flow there actually is, so spool-up is slow off idle and
-  // quick at high load — which is the real mechanism: the shaft accelerates on surplus
-  // turbine power, and there is very little of that at low flow. Scaled per housing by
-  // TURBINE_OPTS.inertiaScale, because a big wheel has more rotating mass to move.
-  //
-  // A dyno sweep does NOT see this. Each point of a steady-state pull is held until it
-  // settles, which is what makes it a steady-state measurement; only the live engine has
-  // a transient to lag through.
-  TURBO_SPOOL_TAU_S: 0.16,
+  // --- The turbo coming off boost, in LIVE (coming up is turboShaft.js) ---
   // Coming down is faster than going up: close the throttle and the compressor is pumping
   // against a shut plate with nothing driving it. The asymmetry is why the second of two
   // closely spaced shifts feels stronger than the first.
@@ -676,9 +692,9 @@ export const COEFF = {
   // (data/realism/gm-stock-spark.json, docs/realism.md). GM ships its LS engines under best power
   // at full throttle, the trucks by 8-14 degrees (towing, heat, poor fuel, an ageing engine), and
   // tuners find that timing on the dyno. A factory engine with its own figures here gets them as
-  // its stock full-load spark wherever they sit under the physics' (factoryCalibration); one with
-  // none keeps best power. Each engine's own data only: the LS1 has no base-LS1 calibration in the
-  // source, so it borrows none.
+  // its stock full-load spark wherever they sit under the physics' (factoryCalibration); the others
+  // have plans in factorySpark.js. Each engine's own data only: the LS1 has no base-LS1 calibration
+  // in the source, so it borrows none.
   GM_STOCK_WOT_SPARK: {
     rpm: [800, 1200, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4400, 4800, 5200, 5600, 6000, 6400],
     gPerCyl: [0.6, 0.8],
@@ -712,6 +728,16 @@ export const COEFF = {
   // for them by hand pull after pull on custom engines whose full-throttle line ran between two
   // load rows.
   VE_FIT_MIN_CELL_WEIGHT: 0.2,
+  // The datalog viewer's events (datalog.js). ESTIMATES: what a tuner would stop to look at,
+  // not limits the simulation acts on. Runs of the same thing closer than this are one event, s.
+  LOG_EVENT_GAP_S: 0.3,
+  // Lean is called out from this manifold pressure up, kPa: at cruise the trims are still
+  // working and a few percent is routine; near full load the same few percent is heat.
+  LOG_LEAN_MIN_KPA: 70,
+  // And from this far off the target, %: more than a wideband's own error of 1-2 %.
+  LOG_LEAN_PCT: 5,
+  // Misfire worth an event, %: the figure the pull's datalog already turns red at.
+  LOG_MISFIRE_PCT: 5,
   // Idle spark reserve. A production calibration holds spark in the idle columns below best
   // power, so idle control has torque to add by advancing it, and does not run the column's
   // lighter cells (overrun, coming off idle) at the 40-50 degrees MBT asks there. GM's Gen III

@@ -28,6 +28,8 @@ const PULL_FIELD = Object.freeze({
   // Air per cylinder, for a layout that reads spark by it (sim/layouts.js).
   airG: (p) => p.airCharge,
   airMg: (p) => (p.airCharge == null ? null : p.airCharge * 1000),
+  // Nissan's base fuel schedule (sim/ecu/loadAxis.js).
+  bfs: (p) => p.bfs,
   iat: (p) => p.sensedIat ?? p.iat,
   maf: (p) => p.maf,
   camIn: (p) => p.camIn,

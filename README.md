@@ -11,10 +11,12 @@
 > Turtle.GTI develops and maintains it: the physics added since, the test suite and its
 > behavioural fingerprint gate, the tooling and CI, and the current rework of the app.
 
-Design an engine, edit the same three calibration tables a real tuner edits, run a dyno
-pull, and read a log that explains what went right or wrong.
+Design an engine, edit the three kinds of table a tuner works in (air, fuel and spark), run a
+dyno pull, and read a log that explains what went right or wrong. Table names, axes and even
+which tables exist differ between real ECUs: a Nissan VQ35DE, for one, runs on its MAF and has
+no VE table.
 
-It is a teaching tool, not a game with a horsepower slider.
+It is a teaching tool, and there is no horsepower slider.
 
 Three ways in, all in the same shop. **SANDBOX** is free play: the laptop on the desk has
 Build (the engine, drawn in 3D as you change it), Tune (the ECU's tables), Learn (the guide to
@@ -40,9 +42,12 @@ Its save is separate from SANDBOX's, and switching between them loses nothing.
 delivery, and power is whatever falls out of the physics. If you contribute a feature,
 add it as a physical mechanism — never as a bonus multiplier.
 
-That rule is why the numbers mean something. A stock 3.5 L V6 on 91 octane makes about
-250 whp here because the ideal gas law, an integrated pressure trace and the friction
-model say so, not because someone typed 250.
+A stock 3.5 L V6 on 91 octane makes about 250 whp here, worked out from its airflow, an
+integrated pressure trace and the friction model. That does not make it free of fitting: each
+engine's intake runner is tuned so its torque peaks at the published speed, some cams, ports and
+boost curves are estimates or fitted, factory turbo engines are held to their rated torque by a
+limit in their ECU, as the cars are, and wheel power is a flat 15% below the crank. The fitted and
+estimated inputs are listed in [docs/accuracy.md](docs/accuracy.md) and docs/realism.md.
 
 ## What it actually models
 
@@ -60,15 +65,14 @@ model say so, not because someone typed 250.
   compression, charge temperature, residual dilution and mixture all reach it through
   the pressure history instead of through separate corrections. Each fuel carries its
   RON and MON, and the integral reads Kalghatgi's octane index for the engine's own
-  conditions, so a stock 10.3:1 engine on 91 is knock-limited through the midrange, as
-  a real one is
+  conditions. The delay carries one fitted constant (2.5), set against GM's stock spark tables
 - **Port or direct injection** per engine, as the real ones have it: port-injected fuel
   boils off the intake valve, direct-injected fuel cools the cylinder's own air, filling
   it better and holding off knock
 - **Torque** as `IMEP − friction − PMEP → BMEP → T = BMEP × Vd / 4π`. Pumping work is
   exhaust manifold pressure minus intake, with its real sign, so a turbine's
   backpressure is a cost and a well-matched one can hand work back
-- **Superchargers** from their makers' figures — Roots, twin-screw and centrifugal. A
+- **Superchargers** from their makers' figures (Roots, twin-screw and centrifugal). A
   positive-displacement blower pumps a fixed volume per turn and boost settles where the
   engine swallows it; a centrifugal's comes from impeller tip speed. The adiabatic
   efficiency sets both the charge heat and the drive power, `W = ṁ·cp·T·(PR^0.286 − 1)/η`,
@@ -131,6 +135,9 @@ src/
     presets.js       the factory engines and their generated calibrations
     factoryFuel.js   the factories' own enrichment, for the factory fuel tables
     veLearn.js       VE correction from logs, as an autotune does
+    logBins.js       a log's hits, fuel error and knock on a table's own cells
+    datalog.js       a pull or a LIVE recording as the datalog viewer reads it
+    logCsv.js        log files from real cars, read and written as CSV
     rig.js           a whole engine and pull from a preset, for scripts, tests and the /dyno bot
     acoustics.js     the engine sound, built from the same cycle
     ecu/             engine management: calibration, sensors, controllers, protections,
@@ -182,7 +189,9 @@ source.
 
 Working and playable. Known gaps and planned work are tracked in
 [CONTRIBUTING.md](CONTRIBUTING.md#good-places-to-start); the short version is that the
-UI is still one large component pending decomposition, and accessibility needs work.
+main UI component is still large, and accessibility needs work. Where the physics is known to miss
+is in [docs/accuracy.md](docs/accuracy.md#known-approximations); it is strongest on a warm
+full-throttle pull, and weakest at idle, on the overrun and on how a big turbo spools.
 
 ## Credits
 

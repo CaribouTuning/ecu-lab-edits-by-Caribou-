@@ -5,7 +5,7 @@
  */
 
 import {
-  BARO_KPA, DRIVETRAIN_EFF, INJECTOR_OPTS, NM_PER_LBFT, OPEN_LOOP_KPA, PSI_TO_KPA, monotoneFullLoad, START_UP_RETARD_DEG, ecuHardwareOf, getCal, setCal, SPARK_MIN_DEG, applyVeCorrections, calibrationAdvice, intakeCamAt, layoutById, loadFor, loadOfPoint, simulateSweep, veCorrections, veSamplesFromPull,
+  BARO_KPA, DRIVETRAIN_EFF, INJECTOR_OPTS, NM_PER_LBFT, OPEN_LOOP_KPA, PSI_TO_KPA, monotoneFullLoad, START_UP_RETARD_DEG, ecuHardwareOf, getCal, keepAirModel, setCal, SPARK_MIN_DEG, applyVeCorrections, calibrationAdvice, intakeCamAt, layoutById, loadFor, loadOfPoint, simulateSweep, veCorrections, veSamplesFromPull,
 } from '../../sim/index.js';
 
 import { baseMapAction } from './baseMap.js';
@@ -14,7 +14,7 @@ import { pullInputs } from './pullInputs.js';
 /** Log entries a base map must not leave: the engine is hurt, or about to be. */
 const UNSAFE = new Set(['knock', 'unheardknock', 'knockprot', 'lean', 'leanprot', 'missedmix', 'egtprot']);
 /** Entries a map cannot fix: a part is the limit. The base map names them instead. */
-const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
+const PARTS = new Set(['mafsat', 'fuel', 'dutyprot', 'rail', 'hprail', 'valve', 'float', 'backpressure', 'underboost', 'surge', 'boostctl', 'pressure', 'bearing', 'bottomEnd', 'cam', 'iatprot']);
 /**
  * An entry that leaves the map unsafe. A miss the pull log calls as close as the breakpoints
  * allow (`gridBound`: Correct VE from logs has nothing left there) is not one: the log says
@@ -23,8 +23,14 @@ const PARTS = new Set(['fuel', 'dutyprot', 'rail', 'valve', 'float', 'backpressu
  * @param {{type: string, gridBound?: boolean}} e
  */
 const unsafe = (e) => UNSAFE.has(e.type) && !e.gridBound;
+/**
+ * Nor may a map be called safe where the air meter has run out of range: the fuel the table asks
+ * for never arrives there, however rich a boost row's target leaves the mixture for now.
+ * @param {{type: string, gridBound?: boolean}} e
+ */
+const ranOut = (e) => unsafe(e) || e.type === 'mafsat';
 /** The same, for the guide's pulls (tuneStart.js). @param {{type: string, gridBound?: boolean}} e */
-export const unsafeEntry = (e) => unsafe(e);
+export const unsafeEntry = (e) => ranOut(e);
 /** Spark taken past what the advisor asks for in a cell that knocked: a tuner's margin. */
 export const SAFE_KNOCK_MARGIN_DEG = 2;
 /** Mixture a lean cell is set richer than the advisor's target by, AFR. */
@@ -106,7 +112,7 @@ function evenedSpark(st, p) {
   for (const q of p.points) {
     if ((q.nitrousLbMin ?? 0) > 0 || !Number.isFinite(q.threshold) || !Number.isFinite(q.timing)) continue;
     const slack = Math.min(q.threshold - SAFE_SPARK_GAP_DEG, Number.isFinite(q.mbtIdeal) ? q.mbtIdeal : Infinity) - q.timing;
-    pts.push({ slack, cells: weightsAround(axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })) });
+    pts.push({ slack, cells: weightsAround(axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs })) });
   }
   if (!pts.length) return null;
   const timing = st.tune.timing.map((r) => [...r]);
@@ -171,7 +177,7 @@ function saferTables(st, p) {
     if (!(realKnock(q) > KNOCK_SEEN_DEG || hidden)) continue;
     const take = Math.ceil(realKnock(q)) + SAFE_KNOCK_MARGIN_DEG;
     const want = (q.commandedTiming ?? q.timing) - take;
-    const loads = [loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })];
+    const loads = [loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs })];
     if (hidden && sparkAxes.loadUnit === 'kPa') loads.push(...sparkAxes.load.filter((l) => l > loadOfPoint(q) && l <= top + 1));
     for (const load of loads) {
       for (const [ri, ci] of cellsAround(sparkAxes, q.rpm, load)) {
@@ -206,10 +212,10 @@ function saferTables(st, p) {
     if (spraying(q)) continue;
     const hot = (q.protect ?? []).includes?.('egt');
     const stuck = realKnock(q) > KNOCK_SEEN_DEG
-      && cellsAround(sparkAxes, q.rpm, loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 })).every(([ri, ci]) => timing[ri][ci] <= SPARK_MIN_DEG + 0.05);
+      && cellsAround(sparkAxes, q.rpm, loadFor(sparkAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs })).every(([ri, ci]) => timing[ri][ci] <= SPARK_MIN_DEG + 0.05);
     if (!hot && !stuck) continue;
     const floor = SAFE_RICHEST_LAMBDA * (q.ecuStoich ?? 14.7);
-    for (const [ri, ci] of cellsAround(afrAxes, q.rpm, loadFor(afrAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0 }))) {
+    for (const [ri, ci] of cellsAround(afrAxes, q.rpm, loadFor(afrAxes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge ?? 0, bfsMs: q.bfs }))) {
       const v = Number(Math.max(floor, richer[ri][ci] - SAFE_RICHEN_STEP_AFR).toFixed(1));
       if (v < richer[ri][ci]) { richer[ri][ci] = v; moved = true; }
     }
@@ -252,6 +258,7 @@ const KNOCK_SEEN_DEG = 0.2;
  */
 function stillUnsafe(p) {
   const has = (...t) => p.events.some((e) => t.includes(e.type));
+  if (has('mafsat')) return 'runs lean past the most air its meter can report, where no map can put the fuel back: fit a bigger air meter, or run on Speed-density';
   if (p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) || has('knock', 'unheardknock', 'knockprot')) return 'knocks with the spark as low as the map can take it';
   if (sparkPastTdc(p)) return 'stays off knock only with the spark fired after top dead centre, which gives away the power the boost adds and cooks the exhaust. It needs less boost, cooler air (an intercooler), better fuel or less compression';
   if (has('lean', 'leanprot')) return 'runs lean where the map has nothing left to add';
@@ -275,7 +282,7 @@ const sparkPastTdc = (p) => p.points.some((q) => q.rpm >= ON_BOOST_RPM && q.boos
 
 /** Whether a pull is safe to make again: no knock, and no lean the map could have fixed. */
 const isClean = (p) => !p.points.some((q) => realKnock(q) > KNOCK_SEEN_DEG) && !sparkPastTdc(p)
-  && !p.events.some((e) => unsafe(e) && !(e.type !== 'knock' && p.points.some((q) => q.fuelLimited)));
+  && !p.events.some((e) => unsafe(e) && !(e.type !== 'knock' && p.points.some((q) => q.fuelLimited || q.hpfpLimited)));
 
 /** How far off target the VE must read before a correction is made, as a share. */
 const VE_SETTLED = 0.02;
@@ -365,7 +372,7 @@ export function safeBaseMap(state) {
   let st = {
     ...state,
     build: { ...state.build, mafScalar: base.mafScalar ?? state.build.mafScalar, ecuInjectorCc: fittedCc },
-    tune: { ...state.tune, ve: base.ve, timing: base.timing, afr: base.afr, ...(base.ecu ? { ecu: base.ecu } : {}), layout: base.layout ?? null },
+    tune: { ...state.tune, ve: base.ve, timing: base.timing, afr: base.afr, ...(base.ecu ? { ecu: keepAirModel(base.ecu, state.tune.ecu) } : {}), layout: base.layout ?? null },
   };
   // When the spray runs is the player's plan for the kit, not part of the map: it stays as set, so
   // the check is of the spray they will use (and starting it later is a way to a safe map).
@@ -423,7 +430,7 @@ export function safeBaseMap(state) {
     const what = [fuelled ? 'VE corrected from the log' : null, took > 0.05 ? `up to ${took.toFixed(1)}° out where it knocked` : null].filter(Boolean).join(', ');
     const where = `Full throttle${psi != null ? ` at ${psi} psi${psi === stages[0] && ecuHardwareOf(st.build).gate?.type === 'pneumatic' ? ' (the wastegate spring)' : ''}` : ''}`;
     // Nothing the map can fix, but lean where a part has run out: the boost stops here.
-    if (isClean(p) && p.events.some(unsafe)) {
+    if (isClean(p) && p.events.some(ranOut)) {
       steps.push(`${where}: ${what ? `${what}, and ` : ''}no knock, but a part ran out and the engine goes lean there. No map can fix that: change the part named below.${psi != null ? ` Boost raised no further${cleanAt != null ? `: the highest step it ran clean was ${cleanAt} psi` : ''}.` : ''}`);
       break;
     }
@@ -497,7 +504,7 @@ export function safeBaseMap(state) {
   // Clean means the log shows no knock and no lean at all. A lean the injectors or the pump
   // cannot answer is not the map's to fix (the check stops there), but the card must not
   // call it safe: it says so and names the part.
-  const clean = isClean(p) && !p.events.some(unsafe);
+  const clean = isClean(p) && !p.events.some(ranOut);
   return {
     action: { ...base, ecuInjectorCc: fittedCc, ve: st.tune.ve, timing: st.tune.timing, afr: st.tune.afr, ecu },
     peakHp: p.peakHp,

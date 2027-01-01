@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { simulateSweep } from '../src/sim/index.js';
+import { setCal, simulateSweep } from '../src/sim/index.js';
 import { customerCar } from '../src/ui/career/cars.js';
 import { JOBS } from '../src/ui/career/jobs.js';
 import { formatRoute, parseRoute } from '../src/ui/routing.js';
@@ -67,8 +67,9 @@ describe('the spark figures the guide quotes for the lesson engine', () => {
   it('article 13: what 5 psi costs in spark at 3500 RPM, and what an intercooler gives back', () => {
     const at = (psi, intercooler) => {
       const car = customerCar({ preset: 'vq35de-revup' });
+      // The boost protections off: an untuned map trips them, and the question is what 5 psi does.
       const build = { ...car.build, turboOn: psi > 0, boostCurve: car.build.boostCurve.map(() => psi), mods: { ...car.build.mods, intercooler } };
-      return simulateSweep(pullInputs({ ...car, build }).args).points.find((p) => p.rpm >= 3500);
+      return simulateSweep(pullInputs({ ...car, build, tune: { ...car.tune, ecu: setCal(setCal(car.tune.ecu, 'protect.leanEnabled', false), 'protect.knockEnabled', false) } }).args).points.find((p) => p.rpm >= 3500);
     };
     const boosted = at(5, false);
     expect(Math.abs(boosted.map - 133)).toBeLessThan(5);

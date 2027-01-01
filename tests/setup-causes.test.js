@@ -15,7 +15,7 @@ import { at, makeEngine } from './ecuHarness.js';
 const types = (r) => r.events.map((e) => e.type);
 const event = (r, type) => r.events.find((e) => e.type === type);
 const text = (r) => r.events.map((e) => `${e.msg} ${e.cause} ${e.fix}`).join('\n');
-const shifted = (curve, ms) => ({ ...curve, z: curve.z.map((v) => Math.max(0, v + ms)) });
+const shifted = (map, ms) => ({ ...map, z: map.z.map((row) => row.map((v) => Math.max(0, v + ms))) });
 
 describe.each(['vq35de-revup', 'ls1', 'b58-m0'])('one wrong constant on a stock %s', (preset) => {
   const stock = makeEngine({ preset });
@@ -46,9 +46,10 @@ describe.each(['vq35de-revup', 'ls1', 'b58-m0'])('one wrong constant on a stock 
     expect(e).toBeTruthy();
     expect(e.msg).toMatch(ms > 0 ? /too long/ : /too short/);
     expect(text(r)).not.toMatch(/(raise|lower) the VE cells/);
-    // The numbers it gives are the injector's own, which the stock curve holds.
+    // The numbers it gives are the injector's own, which the stock table holds.
+    expect([...e.fix.matchAll(/([0-9.]+) ms at (\d+) V/g)].length).toBe(3);
     for (const [, val, v] of e.fix.matchAll(/([0-9.]+) ms at (\d+) V/g)) {
-      expect(Math.abs(Number(val) - S.read1(curve, Number(v)))).toBeLessThan(0.05);
+      expect(Math.abs(Number(val) - S.deadTimeOf(curve, Number(v), S.SHEET_DP_KPA))).toBeLessThan(0.05);
     }
   });
 });

@@ -283,7 +283,19 @@ export const TURBINE_OPTS = [
  */
 export function turbineWithCount(base, count = 1) {
   if (!base || count === 1) return base;
-  return { ...base, effectiveAreaM2: base.effectiveAreaM2 * count };
+  return { ...base, effectiveAreaM2: base.effectiveAreaM2 * count, count };
+}
+
+/**
+ * The turbine a build runs: the size picked, on the turbo picked, times how many. A factory turbo
+ * whose own hot side is known to be smaller than the size it is listed under carries the share
+ * (`hotSideShare`); every other turbo has the size as it is.
+ * @param {number} turbineIdx @param {number} compressorIdx @param {number} [count]
+ */
+export function turbineFitted(turbineIdx, compressorIdx, count = 1) {
+  const share = COMPRESSOR_OPTS[compressorIdx]?.hotSideShare ?? 1;
+  const base = TURBINE_OPTS[turbineIdx];
+  return turbineWithCount(share === 1 ? base : { ...base, effectiveAreaM2: base.effectiveAreaM2 * share }, count);
 }
 
 /**
@@ -342,7 +354,7 @@ export function turbineInUse(turbine, rpm = null) {
   if (!t?.sequential || rpm == null || turbosOnline(t, rpm) === 2) return turbine;
   const { prespoolRpm, changeoverRpm } = t.sequential;
   const bypass = COEFF.SEQ_BYPASS_AREA_SHARE * clamp((rpm - prespoolRpm) / Math.max(1, changeoverRpm - prespoolRpm), 0, 1);
-  return { ...t, effectiveAreaM2: (t.effectiveAreaM2 / 2) * (1 + bypass), turbineEff: t.turbineEff / (1 + bypass), inertiaScale: t.inertiaScale / 2 };
+  return { ...t, effectiveAreaM2: (t.effectiveAreaM2 / 2) * (1 + bypass), turbineEff: t.turbineEff / (1 + bypass), count: (t.count ?? 2) / 2 };
 }
 
 /** The compressor the air goes through at this speed: one of a sequential pair, or both.
@@ -386,7 +398,7 @@ export function turbosFitted(build, cal = null) {
   const count = build.turbineCount ?? 1;
   const sequence = sequenceOf(build.engineConfig, cal, count);
   return {
-    turbine: withSequence(turbineWithCount(TURBINE_OPTS[build.turbineIdx], count), sequence),
+    turbine: withSequence(turbineFitted(build.turbineIdx, build.compressorIdx, count), sequence),
     compressor: withSequence(compressorWithCount(COMPRESSOR_OPTS[build.compressorIdx], count), sequence),
   };
 }
@@ -438,10 +450,20 @@ export const turboAirflowNeedKgS = (displacementL, rpm, boostPsi = 0) =>
  */
 /** Inlet air density Mitsubishi's volume flows are read at: 20 °C, 101.325 kPa, kg/m³. */
 const MITSUBISHI_INLET_DENSITY = 1.204;
+/**
+ * Factory hot sides smaller than the size they are listed under. DERIVED FROM THE RATINGS, not from
+ * a turbine map (none was found). Audi rates its 2.5 TFSI at full torque from 1700 RPM and 400 hp:
+ * on the whole Medium area full torque waits until 2700, and much under this the power falls short.
+ * On two whole Small ones the Supra Turbo makes 7% over its rated power.
+ * @type {Record<string, number>}
+ */
+const HOT_SIDE_SHARE = { ea855: 0.83, ct12b: 0.85 };
+/** Factory turbos whose cylinders reach the turbine in two groups. */
+const TWIN_SCROLL = new Set(['b58', 'mgt2259s', 'ea824', 'is20', 'is38']);
 
 /**
  * @typedef {{label: string, size: string, id?: string, factory?: boolean, boostCeiling: number,
- *   etaMax: number, pkFlowKgS: number, pkPr: number, surgeSlope: number, chokeFlowKgS: number}} CompressorOpt
+ *   etaMax: number, pkFlowKgS: number, pkPr: number, surgeSlope: number, chokeFlowKgS: number, scrolls?: number, hotSideShare?: number}} CompressorOpt
  */
 
 /** @type {CompressorOpt[]} */
@@ -497,11 +519,18 @@ export const COMPRESSOR_OPTS = [
     ['Garrett T28 type (RB26DETT, each)', 'rb26', (39.6 / 35.6) ** 2, 24, 1],
     ['Toyota CT12B (2JZ-GTE, each)', 'ct12b', (37 / 35.6) ** 2, 24, 1],
   ]).map(([label, id, area, ceiling, surgeScale]) => {
+    // Cylinders kept in two groups up to the wheel, so their exhaust pulses do not run into each
+    // other (turbo.js pulseManifoldKpa): a twin-scroll housing on BMW's B58, Subaru's FA20DIT and
+    // Audi's 4.0 TFSI. VW's EA888 has a single-scroll turbo, but the manifold cast into its head
+    // keeps cylinders 1 and 4 apart from 2 and 3 as far as the flange, "four in two in one"
+    // (Audi SSP 606).
+    const scrolls = TWIN_SCROLL.has(id) ? 2 : 1;
     const surgeKgS = 0.034 * area * MITSUBISHI_INLET_DENSITY * surgeScale;
     const chokeKgS = 0.13 * area * MITSUBISHI_INLET_DENSITY;
     return {
       label, size: 'small', id, factory: true, boostCeiling: ceiling,
-      etaMax: 0.76, pkFlowKgS: chokeKgS * 0.57, pkPr: 2.0, surgeSlope: surgeKgS, chokeFlowKgS: chokeKgS,
+      etaMax: 0.76, pkFlowKgS: chokeKgS * 0.57, pkPr: 2.0, surgeSlope: surgeKgS, chokeFlowKgS: chokeKgS, ...(scrolls > 1 ? { scrolls } : {}),
+      ...(HOT_SIDE_SHARE[id] ? { hotSideShare: HOT_SIDE_SHARE[id] } : {}),
     };
   }),
 ];

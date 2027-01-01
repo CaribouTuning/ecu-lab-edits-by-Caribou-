@@ -346,8 +346,11 @@ describe('#4 exhaust sizing has one formula and a reachable target', () => {
 // modelling the trade-off, and on the one fuel where the trade-off is mechanical rather
 // than thermal, it was not.
 describe('#31 compression under boost costs the bottom end, not just knock margin', () => {
-  /** A dyno pull with a factory-quality calibration generated for the hardware. */
-  function tunedPull(compression, octaneIdx) {
+  /**
+   * A dyno pull with a factory-quality calibration generated for the hardware, `add` degrees
+   * past it: the factory leaves E85's room unused, and a tuner does not.
+   */
+  function tunedPull(compression, octaneIdx, add = 0) {
     const base = S.presetById('n54');
     const preset = {
       ...base,
@@ -357,7 +360,7 @@ describe('#31 compression under boost costs the bottom end, not just knock margi
     const patch = S.applyPreset(preset);
     return S.simulateSweep({
       loadKpa: 100,
-      ve: patch.ve, veTruth: patch.ve, layout: patch.layout, timing: patch.timing, afr: patch.afr,
+      ve: patch.ve, veTruth: patch.ve, layout: patch.layout, timing: patch.timing.map((r) => r.map((v) => v + add)), afr: patch.afr,
       turboOn: patch.turboOn, boostCurve: patch.boostCurve,
       octaneBonus: S.OCTANE_OPTS[octaneIdx].bonus,
       octaneLabel: S.OCTANE_OPTS[octaneIdx].label,
@@ -387,8 +390,8 @@ describe('#31 compression under boost costs the bottom end, not just knock margi
   });
 
   it('charges the same knock-free build more bearing life for more compression', () => {
-    const low = tunedPull(9.5, E85);
-    const high = tunedPull(12.5, E85);
+    const low = tunedPull(9.5, E85, 8);
+    const high = tunedPull(12.5, E85, 8);
     // Direction, not magnitude — which is the rule in this repo, and here it is also the
     // honest limit of what can be claimed. The gap is real but modest, because the
     // factory calibration this test generates RETARDS as compression rises (about 23
@@ -408,7 +411,8 @@ describe('#31 compression under boost costs the bottom end, not just knock margi
     for (const e of r.events) {
       expect(tuning.deductions.join(' '), `${e.type} should not deduct`).not.toContain(e.msg);
     }
-    expect(tuning.score).toBe(100);
+    // The spark this fuel leaves unused is the calibration's, and the only thing it can lose for.
+    expect(tuning.deductions.filter((d) => !/power left in it/.test(d))).toEqual([]);
   });
 });
 

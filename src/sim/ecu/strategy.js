@@ -22,6 +22,8 @@ import { BARO_KPA, DRIVETRAIN_EFF, KELVIN_OFFSET, NM_PER_LBFT, PSI_TO_KPA } from
 import { trappedAirGrams } from '../cycle.js';
 import { OCTANE_OPTS, STOCK_EXHAUST_DIA_IN, bankCount, turbosOnline } from '../hardware.js';
 import { needsAirmass, readEcuTable } from '../layouts.js';
+import { bfsAxisOf, bfsMsPerG, loadShift } from './loadAxis.js';
+import { pedalLoad } from './pedalRequest.js';
 import { N2O_AIR_EQUIV } from '../nitrous.js';
 import { clamp } from '../math.js';
 import { busiestBank, evaluatePoint } from '../point.js';
@@ -32,7 +34,7 @@ import { boostTarget, steadyGate } from './boost.js';
 import { DYNO_GEAR, portShareAt } from './calibration.js';
 import { ECU_COEFF as E } from './ecuCoefficients.js';
 import {
-  COIL_OPTS, coilOutput, fuelRail, INJECTOR_RATED_DP_KPA, injectorDeadTimeMs, injectorFlowScale,
+  COIL_OPTS, coilOutput, fuelRail, INJECTOR_RATED_DP_KPA, injectorFlowScale,
   oilPressureKpa,
 } from './ecuHardware.js';
 import { airLoadOf, airStateAtLoad, hasLiftControl, liftTargets, liftUnderFault, refAirKpa, requestLoadKpa, solveAirState } from './airPath.js';
@@ -43,8 +45,11 @@ import { deacThrottle, deacWindow, hasDeac } from './deac.js';
 import { hasLobes, lobeCorrection, lobeTarget, onLobe } from './lobes.js';
 import { blendFuel } from './fuelBlend.js';
 import { fuelErrorsAt } from './fuelCauses.js';
+import { adderAt, deadTimeOf, injectorDeadTimeMs, injectorShortPulse } from './injectorData.js';
+import { RAIL_TRIP_SHARE } from './highPressurePump.js';
 import { knockLearnActive, knockLearnDeg } from './knockLearn.js';
-import { knockDetection, knockThresholdAt } from './knockSensor.js';
+import { knockDetection, knockEar, knockThresholdAt } from './knockSensor.js';
+import { readAirMeter } from './mafSensor.js';
 import { nitrousDelivery, nitrousFraction } from './nitrousControl.js';
 import { LIMP_SENSORS, deadSensors, readSensor } from './sensors.js';
 import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTheDay } from './vvt.js';
@@ -58,17 +63,22 @@ import { ambientNormalized, ambientVeScale, camTargets, valveLossAtPhase, veOnTh
  * @property {number} [ethanolPct] ethanol content of that fuel, for a flex sensor
  * @property {boolean} [flexTank] the tank holds a flex blend rather than one pump fuel
  * @property {{regulator: string, basePressureKpa: number, pumpIdx: number}} fuelSystem
- * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean}} sensorHw
+ * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean, maf?: string}} sensorHw
  * @property {{type: string, springPsi: number}} gate
  * @property {{ringLeakFrac: number, cylLossFrac: number, deadFrac: number, oilConductance?: number}|null} [wear] the
  *   engine's worn parts (damage.js `wearEffects`)
+ * @property {ReturnType<typeof import('./mafSensor.js').airMeterHw>} [airMeter] the air meter fitted, where the build has one modelled
  * @property {string} vvt VVT hardware id
  * @property {string} coil coil id
  * @property {number} plugGapMm
  * @property {number} injectorCc
- * @property {number} ecuInjectorCc
+ * @property {number} ecuInjectorCc the injector flow the ECU works with, its K applied (loadAxis.js)
+ * @property {string|null} [factoryPedalId] the factory engine whose own pedal table it left with
+ * @property {boolean} [nissanK] a 350Z, G35 or 370Z's computer, with a K fuel multiplier
  * @property {{injectorCc: number, ecuInjectorCc: number}|null} [portKit] a port injection kit
  *   staged over direct injection, when one is fitted
+ * @property {import('./highPressurePump.js').DirectPump} [directPump] a direct-injected engine's
+ *   high-pressure pump
  * @property {object} mods
  * @property {boolean} turboOn
  * @property {number[]} boostCurve
@@ -139,7 +149,8 @@ export function ecuFuelBelief(cal, hw, sensedEthanol) {
  *
  * @param {{cyl: number}} derived
  * @param {string} [configuration]
- * @returns {{air: number, chamberK: number, bank: number}[]}
+ * @returns {{air: number, chamberK: number, bank: number, x: number}[]} `x` is where it sits
+ *   along its bank, -1 to 1
  */
 export function cylinderDistribution(derived, configuration) {
   const n = derived.cyl;
@@ -157,6 +168,7 @@ export function cylinderDistribution(derived, configuration) {
     air: 1 + E.CYL_AIR_END_GAIN * (c.x * c.x - meanSq) - E.CYL_AIR_SKEW * c.x,
     chamberK: E.CYL_CHAMBER_MID_K * ((1 - c.x * c.x) - (1 - meanSq)),
     bank: c.bank,
+    x: c.x,
   }));
 }
 
@@ -188,6 +200,11 @@ export function resolveEcuPoint({
   const env = cond.env;
   const faults = /** @type {Record<string, any>} */ (cond.faults ?? {});
   const chargeK = chargeTempK(boostPsi, hw.mods.intercooler, env, chargeHeatEff({ blower, boostPsi, compressorEff }));
+
+  // A dead air meter leaves the ECU its pressure sensor and VE table: speed-density, whatever
+  // strategy it was set to (alpha-N never used the meter).
+  const deadMeter = (faults.maf === 'open' || faults.maf === 'short') && cal.config.airModel !== 'alphan';
+  const airModel = deadMeter ? 'sd' : cal.config.airModel;
 
   // ---- SENSORS. The ECU knows nothing it cannot measure.
   const mapPart = hw.sensorHw?.map ?? '3bar';
@@ -231,7 +248,7 @@ export function resolveEcuPoint({
   // MegaSquirt's alpha-N, with the barometric correction on. It is how a carburetted
   // engine is first converted (no MAP signal worth reading on a big cam at idle), and its
   // blind spot is real: it cannot see boost or a blocked filter, only where the blade is.
-  const alphaN = cal.config.airModel === 'alphan';
+  const alphaN = airModel === 'alphan';
   const sTps = dyn.sensedTpsPct ?? 100;
   // An engine whose valve lift meters the air reads its tables by calculated load instead: its
   // airflow over its full-load airflow at this speed (airPath.js), off the air meter, so an air
@@ -240,18 +257,27 @@ export function resolveEcuPoint({
   const sweptM3 = (hw.derived.displacementL / hw.derived.cyl) / 1000;
   const airG = trappedAirGrams({ veActual, mapKpa, chargeK, sweptM3 });
   const mafGps = (airG * hw.derived.cyl * (rpm / 2)) / 60;
-  const mafTrim = read1(cal.airflow.mafTrim, mafGps * hw.mafErrorBase);
-  const mafNetFactor = hw.mafErrorBase * hw.mafScalar * (1 + mafTrim / 100);
+  // The meter itself, where the build has one modelled: its volts, its ceiling and its curve.
+  const meter = hw.airMeter && !deadMeter
+    ? readAirMeter({ maf: hw.airMeter, cal, gps: mafGps, base: hw.mafErrorBase, rpm, mapKpa, baroKpa: env.baroKpa, dirty: faults.maf === 'bias' })
+    : null;
+  const meterBase = meter && mafGps > 0 ? (meter.gps === mafGps * hw.mafErrorBase ? hw.mafErrorBase : meter.gps / mafGps) : hw.mafErrorBase;
+  const mafTrim = read1(cal.airflow.mafTrim, mafGps * meterBase);
+  const mafNetFactor = meterBase * hw.mafScalar * (1 + mafTrim / 100);
   const ecuLoadKpa = alphaN ? clamp(sTps, 0, 100) / 100 * BARO_KPA
-    : byAir ? airLoadKpa * (cal.config.airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
-  // Load-indexed corrections follow the same axis as the tables.
-  const corrKpa = byAir ? ecuLoadKpa : sMap;
+    : byAir ? airLoadKpa * (airModel === 'sd' ? sMap / mapKpa : mafNetFactor) : sMap;
+  // Nissan's load: what K, the injector scaling and the fuel make a gram of air worth in pulse
+  // (loadAxis.js), and how far that has moved off what the tables were written for.
+  const bfsAxis = bfsAxisOf(tables.layout);
+  const msPerG = bfsMsPerG(hw.ecuInjectorCc, ecuFuel);
+  // Load-indexed corrections follow the same axis as the tables, and move with it.
+  const corrKpa = (byAir ? ecuLoadKpa : sMap) * (bfsAxis ? loadShift(tables.layout, msPerG) : 1);
   // The ECU's air on that engine is the meter's, as far off as its VE table is from what the
   // engine holds at this load on the lift it was set up for. In speed density there is no meter:
   // it multiplies the VE table by the manifold pressure, and lift that is not where the tables
   // expect it goes unseen.
   const airSumKpa = alphaN ? env.baroKpa
-    : byAir && cal.config.airModel !== 'sd'
+    : byAir && airModel !== 'sd'
       ? (veActual * mapKpa) / (airStateAtLoad({ cfg: hw.cfg, breathing: hw.veTruthByPhase, vvtCal: cal.vvt, body: { boreM: throttleBoreM(hw.derived), displacementL: hw.derived.displacementL, coldAirIntake: !!hw.mods.intake, boosted: airLoadKpa > BARO_KPA + 1 } }, rpm, airLoadKpa).ve * ambientVeScale(env) * (dyn.chargeHeat ?? 1))
       : sMap;
   // Filling follows the manifold pressure over the day's outside air (`ambientNormalized`), so the
@@ -267,9 +293,12 @@ export function resolveEcuPoint({
   const ecuAirG = needsAirmass(tables.layout)
     ? trappedAirGrams({ veActual: veVal, mapKpa: airSumKpa, chargeK: sIatC + KELVIN_OFFSET, sweptM3: (hw.derived.displacementL / hw.derived.cyl) / 1000 })
     : 0;
-  const timingBase = readEcuTable(tables, 'timing', rpm, { mapKpa: ecuLoadKpa, airmassG: ecuAirG });
+  // The meter's error is in it: base fuel schedule is worked out from the flow the ECU reads.
+  const metered = cal.config.airModel === 'sd' || alphaN ? 1 : mafNetFactor;
+  const bfsMs = bfsAxis ? (cal.config.airModel === 'maf' ? airG : ecuAirG) * metered * msPerG : undefined;
+  const timingBase = readEcuTable(tables, 'timing', rpm, { mapKpa: ecuLoadKpa, airmassG: ecuAirG, bfsMs });
   const afrLoad = alphaN || byAir ? { mapKpa: ecuLoadKpa, scale: 1 } : ambientNormalized(sMap, env.baroKpa);
-  const afrBase = readEcuTable(tables, 'afr', rpm, { mapKpa: afrLoad.mapKpa, airmassG: ecuAirG * afrLoad.scale });
+  const afrBase = readEcuTable(tables, 'afr', rpm, { mapKpa: afrLoad.mapKpa, airmassG: ecuAirG * afrLoad.scale, bfsMs: bfsMs == null ? undefined : bfsMs * afrLoad.scale });
 
   // ---- SPARK: base, then every correction in the order the ECU stacks them.
   const timingSteps = [{ label: 'Base table', value: timingBase }];
@@ -367,21 +396,25 @@ export function resolveEcuPoint({
     const fp = readSensor({ kind: 'fuelPressure', value: rail.railGaugeKpa, part: '100psi', scale: cal.sensors.fuelPressure, fault: faults.fuelPressure, fallback: INJECTOR_RATED_DP_KPA });
     ecuDp = fp.value + env.baroKpa - sMap;
   }
-  const deadEcuMs = read1(cal.injector.deadTime, volts);
+  const deadEcuMs = deadTimeOf(cal.injector.deadTime, volts, Math.max(1, ecuDp));
+  const minEff = cal.injector.minEffPwMs;
   const inj = {
     actualFlowScale: rail.flowScale,
     ecuFlowScale: injectorFlowScale(Math.max(1, ecuDp)),
-    deadActualMs: injectorDeadTimeMs(volts, rail.deltaKpa),
+    deadActualMs: injectorDeadTimeMs(volts, rail.deltaKpa, hw.injectorCc),
     deadEcuMs,
-    minPwMs: cal.injector.minEffPwMs > 0 ? cal.injector.minEffPwMs + deadEcuMs : 0,
+    shortActual: injectorShortPulse(hw.injectorCc),
+    shortEcu: cal.injector.shortPulse,
+    minPwMs: minEff > 0 ? minEff + adderAt(cal.injector.shortPulse, minEff) + deadEcuMs : 0,
     maxDutyFrac: cal.injector.maxDutyPct / 100,
     railDeltaKpa: rail.deltaKpa,
   };
 
   // ---- KNOCK CONTROL.
   const peakEst = E.PEAK_BAR_PER_KPA * (airLoadKpa ?? mapKpa);
+  const ear = knockEar(cal.ignition, rpm, cylIdx ?? null);
   const det = knockDetection({
-    rpm, peakBar: peakEst, thresholdV: knockThresholdAt(cal.ignition.knockThreshold, rpm, hw.derived),
+    noiseGain: ear.noise, ringGain: ear.ring, rpm, peakBar: peakEst, thresholdV: knockThresholdAt(cal.ignition.knockThreshold, rpm, hw.derived),
     derived: hw.derived, maxRetardDeg: cal.ignition.knockMaxRetard,
   });
   // Outside its window the knock controller is not listening at all.
@@ -416,8 +449,9 @@ export function resolveEcuPoint({
     ...(alphaN || byAir ? { ecuLoadKpa, airSumKpa } : {}),
     ...(veLoadKpa !== sMap ? { veLoadKpa } : {}),
     ...(airLoadKpa != null ? { airLoadKpa } : {}),
+    ...(bfsMs != null ? { bfsMs } : {}),
     sensedIatK: sIatC + KELVIN_OFFSET,
-    airModel: cal.config.airModel,
+    airModel,
     mafNetFactor,
     // Closed loop only where the ECU would actually be trimming; everywhere else it
     // runs open loop and the whole airflow error reaches the cylinder.
@@ -428,8 +462,10 @@ export function resolveEcuPoint({
     ecuFuel,
     fuelMult,
     cylinderFuelFactor: dyn.cylinderFuelFactor ?? 1, vapourShare: dyn.vapourShare ?? 1,
+    ...(dyn.wallFuelG != null ? { wallFuelG: dyn.wallFuelG } : {}),
     inj,
     ...(portKit ? { portKit } : {}),
+    ...(hw.directPump ? { directPump: hw.directPump } : {}),
     knock,
     cam,
     chamberOffsetK: dist?.chamberK ?? 0,
@@ -462,7 +498,7 @@ export function resolveEcuPoint({
     sensed: {
       mapKpa: sMap, loadKpa: corrKpa, iatC: sIatC, ectC: sEctC, ethanol: sEthanol, fault: sensorFault,
       closedLoopRegion, chargeK, dwell, coilMj: co.mj, rail, knockNoiseV: det.noiseV,
-      learnDeg, knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps,
+      learnDeg, knockDeadband: det.deadbandDeg, knockFalse: det.falseRetardDeg, ecuFuel, mafGps, meter,
     },
     breakdown: { timing: timingSteps, fuel: fuelSteps, ve: [{ label: 'VE table', value: veBase }, ...(camVe ? [{ label: 'Cam-angle correction', value: veVal }] : [])] },
   };
@@ -549,7 +585,10 @@ export function evaluateEcu(args) {
  * @param {boolean} [input.traceCycle] keep the closed cycle's pressure trace, as `cycleTrace`
  * @returns {object} the datalog record, with ECU channels and the correction breakdown
  */
-export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle = false }) {
+export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa, traceCycle = false }) {
+  // The pull's throttle is the driver's pedal; the pedal tables decide the blade (pedalRequest.js).
+  const drive = pedalLoad(cal, rpm, pedalKpa);
+  const { loadKpa } = drive;
   const throttleFrac = clamp(loadKpa / BARO_KPA, 0, 1);
   const throttlePct = throttleFrac * 100;
   const gear = cond.gear ?? DYNO_GEAR;
@@ -566,6 +605,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // Whether the pump had run out when a lean or fuel-pressure protection tripped: once boost is
   // out it keeps up again, so the logged point does not show it.
   let pumpTripped = false;
+  // The same for a direct engine's high-pressure pump, with the rail as it was when it tripped.
+  /** @type {{bar: number, target: number, pct: number}|null} */
+  let hpTrip = null;
   // What the lean cut on the nitrous caught, read while it still sprayed: with the spray off the
   // injectors have room again and the log blamed the bottle for them.
   /** @type {{psi: number, maxed: boolean, starved: boolean}|null} */
@@ -576,6 +618,8 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // The knock retard that tripped the knock protection's boost cut: after the cut the pull
   // logs the engine at less boost, where it may not knock at all.
   let knockTripDeg = 0;
+  // And the pressure it was at, which while the turbo spools is under the boost it asked for.
+  let knockTripKpa = 0;
   const mod = { ...NO_INTERVENTION };
   // The pump's delivery against how freely the system leaks: a weak pump or low oil, and
   // worn crank bearings (damage.js `oilConductance`).
@@ -619,10 +663,15 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   // The engine as it ran before any protection acted. A protection answers what has already
   // happened, so the pull charges this state's wear where one first trips (`tripWear`).
   let first = null;
+  /** @type {{gps: number, pct: number}|null} */
+  let meterTrip = null;
   for (let iter = 0; iter < 4; iter += 1) {
     last = settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear }, mod);
     const { pt, resolved, solved } = last;
     first ??= pt;
+    // A lean protection that takes the boost out also takes the air back under a pegged meter's
+    // ceiling: what it was pegged at is kept for the log, as `leanTripLambda` is.
+    if (iter === 0 && resolved.sensed.meter?.sat && pt.trimPct < 0) meterTrip = { gps: pt.maf, pct: pt.trimPct };
 
     // ---- PROTECTIONS. Each acts on what the ECU can measure.
     let changed = false;
@@ -647,9 +696,16 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     if (P.leanEnabled && sensedLambda > P.leanLambda && resolved.sensed.loadKpa > P.leanMinKpa && mod.cutFrac === 0) {
       protect.add('lean');
       if (resolved.sensed.rail.starved) pumpTripped = true;
+      if (pt.hpfpLimited) hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget, pct: pt.hpfpPct };
       if (sensedLambda > leanTripLambda) { leanTripKpa = resolved.sensed.mapKpa; leanTripMaxed = !!pt.fuelLimited; }
       leanTripLambda = Math.max(leanTripLambda, sensedLambda);
       changed = applyAction(P.leanAction, mod, P.boostCutPsi, hw.turboOn) || changed;
+    } else if (P.fuelPressEnabled && pt.hpfpLimited && pt.hpRail < RAIL_TRIP_SHARE * pt.hpTarget && mod.cutFrac === 0) {
+      // The rail's own sensor says the high-pressure pump has lost it: boost comes out, or the
+      // throttle closes on an engine without any, before the mixture gives out.
+      protect.add('fuelpressure');
+      hpTrip ??= { bar: pt.hpRail, target: pt.hpTarget, pct: pt.hpfpPct };
+      changed = applyAction(hw.turboOn ? 'boost-cut' : 'torque', mod, P.boostCutPsi, hw.turboOn) || changed;
     }
     if (P.egtEnabled && pt.egt > P.egtLimitC) {
       const want = Math.min(P.egtEnrichMaxPct, mod.extraFuelPct + ((pt.egt - P.egtLimitC) / 10) * P.egtEnrichPctPer10C);
@@ -660,7 +716,9 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
       mod.highDet = true; changed = true; protect.add('highdet');
     }
     if (P.knockEnabled && hw.turboOn && pt.knockPull > P.knockRetardDeg && mod.boostCutPsi < E.BOOST_CUT_STACK_MAX_PSI) {
-      mod.boostCutPsi += P.knockBoostCutPsi; changed = true; protect.add('knock'); knockTripDeg = Math.max(knockTripDeg, pt.knockPull);
+      mod.boostCutPsi += P.knockBoostCutPsi; changed = true; protect.add('knock');
+      if (pt.knockPull > knockTripDeg) knockTripKpa = resolved.sensed.mapKpa;
+      knockTripDeg = Math.max(knockTripDeg, pt.knockPull);
     }
     if (P.dutyEnabled && hw.turboOn && busiestBank(pt).duty > P.dutyLimitPct && mod.boostCutPsi < E.BOOST_CUT_STACK_MAX_PSI) {
       mod.boostCutPsi += P.boostCutPsi; changed = true; protect.add('duty');
@@ -687,7 +745,7 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   }
 
   const { pt, resolved, solved, trims } = last;
-  const fuelErr = fuelErrorsAt({ cal, hw, pt, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
+  const fuelErr = fuelErrorsAt({ cal, hw, pt: resolved.sensed.meter ? { ...pt, ...meterChannels(resolved.sensed.meter) } : pt, volts: cond.volts, input: resolved.input, ectC: cond.ectC, sEctC: resolved.sensed.ectC, chargeK: resolved.sensed.chargeK, starved: !!resolved.sensed.rail.starved });
   // Intake-temperature protection acts inside the spark resolve, not in the loop above,
   // so it is named here — a retard the player cannot see the reason for teaches nothing.
   if (cal.protect.iatEnabled && pt.sensedIat > cal.protect.iatLimitC) protect.add('iat');
@@ -696,6 +754,11 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
   return {
     ...pt,
     ...liftChannels(solved.air, cal, hw),
+    ...meterChannels(resolved.sensed.meter),
+    ...(meterTrip && !resolved.sensed.meter?.sat && first !== pt ? { mafTrip: meterTrip } : {}),
+    // What the driver asked and what the ECU let the blade do; `pedalAsk` is the pedal curve's answer.
+    pedal: Number(drive.pedal.toFixed(1)), pedalAsk: Number(drive.asked.toFixed(1)),
+    throttle: Number((drive.target * mod.loadScale).toFixed(1)),
     boostTarget: Number(solved.target.toFixed(1)),
     wgDuty: Number(solved.gate.duty.toFixed(1)),
     wgDutyBase: Number(solved.gate.dutyBase.toFixed(1)),
@@ -720,13 +783,29 @@ export function ecuSteadyPoint({ cal, hw, cond, tables, rpm, loadKpa, traceCycle
     ...(knockLearnActive(cal, hw, cond) ? { knockLearn: Number((cond.knockLearn * 100).toFixed(1)), learnDeg: Number(resolved.sensed.learnDeg.toFixed(1)) } : {}),
     ...(leanTripLambda > 0 ? { leanTripLambda: Number(leanTripLambda.toFixed(3)), ...(leanTripKpa > 0 ? { leanTripKpa: Math.round(leanTripKpa) } : {}), ...(leanTripMaxed ? { leanTripMaxed } : {}) } : {}),
     ...(pumpTripped ? { pumpTripped } : {}),
+    ...(hpTrip ? { hpTripBar: hpTrip.bar, hpTripTarget: hpTrip.target, hpTripPct: hpTrip.pct } : {}),
     ...(nitrousTrip ? { nitrousTrip } : {}),
     ...(egtTripC > 0 ? { egtTripC: Math.round(egtTripC) } : {}),
-    ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)) } : {}),
+    ...(knockTripDeg > 0 ? { knockTripDeg: Number(knockTripDeg.toFixed(1)), ...(knockTripKpa > 0 ? { knockTripKpa: Math.round(knockTripKpa) } : {}) } : {}),
     breakdown: { ...resolved.breakdown, boost: solved.steps },
     // The closed cycle's pressure trace at the settled point, for the Physics page: the same
     // resolved inputs evaluated once more with the trace kept.
     ...(traceCycle && resolved?.input ? { cycleTrace: evaluatePoint({ .../** @type {any} */ (resolved.input), traceCycle: true }).cycleTrace } : {}),
+  };
+}
+
+/**
+ * The air meter's log channels: its signal (volts, or hertz on a GM meter), whether it has run out
+ * of range, how far the ECU's curve is off the part's there, and how much air it counted twice.
+ * None on a build with no meter modelled.
+ * @param {ReturnType<typeof readAirMeter>|null} m
+ */
+export function meterChannels(m) {
+  if (!m) return {};
+  return {
+    mafSig: Number(m.signal.toFixed(m.signal > 100 ? 0 : 3)), mafRead: Number(m.gps.toFixed(1)), ...(m.sat ? { mafSat: true } : {}), ...(m.dirty ? { mafDirty: true } : {}),
+    ...(Math.abs(m.curvePct) > 0.05 ? { mafCurvePct: Number(m.curvePct.toFixed(1)) } : {}),
+    ...(m.revPct > 0.05 ? { mafRevPct: Number(m.revPct.toFixed(1)) } : {}),
   };
 }
 
@@ -817,6 +896,7 @@ function settle({ cal, hw: whole, cond, tables, rpm, loadKpa, throttlePct, gear 
   if (solved.cam?.lift != null && hasLobes(whole.cfg, cal.vvt)) pt.lobe = solved.cam.lift + 1;
   if (deac?.short) pt.deacShort = true;
   if (solved.man.surgeLimited) pt.surgeLimited = true;
+  if (solved.man.spooling) pt.spooling = true;
   return { pt, resolved, solved, trims };
 }
 
@@ -868,7 +948,8 @@ const sensedLambdaOf = (pt, cal, hw, cond) => readSensor({
  * @param {number} input.loadKpa the dyno's throttle, as sea-level kPa
  * @returns {object} the datalog record of `evaluatePoint`
  */
-export function ecuDemandPoint({ cal, hw, cond, tables, rpm, loadKpa }) {
+export function ecuDemandPoint({ cal, hw, cond, tables, rpm, loadKpa: pedalKpa }) {
+  const { loadKpa } = pedalLoad(cal, rpm, pedalKpa);
   const throttlePct = clamp(loadKpa / BARO_KPA, 0, 1) * 100;
   return settle({ cal, hw, cond, tables, rpm, loadKpa, throttlePct, gear: cond.gear ?? DYNO_GEAR }, NO_INTERVENTION).pt;
 }
@@ -942,6 +1023,7 @@ export function solveOperatingPoint({ cal, hw, cond, rpm, loadKpa, throttlePct, 
       // The charge heat at the compressor's own efficiency, a turbo's off its map or a blower's.
       intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
       ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
+      ...(cond.spool ? { spool: cond.spool } : {}),
     });
     // The cam tables are read as the VE table is: by the pressure over the day's outside air.
     const camKpa = ambientNormalized(man.mapKpa, env.baroKpa).mapKpa;
@@ -987,6 +1069,7 @@ function solveLiftPoint({ cal, hw, cond, rpm, loadKpa, throttleFrac, ceiling }) 
     exhaust: { pipeDiaIn: hw.exhaustDia ?? STOCK_EXHAUST_DIA_IN, mods: hw.mods },
     intakeKAtEff: (b, eta) => chargeTempK(b, hw.mods.intercooler, env, eta),
     ...(hw.blower ? { blower: hw.blower, blowerRatio: hw.blowerRatio } : {}),
+    ...(cond.spool ? { spool: cond.spool } : {}),
   });
   const request = requestLoadKpa({ throttleFrac, refKpa, rpm, boreM: body.boreM, displacementL: body.displacementL });
   let valves = valvesAt(request);

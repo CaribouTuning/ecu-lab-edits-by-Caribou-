@@ -102,13 +102,14 @@ describe('setupMismatches', () => {
     expect(S.setupMismatches(flex, cal)[0].fix).toBeNull();
     const fitted = { ...flex, sensorHw: { ...flex.sensorHw, flex: true } };
     expect(S.setupMismatches(fitted, cal)[0].fix.value).toBe(true);
-    expect(S.setupMismatches(fitted, S.setCal(cal, 'config.flexEnabled', true))).toEqual([]);
+    // With the sensor on, what is left is the wall film: its tables are still gasoline's.
+    expect(paths(fitted, S.setCal(cal, 'config.flexEnabled', true))).toEqual(['fuel.filmX']);
     expect(paths(hw(), S.setCal(cal, 'config.flexEnabled', true))).toEqual(['config.flexEnabled']);
   });
 
   it('flags a fuel type that is not the one in the tank', () => {
-    expect(paths(S.ecuHardwareOf({ octaneIdx: 3 }), S.setCal(cal, 'config.stoichMode', 'gasoline'))).toEqual(['config.stoichMode']);
-    expect(paths(S.ecuHardwareOf({ octaneIdx: 3 }), S.setCal(cal, 'config.stoichMode', 'e85'))).toEqual([]);
+    expect(paths(S.ecuHardwareOf({ octaneIdx: 3 }), S.setCal(cal, 'config.stoichMode', 'gasoline'))).toEqual(['config.stoichMode', 'fuel.filmX']);
+    expect(paths(S.ecuHardwareOf({ octaneIdx: 3 }), S.setCal(cal, 'config.stoichMode', 'e85'))).toEqual(['fuel.filmX']);
   });
 });
 

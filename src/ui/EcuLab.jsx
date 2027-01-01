@@ -13,14 +13,10 @@
  * renders the right screen into the shell.
  */
 
-import React, { useMemo, useEffect, useRef, useCallback, useDeferredValue, useState } from 'react';
-import {
-  Grid3x3, Zap, Droplets, Activity,
-  TrendingUp, Fuel, Gauge, RotateCw, Timer, ShieldAlert, Crosshair, Wind, Flame, Lock,
-} from 'lucide-react';
+import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 
 import {
-  DEFAULT_ENV, FUEL_CHOICES, SWEEP_START_RPM, EXHAUST_DIA_OPTS, INJECTOR_OPTS, acousticDrive, blowerCurve, blowerOf, blowerSpeedRpm, calibrationAdvice, clamp, computeEngineerScore, computePullScore, computeTuningScore, applyPreset, cellsNotRunBy, stockCalibrationFor, deriveEngine, dutyPreviewRpm, evoAtdcDeg, exhaustGeometry, withShutCylinders, idealExhaustDiameter, exhaustPowerCost, injectorDutyPreview, isLocatable, layoutById, presetById, simulateSweep, turbosFitted, failedPart, FAILURE_MODES, veRecommendations, alphaNFillAt, defaultEcuCalibration, dynoConditions, ecuHardwareOf, tankFuel, veTruthByPhaseFor, applyVeCorrections, intakeCamAt, portStagingOf, scheduledVeAt, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
+  DEFAULT_ENV, NISSAN_LAYOUT_ID, EXHAUST_DIA_OPTS, acousticDrive, blowerSpeedRpm, clamp, computeEngineerScore, computePullScore, computeTuningScore, cellsNotRunBy, stockCalibrationFor, evoAtdcDeg, exhaustGeometry, withShutCylinders, exhaustPowerCost, layoutById, presetById, simulateSweep, failedPart, FAILURE_MODES, defaultEcuCalibration, applyVeCorrections, veCorrections, veSamplesFromLive, veSamplesFromPull, injectorLabel, stockInjectorIdx,
 } from '../sim/index.js';
 import {
   beepEngineAudio, createEngineAudio, setEngineAudioActive,
@@ -31,8 +27,6 @@ import { BUILD_VERSION } from '../version.js';
 import { backupShop, loadCareer, loadChallenges, loadSandbox, loadShop, saveCareer, saveChallenges, saveSandbox, saveShop, setSandboxAside } from '../storage.js';
 import { StatusStrip } from './AppShell.jsx';
 import { saveSoon } from './state/saveSoon.js';
-import deskApps from './desk/Apps.module.css';
-import { BuildBench } from './desk/BuildBench.jsx';
 import { ChallengesApp } from './desk/ChallengesApp.jsx';
 import { MessagesApp } from './desk/MessagesApp.jsx';
 import { advanceSaga, openChapter, unreadCount } from './career/story.js';
@@ -47,11 +41,8 @@ import { ChallengeBar } from './challenges/ChallengeBar.jsx';
 import { customerCar } from './career/cars.js';
 import { challengeById } from './challenges/challenges.js';
 import { jobById } from './career/jobs.js';
-import { canReadCareer, deliver, pageUnlocked, reviveCareer, sectionUnlocked, storeCar, trainingFor } from './career/shop.js';
+import { canReadCareer, deliver, reviveCareer, storeCar } from './career/shop.js';
 import { CareerOffice } from './career/ShopScreen.jsx';
-import { BuildLocked } from './components/BuildSection.jsx';
-import { PageTabs } from './components/PageTabs.jsx';
-import { ThrottleLoadContext } from './components/TuningGrid.jsx';
 import { useUnits } from './units.js';
 import { StartScreen } from './screens/StartScreen.jsx';
 import { TutorialScreen } from './screens/TutorialScreen.jsx';
@@ -62,46 +53,26 @@ import { ROUTES } from './routing.js';
 import { useRoute } from './useRoute.js';
 import { ACTIONS, benchOf } from './state/reducer.js';
 import { openSandboxSave } from './state/savedBench.js';
-import { buildName, offersBaseMap, originPreset } from './state/baseMap.js';
+import { buildName } from './state/baseMap.js';
+import { layoutFor } from './state/layoutSwitch.js';
 import { buildSignature as tuneStartSignature, noteGuidePull, offersTuneStart, useGuideStep, useTuneStartChoice } from './state/tuneStart.js';
-import { safeBaseMap, turboWithoutBoost } from './state/safeBaseMap.js';
-import { TuneStart } from './components/TuneStart.jsx';
+import { turboWithoutBoost } from './state/safeBaseMap.js';
 import { redoLabel, undoLabel } from './state/history.js';
 import { diffMeasuredInputs, pullSignature, measuredInputs } from './state/pullSignature.js';
-import { ghostLabel, ghostRun, makeRunRecord } from './state/runLog.js';
-import { Button } from './primitives/Button.jsx';
-import { Note } from './primitives/Note.jsx';
-import { Panel } from './primitives/Panel.jsx';
-import { Computer, Station, Surface } from './desk/Station.jsx';
-import { DynoConsole, StandConsole, StandStatus } from './desk/Consoles.jsx';
-import { LiveBars, LivePhysics, VeCurve } from './desk/BenchScreens.jsx';
-import { TableSurface } from './components/surface/TableSurface.jsx';
-import { eventBands } from './components/eventBands.js';
-import { problemsOf } from './components/fixOrder.js';
+import { makeRunRecord } from './state/runLog.js';
 import { firstFix, tuneAttention } from './components/fixLinks.js';
 import { isApplePlatform, pageCommands, sectionAvailable } from './commands.js';
 import { CommandPalette } from './components/CommandPalette.jsx';
-import { EngineScreen } from './screens/build/EngineScreen.jsx';
-import { BoltonsScreen } from './screens/build/BoltonsScreen.jsx';
-import { FuelSystemScreen } from './screens/build/FuelSystemScreen.jsx';
-import { InductionScreen } from './screens/build/InductionScreen.jsx';
-import { LiveGauges } from './screens/dash/LiveScreen.jsx';
-import { LiveEcuPanel } from './screens/dash/LiveEcuPanel.jsx';
-import { AirflowScreen } from './screens/tune/AirflowScreen.jsx';
-import { FuelScreen } from './screens/tune/FuelScreen.jsx';
-import { InjectorsScreen } from './screens/tune/InjectorsScreen.jsx';
-import { SensorsScreen } from './screens/tune/SensorsScreen.jsx';
-import { EcuControlScreen } from './screens/tune/EcuControlScreen.jsx';
-import { EcuSection } from './components/ecu/EcuSection.jsx';
-import { MapSlots } from './components/ecu/MapSlots.jsx';
-import { KnockLearnNote } from './components/ecu/KnockLearnNote.jsx';
-import { SparkScreen } from './screens/tune/SparkScreen.jsx';
-import { DataScreen } from './screens/dyno/DataScreen.jsx';
-import { HistoryScreen } from './screens/dyno/HistoryScreen.jsx';
-import { LogScreen } from './screens/dyno/LogScreen.jsx';
-import { EngineStart } from './screens/build/EngineStart.jsx';
-import { ResultScreen } from './screens/dyno/ResultScreen.jsx';
-import { ScoreScreen } from './screens/dyno/ScoreScreen.jsx';
+import { useAdvisor } from './app/useAdvisor.js';
+import { useEngineModel } from './app/useEngineModel.js';
+import { useSettledBuild } from './app/useSettled.js';
+import { BuildRoute } from './screens/routes/BuildRoute.jsx';
+import { DynoRoute } from './screens/routes/DynoRoute.jsx';
+import { LiveRoute } from './screens/routes/LiveRoute.jsx';
+import { EmptyBay, NoEngineYet } from './screens/routes/NoCarOnBench.jsx';
+import { TuneRoute } from './screens/routes/TuneRoute.jsx';
+import { TUNE_VIEWS } from './app/tunePages.js';
+import { usePullView } from './app/usePullView.js';
 
 /** Which mode this tab was last in, so a reload (or a phone reopening a page it dropped) goes back to it. */
 const MODE_KEY = 'ecu-lab-mode';
@@ -117,51 +88,6 @@ async function openCareer() {
 
 /** The tabs that need an engine; the laptop's reading apps do not. */
 const ENGINE_TABS = ['build', 'tune', 'live', 'dyno', 'physics'];
-
-/** Under the test runner the advisor runs in the render that wants it, as `useSettled` does. */
-const IMMEDIATE_ADVISOR = /** @type {any} */ (import.meta).env?.MODE === 'test';
-
-/** What the advisor reads as before it has run: no pull and no advice. */
-const NO_PULL = Object.freeze({ points: [], events: [], peakHp: 0, peakTq: 0 });
-const NO_ADVICE = Object.freeze({ spark: [], fuelAdv: [], overAdvanced: [], underAdvanced: [], pastMbt: [], wrongMix: [] });
-
-/**
- * `useMemo` that only computes while `wanted`: otherwise it hands back what it last computed
- * (or null), and computes on the first render it is wanted with inputs it has not seen.
- * @template T
- * @param {boolean} wanted
- * @param {() => T} compute
- * @param {unknown[]} deps
- * @returns {{value: T|null, now: () => T}}
- */
-function useWhenWanted(wanted, compute, deps) {
-  const memo = useRef(/** @type {{deps: unknown[]|null, value: T|null}} */ ({ deps: null, value: null }));
-  const now = () => {
-    const prev = memo.current.deps;
-    if (!prev || prev.length !== deps.length || deps.some((d, i) => !Object.is(d, prev[i]))) {
-      memo.current = { deps, value: compute() };
-    }
-    return /** @type {T} */ (memo.current.value);
-  };
-  if (wanted) now();
-  return { value: memo.current.value, now };
-}
-
-/**
- * CAREER: an ECU settings block the shop has not trained for, in place of the block.
- * @param {{section: string}} props
- */
-function LockedSettings({ section }) {
-  const course = trainingFor(section, 'section');
-  return (
-    <div style={{ margin: '4px 0 16px', padding: '10px 12px', borderRadius: 10, border: `1px dashed var(--line)`, fontSize: 12, color: 'var(--ink2)', lineHeight: 1.55, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-      <Lock size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
-      <span>The ECU&apos;s settings for this page are locked until the shop takes the <b style={{ color: 'var(--ink)' }}>{course?.title ?? 'right'}</b> course.</span>
-    </div>
-  );
-}
-
-
 
 // ============================================================
 /**
@@ -203,29 +129,6 @@ const DYNO_PULL = Object.freeze({
 export const DYNO_PULL_MS = DYNO_PULL.SETTLE_MS + DYNO_PULL.SWEEP_MS
   + DYNO_PULL.DOWN_MS + DYNO_PULL.REST_MS;
 
-/** How long a hardware value must hold still before the engine is rebuilt for it, ms. */
-const SETTLE_MS = /** @type {any} */ (import.meta).env?.MODE === 'test' ? 0 : 180;
-
-/**
- * A value once it has stopped changing for SETTLE_MS: the same value, later.
- * @template T
- * @param {T} value
- * @param {string} [jump] what no drag changes; a new one settles at once
- * @returns {T}
- */
-function useSettled(value, jump = '') {
-  const [settled, setSettled] = useState(value);
-  const [lastJump, setLastJump] = useState(jump);
-  const jumped = jump !== lastJump;
-  if (jumped) { setLastJump(jump); setSettled(value); }
-  useEffect(() => {
-    if (SETTLE_MS === 0 || settled === value) return undefined;
-    const t = window.setTimeout(() => setSettled(value), SETTLE_MS);
-    return () => window.clearTimeout(t);
-  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps -- restarts on a new value only; `settled` catching up must not restart it
-  return SETTLE_MS === 0 || jumped ? value : settled;
-}
-
 /** The apps on CAREER's laptop and phone: Tune for the car on the bay, Jobs (the shop's
  *  customers and books), Pops's messages, and the two reading apps. The dyno, the build
  *  bench and the engine stand are out in the shop. */
@@ -244,20 +147,10 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // The BUILD slice (hardware and ECU configuration), destructured so read sites below
   // use a bare `engineConfig` / `mods` / ...; writes go through `dispatch`.
   const [liveBuild, dispatch] = useBuild();
-  // The engine's hardware as it settles: everything a new engine costs (its breathing grid,
-  // the full-throttle pull, the advice) follows a slider once it stops for a moment, not at
-  // every step of a drag, which held the page for most of a second a step.
-  const jump = [liveBuild.presetId, liveBuild.engineReady, liveBuild.engineConfig?.configuration, liveBuild.turboOn, liveBuild.turbineIdx,
-    liveBuild.turbineCount, liveBuild.compressorIdx, liveBuild.exhaustDiaIdx, liveBuild.blowerId].join('|');
-  const settledCfg = useSettled(liveBuild.engineConfig, jump);
-  const settledMods = useSettled(liveBuild.mods, jump);
-  const build = useMemo(
-    () => (settledCfg === liveBuild.engineConfig && settledMods === liveBuild.mods ? liveBuild : { ...liveBuild, engineConfig: settledCfg, mods: settledMods }),
-    [liveBuild, settledCfg, settledMods],
-  );
+  const build = useSettledBuild(liveBuild);
   const {
     engineConfig, mods, turboOn, boostCurve, injIdx, mafScalar,
-    turbineIdx, turbineCount, compressorIdx, exhaustDiaIdx, ecuInjectorCc,
+    exhaustDiaIdx, ecuInjectorCc,
     presetId, blowerRatio, nitrous,
   } = build;
   // The TUNE slice: calibration tables, the unsaved-work flag, and the grid cursor.
@@ -268,9 +161,6 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const airModel = tune.ecu?.config?.airModel ?? 'blend';
   const U = useUnits();
   const { ve, timing, afr } = tune;
-  // The engine computer whose breakpoints the tables sit on (sim/layouts.js), or null
-  // for the ECU Lab grid. Every pull and the live engine read the tables through it.
-  const layout = useMemo(() => (tune.layout ? layoutById(tune.layout) : null), [tune.layout]);
   // `tablesDirty` and `selection` are read from the store by the screens that use them;
   // the shell only needs `setSelection` below, to clear the cursor on navigation.
   // The SESSION slice: everything about the current run and career progress that is
@@ -281,7 +171,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const [session] = useSession();
   const {
     loadKpa, soundOn, volume, dynoPhase, dynoRpm, throttleInput, health,
-    result, runs, pinnedRunId, pullScores, running, revealCount, bestScore, totalScore, pullCount,
+    result, runs, pinnedRunId, running, revealCount, bestScore, totalScore, pullCount,
     live,
     mode, env, liveAux, faults,
   } = session;
@@ -354,200 +244,14 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // highlighted grid cell never disowns a loaded preset.
   const setSelection = (value) => dispatch({ type: ACTIONS.SET_TUNE_FIELD, field: 'selection', value });
 
-  const octaneBonus = tankFuel(build).bonus;
-  const engineDerived = useMemo(() => deriveEngine(engineConfig), [engineConfig]);
-  // The live tach's full scale follows this engine's own redline (a fixed 7500 would
-  // suit only a preset whose redline matches it), with headroom sized for what it
-  // actually needs to show: the
-  // tach has to leave room for the rev limiter's overshoot bounce (liveStep cuts
-  // fuel at redline + 100 RPM) without pegging. (DYNO's own chart axis does the
-  // equivalent thing with tighter headroom — see ResultScreen.jsx.)
-  const tachFullScaleRpm = engineDerived.redline * 1.1;
-  const idealExhaustDia = useMemo(() => idealExhaustDiameter(engineDerived.displacementL, turboOn ? Math.max(...boostCurve) : 0), [engineDerived, turboOn, boostCurve]);
-  const exhaustDiaError = EXHAUST_DIA_OPTS[exhaustDiaIdx].dia - idealExhaustDia;
-  const mafErrorBase = useMemo(() => {
-    let e = 1.0;
-    if (mods.intake) e *= 0.90;
-    if (turboOn) e *= 0.92;
-    return e;
-  }, [mods.intake, turboOn]);
-
-  // The fuel actually in the tank: a pump fuel, or whatever blend a flex tank holds.
-  const fuel = useMemo(() => tankFuel(build), [build]);
-  const injectorCc = INJECTOR_OPTS[injIdx].cc;
-
-  // Every hardware choice that physically changes how the engine breathes feeds the
-  // VE table: bore/stroke, cylinder count, compression, cam duration, valve springs,
-  // head material, bolt-ons, exhaust diameter, turbine backpressure, and the fuel's
-  // charge-cooling effect.
-  //
-  // The table is NEVER rewritten silently. Changing hardware leaves your logged VE
-  // stale — exactly as it would in a real shop, where the old log does not update
-  // itself because you bolted something on. The VE tab shows what changed and by how
-  // much, and you choose when to accept it.
-  // The turbine as actually fitted, count included. EVERY consumer below reads this
-  // rather than indexing TURBINE_OPTS directly, so a twin-turbo preset cannot be
-  // simulated as a single housing.
-  // One compressor per turbo: a twin-turbo engine has two, side by side, or one after the other
-  // where the ECU runs them in sequence.
-  const sequence = tune.ecu?.sequential;
-  const { turbine, compressor } = useMemo(
-    () => turbosFitted({ turbineIdx, compressorIdx, turbineCount, engineConfig }, { sequential: sequence }),
-    [turbineIdx, compressorIdx, turbineCount, engineConfig, sequence],
-  );
-
-  // A supercharger, if one is fitted instead of a turbo, and what it will make across the
-  // rev range at full throttle on this engine — the header, the injector-duty preview
-  // and the Engineer Score all need its boost before a pull is run.
-  const blower = useMemo(() => blowerOf(build), [build]);
-  const blowerWot = useMemo(() => (blower ? blowerCurve(build, fuel) : []), [blower, build, fuel]);
-  const blowerPeakPsi = blowerWot.length ? Math.max(...blowerWot.map((p) => p.boostPsi)) : 0;
-
-  const hwForVe = useMemo(() => ({
-    turboOn,
-    turbine: turboOn ? turbine : null,
-    exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia,
-    fuel,
-    peakBoostPsi: turboOn ? Math.max(...boostCurve) : 0,
-    supercharged: !!blower,
-  }), [turboOn, turbine, exhaustDiaIdx, fuel, boostCurve, blower]);
-
-  // TRUE cylinder filling for the hardware as currently built. The player's `ve` table
-  // is only the ECU's BELIEF about this; the gap between the two is what makes the
-  // mixture drift off target and what the fuel-trim histogram measures and corrects.
-  // With cam phasers, that is the filling at the phase the calibration puts the cam at.
-  const vvtCal = tune.ecu?.vvt;
-  const veTruth = useMemo(
-    () => scheduledVeAt(engineConfig, mods, hwForVe, vvtCal),
-    [engineConfig, mods, hwForVe, vvtCal],
-  );
-
-  // The engine management's world: the parts it reads and drives, and the day. The
-  // breathing curve is solved at each cam phase the VVT model samples — only once, for
-  // an engine with fixed cams.
-  const ecuHw = useMemo(() => ({
-    ...ecuHardwareOf(build),
-    veTruthByPhase: veTruthByPhaseFor(engineConfig, mods, hwForVe),
-  }), [build, engineConfig, mods, hwForVe]);
-  // The nitrous arming switch is the cockpit's, shared by the dyno and LIVE; the bottle
-  // starts at the heater's set point, or the day's temperature without one.
-  const nitrousArmed = liveAux.nitrous !== false;
-  const ecuBundle = useMemo(
-    () => ({
-      cal: tune.ecu, hw: nitrous ? { ...ecuHw, nitrous } : ecuHw,
-      cond: dynoConditions(env, faults, nitrous ? { armed: nitrousArmed, heater: !!nitrous.heater } : null),
-    }),
-    [tune.ecu, ecuHw, env, faults, nitrous, nitrousArmed],
-  );
-
-  // `recalcVE` moved into AirflowScreen — its one caller — where it dispatches off this
-  // same `veTruth`, passed down as a prop since it also feeds `calAdvice` below and
-  // the dyno payload.
-
-  // THE ADVISOR AND THE DYNO MUST NEVER DISAGREE. The advisor judges the spark table
-  // against a full-throttle pull of this exact engine — same physics, same ECU, same
-  // manifold pressures the turbo actually makes — so a cell it calls past the knock limit
-  // is one a pull knocks on, and one it calls clean is one a pull does not. Deferred, so
-  // editing a table never waits on the pull; both read the same deferred tables, so they
-  // always describe the same calibration.
-  // The layout defers WITH its tables: a deferred 8 × 6 read through a fresh GM layout
-  // (or the reverse) is a table read off the wrong breakpoints.
-  const advisorTables = useMemo(() => ({ ve, timing, afr, layout }), [ve, timing, afr, layout]);
-  const deferredTables = useDeferredValue(advisorTables);
-  // Judged on the engine as worn, to the whole percent: health moves every LIVE step,
-  // and a pull a step is not worth re-solving for a hundredth of a percent of wear.
-  const hp = Math.round(health.piston), hb = Math.round(health.bearing), hv = Math.round(health.valve);
-  const advisorHealth = useMemo(() => ({ piston: hp, bearing: hb, valve: hv }), [hp, hb, hv]);
-  // Only when something reads it. The advisor's full-throttle pull and the spark and fuel
-  // advice it feeds take about a second of a phone's main thread, and nothing on BUILD, LIVE
-  // or the laptop's other apps shows them: computed on every BUILD slider step they froze the
-  // page for seconds at a time.
-  const advisorShown = (tab === 'tune' || tab === 'dyno' || tab === 'physics') && build.engineReady !== false;
-  // And only once worked out off this thread (sim/warm.js), pull and advice both: the last advice
-  // stays shown (useWhenWanted keeps it) until the new one is ready, so neither opening TUNE nor
-  // editing a table ever holds the page for the second it takes.
-  const ecuCal = tune.ecu;
-  const warmState = useMemo(
-    () => ({ build, tune: { ve, timing, afr, layout: tune.layout, ecu: ecuCal }, session: { env, faults, liveAux, loadKpa: 100 } }),
-    [build, ve, timing, afr, tune.layout, ecuCal, env, faults, liveAux],
-  );
-  /** What the advice is worked out from. A new object exactly when one of these changes. */
-  const adviceInputs = useMemo(() => ({ state: warmState, health: advisorHealth }), [warmState, advisorHealth]);
-  const adviceInputsRef = useRef(adviceInputs);
-  adviceInputsRef.current = adviceInputs;
-  const [adviceReady, setAdviceReady] = useState(/** @type {{inputs: object, solved: {pull: any, advice: any}|null}|null} */ (null));
-  const adviceBusy = useRef(false);
-  const workRef = useRef(/** @type {(() => void)|null} */ (null));
-  useEffect(() => {
-    if (!advisorShown) return undefined;
-    let t = 0; let alive = true;
-    const work = () => {
-      // One at a time: edits made while it works are taken together once it is done.
-      if (adviceBusy.current) return;
-      const inputs = adviceInputsRef.current;
-      adviceBusy.current = true;
-      (warm('advice', inputs) ?? Promise.resolve(null)).then((solved) => {
-        adviceBusy.current = false;
-        if (adviceInputsRef.current === inputs) setAdviceReady({ inputs, solved: solved?.advice ? solved : null });
-        else workRef.current?.();
-      });
-    };
-    workRef.current = work;
-    // After the screen that wants it has painted.
-    const raf = requestAnimationFrame(() => { t = window.setTimeout(() => { if (alive) work(); }, 0); });
-    return () => { alive = false; workRef.current = null; cancelAnimationFrame(raf); window.clearTimeout(t); };
-  }, [advisorShown, adviceInputs]);
-  const adviceNow = adviceReady?.inputs === adviceInputs ? adviceReady : null;
-  // Tests render synchronously and read the advice in the same act(): no frame to wait for.
-  const advisorWanted = advisorShown && (!!adviceNow || IMMEDIATE_ADVISOR);
-  const advisorPullMemo = useWhenWanted(advisorWanted, () => adviceNow?.solved?.pull ?? simulateSweep({
-    loadKpa: 100, ve: deferredTables.ve, veTruth, timing: deferredTables.timing, afr: deferredTables.afr,
-    turboOn, boostCurve, octaneBonus, octaneLabel: fuel.label, fuel, injectorCc, ecuInjectorCc,
-    injectorLabel: injectorLabel(injIdx, stockInjectorIdx(build)), mods, mafScalar, derived: engineDerived,
-    turbine, compressor, ecu: ecuBundle, layout: deferredTables.layout, exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia,
-    ...(blower ? { blower, blowerRatio } : {}), ...(nitrous ? { nitrous } : {}),
-    health: advisorHealth,
-  }), [deferredTables, veTruth, turboOn, boostCurve, octaneBonus, fuel, injectorCc, ecuInjectorCc,
-       injIdx, mods, mafScalar, engineDerived, turbine, compressor, ecuBundle, exhaustDiaIdx, blower, blowerRatio, nitrous, advisorHealth]);
-  const advisorPull = advisorPullMemo.value ?? NO_PULL;
-  // Judged on the tables' own breakpoints, at the cam phase the VVT calibration holds.
-  const camAt = useMemo(() => intakeCamAt(engineConfig, vvtCal), [engineConfig, vvtCal]);
-  // A port kit's staging, from the calibration the advisor's pull runs, so the advisor
-  // grades the charge cooling and filling the kit really leaves the engine. Built from the
-  // injector settings alone, not the whole calibration.
-  const kitInjector = tune.ecu.injector;
-  const portStaging = useMemo(
-    () => portStagingOf({ injector: kitInjector }, ecuHw.portKit),
-    [kitInjector, ecuHw.portKit],
-  );
-  const calAdviceMemo = useWhenWanted(advisorWanted, () => adviceNow?.solved?.advice ?? calibrationAdvice({
-    ve: deferredTables.ve, veTruth, timing: deferredTables.timing, afr: deferredTables.afr, layout: deferredTables.layout,
-    derived: engineDerived, octaneBonus, fuel, mods, turboOn, boostCurve,
-    compressor, turbine, camAt, exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia,
-    injectorCc, ecuInjectorCc, mafScalar, mafErrorBase, pull: advisorPullMemo.now(), health: advisorHealth, portKit: portStaging,
-  }), [deferredTables, veTruth, engineDerived, octaneBonus, fuel, mods, turboOn, boostCurve,
-       compressor, turbine, camAt, exhaustDiaIdx, injectorCc, ecuInjectorCc, mafScalar, mafErrorBase, advisorPull, advisorHealth, portStaging]);
-  const calAdvice = calAdviceMemo.value ?? NO_ADVICE;
-
-  const veAdvice = useMemo(
-    // On alpha-N the table holds the fill against the outside air at each throttle row.
-    () => veRecommendations(ve, engineConfig, mods,
-      airModel === 'alphan' ? alphaNFillAt(veTruth, engineDerived, mods) : veTruth, (layout ?? layoutById(null)).ve),
-    [ve, engineConfig, mods, veTruth, layout, airModel, engineDerived]
-  );
-
-  // Injector duty at WOT / 6500 RPM (or the redline, below it), from the tables as they
-  // stand, before any pull. The same inputs as the pull (`sweepArgs` below), so the point
-  // is the one the pull solves.
-  const dutyRpm = dutyPreviewRpm(engineDerived);
-  const dutyPreview = useMemo(() => injectorDutyPreview({
-    rpm: dutyRpm, loadKpa: 100, ve, veTruth, timing, afr, layout, turboOn, boostCurve, fuel, injectorCc, ecuInjectorCc,
-    mods, mafScalar, derived: engineDerived, turbine, compressor, ecu: ecuBundle, exhaustDia: EXHAUST_DIA_OPTS[exhaustDiaIdx].dia,
-    ...(blower ? { blower, blowerRatio } : {}), ...(nitrous ? { nitrous } : {}),
-  }), [dutyRpm, ve, veTruth, timing, afr, layout, turboOn, boostCurve, fuel, injectorCc, ecuInjectorCc, mods, mafScalar,
-       engineDerived, turbine, compressor, ecuBundle, exhaustDiaIdx, blower, blowerRatio, nitrous]);
-  // `dutyPreview` is computed here, not in InjectorsScreen, because the score breakdown
-  // and dyno payload below read it too.
+  const model = useEngineModel(build, tune, session);
+  const {
+    layout, octaneBonus, engineDerived, tachFullScaleRpm, exhaustDiaError, mafErrorBase, fuel, injectorCc,
+    turbine, compressor, blower, blowerPeakPsi, hwForVe, veTruth, ecuHw, nitrousArmed, ecuBundle,
+  } = model;
+  const {
+    adviceInputs, advisorPull, camAt, calAdvice, calAdviceNow, veAdvice, dutyRpm, dutyPreview,
+  } = useAdvisor({ model, build, tune, session, tab });
 
   const needsMafRecal = mods.intake || turboOn;
   /** Open a tab at its first section — what a tab button means. */
@@ -685,7 +389,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // no stock calibration: its cells stay past the table for the player to tune.
     // All three on breakpoints sized to this engine as it stands (its redline, its boost),
     // with the cam-phaser schedule they were written for.
-    const stock = stockCalibrationFor(build);
+    // A Nissan on its own base-fuel-schedule rows stays on them (state/layoutSwitch.js).
+    const stock = stockCalibrationFor(build, layout?.id === NISSAN_LAYOUT_ID ? layoutFor(build, NISSAN_LAYOUT_ID, { ...tune, ecu: null }) : null);
     dispatch({
       type: ACTIONS.RESET_TO_STOCK, ve: stock.ve, timing: stock.timing, afr: stock.afr, mafScalar: stock.mafScalar,
       layout: stock.layout,
@@ -693,7 +398,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
       // written for and the factory torque limit a factory turbo engine left with (reset to the
       // defaults alone, an N54 lost its limit, made more than stock, and its TORQUE page said
       // "changed from factory").
-      ecu: { ...defaultEcuCalibration({ derived: engineDerived, gate: ecuHw.gate, axes: stock.layout.timing }), vvt: stock.ecu.vvt, torque: stock.ecu.torque },
+      ecu: { ...defaultEcuCalibration({ derived: engineDerived, gate: ecuHw.gate, axes: stock.layout.timing, injectorCc: ecuInjectorCc }), vvt: stock.ecu.vvt, torque: stock.ecu.torque },
     });
   };
   // The REPAIR button's only handler. Drop it and the button goes inert with nothing
@@ -813,7 +518,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     // against this pull, at whatever load it ran, not TUNE's own full-throttle one: a cell
     // this pull did run is already charged by its log, and charging it again would count
     // one knocking cell twice.
-    const ts = computeTuningScore(r, cellsNotRunBy(calAdviceMemo.now().overAdvanced, r, (layout ?? layoutById(null)).timing));
+    const ts = computeTuningScore(r, cellsNotRunBy(calAdviceNow().overAdvanced, r, (layout ?? layoutById(null)).timing));
     const es = computeEngineerScore({
       engineConfig, turboOn, peakBoostPsi: turboOn ? Math.max(...boostCurve) : blowerPeakPsi,
       supercharged: !!blower, turbine, compressor,
@@ -1179,34 +884,8 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     return () => window.removeEventListener('keydown', onKey);
   }, [appView]);
 
-  const ghost = ghostRun(runs, pinnedRunId);
-
-  const chartData = useMemo(() => {
-    if (!result) return [];
-    // Keyed by RPM, not by array position. Today the two are the same thing —
-    // SWEEP_START_RPM and SWEEP_STEP_RPM are constants, so points[i].rpm is always
-    // 1500 + 100i — but a PINNED run may be any length, and the join should state
-    // what it means rather than lean on an invariant two modules away.
-    const ghostByRpm = new Map((ghost?.points ?? []).map((p) => [p.rpm, p]));
-    return result.points.slice(0, running ? revealCount : result.points.length).map((p) => {
-      const g = ghostByRpm.get(p.rpm);
-      return {
-        // Power and torque in the units on screen (units.js); everything else as simulated.
-        rpm: p.rpm, hp: U.power(p.hp), torque: U.torque(p.torque), afr: p.afr, afrCommanded: p.afrCommanded,
-        timing: p.timing, commandedTiming: p.commandedTiming, duty: p.duty, trimPct: p.trimPct,
-        prevHp: g ? U.power(g.hp) : undefined, prevTorque: g ? U.torque(g.torque) : undefined,
-      };
-    });
-  }, [result, ghost, running, revealCount, U]);
-
-  // The shell computes these for the same reason it computes `chartData`: the screen
-  // is handed a model rather than deriving one.
-  const bands = useMemo(() => (result ? eventBands(result.events) : []), [result]);
-  const wholePullCount = useMemo(
-    () => (result ? problemsOf(result.events).filter((e) => !isLocatable(e)).length : 0),
-    [result],
-  );
-
+  const view = usePullView(session, buildSignature);
+  const { chartData, currentRpm, scoresStale, pullFresh } = view;
   /**
    * Opens the pull log focused on `rpm`, or on nothing when null. Both the bands and
    * the whole-pull note go through here.
@@ -1216,33 +895,6 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
     dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'logFocusRpm', value: rpm });
     goSection('dyno', 'log');
   };
-
-  // During a pull the tach follows the pull's own clock, which includes the idle and the
-  // overrun either side of the sweep; otherwise it reads the last point drawn.
-  const currentRpm = running
-    ? dynoRpm
-    : (result ? (result.points[Math.min(revealCount, result.points.length - 1)]?.rpm ?? 1500) : 1500);
-  // A SCORE IS A MEASUREMENT, SO IT IS TAKEN ONCE AND KEPT.
-  //
-  // Recomputing the Engineer and Pull scores from whatever hardware is selected now,
-  // graded against the last pull's dyno output, would silently re-grade a finished run
-  // as though it had been made on the new build: a number the engine never produced.
-  // The Pull Score could then climb past `bestScore` with nobody running anything, and
-  // the badge light up NEW BEST for a figure that was never banked. The app's whole
-  // method is change one thing, measure, revert; a score that moves without a
-  // measurement contradicts the thing it teaches.
-  //
-  // So `doRun` banks what it computed (BANK_PULL) and this only reads it back. The one
-  // thing decided here is when to show it: `result` is replaced at sweep start,
-  // so publishing the banked scores during `running` would give away the next pull's
-  // final grade before its reveal has drawn a single point.
-  const scores = running ? null : pullScores;
-
-  // True when the setup has moved since the pull those scores came from. The evidence
-  // stays on screen and is labelled, rather than being deleted: erasing the previous
-  // pull would hide the exact before/after comparison the player is in the middle of
-  // making. See ScoreScreen for how it says so.
-  const scoresStale = !!scores && scores.signature !== buildSignature;
 
   // Drive the audio from whichever engine is actually turning — and only while the
   // relevant page is open, so sound stops the moment you navigate away.
@@ -1363,38 +1015,10 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   const overallHealth = Math.min(health.piston, health.bearing, health.valve);
   const activePreset = presetId ? presetById(presetId) : null;
 
-  // The top-level destinations are AppShell.jsx's NAV_ITEMS.
-  // TUNE's own sub-view switcher below is unrelated: it is a second level of
-  // navigation inside the TUNE tab, not the tabs themselves.
-  const TUNE_VIEWS = [
-    // `label` is how the advisor's and the pull log's copy names the page ("TUNE › SPARK");
-    // `name` is the tab's own, the way tuning software names its worksheets.
-    { id: 'airflow', label: 'AIRFLOW', name: 'Airflow (VE)', short: 'VE', icon: Grid3x3, row: 0 },
-    { id: 'spark', label: 'SPARK', name: 'Spark', icon: Zap, row: 0 },
-    { id: 'fuel', label: 'FUEL', name: 'Fuel', icon: Droplets, row: 0 },
-    { id: 'injectors', label: 'INJECTORS', name: 'Injectors', icon: Fuel, row: 0 },
-    { id: 'sensors', label: 'SENSORS', name: 'Sensors', icon: Activity, row: 0 },
-    { id: 'boost', label: 'BOOST', name: 'Boost', icon: Gauge, row: 1 },
-    { id: 'vvt', label: 'VVT', name: 'Cam timing', short: 'Cams', icon: RotateCw, row: 1 },
-    { id: 'idle', label: 'IDLE', name: 'Idle', icon: Timer, row: 1 },
-    { id: 'protect', label: 'PROTECT', name: 'Protection', icon: ShieldAlert, row: 1 },
-    { id: 'torque', label: 'TORQUE', name: 'Torque', icon: Crosshair, row: 1 },
-    // Its own row, and only with a kit fitted — the way real ECU software shows its
-    // nitrous tables once nitrous is enabled.
-    { id: 'nitrous', label: 'NITROUS', name: 'Nitrous', icon: Flame, row: 2 },
-  ];
-  // CAREER: the TUNE pages and ECU settings a shop can use grow with its training. A
-  // locked page still shows in the nav, with a padlock, so the player can see what
-  // there is to learn; opening one says which course opens it.
   const tuneOpen = tab === 'tune' && !engineMissing && (!inCareer || !!career.working);
-  const lockedPage = inCareer && tuneView != null && !pageUnlocked(career, tuneView) ? tuneView : null;
-  const tunePage = tuneOpen && !lockedPage;
-  /** @param {string} sec */
-  const ecuOpen = (sec) => !inCareer || sectionUnlocked(career, sec);
   // The VE table corrected from what was logged: the last pull while it still matches
   // the tune on screen, and the LIVE datalog. Only worked out while AIRFLOW is open.
   const veLogOpen = tab === 'tune' && tuneView === 'airflow';
-  const pullFresh = !!result && !!pullScores && pullScores.signature === buildSignature;
   // CAREER: what the ticket still wants that a clean full-throttle pull shows, for the next step.
   // The customer judges it on a mild day at sea level: a pull on a hot one, which proves its
   // margin, says nothing about the power asked for.
@@ -1433,15 +1057,6 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
   // Which TUNE pages the last pull's log points at — only while that pull still
   // describes the setup on screen, so a fixed problem does not keep its flag.
   const attention = result && !scoresStale && !running ? tuneAttention(result.events) : {};
-  // The operating point the table editors mark, while the LIVE engine is running.
-  const liveEcu = live?.ecu;
-  const liveRow = liveEcu?.log?.[liveEcu.log.length - 1];
-  const liveVars = live?.running && liveRow ? {
-    rpm: live.rpm, map: liveEcu.sMap, ect: liveEcu.sEct, iat: liveEcu.sIat, volts: liveEcu.volts,
-    tps: liveEcu.sTps, pedal: throttleInput, maf: live.live?.maf, camIn: liveEcu.camIn,
-    ...(liveRow.airLoad != null ? { airLoad: liveRow.airLoad } : {}),
-    boostTarget: liveEcu.boostTargetRamped, baro: ecuBundle.cond.env.baroKpa,
-  } : null;
 
   // Built only while the palette is open: its labels read the undo stack and the
   // engine state, and nothing needs them otherwise. Only what can be taken back is
@@ -1511,25 +1126,7 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
           <MessagesApp career={career} update={(next) => dispatch({ type: ACTIONS.CAREER_UPDATE, career: next })} />
         )}
         {appView === 'shop' && inCareer && <CareerOffice onWork={() => goTab('tune')} />}
-        {appView === 'app' && inCareer && !career.working && tab !== 'learn' && (() => {
-          const empty = (
-            <div style={{ padding: 16 }}>
-              <Panel>
-                <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 6 }}>The bay is empty</div>
-                <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6, marginBottom: 12 }}>
-                  There is no customer car to work on. Take one in from the Jobs app.
-                </div>
-                <Button size="sm" onClick={() => changeTab('shop')}>Open Jobs</Button>
-              </Panel>
-            </div>
-          );
-          // At the dyno or the stand, the computer there says so.
-          if (tab === 'dyno' || tab === 'live' || tab === 'build') {
-            const kind = tab === 'dyno' ? 'dyno' : tab === 'build' ? 'build' : 'stand';
-            return <Station kind={kind}><Surface name={`${kind}Monitor`} kind="monitor" label="The bay is empty">{empty}</Surface></Station>;
-          }
-          return empty;
-        })()}
+        {appView === 'app' && inCareer && !career.working && tab !== 'learn' && <EmptyBay tab={tab} onJobs={() => changeTab('shop')} />}
         {/* ---------- LEARN and PHYSICS: the reading apps (PHYSICS reads the car on the bay) ---------- */}
         {tab === 'learn' && (
           <LearnApp shelf={route.section} onShelf={(id) => goSection('learn', id)} onSandbox={backToSandbox} />
@@ -1543,314 +1140,38 @@ export function EcuLabApp({ startWith = null, startShown = false } = {}) {
             page={route.section ?? 'model'} onPage={(id) => goSection('physics', id)} />
         )}
 
-        {/* ---------- LIVE: the engine running in real time ---------- */}
-        {/* Its own tab, between TUNE and DYNO, because that is the real working order:
-            design it, calibrate it, HEAR IT RUN, then measure it. It was a collapsed
-            section on HOME, several taps down and easy never to find. It is a page, not
-            an accordion card, so nothing about it reads as a HOME section. */}
-        {/* SANDBOX with no engine yet: the engine screens have nothing true to show. */}
-        {engineMissing && ENGINE_TABS.includes(tab) && (tab === 'dyno' || tab === 'live'
-          ? (
-            <Station kind={tab === 'dyno' ? 'dyno' : 'stand'}>
-              <Surface name={tab === 'dyno' ? 'dynoMonitor' : 'standMonitor'} kind="monitor" label="No engine yet"><div style={{ height: '100%', overflowY: 'auto' }}><EngineStart /></div></Surface>
-            </Station>
-          )
-          : tab === 'build' ? <div className={deskApps.buildPage} data-fill="" role="region" aria-label="Build"><EngineStart onDone={startOnTheBlock} /></div> : <EngineStart />)}
+        {engineMissing && ENGINE_TABS.includes(tab) && <NoEngineYet tab={tab} onBuilt={startOnTheBlock} />}
 
-        {/* ---------- BUILD: the build bench, the engine on it built a part at a time ---------- */}
-        {/* The engine on its build stand in front of you, the bench computer beside it: one
-            part of the engine at a time, the engine on the stand changing as you choose. */}
         {tab === 'build' && !engineMissing && (!inCareer || career.working) && (
-          <div className={deskApps.buildPage} data-fill="" role="region" aria-label="Build">
-                <BuildLocked.Provider value={inCareer && !buildOpen}>
-                  <BuildBench
-                    full
-                    part={buildSection ?? 'engine'} onPart={(id) => goSection('build', id)}
-                    preset={originPreset(build)} derived={engineDerived} rpm={session.live.running ? session.live.rpm : 0}
-                    onBaseMap={offersBaseMap(build) && !inCareer ? () => dispatch(/** @type {any} */ (safeBaseMap({ build, tune, session }).action)) : null}
-                    // Back to the factory engine as built: asked first when the tables hold work.
-                    onRun={() => { setStandScreen('bars'); goTab('live'); }}
-                    onTune={offersTuneStart({ mode: session.mode, build }) ? () => goSection('tune', 'airflow') : null}
-                    locked={inCareer && !buildOpen}
-                    onStock={(p) => dispatch(tune.tablesDirty ? { type: ACTIONS.SET_PRESET_PROMPT, value: p } : { type: ACTIONS.APPLY_PRESET, preset: applyPreset(p) })}
-                    notice={inCareer ? (buildOpen
-                      ? <><b>Build it.</b> This is an engine-building job: every part is yours to choose, and the customer pays for them. Build to the list on their ticket, then run it and tune it.</>
-                      : <><b>The customer&apos;s car.</b> Look through what is fitted. The parts are theirs: the job is the calibration, so nothing here can be changed.</>) : null}
-                  >
-                    {(buildSection ?? 'engine') === 'engine' || buildSection === 'block' || buildSection === 'head' || buildSection === 'ignition' ? (
-                      <EngineScreen
-                        active onToggle={toggleBuildSection} part={/** @type {any} */ (buildSection ?? 'engine')}
-                        engineDerived={engineDerived} activePreset={activePreset} veAdvice={veAdvice}
-                        onResetToStock={resetToStock}
-                      />
-                    ) : null}
-                    {buildSection === 'induction' && <InductionScreen active onToggle={toggleBuildSection} />}
-                    {buildSection === 'fuel' && <FuelSystemScreen active onToggle={toggleBuildSection} />}
-                    {buildSection === 'boltons' && <BoltonsScreen active onToggle={toggleBuildSection} />}
-                  </BuildBench>
-                </BuildLocked.Provider>
-          </div>
+          <BuildRoute
+            build={build} buildSection={buildSection} inCareer={inCareer} buildOpen={buildOpen} engineDerived={engineDerived}
+            activePreset={activePreset} veAdvice={veAdvice} goSection={goSection} onRun={() => { setStandScreen('bars'); goTab('live'); }}
+            toggleBuildSection={toggleBuildSection} resetToStock={resetToStock}
+          />
         )}
-
-        {/* ---------- LIVE: the run stand, the engine started and run in real time ---------- */}
-        {/* The same engine on the run stand, plumbed to run: its computer's run screens, and the
-            start switch and the throttle on its control box. */}
         {tab === 'live' && !engineMissing && (!inCareer || career.working) && (
-          <Station kind="stand">
-            <Surface name="standMonitor" kind="monitor" label="Engine computer">
-              <Computer
-                label="Engine computer" current={standScreen} onScreen={setStandScreen}
-                title="Engine stand" look="stand" status={<StandStatus />}
-                screens={[{ id: 'bars', label: 'Run' }, { id: 'sensors', label: 'Sensors' }, { id: 'ecu', label: 'ECU' }, { id: 'physics', label: 'Physics' }]}
-              >
-                {blown && <EngineFailed part={blown} onRepair={repairEngine} />}
-                {standScreen === 'bars' && <LiveBars fullScaleRpm={tachFullScaleRpm} redline={engineDerived.redline} />}
-                {standScreen === 'sensors' && <LiveGauges />}
-                {standScreen === 'ecu' && <LiveEcuPanel />}
-                {standScreen === 'physics' && <LivePhysics derived={engineDerived} />}
-              </Computer>
-            </Surface>
-            <Surface name="standConsole" kind="console" label="Engine controls">
-              <StandConsole onStart={startEngine} onStop={stopEngine} onToggleSound={toggleSound} onThrottle={setThrottleInput} onTestSound={testSound} failed={!!blown} />
-            </Surface>
-          </Station>
+          <LiveRoute
+            standScreen={standScreen} setStandScreen={setStandScreen} engineDerived={engineDerived} tachFullScaleRpm={tachFullScaleRpm}
+            blown={blown} repairEngine={repairEngine} startEngine={startEngine} stopEngine={stopEngine}
+            toggleSound={toggleSound} setThrottleInput={setThrottleInput} testSound={testSound}
+          />
         )}
-
-        {/* ---------- TUNE: a Mac app's window, a sidebar of the ECU's tables beside the open one ---------- */}
         {tuneOpen && (
-          <div className={deskApps.tuneLayout}>
-            {/* The sidebar, as a Mac app lists its documents: the tables, VE first, then every
-                other ECU page, and under them the ECU's four map slots. CAREER's locked pages
-                keep their padlock. A count on a page is how many of the last pull's log entries
-                send you there, shown only while that pull still describes this setup. */}
-            <nav className={deskApps.tuneSidebar} aria-label="ECU tables">
-              <div className={deskApps.sideHead}>Tables</div>
-              {/* On a phone: every page as a small tab, all in sight. */}
-              <div className={deskApps.tunePicker}>
-                <PageTabs when="(max-width: 560px)" label="Tuning pages" current={tuneView} onPick={(id) => { goSection('tune', id); setSelection(null); }}
-                  pages={tuneViews.map((v) => ({
-                    id: v.id, name: v.name ?? v.label, short: v.short, icon: v.icon,
-                    locked: inCareer && !pageUnlocked(career, v.id), flagged: attention[v.id] ?? 0,
-                  }))} />
-              </div>
-              {/* data-plain: the page tabs draw their own open state; the map slots below must keep the
-                  selection style, or the running map looks like the idle ones. */}
-              <div className={`${deskApps.tuneTabs} ${deskApps.tuneTabsWide}`} data-plain="">
-                {tuneViews.map((v) => {
-                  const on = tuneView === v.id;
-                  const locked = inCareer && !pageUnlocked(career, v.id);
-                  const flagged = attention[v.id] ?? 0;
-                  const name = v.name ?? v.label;
-                  const Icon = v.icon;
-                  return (
-                    <button key={v.id} type="button" aria-current={on ? 'page' : undefined} className={deskApps.tuneTab}
-                      onClick={() => { goSection('tune', v.id); setSelection(null); }}
-                      title={flagged ? `${flagged} ${flagged === 1 ? 'entry' : 'entries'} in the last pull's log point here` : undefined}
-                      aria-label={locked ? `${name}, locked until the shop trains for it`
-                        : flagged ? `${name}, named by ${flagged} ${flagged === 1 ? 'entry' : 'entries'} in the last pull's log` : undefined}>
-                      <span className={deskApps.tuneTile} data-page={locked ? 'locked' : v.id} aria-hidden="true">
-                        {locked ? <Lock size={12} strokeWidth={2.2} /> : <Icon size={12} strokeWidth={2.2} />}
-                      </span>
-                      <span className={deskApps.tuneTabName}>{name}</span>
-                      {flagged > 0 && <span aria-hidden="true" className={deskApps.tuneFlag}>{flagged}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className={deskApps.sideHead}>Maps</div>
-              <div className={deskApps.sideMaps}><MapSlots /></div>
-            </nav>
-            <div className={deskApps.tuneMain}>
-            {/* SANDBOX, an engine just built: how to start (a safe base map, a guide, or the advice). */}
-            {!inCareer && <div style={{ padding: '12px 16px 0' }}><TuneStart advice={calAdvice} page={tuneView} onGo={(id) => (id === 'dyno' ? changeTab('dyno') : id.startsWith('build:') ? goSection('build', id.slice(6)) : goSection('tune', id))} /></div>}
-            {tuneOpen && lockedPage && (() => {
-              const course = trainingFor(lockedPage);
-              return (
-                <div style={{ padding: 16 }}>
-                  <Panel>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>
-                      <Lock size={15} aria-hidden="true" /> Your shop has not learned this yet
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6, marginBottom: 12 }}>
-                      {course ? <>The <b style={{ color: 'var(--ink)' }}>{course.title}</b> course opens this page. It is in the Jobs app, under Training.</> : 'Training opens this page.'}
-                    </div>
-                    <Button size="sm" onClick={() => changeTab('shop')}>Open Jobs</Button>
-                  </Panel>
-                </div>
-              );
-            })()}
-
-            <ThrottleLoadContext.Provider value={airModel === 'alphan' || (ecuHw.vvel && tune.ecu?.vvt?.lift ? 'load' : false)}>
-            {tunePage && tuneView === 'airflow' && (
-              <AirflowScreen veLog={veLog}>
-                {ecuOpen('airflow') ? <EcuSection embedded section="airflow" title="Air model" icon={Wind} liveVars={liveVars} /> : <LockedSettings section="airflow" />}
-              </AirflowScreen>
-            )}
-
-            {tunePage && tuneView === 'spark' && (
-              <SparkScreen calAdvice={calAdvice}>
-                {ecuOpen('spark') ? <EcuSection embedded section="spark" title="Spark corrections & knock control" icon={Zap} liveVars={liveVars} /> : <LockedSettings section="spark" />}
-                {ecuOpen('spark') && <KnockLearnNote />}
-              </SparkScreen>
-            )}
-
-            {tunePage && tuneView === 'fuel' && (
-              <FuelScreen calAdvice={calAdvice}>
-                {ecuOpen('fuel') ? <EcuSection embedded section="fuel" title="Fuel strategy & enrichment" icon={Droplets} liveVars={liveVars} /> : <LockedSettings section="fuel" />}
-              </FuelScreen>
-            )}
-            </ThrottleLoadContext.Provider>
-
-            {tunePage && tuneView === 'injectors' && (
-              <InjectorsScreen dutyPreview={dutyPreview} dutyRpm={dutyRpm} injectorCc={injectorCc}>
-                <EcuSection embedded section="injectors" title="Injector settings" icon={Fuel} liveVars={liveVars} />
-              </InjectorsScreen>
-            )}
-
-            {tunePage && tuneView === 'sensors' && (
-              <SensorsScreen needsMafRecal={needsMafRecal} chartData={chartData} result={result}>
-                <EcuSection embedded section="sensors" title="Sensor calibration" icon={Activity} liveVars={liveVars} />
-              </SensorsScreen>
-            )}
-
-            {tunePage && ['boost', 'vvt', 'idle', 'protect', 'torque', 'nitrous'].includes(tuneView) && (() => {
-              const v = TUNE_VIEWS.find((x) => x.id === tuneView);
-              const titles = { boost: 'Boost control', vvt: 'Variable cam timing', idle: 'Idle control', protect: 'Engine protection', torque: 'Torque management', nitrous: 'Nitrous control' };
-              return <EcuControlScreen section={/** @type {any} */ (tuneView)} title={titles[tuneView]} icon={v.icon} liveVars={liveVars} />;
-            })()}
-
-            </div>
-          </div>
+          <TuneRoute
+            tuneView={tuneView} tuneViews={tuneViews} attention={attention} inCareer={inCareer} vvel={!!ecuHw.vvel}
+            baroKpa={ecuBundle.cond.env.baroKpa} calAdvice={calAdvice} veLog={veLog} dutyPreview={dutyPreview} dutyRpm={dutyRpm}
+            injectorCc={injectorCc} needsMafRecal={needsMafRecal} pullFresh={pullFresh} chartData={chartData}
+            goSection={goSection} changeTab={changeTab} setSelection={setSelection}
+          />
         )}
 
-        {/* ---------- DYNO: the car on the rollers, its controls and the dyno's computer ---------- */}
-        {/* Walked up to the dyno in the shop (Station.jsx): the camera is on the car, the
-            dyno's own controls (the load, the nitrous switch, RUN) are its control box, and
-            what the pull measured is on the bench computer beside it, a screen a button. */}
-        {tab === 'dyno' && !engineMissing && (!inCareer || career.working) && (() => {
-          // DYNO's gating is irregular ON PURPOSE.
-          const shown = running ? 'result' : dynoView;
-          /** @type {{id: string, label: string, flag?: boolean}[]} */
-          const keys = [];
-          if (result) keys.push({ id: 'result', label: 'Curves' });
-          if (!running) {
-            for (const [id, label] of [['log', 'Pull log'], ['data', 'Data'], ['score', 'Score'], ['history', 'History']]) {
-              if (!(id === 'history' ? (result || runs.length > 0) : result)) continue;
-              if (!sectionAvailable(`dyno/${id}`, sectionFlags)) continue;
-              keys.push({ id, label, flag: id === 'log' && problemsOf(result.events).length > 0 });
-            }
-          }
-          const pick = (id) => goSection('dyno', id);
-          const veAxes = (layout ?? layoutById(tune.layout)).ve;
-          return (
-            <Station kind="dyno">
-              <Surface name="dynoConsole" kind="console" label="Dyno controls">
-                <DynoConsole
-                  loadKpa={loadKpa} onLoad={(v) => dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'loadKpa', value: v })}
-                  nitrous={nitrous} nitrousArmed={nitrousArmed} onNitrous={(v) => dispatch({ type: ACTIONS.SET_SESSION_FIELD, field: 'liveAux', value: { ...liveAux, nitrous: v } })}
-                  running={running} phase={dynoPhase} rpm={running || result ? currentRpm : 0} onRun={doRun} failed={!!blown}
-                />
-              </Surface>
-              <Surface name="dynoMonitor" kind="monitor" label="Dyno computer">
-              <Computer
-                label="Dyno computer" screens={keys} current={shown} onScreen={pick}
-                title="Caribou Dyno" look="dyno" live={running}
-                status={running ? `${Math.round(currentRpm)} rpm` : result ? `Peak ${U.fmtWheel(result.peakHp)}, ${U.fmtTorque(result.peakTq)}` : null}
-              >
-                {blown && !running && <EngineFailed part={blown} onRepair={repairEngine} />}
-                {!result && !(runs.length > 0 && dynoView === 'history') && (
-                  // The run sheet, as dyno software shows one before the first pull: what is on
-                  // the rollers and what the pull will do. The curves, the log and the score
-                  // replace it once a pull is made.
-                  <div className={deskApps.runSheet}>
-                    <div className={deskApps.runSheetHead}>Ready to run</div>
-                    <dl className={deskApps.runSheetList}>
-                      <dt>Car</dt><dd>{inCareer && jobOnBay ? `${jobOnBay.customer.name}'s ${jobOnBay.customer.car}` : 'The shop car, strapped down'}</dd>
-                      <dt>Engine</dt><dd>{buildName(build) ?? 'Your own build'}, {engineDerived.displacementL.toFixed(1)} L {build.engineConfig.configuration}</dd>
-                      <dt>Pull</dt><dd>{`${SWEEP_START_RPM.toLocaleString('en-US')} to ${engineDerived.redline.toLocaleString('en-US')} rpm, ${loadKpa >= 100 ? 'full throttle' : `${loadKpa}% throttle`}`}</dd>
-                      <dt>Fuel</dt><dd>{(() => { const f = FUEL_CHOICES[build.octaneIdx] ?? FUEL_CHOICES[0]; return f.flex ? `Flex fuel, E${Math.round(build.ethanolPct ?? 0)}` : /^\d+$/.test(f.label) ? `${f.label} octane` : f.label; })()}</dd>
-                    </dl>
-                    <p className={deskApps.runSheetNote}>
-                      Press Run a pull on the console. The power and torque curves draw as it sweeps; the pull log, the datalog and the score come up here after.
-                    </p>
-                  </div>
-                )}
-
-                {result && runs[1] && !running && shown === 'result' && (() => {
-                  const prev = runs[1];
-                  const dHp = Math.round(U.power(result.peakHp) - U.power(prev.peakHp));
-                  const dTq = Math.round(U.torque(result.peakTq) - U.torque(prev.peakTq));
-                  const knockNow = result.events.filter((e) => e.type === 'knock').length;
-                  const dKnock = knockNow - prev.knocks;
-                  const fmtDelta = (v, unit) => `${v > 0 ? '+' : ''}${v}${unit}`;
-                  return (
-                    <Panel tight style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <TrendingUp size={15} color="var(--ink2)" style={{ flexShrink: 0 }} />
-                      <div style={{ display: 'flex', gap: 14, fontSize: 12.5, flexWrap: 'wrap' }}>
-                        <span style={{ color: dHp === 0 ? 'var(--ink2)' : dHp > 0 ? T.ok : T.dangerInk, fontFamily: 'var(--sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtDelta(dHp, ` ${U.wheelUnit}`)}</span>
-                        <span style={{ color: dTq === 0 ? 'var(--ink2)' : dTq > 0 ? T.ok : T.dangerInk, fontFamily: 'var(--sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{fmtDelta(dTq, ` ${U.torqueUnit}`)}</span>
-                        <span style={{ color: dKnock === 0 ? 'var(--ink2)' : dKnock < 0 ? T.ok : T.dangerInk, fontFamily: 'var(--sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{knockNow} knock{knockNow === 1 ? '' : 's'} {dKnock !== 0 ? `(${fmtDelta(dKnock, '')})` : ''}</span>
-                      </div>
-                    </Panel>
-                  );
-                })()}
-
-                {result && shown === 'result' && (
-                  <ResultScreen
-                    chartData={chartData}
-                    engineDerived={engineDerived}
-                    ghostLabel={ghostLabel(ghost, pinnedRunId)}
-                    // `bands` is memoised on `result`, which is banked at sweep START: hidden
-                    // while `running`, or the next pull's knock/lean tint would leak onto a
-                    // chart that has not drawn a trace yet, and a band clicked mid-reveal
-                    // would navigate to a log gated on `!running`.
-                    bands={running ? [] : bands}
-                    wholePullCount={running ? 0 : wholePullCount}
-                    onSelectRpm={selectLogRpm}
-                    running={running}
-                    air={/** @type {any} */ (runs[0]?.inputs)?.conditions?.env ?? env}
-                    boosted={turboOn || !!blower}
-                  />
-                )}
-
-                {result && !running && shown === 'data' && (
-                  <>
-                    <DataScreen />
-                    {/* Every table the pull read, drawn as a surface, under the datalog. */}
-                    <div className={deskApps.dataTables}>
-                      <VeCurve points={result.points} />
-                      {[
-                        { title: 'Volumetric efficiency', tbl: ve, ax: veAxes, lo: 10, hi: 130, unit: '%', decimals: 0 },
-                        { title: 'Ignition timing', tbl: timing, ax: (layout ?? layoutById(tune.layout)).timing, lo: -5, hi: 45, unit: '°', decimals: 0 },
-                        { title: 'Air-fuel ratio', tbl: afr, ax: (layout ?? layoutById(tune.layout)).afr, lo: 9, hi: 18, unit: ':1', decimals: 1 },
-                      ].map((t) => (
-                        <div key={t.title}>
-                          <h3 className={deskApps.dataTablesHead}>{t.title}</h3>
-                          <TableSurface x={t.ax.rpm} y={[...t.ax.load].reverse()} z={[...t.tbl].reverse()} lo={t.lo} hi={t.hi} xLabel="RPM" yLabel={t.ax.loadUnit} unit={t.unit} decimals={t.decimals}
-                            title={t.title} xVar="rpm" yVar={t.ax.loadUnit === 'kPa' ? 'map' : null} />
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-
-                {result && !running && shown === 'log' && (
-                  <LogScreen flagged={result ? cellsNotRunBy(calAdvice.overAdvanced, result, (layout ?? layoutById(null)).timing) : []} axes={(layout ?? layoutById(null)).timing} />
-                )}
-
-                {result && !running && shown === 'score' && scores && (
-                  <ScoreScreen scores={scores} stale={scoresStale} />
-                )}
-
-                {!running && shown === 'history' && (
-                  <HistoryScreen />
-                )}
-              </Computer>
-              </Surface>
-            </Station>
-          );
-        })()}
-
+        {tab === 'dyno' && !engineMissing && (!inCareer || career.working) && (
+          <DynoRoute
+            build={build} dynoView={dynoView} sectionFlags={sectionFlags} jobOnBay={jobOnBay} engineDerived={engineDerived}
+            blower={blower} blown={blown} repairEngine={repairEngine} nitrousArmed={nitrousArmed} doRun={doRun}
+            view={view} calAdvice={calAdvice} goSection={goSection} selectLogRpm={selectLogRpm}
+          />
+        )}
 
     </>
   );
@@ -2034,23 +1355,5 @@ export default function EcuLab({ blankStart = false, startWith = null, startShow
     <StoreProvider blank={blankStart}>
       <EcuLabApp startWith={startWith} startShown={startShown} />
     </StoreProvider>
-  );
-}
-
-/**
- * What a failed engine says where it would be run: what broke, and the way back.
- * @param {{part: import('../sim/damage.js').Part, onRepair: () => void}} props
- */
-function EngineFailed({ part, onRepair }) {
-  const mode = FAILURE_MODES[part];
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <Note tone="danger">
-        <strong>Engine failed: {mode.title.toLowerCase()}.</strong> {mode.cause}
-        <div style={{ marginTop: 8 }}>
-          <Button size="sm" onClick={onRepair}>Rebuild the engine</Button>
-        </div>
-      </Note>
-    </div>
   );
 }

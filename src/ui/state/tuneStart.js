@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from 'react';
 
-import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, NM_PER_LBFT, OPEN_LOOP_KPA, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
+import { BARO_KPA, BLOWER_OPTS, DYNO_GEAR, bfsAxisOf, IDLE_COLUMN_MAX_RPM, INJECTOR_OPTS, KNOCK_SAFETY_DEG, SHEET_DP_KPA, injectorDataMatches, injectorDeadTimeMs, NM_PER_LBFT, OPEN_LOOP_KPA, airMeterHw, foreignCurve, getCal, layoutById, loadFor, loadOfPoint, mafErrorFactor, read1, readTable, tankFuel } from '../../sim/index.js';
 
 import { changedParts, isOwnEngine, offersBaseMap, originPreset } from './baseMap.js';
+import { movedLoadAxis } from './layoutSwitch.js';
 import { boostSteps, unsafeEntry } from './safeBaseMap.js';
 
 /** Where a signature holds the engine itself, and the boost target. */
@@ -21,9 +22,9 @@ export const TUNE_START_KEY = 'ecu-lab-tune-start-1';
  * @returns {string}
  */
 export function buildSignature(build) {
-  const { engineConfig, mods, turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx } = build;
+  const { engineConfig, mods, turboOn, boostCurve, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx, sensorHw } = build;
   // The engine and the boost target sit where SIG_ENGINE and SIG_BOOST say.
-  return JSON.stringify([engineConfig, mods, turboOn, turboOn ? boostCurve : null, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx]);
+  return JSON.stringify([engineConfig, mods, turboOn, turboOn ? boostCurve : null, turbineIdx, turbineCount, compressorIdx, blowerId, blowerRatio, nitrous, injIdx, octaneIdx, ethanolPct, exhaustDiaIdx, ...((sensorHw?.maf ?? 'stock') === 'stock' ? [] : [sensorHw.maf])]);
 }
 
 /**
@@ -183,6 +184,8 @@ const THROTTLE_NEAR_PCT = 10;
 const FULL_THROTTLE_PCT = 95;
 /** The duty injectors are sized to at peak, %: the pull log's own figure (sweep.js, 80 to 85). */
 const SIZED_DUTY_PCT = 85;
+/** A direct injector sprays inside a crank window, not the whole cycle: it is out at about 82 (highPressurePump.js). */
+const SIZED_DUTY_DIRECT_PCT = 75;
 /** How far over a boost step a pull may ask and still be that step, psi. */
 const STEP_NEAR_PSI = 1;
 
@@ -222,7 +225,7 @@ function cellsOver({ mine, want, axes, wantAxes, points, slack }) {
   };
   const out = new Map();
   for (const q of points) {
-    const load = loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge });
+    const load = loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge, bfsMs: q.bfs });
     if (readTable(mine, axes, q.rpm, load) <= readTable(want, wantAxes, q.rpm, load) + slack) continue;
     // The rows above as well: boost creeps up into them, and a table is filled past where it ran.
     const rows = new Set([...near(axes.load, load), ...axes.load.flatMap((/** @type {number} */ l, /** @type {number} */ ri) => (l > load ? [ri] : []))]);
@@ -275,6 +278,7 @@ export function buildChanges(build) {
   if (changed.has('block')) out.push((build.engineConfig?.compression ?? 0) > (preset.engine?.compression ?? 0) ? 'higher compression' : 'block changes');
   if (changed.has('head')) out.push('a different head or cam');
   if (changed.has('boltons')) out.push(['intake', 'exhaust', 'headers'].filter((k) => build.mods?.[k] && !preset.mods?.[k]).join(', ') || 'exhaust changes');
+  if (changed.has('meter')) out.push('another air meter');
   return out;
 }
 
@@ -301,7 +305,7 @@ function stretches(cols) {
 export function guidedSteps({ build, tune, target, samples, advice = null, pulls = null, clean = true, parts = [] }) {
   const at = (table, layout, name, q) => {
     const axes = layoutById(layout)[name];
-    return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge }));
+    return readTable(table, axes, q.rpm, loadFor(axes, { mapKpa: loadOfPoint(q), airmassG: q.airCharge, bfsMs: q.bfs }));
   };
   const mine = (name, q) => at(tune[name === 'timing' ? 'timing' : name], tune.layout, name, q);
   const theirs = (name, q) => at(target[name], target.layout, name, q);
@@ -322,6 +326,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   /** @type {{load: number, rpm: number, want: number, cannot?: boolean}[]} */
   const hotCells = [];
   const sparkAx = layoutById(tune.layout).timing;
+  const rowText = (/** @type {number} */ v) => `${Number(v.toFixed(2))} ${sparkAx.loadUnit}`;
   if (advice?.overAdvanced) {
     for (const c of advice.overAdvanced) hotCells.push({ load: sparkAx.load[c.ri], rpm: c.rpm, want: c.suggested, cannot: !!c.sparkCannotFix });
   } else {
@@ -354,9 +359,16 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   const factoryMaf = preset ? 1 / mafErrorFactor(preset.mods ?? {}, !!preset.induction?.turboOn) : 1;
   const mafStep = ['blend', 'maf'].includes(getCal(tune.ecu, 'config.airModel') ?? 'blend')
     && (Math.abs(mafTarget - factoryMaf) > GUIDE_TOLERANCE.maf || Math.abs((build.mafScalar ?? 1) - mafTarget) > GUIDE_TOLERANCE.maf);
+  // The air meter itself: too small for the air the build draws, or read with another one's curve.
+  const meter = airMeterHw(build);
+  const meterShort = clean ? null : parts.find((e) => e.type === 'mafsat');
+  const wrongCurve = !!meter && ['blend', 'maf'].includes(getCal(tune.ecu, 'config.airModel') ?? 'blend') && !!foreignCurve(tune.ecu, meter);
+  const ownTube = !!meter?.fitted.own;
   // The injectors: a step where they were changed, or the ECU is not told the ones fitted.
   const factoryCc = INJECTOR_OPTS[build.factoryInjIdx ?? preset?.parts?.injectorIdx ?? build.injIdx]?.cc;
-  const injStep = fittedCc != null && (fittedCc !== factoryCc || build.ecuInjectorCc !== fittedCc);
+  const railKpa = build.fuelSystem?.basePressureKpa ?? SHEET_DP_KPA;
+  const injData = fittedCc != null && tune.ecu?.injector ? injectorDataMatches(tune.ecu.injector, fittedCc, railKpa) : { dead: true, short: true };
+  const injStep = fittedCc != null && (fittedCc !== factoryCc || build.ecuInjectorCc !== fittedCc || !injData.dead || !injData.short);
   // The engine computer's torque limit: a step where the factory left one holding the engine to
   // its rating and the base map raises it (safeBaseMap.js), or every part added is trimmed away.
   const myTq = getCal(tune.ecu, 'torque.limitByRpm');
@@ -379,7 +391,7 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
   // full pull the guide goes on to ask for. The size is the log's rule, from the duty it measured.
   const maxed = clean ? null : parts.find((e) => e.type === 'fuel' && /fit (a )?larger/.test(e.fix));
   const maxedDuty = maxed && fittedCc && /^Injectors/.test(maxed.msg) ? Number(/up to (\d+)% duty/.exec(maxed.msg)?.[1]) || null : null;
-  const wantCc = maxedDuty ? INJECTOR_OPTS.find((o) => o.cc >= (fittedCc * maxedDuty) / SIZED_DUTY_PCT)?.cc ?? INJECTOR_OPTS[INJECTOR_OPTS.length - 1].cc : null;
+  const wantCc = maxedDuty ? INJECTOR_OPTS.find((o) => o.cc >= (fittedCc * maxedDuty) / (build.engineConfig?.injection === 'direct' ? SIZED_DUTY_DIRECT_PCT : SIZED_DUTY_PCT))?.cc ?? INJECTOR_OPTS[INJECTOR_OPTS.length - 1].cc : null;
   // The part-throttle pulls still to run clean, and whether knock is what holds the last one.
   const nearThrottle = (/** @type {number} */ t) => (/** @type {GuidePull} */ p) => Math.abs(p.throttle - t) <= THROTTLE_NEAR_PCT;
   const partLeft = pulls ? PART_THROTTLES.filter((t) => !pulls.some((p) => p.clean && nearThrottle(t)(p))) : [];
@@ -404,14 +416,32 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
         : `${maxed.msg}. ${maxed.fix} The engine runs lean (too little fuel) on them, and no table can fix that.`,
       done: false,
     }] : []),
+    ...(meterShort ? [{
+      id: 'bigger-meter', title: 'Fit a bigger air meter', short: 'Bigger air meter', go: 'build:induction',
+      text: `${meterShort.msg}. The air meter (MAF) is the sensor in the intake the computer measures the air with. This one has reached the most it can report, so near the top the engine takes in air the computer never sees and it runs lean (too little fuel), which is how pistons melt. No table can fix that. On BUILD → INDUCTION, fit a bigger air meter, or set Air-mass strategy to Speed-density on TUNE → AIRFLOW, which works without one.`,
+      done: false,
+    }] : []),
+    ...(wrongCurve ? [{
+      id: 'maf-curve', title: 'Load the air meter\'s own curve', short: 'Air meter curve', go: 'sensors',
+      text: `Open SENSORS and press Load this meter's curve. The air meter (MAF) sends the computer a signal, and the MAF curve says how much air each signal means. You fitted another meter (${meter.fitted.label}), and the computer still reads it with the old one's curve, so every airflow comes out wrong. On a real car the curve comes with the meter, from its maker.`,
+      done: false,
+    }] : []),
     ...(injStep ? [{
       id: 'injectors', title: 'Tell the computer which injectors are fitted', short: 'Injector size', go: 'injectors',
-      text: `Open INJECTORS and set ECU Injector Scaling to ${fittedCc}. ${factoryCc && factoryCc !== fittedCc ? `You fitted ${fittedCc} cc/min injectors where the factory ones flowed ${factoryCc}: they are the nozzles that spray the fuel, and each now sprays ${Math.round((fittedCc / factoryCc - 1) * 100)}% more in the same time.` : `The engine has ${fittedCc} cc/min injectors (the nozzles that spray the fuel), but the computer is set for ${build.ecuInjectorCc}.`} The engine's computer (the ECU) works out how long to hold them open from their size: told the wrong size, every spray is wrong and the engine runs ${build.ecuInjectorCc != null && build.ecuInjectorCc < fittedCc ? 'rich (too much fuel), which wastes power and can hide knock' : build.ecuInjectorCc != null && build.ecuInjectorCc > fittedCc ? 'lean (too little fuel), the dangerous way' : 'rich or lean whatever the tables say'}.`,
-      done: build.ecuInjectorCc === fittedCc,
+      text: `Open INJECTORS and set ECU Injector Scaling to ${fittedCc}. ${factoryCc && factoryCc !== fittedCc ? `You fitted ${fittedCc} cc/min injectors where the factory ones flowed ${factoryCc}: they are the nozzles that spray the fuel, and each now sprays ${Math.round((fittedCc / factoryCc - 1) * 100)}% more in the same time.` : `The engine has ${fittedCc} cc/min injectors (the nozzles that spray the fuel), but the computer is set for ${build.ecuInjectorCc}.`} The engine's computer (the ECU) works out how long to hold them open from their size: told the wrong size, every spray is wrong and the engine runs ${build.ecuInjectorCc != null && build.ecuInjectorCc < fittedCc ? 'rich (too much fuel), which wastes power and can hide knock' : build.ecuInjectorCc != null && build.ecuInjectorCc > fittedCc ? 'lean (too little fuel), the dangerous way' : 'rich or lean whatever the tables say'}. Then enter the rest of their data sheet, shown on that page: the dead time (how long they take to open, ${injectorDeadTimeMs(14, railKpa, fittedCc).toFixed(2)} ms at 14 V) and the short pulse adder. The size alone leaves idle and cruise wrong. "Enter this data sheet" does all three.`,
+      done: build.ecuInjectorCc === fittedCc && injData.dead && injData.short,
+    }] : []),
+    // A Nissan reads spark and mixture by the pulse that number sizes (sim/ecu/loadAxis.js).
+    ...(injStep && bfsAxisOf(tune.layout) ? [{
+      id: 'loadaxis', title: 'Put the load axis back', short: 'Load axis', go: 'spark',
+      text: 'Open SPARK and press Rescale the load axis. This computer reads the spark and mixture tables by base fuel schedule, the injector pulse in ms. The injector size you just set changes that pulse, so the same air now reads rows written for a different load. The button multiplies the rows by the same amount. Every load then reads the cells it read before, and no cell changes.',
+      done: build.ecuInjectorCc === fittedCc && movedLoadAxis({ build, tune }) === null,
     }] : []),
     ...(mafStep ? [{
       id: 'maf', title: 'Tell the computer how to read the air meter', short: 'Air meter (MAF)', go: 'sensors',
-      text: `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The MAF is the air meter in the intake: the computer measures the air with it and adds fuel to match. The ${build.mods?.intake && build.turboOn ? 'new intake and the turbo pipework change' : build.turboOn ? 'turbo pipework changes' : 'new intake changes'} how the air flows past it, so it now reads about ${Math.round((1 - 1 / mafTarget) * 100)}% less air than really goes in, and the engine would run lean (too little fuel, the dangerous way). The scalar corrects the reading. ${mafTarget.toFixed(2)} is the figure the game checked on the dyno; on a real car it comes from the intake maker, or from a wideband oxygen sensor and the fuel trims, and your first pull's fuel trims check it the same way.`,
+      text: ownTube
+        ? `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The scalar moves every reading of the air meter (MAF) by one share. It was set for the old meter and the pipework around it; this one came in its own housing with its own curve, so there is nothing left for it to correct.`
+        : `Open SENSORS and set the MAF scalar to ${mafTarget.toFixed(2)}. The MAF is the air meter in the intake: the computer measures the air with it and adds fuel to match. The ${build.mods?.intake && build.turboOn ? 'new intake and the turbo pipework change' : build.turboOn ? 'turbo pipework changes' : 'new intake changes'} how the air flows past it, so it now reads about ${Math.round((1 - 1 / mafTarget) * 100)}% less air than really goes in, and the engine would run lean (too little fuel, the dangerous way). The scalar corrects the reading. ${mafTarget.toFixed(2)} is the figure the game checked on the dyno; on a real car it comes from the intake maker, or from a wideband oxygen sensor and the fuel trims, and your first pull's fuel trims check it the same way.`,
       done: Math.abs((build.mafScalar ?? 1) - mafTarget) <= GUIDE_TOLERANCE.maf,
     }] : []),
     ...(tqStep ? [{
@@ -468,10 +498,10 @@ export function guidedSteps({ build, tune, target, samples, advice = null, pulls
           const typeable = hotCells.filter((c) => !c.cannot);
           // Knock no spark the table holds can fix: the boost there is the problem, as the pull
           // log says, and timing typed lower would not save the engine.
-          const unfixable = cannot.length ? ` At ${cannot.length === 1 ? 'one cell' : `${cannot.length} cells`} (${cannot.slice(0, 2).map((c) => `${c.load} kPa at ${c.rpm} RPM`).join(', ')}${cannot.length > 2 ? ', …' : ''}) no timing the table can hold is safe at this boost: the knock limit sits under the most retard it allows. Lower the boost there first (TUNE → BOOST), or run a richer mixture, a cooler charge or better fuel, as the pull log says, then come back to this step.` : '';
+          const unfixable = cannot.length ? ` At ${cannot.length === 1 ? 'one cell' : `${cannot.length} cells`} (${cannot.slice(0, 2).map((c) => `${rowText(c.load)} at ${c.rpm} RPM`).join(', ')}${cannot.length > 2 ? ', …' : ''}) no timing the table can hold is safe at this boost: the knock limit sits under the most retard it allows. Lower the boost there first (TUNE → BOOST), or run a richer mixture, a cooler charge or better fuel, as the pull log says, then come back to this step.` : '';
           if (!typeable.length && cannot.length) return `${intro}${unfixable}`;
           return typeable.length
-            ? `${intro} The advisor works out where this engine knocks at every cell it runs and has marked ${typeable.length === 1 ? 'the cell' : `the ${typeable.length} cells`} past that limit, with the number to type under each: ${typeable.slice(0, 3).map((c) => `${c.load} kPa at ${c.rpm} RPM to ${Number(c.want.toFixed(1))}°`).join(', ')}${typeable.length > 3 ? `, and ${typeable.length - 3} more` : ''}. Each number sits ${KNOCK_SAFETY_DEG}° under the knock limit, the margin a tuner leaves, and it does not change when you type it: set them all, then pull.${unfixable} The rest is found later on the dyno, a degree or two at a time, watching for knock.`
+            ? `${intro} The advisor works out where this engine knocks at every cell it runs and has marked ${typeable.length === 1 ? 'the cell' : `the ${typeable.length} cells`} past that limit, with the number to type under each: ${typeable.slice(0, 3).map((c) => `${rowText(c.load)} at ${c.rpm} RPM to ${Number(c.want.toFixed(1))}°`).join(', ')}${typeable.length > 3 ? `, and ${typeable.length - 3} more` : ''}. Each number sits ${KNOCK_SAFETY_DEG}° under the knock limit, the margin a tuner leaves, and it does not change when you type it: set them all, then pull.${unfixable} The rest is found later on the dyno, a degree or two at a time, watching for knock.`
             : `${intro} Every full-throttle cell is under the knock limit with the ${KNOCK_SAFETY_DEG}° margin a tuner leaves: nothing to change here. The rest is found later on the dyno, a degree or two at a time, watching for knock.`;
         }
         return anchors.length

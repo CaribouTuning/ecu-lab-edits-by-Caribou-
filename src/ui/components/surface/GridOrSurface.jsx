@@ -13,7 +13,7 @@ import styles from './surface.module.css';
 import { TableSurface, ViewToggle, useTableView } from './TableSurface.jsx';
 
 /** Which pull field places a point on each kind of load axis. */
-const Y_VAR = { kPa: 'map', 'g/cyl': 'airG', 'mg/cyl': 'airMg' };
+const Y_VAR = { kPa: 'map', 'g/cyl': 'airG', 'mg/cyl': 'airMg', ms: 'bfs' };
 
 /**
  * @param {object} props

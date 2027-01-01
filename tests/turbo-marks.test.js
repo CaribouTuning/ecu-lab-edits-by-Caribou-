@@ -15,7 +15,7 @@ import * as S from '../src/sim/index.js';
 import { makeInitialState } from '../src/ui/state/initialState.js';
 import { ACTIONS, reducer } from '../src/ui/state/reducer.js';
 import { safeBaseMap } from '../src/ui/state/safeBaseMap.js';
-import { advice, pull } from './guidedPlayer.js';
+import { advice, enterSheet, pull } from './guidedPlayer.js';
 
 const set = (st, field, value) => reducer(st, { type: ACTIONS.SET_BUILD_FIELD, field, value });
 
@@ -27,7 +27,8 @@ function turboVq37({ comp, turbine, count = 1, curve, cc = 0, intercooler = true
     mods: { ...st.build.mods, intercooler },
     ...(cc ? { injIdx: S.INJECTOR_OPTS.findIndex((o) => o.cc === cc), ecuInjectorCc: cc, mafScalar: 1.09 } : {}),
   })) st = set(st, field, value);
-  return st;
+  // New injectors bring their own dead time: the data sheet goes in with their flow.
+  return cc ? enterSheet(st, cc) : st;
 }
 
 const cellAt = (st, kpa, rpm) => {

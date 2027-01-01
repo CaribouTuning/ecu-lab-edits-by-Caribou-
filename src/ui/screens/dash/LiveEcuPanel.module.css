@@ -22,10 +22,11 @@
   border-radius: var(--r-md);
 }
 
+/* Side by side where there is width, so the data log is in view under them. */
 .loads {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 6px 24px;
 }
 
 .sectionHead {
@@ -33,13 +34,10 @@
   align-items: center;
   gap: 6px;
   margin: var(--sp-lg) 0 var(--sp-sm);
-  font-size: var(--fs-micro);
+  font-size: 12.5px;
   font-weight: 600;
-
-  color: var(--ink2);
+  color: var(--ink);
 }
-
-.flex { flex: 1; }
 
 .chip {
   font-size: var(--fs-xs);
@@ -53,40 +51,6 @@
 
 .chip[aria-pressed='true'] { color: var(--acc-ink); border-color: var(--acc); background: var(--acc-bg); }
 .chip:disabled { opacity: 0.4; }
-
-.channels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: var(--sp-sm);
-}
-
-.channel {
-  font-size: var(--fs-micro);
-  font-weight: 700;
-  color: var(--ink2);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 3px 8px;
-}
-
-.channel[aria-pressed='true'] { color: var(--ink); border-color: var(--line-hi); background: var(--panel3); }
-
-.chart { margin-bottom: 4px; }
-
-.chartLabel {
-  font-size: var(--fs-xs);
-  font-weight: 700;
-}
-
-.chartUnit { color: var(--ink2); font-weight: 600; }
-
-.chartNow {
-  float: right;
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
 
 .details {
   margin-top: var(--sp-lg);

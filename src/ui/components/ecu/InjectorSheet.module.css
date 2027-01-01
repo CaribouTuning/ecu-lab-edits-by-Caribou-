@@ -1,0 +1,52 @@
+/* The fitted injectors' data sheet, beside the ECU's copy of it. */
+
+.sheet { margin: 8px 0 14px; }
+
+.line {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
+.ok {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ok);
+}
+
+.scroll { overflow-x: auto; margin-bottom: 10px; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.table th,
+.table td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--glass-edge);
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.table td { font-family: var(--mono); color: var(--ink); }
+.table th { color: var(--ink2); }
+.table th:first-child { text-align: left; }
+
+/* A number that is not this injector's. */
+.table td[data-off] {
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  font-weight: 700;
+}

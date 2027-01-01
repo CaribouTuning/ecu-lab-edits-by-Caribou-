@@ -11,7 +11,7 @@
 
 import React from 'react';
 
-import { INJECTOR_OPTS, clamp } from '../../../sim/index.js';
+import { INJECTOR_OPTS, clamp, injectorDataNote, transientAdvice, trimHunt } from '../../../sim/index.js';
 import { busiestBank } from '../../components/scrubPoint.js';
 import { useSession } from '../../state/StoreProvider.jsx';
 import { T } from '../../theme.js';
@@ -91,6 +91,8 @@ function injectorMismatch(build) {
  * @param {Record<string, any>} live the session's live engine
  * @param {{injIdx?: number, ecuInjectorCc?: number}} [build] the injectors fitted and the
  *   size the ECU is set for, to say why an engine will not start
+ * @param {any} [cal] the calibration running, to check its injector data against the part and to
+ *   name the setting behind a hunting trim or a stumble
  * @returns {string}
  */
 /**
@@ -110,25 +112,37 @@ export function idleHunt(log = []) {
   return hi - lo > 150 && crossings >= 2 ? { lo: Math.round(lo), hi: Math.round(hi), target } : null;
 }
 
-export function liveStatus(live, build) {
+export function liveStatus(live, build, cal = null) {
   const inj = injectorMismatch(build);
   // A cylinder far too rich to light: the plugs are wet and it cranks without firing.
   const flooded = live.cranking && !live.running && (live.live?.lambda ?? 1) < 0.5;
   if (flooded && inj && inj.fitted > inj.set) return `Cranking, not firing: flooded. The ECU is set for ${inj.set} cc injectors and ${inj.fitted} cc are fitted, so every pulse is ${(inj.fitted / inj.set).toFixed(1)}× the fuel it means to give. Set the injector flow on TUNE → Injectors to ${inj.fitted} cc, then start it again.`;
   if (flooded) return 'Cranking, not firing: flooded. The cylinders are far too rich to light. Check the cranking fuel and the injector flow on TUNE → Injectors.';
+  // A second on the starter and still far too lean to light: the cold port wall is taking the fuel.
+  const crank = (live.ecu?.log ?? []).slice(-20);
+  if (live.cranking && !live.running && (live.live?.lambda ?? 1) > 1.4 && crank.length === 20 && crank.every((/** @type {any} */ r) => !r.running && r.rpm > 100)) return 'Cranking, not firing: too lean to light. Most of each injection is landing on the cold port wall, more of it with E85 or bigger injectors. On TUNE → FUEL raise Cranking fuel at this coolant temperature by about half, and check the wall film tables.';
   if (live.cranking && !live.running) return 'Starter engaged…';
   if (!live.running) return 'Engine off. Start it to watch the ECU work in real time.';
   if (live.limiterCut || live.onLimiter) return 'On the rev limiter. The ECU is cutting cylinders to hold the engine at its limit. With a fuel cut those cylinders pump plain air, so the wideband reads lean here though the mixture is not.';
   if (live.dfco) return 'Overrun fuel cut: the injectors are off while it coasts down. Real ECUs do this, and it costs nothing.';
   if (live.ecu?.knockNow) return `Knock. Your spark table asks for more advance than the engine tolerates at this speed and boost. The ECU is pulling ${(live.ecu.knockRetard ?? 0).toFixed(1)}° to protect it; take timing out of that part of the table.`;
   if ((live.ecu?.knockRetard ?? 0) > 0.5) return `Nothing is knocking now. The ECU is still giving back ${live.ecu.knockRetard.toFixed(1)}° it pulled for knock a moment ago, a little each second.`;
+  // Trims that swing drag the idle with them, so they are named before the idle controller.
+  const trims = live.running && cal ? trimHunt(live.ecu?.log, cal.fuel) : null;
+  if (trims) return trims.text;
   const hunt = live.running ? idleHunt(live.ecu?.log) : null;
+  // Only with the size right: the wrong size is a bigger mistake, and has its own line below.
+  const data = !inj ? injectorDataNote(live.ecu?.log?.at(-1), INJECTOR_OPTS[build?.injIdx ?? -1]?.cc, cal) : null;
+  if (hunt && data) return `The idle is hunting: ${hunt.lo.toLocaleString('en-US')}–${hunt.hi.toLocaleString('en-US')} rpm around its ${hunt.target} rpm target. Fix the fuel before the idle controller. ${data}`;
   if (hunt) return `The idle is hunting: ${hunt.lo.toLocaleString('en-US')}–${hunt.hi.toLocaleString('en-US')} rpm around its ${hunt.target} rpm target. The idle controller is overshooting: on TUNE → IDLE raise Damping and lower both Air gain settings until it settles within a few tens of rpm (Damping and the above-target gain are under Advanced settings).`;
   // Read off the warm-up curve the ECU is running, not a fixed temperature: the player can
   // reshape it on TUNE → FUEL.
   const warm = live.ecu?.log?.[live.ecu.log.length - 1]?.warm ?? 0;
-  if (warm > 0.5) return `Warming up: the ECU is adding ${Math.round(warm)}% fuel for the cold engine, less as the coolant warms (warm-up enrichment, TUNE → FUEL).`;
+  if (warm > 0.5) return `Warming up: the ECU is adding ${Math.round(warm)}% fuel for the cold engine, less as the coolant warms (warm-up enrichment, TUNE → FUEL). This stand warms up in about a minute; a real engine takes several.`;
   if (inj) return `The ECU is set for ${inj.set} cc injectors and ${inj.fitted} cc are fitted, so it is ${inj.fitted > inj.set ? 'over' : 'under'}fuelling everywhere by ${Math.round(Math.abs(inj.fitted / inj.set - 1) * 100)}%. Set the injector flow on TUNE → Injectors to ${inj.fitted} cc.`;
+  if (data) return data;
+  const film = cal ? transientAdvice(live.ecu?.log, cal.fuel) : null;
+  if (film) return film.text;
   if (live.closedLoop) return 'Warm and in closed loop: the ECU trims fuel against the O2 sensor.';
   return 'Open loop: the ECU follows your tables and ignores the O2 sensor.';
 }

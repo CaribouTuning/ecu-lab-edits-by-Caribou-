@@ -17,7 +17,7 @@
  * state it already holds.
  */
 
-import { applyWear, clone2D, DEFAULT_AFR, DEFAULT_TIMING, ECU_META, stockModsOf, layoutById, liveStep, makeLiveState, presetById, setCal } from '../../sim/index.js';
+import { applyWear, clone2D, DEFAULT_AFR, DEFAULT_TIMING, ECU_META, keepAirModel, stockModsOf, layoutById, liveStep, makeLiveState, presetById, setCal } from '../../sim/index.js';
 
 import {
   HISTORY_LIMIT, RESTORE_ALL, RESTORE_CALIBRATION, restore, snapshot, snapshotsTuneField,
@@ -552,8 +552,6 @@ function baseReducer(state, action) {
           untuned: action.untuned ?? null,
           selection: null,
         },
-        // A datalog histogram is binned onto the old grid's cells.
-        session: { ...state.session, histogram: null },
       };
 
     case ACTIONS.SET_ECU:
@@ -760,7 +758,7 @@ function baseReducer(state, action) {
         tune: {
           ...state.tune,
           ve: action.ve, timing: action.timing, afr: action.afr,
-          ...(action.ecu ? { ecu: action.ecu } : {}),
+          ...(action.ecu ? { ecu: keepAirModel(action.ecu, state.tune.ecu) } : {}),
           layout: action.layout ?? null,
           baseline: { ve: action.ve, timing: action.timing, afr: action.afr },
           tablesDirty: false,
@@ -781,6 +779,8 @@ function baseReducer(state, action) {
           // The bolt-ons come off; an intercooler stays with the turbo or blower it cools,
           // which a reset does not uninstall either (`stockModsOf`).
           mods: stockModsOf(state.build),
+          // The factory calibration reads the factory air meter: a bigger one comes off with the intake.
+          ...(state.build.sensorHw?.maf ? { sensorHw: { ...state.build.sensorHw, maf: 'stock' } } : {}),
           mafScalar: action.mafScalar ?? 1.0,
           presetId: null,
         },
@@ -843,7 +843,7 @@ function baseReducer(state, action) {
         tune: car.tune,
         session: {
           ...state.session,
-          result: null, pullScores: null, histogram: null, logFocusRpm: null, revealCount: 0,
+          result: null, pullScores: null, logFocusRpm: null, revealCount: 0,
           health: { piston: 100, bearing: 100, valve: 100 }, knockLearn: 0,
           mission: null, running: false, live: makeLiveState(),
           // The challenge's own conditions: where its car lives, and nothing switched on.
@@ -1211,7 +1211,7 @@ function labelFor(action) {
  * pull never lands in SANDBOX's run log or its saved stats.
  */
 const SANDBOX_SESSION_FIELDS = [
-  'result', 'runs', 'pinnedRunId', 'pullScores', 'histogram', 'logFocusRpm', 'health', 'knockLearn',
+  'result', 'runs', 'pinnedRunId', 'pullScores', 'logFocusRpm', 'health', 'knockLearn',
   'pullCount', 'bestScore', 'totalScore', 'mission', 'revealCount',
   'env', 'faults', 'liveAux', 'challenge', 'challengeGrade',
 ];
@@ -1257,7 +1257,7 @@ function onTheBay(state, career) {
     tune: lift ? lift.car.tune : fresh.tune,
     session: {
       ...state.session,
-      result: null, runs: [], pinnedRunId: null, pullScores: null, histogram: null, logFocusRpm: null,
+      result: null, runs: [], pinnedRunId: null, pullScores: null, logFocusRpm: null,
       health: { piston: 100, bearing: 100, valve: 100 }, knockLearn: 0, pullCount: 0, bestScore: 0, totalScore: 0,
       mission: null, revealCount: 0, running: false, live: makeLiveState(),
       // A customer's car is never a sandbox challenge's.

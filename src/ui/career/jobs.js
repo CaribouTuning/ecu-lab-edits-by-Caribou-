@@ -103,7 +103,7 @@ export const JOBS = [
     car: { preset: 'vq35hr', build: () => ({ injIdx: 4 }) },
     needs: {}, minRep: 0, pay: 300, rep: 5,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['rich', 'injscale'], label: 'No longer drowning in fuel' },
+      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'deadtime', 'shortpulse'], label: 'No longer drowning in fuel' },
       { type: 'untouched', kind: 'request', table: 'afr', tol: 0.3, label: 'Fixed the cause, not by bending the fuel targets' },
       ...SAFE, IDLES,
     ],
@@ -155,7 +155,7 @@ export const JOBS = [
     car: { preset: 'vq35de-revup', build: (b) => ({ injIdx: 1, mods: { ...b.mods, intake: true, headers: true, exhaust: true } }), tune: startUpFile },
     needs: { training: ['spark'] }, minRep: 10, pay: 1100, rep: 10,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['injscale', 'maf', 'rich', 'misfire'], label: 'The ECU knows the injectors and the airflow sensor' },
+      { type: 'events', kind: 'complaint', types: ['injscale', 'deadtime', 'shortpulse', 'maf', 'rich', 'misfire'], label: 'The ECU knows the injectors and the airflow sensor' },
       { type: 'mixture', kind: 'complaint', pct: 3, label: 'Full-throttle mixture on the target you set' },
       { type: 'fullLambda', kind: 'complaint', min: 0.82, max: 0.9, label: 'Full throttle between lambda 0.82 and 0.90: power, and safe' },
       { type: 'cruise', kind: 'complaint', pct: 6, label: 'Cruises at lambda 1, at 80 kPa and below' },
@@ -195,7 +195,7 @@ export const JOBS = [
     car: { preset: 'vq35hr', build: () => ({ octaneIdx: 3, injIdx: 3 }) },
     needs: { equipment: ['flex'] }, minRep: 20, pay: 800, rep: 9,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['injscale', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
+      { type: 'events', kind: 'complaint', types: ['injscale', 'deadtime', 'shortpulse', 'rich'], label: 'Fuelling right for the injectors and the fuel' },
       // Injectors told to the ECU and the fuelling corrected from the log on E85 land within
       // about 1.5% (tests/careerFixes.js 'e85'); the injector size alone leaves it 7% lean.
       { type: 'mixture', kind: 'complaint', pct: 5, label: 'Full-throttle mixture where it should be' },
@@ -243,13 +243,13 @@ export const JOBS = [
   {
     id: 'full-session', tier: 3,
     customer: { name: 'Coastline Engines', car: '3.5 V6 fresh build', color: 'teal', body: 'coupe' },
-    says: 'We finished this build: bigger cam and springs, bigger injectors, intake, 93 octane. It’s still on the factory file, so it floods and won’t hold an idle. Our name is on this engine too.',
+    says: 'We finished this build: bigger cam and springs, bigger injectors, intake, 93 octane. It’s still on the factory file, so it runs pig rich and the idle hunts up and down. Our name is on this engine too.',
     wants: 'A complete calibration. Clean everywhere. No excuses on the log.',
     work: ['Engine built and fitted by Coastline', 'Complete calibration'],
     car: { preset: null, build: (b) => ({ engineConfig: { ...b.engineConfig, camDuration: 252, springRate: 76 }, injIdx: 3, ecuInjectorCc: 315, mods: { ...b.mods, intake: true }, octaneIdx: 1 }) },
     needs: { training: ['spark', 'knock'] }, minRep: 130, pay: 2800, rep: 20,
     checks: [
-      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'maf', 'misfire'], label: 'Fuelling and sensors all correct' },
+      { type: 'events', kind: 'complaint', types: ['rich', 'injscale', 'deadtime', 'shortpulse', 'maf', 'misfire'], label: 'Fuelling and sensors all correct' },
       { type: 'events', kind: 'complaint', types: ['falseknock'], label: 'Knock control not fooled by the new valvetrain' },
       { type: 'mixture', kind: 'complaint', pct: 6, label: 'Full-throttle mixture where it should be' },
       ...SAFE,
@@ -305,11 +305,11 @@ export const JOBS = [
       // A tenth of each charge lighting in the exhaust is a crackle the customer hears; the
       // factory overrun cuts the fuel and lights none (tests/burble.test.js).
       { type: 'pops', kind: 'complaint', min: 0.1, label: 'Pops and bangs when you lift off' },
-      // The overrun with the burble on runs this engine's exhaust at about 480 °C at the
-      // calibration's own timing, 520 °C at 25° after TDC, and 600 °C with every setting at its
+      // The overrun with the burble on runs this engine's exhaust at about 590 °C at the
+      // calibration's own timing, 700 °C at 25° after TDC, and 820 °C with every setting at its
       // most (35° after, 6 s, 6% air): heat the turbo and the catalyst take every time the driver
       // lifts. The cap passes a crackle and fails one cranked past sense, as the customer asks.
-      { type: 'overrunEgt', kind: 'safety', max: 560, label: 'Exhaust heat on the overrun kept in check' },
+      { type: 'overrunEgt', kind: 'safety', max: 740, label: 'Exhaust heat on the overrun kept in check' },
       ...SAFE,
     ],
     hint: 'It’s exactly as quiet as it was. I lift off and nothing happens.',

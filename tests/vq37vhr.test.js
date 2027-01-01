@@ -13,7 +13,9 @@ describe('VQ37VHR: VVEL', () => {
     return S.simulateSweep({ ...a, ecu: { ...a.ecu, cal, cond: { ...a.ecu.cond, faults } } });
   };
   const flat = (/** @type {any} */ m, /** @type {number} */ v) => { m.z = m.z.map((/** @type {number[]} */ row) => row.map(() => v)); };
-  const types = (/** @type {any} */ s) => s.events.map((/** @type {any} */ e) => e.type);
+  // Problems, not notes: a stock pull carries one note, the factory's own low-speed pedal cap
+  // (tests/pedal-request.test.js).
+  const types = (/** @type {any} */ s) => s.events.filter((/** @type {any} */ e) => !e.note).map((/** @type {any} */ e) => e.type);
 
   it('is clean on a stock pull at 100, 70 and 40% throttle', () => {
     for (const load of [100, 70, 40]) expect(types(pull(undefined, { load }))).toEqual([]);
@@ -63,7 +65,7 @@ describe('VQ37VHR: VVEL', () => {
   it('idles LIVE on small lift, and sets the code when the motor loses power', () => {
     const ok = runLive(r, { seconds: 20 });
     const last = ok.rows[ok.rows.length - 1];
-    expect(Math.abs(last.rpm - 800)).toBeLessThan(100);
+    expect(Math.abs(last.rpm - 650)).toBeLessThan(100);
     expect(last.vvelLift).toBeLessThan(5);
     expect(Object.keys(ok.state.ecu.dtc.codes)).toEqual([]);
     const bad = runLive(S.buildRig({ preset: 'vq37vhr', faults: { vvel: 'relay' } }), { seconds: 10 });

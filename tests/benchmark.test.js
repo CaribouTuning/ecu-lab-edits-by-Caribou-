@@ -55,7 +55,11 @@ const REAL = {
   // run 14-17 degrees at full throttle and peak power, far under best power (data/realism/
   // gm-stock-spark.json, docs/realism.md); the presets carry them.
   timingNa: [14, 36],
-  timingNaTwinPlug: [17, 36],
+  // The twin-plug lower edge was 17, the one-plug edge of its day scaled. December 2026: a
+  // near-stock 6.4 Hemi on a dyno on 93 would keep no more than about 15 degrees at full throttle
+  // (forum.hptuners.com, post 395912), and its preset runs that, 16.1 at peak power. So it takes
+  // the one-plug engines' own edge.
+  timingNaTwinPlug: [14, 36],
   timingBoosted: [4, 26],
   // Exhaust at peak power, °C. Production NA headers 750-900; turbine inlet up to ~950
   // (TURBINE). Lower edges allow for the model's known WOT shortfall (docs/accuracy.md), and

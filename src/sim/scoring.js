@@ -281,7 +281,7 @@ function compressionDeduction(compression, headroom) {
  * @param {number} input.dutyPreview injector duty at current demand, percent
  * @param {number} input.displacementL
  * @param {{label: string, bonus: number}} input.fuel the octane option fitted
- * @param {{intercooler: boolean}} input.mods bolt-ons fitted
+ * @param {{intercooler: boolean|number}} input.mods bolt-ons fitted
  * @returns {{score: number, label: string, deductions: string[]}}
  */
 export function computeEngineerScore({

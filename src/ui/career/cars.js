@@ -8,7 +8,7 @@
  * parts, which is precisely why a modified car arrives running wrong.
  */
 
-import { EXHAUST_DIA_OPTS, applyPreset, idealExhaustDiameter, liveStep, makeEcuLiveState, makeLiveState, presetById } from '../../sim/index.js';
+import { EXHAUST_DIA_OPTS, applyPreset, idealExhaustDiameter, liveStep, makeEcuLiveState, makeLiveState, onStandaloneEcu, presetById, tellInjector } from '../../sim/index.js';
 import { makeInitialState } from '../state/initialState.js';
 import { pullInputs } from '../state/pullInputs.js';
 import { ACTIONS, reducer } from '../state/reducer.js';
@@ -36,9 +36,13 @@ export function customerCar(spec, mode = 'career') {
   // A named engine replaces the starting one whole, so that one need only be the placeholder.
   let s = makeInitialState({ blank: !!(spec.custom || spec.preset) });
   if (spec.custom) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: /** @type {any} */ (spec.custom) });
-  else if (spec.preset) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: applyPreset(presetById(spec.preset)) });
+  else if (spec.preset) s = reducer(s, { type: ACTIONS.APPLY_PRESET, preset: onStandaloneEcu(applyPreset(presetById(spec.preset))) });
   const build = { ...s.build, ...(spec.build ? spec.build(s.build) : {}), presetId: null };
-  const worked = { ...s.tune, ...(spec.tune ? spec.tune(s.tune) : {}) };
+  // A car whose injectors were changed and the ECU told so was told their whole data sheet.
+  const told = build.ecuInjectorCc === s.build.ecuInjectorCc ? s.tune : { ...s.tune, ecu: tellInjector(s.tune.ecu, build.ecuInjectorCc) };
+  const worked = { ...told, ...(spec.tune ? spec.tune(told) : {}) };
+  // The shop sells no air meters yet, so a customer's reads any airflow, as every car's did.
+  if (build.sensorHw?.maf) { const { maf: _maf, ...rest } = build.sensorHw; build.sensorHw = rest; }
   // CHANGES and REVERT compare against the calibration the car arrived with, not the
   // factory one under it (issue 126). Otherwise a job whose fault is in the tables shows
   // the fault highlighted cell by cell, and REVERT puts the factory values back.

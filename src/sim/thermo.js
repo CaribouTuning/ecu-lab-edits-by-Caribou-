@@ -24,7 +24,8 @@ const R_UNIVERSAL = 8.314462;
  * day the rest of the model was built on, so every existing caller is unchanged.
  *
  * @param {number} boostPsi gauge boost pressure, psi
- * @param {boolean} intercooler whether an intercooler is fitted
+ * @param {boolean|number} intercooler whether an intercooler is fitted: `true` an aftermarket one
+ *   (`IC_EFFECTIVENESS`), or a factory one's own share of the heat removed where that was measured
  * @param {{ambientK?: number, baroKpa?: number}} [env] ambient conditions
  * @param {number} [isenEff] the compressor's isentropic efficiency where it is running: a
  *   supercharger's own, or a turbo's off its map (`chargeHeatEff`); absent, the fixed
@@ -41,7 +42,7 @@ export function chargeTempK(boostPsi, intercooler, env, isenEff = null) {
   const tCompressed = isenEff == null
     ? ambientK * Math.pow(pressureRatio, GAMMA_EXP / COMP_ISEN_EFF)
     : ambientK * (1 + (Math.pow(pressureRatio, GAMMA_EXP) - 1) / isenEff);
-  return intercooler ? ambientK + (tCompressed - ambientK) * (1 - IC_EFFECTIVENESS) : tCompressed;
+  return intercooler ? ambientK + (tCompressed - ambientK) * (1 - (typeof intercooler === 'number' ? intercooler : IC_EFFECTIVENESS)) : tCompressed;
 }
 
 /**

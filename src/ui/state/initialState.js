@@ -27,7 +27,7 @@ import {
  *
  * @typedef {object} BuildState
  * @property {import('../../sim/index.js').EngineConfig} engineConfig short-block design
- * @property {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean, catalyst?: 'ceramic'|'metallic'|'none'}} mods bolt-ons fitted (the catalyst: absent is the stock ceramic)
+ * @property {{intake: boolean, exhaust: boolean, headers: boolean, intercooler: boolean|number, catalyst?: 'ceramic'|'metallic'|'none'}} mods bolt-ons fitted (the catalyst: absent is the stock ceramic)
  * @property {boolean} turboOn
  * @property {number[]} boostCurve psi, indexed by RPM
  * @property {string|null} [originPresetId] the factory engine this build started as, kept
@@ -62,7 +62,7 @@ import {
  * @property {number} boostSel which RPM column the boost-curve editor has selected
  * @property {{regulator: string, basePressureKpa: number, pumpIdx: number}} fuelSystem
  *   pump and pressure regulation
- * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean}} sensorHw
+ * @property {{map: string, wideband: string, iat: string, ect: string, flex: boolean, maf?: string}} sensorHw
  *   the sensors physically fitted — the ECU's scaling of them is calibration, in `tune.ecu`
  * @property {{type: string, springPsi: number}} wastegate the wastegate actuator
  * @property {string} coil ignition coil fitted
@@ -161,7 +161,6 @@ import {
  * @property {{piston: number, bearing: number, valve: number}} health component wear, percent
  * @property {number} knockLearn how far a GM computer has learned toward its low-octane spark
  *   table, 0 to 1 (sim/ecu/knockLearn.js)
- * @property {object|null} histogram the fuel-trim histogram from the last pull
  * @property {object} live the running live-engine model's state
  * @property {number} throttleInput the driver's current throttle input, PERCENT
  *   (0..100), not a 0..1 fraction: the throttle pad writes 0 or 100 and `liveStep`
@@ -251,7 +250,8 @@ import {
 export function stockEcuParts() {
   return {
     fuelSystem: { ...DEFAULT_ECU_HW.fuelSystem },
-    sensorHw: { ...DEFAULT_ECU_HW.sensorHw },
+    // Its own air meter. A save from before the meter was modelled has no `maf`, and reads air as it did.
+    sensorHw: { ...DEFAULT_ECU_HW.sensorHw, maf: 'stock' },
     wastegate: { ...DEFAULT_ECU_HW.gate },
     coil: DEFAULT_ECU_HW.coil,
     plugGapMm: DEFAULT_ECU_HW.plugGapMm,
@@ -352,7 +352,6 @@ export function makeInitialState({ blank = false } = {}) {
       pullCount: 0,
       health: { piston: 100, bearing: 100, valve: 100 },
       knockLearn: 0,
-      histogram: null,
       live: makeLiveState(),
       throttleInput: 0,
       loadKpa: 100,

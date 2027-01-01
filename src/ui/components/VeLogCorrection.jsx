@@ -38,9 +38,10 @@ const PULL_NOTE = {
  * @param {'blend'|'sd'|'maf'|'alphan'} props.airModel the ECU's air-mass strategy
  * @param {(share: number) => void} props.onApply applies that share of the correction
  * @param {import('../../sim/layouts.js').TableAxes} [props.axes] the VE table's breakpoints
+ * @param {React.ReactNode} [props.selected] the controls that correct the selected cells only
  * @returns {React.ReactElement}
  */
-export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, airModel, onApply, axes = GAME_LAYOUT.ve }) {
+export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, airModel, onApply, axes = GAME_LAYOUT.ve, selected = null }) {
   const RPM = axes.rpm;
   const LOAD = axes.load;
   const pullNote = pullInfo.state === 'stale'
@@ -51,7 +52,7 @@ export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, 
     return (
       <section className={styles.panel} aria-label="Correct VE from logs">
         <div className={styles.head}>Correct VE from logs</div>
-        <Note>The ECU is running on the MAF, so the VE table is not in the fuel path. Mixture error on a MAF car belongs in the MAF calibration: the MAF transfer correction on this page and the MAF scalar on TUNE › SENSORS.</Note>
+        <Note>The ECU is running on the MAF, so the VE table is not in the fuel path. Mixture error on a MAF car belongs in the MAF calibration: the MAF transfer correction on this page and the MAF scalar and curve on TUNE › SENSORS.</Note>
       </section>
     );
   }
@@ -115,6 +116,7 @@ export function VeLogCorrection({ corr, pullCount, liveCount, pullInfo, mafPct, 
             <Button size="sm" onClick={() => onApply(0.5)} disabled={inSync}>Apply half</Button>
             <Button size="sm" variant="ghost" onClick={() => onApply(1)} disabled={inSync}>Apply all</Button>
           </div>
+          {selected}
           <div className={styles.hint}>
             <Info label="How to apply a VE correction" text={`Tuners apply about half, log again and repeat until every cell is within ${VE_LOG_GOOD_PCT}%, where the pull log stops pointing at it. Only cells with data change; applying also resets the fuel trims, which had been covering the same error. A pull is used only while it matches the tune on screen.`}>
               <span>Apply half, log again, repeat</span>

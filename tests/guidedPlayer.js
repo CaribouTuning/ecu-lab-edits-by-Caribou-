@@ -3,7 +3,7 @@
 import * as S from '../src/sim/index.js';
 import { customerCar } from '../src/ui/career/cars.js';
 import { evaluateJob } from '../src/ui/career/evaluate.js';
-import { layoutSwitch } from '../src/ui/state/layoutSwitch.js';
+import { layoutSwitch, movedLoadAxis, rescaleAxis } from '../src/ui/state/layoutSwitch.js';
 import { pullInputs } from '../src/ui/state/pullInputs.js';
 import { reducer as RED } from '../src/ui/state/reducer.js';
 
@@ -16,6 +16,8 @@ const at = (st, load) => ({ ...st, session: { ...st.session, loadKpa: load } });
 export const pull = (st, load = 100) => S.simulateSweep(pullInputs(at(st, load)).args);
 export const setCal = (st, path, v) => ({ ...st, tune: { ...st.tune, ecu: S.setCal(st.tune.ecu, path, v) } });
 export const setBuild = (st, patch) => ({ ...st, build: { ...st.build, ...patch } });
+/** TUNE → INJECTORS, "Enter this data sheet": the size, the dead time and the short pulse adder. */
+export const enterSheet = (st, cc) => ({ ...setBuild(st, { ecuInjectorCc: cc }), tune: { ...st.tune, ecu: S.tellInjector(st.tune.ecu, cc) } });
 export function advice(st, p) {
   const { args, veTruth, mafErrorBase } = pullInputs(at(st, p.loadKpa ?? 100));
   return S.calibrationAdvice({ ve: st.tune.ve, veTruth, timing: st.tune.timing, afr: st.tune.afr, layout: st.tune.layout, derived: args.derived,
@@ -25,7 +27,7 @@ export function advice(st, p) {
 }
 /** The table row the log names (it rounds 87.5 to 88). */
 const rowNear = (ax, kpa) => ax.load.findIndex((l) => Math.abs(l - kpa) < 1);
-const FUELLING = ['injscale', 'maf', 'missedmix', 'rich', 'lean', 'misfire'];
+const FUELLING = ['injscale', 'maf', 'mafsat', 'mafcurve', 'mafrev', 'missedmix', 'rich', 'lean', 'misfire'];
 function veFromLogs(st, pulls) {
   const axes = S.layoutById(st.tune.layout).ve;
   const { ratio } = S.veCorrections(pulls.flatMap((r) => S.veSamplesFromPull(r.points)), axes);
@@ -36,9 +38,18 @@ function veFromLogs(st, pulls) {
 export function round(st) {
   const did = []; const cannot = [];
   const p = pull(st);
+  // A moved load axis (Nissan) is put right before anything it caused: the log heads its list with it.
+  if (p.events.some((e) => e.type === 'loadaxis' && !e.note && /press Rescale the load axis/.test(e.fix)) && movedLoadAxis(st)) {
+    return { st: RED(st, rescaleAxis(st)), did: ['load axis rescaled'], cannot, p };
+  }
   for (const e of p.events) {
     const fix = String(e.fix ?? '');
-    if (e.type === 'injscale') { const m = /to (\d+) cc\/min/.exec(fix); if (m) { st = setBuild(st, { ecuInjectorCc: Number(m[1]) }); did.push(`injectors ${m[1]}cc`); } else cannot.push(e.type); }
+    if (e.type === 'injscale') { const m = /to (\d+) cc\/min/.exec(fix); if (m) { st = enterSheet(st, Number(m[1])); did.push(`injectors ${m[1]}cc`); } else cannot.push(e.type); }
+    else if (e.type === 'deadtime' || e.type === 'shortpulse') {
+      // The log names the sheet, and the button on that page that enters it.
+      const m = /data sheet of the (\d+) cc injectors fitted/.exec(fix);
+      if (m && !did.some((d) => d.startsWith('injector'))) { st = enterSheet(st, Number(m[1])); did.push(`injector data sheet ${m[1]}cc`); } else if (!m) cannot.push(e.type);
+    }
     else if (e.type === 'float') {
       // Hardware, but the log gives the number: BUILD → HEADS AND CAM, the valve spring rate.
       const m = /raise the valve spring rate to (\d+)/.exec(fix);
@@ -55,6 +66,17 @@ export function round(st) {
       else if (gap < 0.6) cannot.push(`${e.type}: ${fix.slice(0, 120)}`);
     }
     else if (e.type === 'maf') { const m = /to about ([0-9.]+), which cancels/.exec(fix); if (m) { st = setBuild(st, { mafScalar: Number(m[1]) }); did.push(`MAF ${m[1]}`); } else cannot.push(e.type); }
+    else if (e.type === 'mafsat') {
+      // A bigger air meter, by the name the log gives it, or Speed-density where there is none.
+      const m = /fit a bigger air meter \((.+?) reads to about/.exec(fix);
+      const next = m && S.airMetersFor(st.build).find((x) => x.label === m[1]);
+      if (next) { st = setBuild(st, { sensorHw: { ...st.build.sensorHw, maf: next.id } }); did.push(`air meter ${next.id}`); } else { st = setCal(st, 'config.airModel', 'sd'); did.push('speed-density'); }
+    }
+    else if (e.type === 'mafcurve' && /press Load this meter's curve/.test(fix)) {
+      const miss = S.setupMismatches(S.ecuHardwareOf(st.build), st.tune.ecu).find((x) => x.path === 'airflow.mafCurve');
+      st = setCal(st, 'airflow.mafCurve', miss.fix.value); st = setBuild(st, { mafScalar: 1 }); did.push('air meter curve');
+    }
+    else if (e.type === 'mafrev' && /set Air-mass strategy to Speed-density/.test(fix)) { st = setCal(st, 'config.airModel', 'sd'); did.push('speed-density'); }
     else if (e.type === 'nitrousknock') { const m = /retard while spraying to about (\d+)°/.exec(fix); if (m) { st = setCal(st, 'nitrous.retardDeg', Number(m[1])); did.push(`N2O retard ${m[1]}`); } else cannot.push(`${e.type}: ${fix.slice(0, 120)}`); }
     else if (['rich', 'lean'].includes(e.type) && /Fuel correction while spraying by about (\d+) points/.test(fix)) {
       const m = /(lower|raise) Fuel correction while spraying by about (\d+) points/.exec(fix);
@@ -111,12 +133,16 @@ export function round(st) {
     else if (e.type === 'rail' && /higher-flow fuel pump/.test(fix)) {
       const fs = st.build.fuelSystem; if (fs.pumpIdx < 3) { st = setBuild(st, { fuelSystem: { ...fs, pumpIdx: fs.pumpIdx + 1 } }); did.push(`pump ${fs.pumpIdx + 1}`); } else cannot.push(e.type);
     }
+    else if (e.type === 'hprail' && /an upgraded high-pressure pump/.test(fix)) {
+      const fs = st.build.fuelSystem; const next = S.HPFP_OPTS[S.hpfpIdxOf(fs) + 1];
+      if (next) { st = setBuild(st, { fuelSystem: { ...fs, hpfp: next.id } }); did.push(`high-pressure pump ${next.id}`); } else cannot.push(e.type);
+    }
     else if (e.type === 'fuel' || (['leanprot', 'dutyprot'].includes(e.type) && /fit larger injectors/.test(fix))) {
       // Injectors maxed: the log says fit bigger and enter their flow, or lower the rev limit.
       // One size a round, however many entries say it.
       if (did.some((d) => d.startsWith('injectors up'))) continue;
       const next = Math.min(st.build.injIdx + 1, S.INJECTOR_OPTS.length - 1);
-      if (next !== st.build.injIdx) { st = setBuild(st, { injIdx: next, ecuInjectorCc: S.INJECTOR_OPTS[next].cc }); did.push(`injectors up to ${S.INJECTOR_OPTS[next].cc}cc`); } else cannot.push(e.type);
+      if (next !== st.build.injIdx) { st = enterSheet(setBuild(st, { injIdx: next }), S.INJECTOR_OPTS[next].cc); did.push(`injectors up to ${S.INJECTOR_OPTS[next].cc}cc`); } else cannot.push(e.type);
     }
   }
   // Lean protection that took the boost out comes before Correct VE from logs, as its entry
@@ -191,14 +217,14 @@ export function round(st) {
   }
   // Knock protection that took the boost out: the log names the rows, the range and the degrees.
   for (const e of p.events) {
-    const m = /take about (\d+)° out of the cells in the rows around (\d+) kPa across (\d+)(?:–(\d+))? RPM/.exec(String(e.fix ?? ''));
+    const m = /take about (\d+)° out of the cells in the rows (?:around|from) ([\d.]+) (?:kPa|ms)(?: up to ([\d.]+) (?:kPa|ms))? across (\d+)(?:–(\d+))? RPM/.exec(String(e.fix ?? ''));
     if (e.type !== 'knockprot' || !m) continue;
     const ax = S.layoutById(st.tune.layout).timing;
-    const deg = Number(m[1]); const kpa = Number(m[2]); const lo = Number(m[3]); const hi = Number(m[4] ?? m[3]);
-    const below = Math.max(...ax.load.filter((l) => l <= kpa)); const above = Math.min(...ax.load.filter((l) => l >= kpa));
+    const deg = Number(m[1]); const kpa = Number(m[2]); const top = Number(m[3] ?? m[2]); const lo = Number(m[4]); const hi = Number(m[5] ?? m[4]);
+    const below = Math.max(...ax.load.filter((l) => l <= kpa)); const above = Math.min(...ax.load.filter((l) => l >= top));
     const timing = st.tune.timing.map((r) => [...r]);
-    ax.load.forEach((l, ri) => { if (l !== below && l !== above) return; ax.rpm.forEach((r, ci) => { if (r >= lo - 500 && r <= hi + 500) timing[ri][ci] = Math.max(S.SPARK_MIN_DEG, timing[ri][ci] - deg); }); });
-    st = { ...st, tune: { ...st.tune, timing } }; did.push(`spark -${deg}° around ${kpa} kPa ${lo}-${hi} (knock protection)`);
+    ax.load.forEach((l, ri) => { if (l < below || l > above) return; ax.rpm.forEach((r, ci) => { if (r >= lo - 500 && r <= hi + 500) timing[ri][ci] = Math.max(S.SPARK_MIN_DEG, timing[ri][ci] - deg); }); });
+    st = { ...st, tune: { ...st.tune, timing } }; did.push(`spark -${deg}° ${kpa}-${top} kPa ${lo}-${hi} (knock protection)`);
   }
   if (did.length) return { st, did, cannot };
   // VE from logs wherever the engine missed its table, at every throttle the player can pull.

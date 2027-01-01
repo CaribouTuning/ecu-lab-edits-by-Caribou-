@@ -38,15 +38,17 @@
   gap: 8px;
 }
 
+/* One pane for every entry; its tone is on the icon's tile, the step and the figure. A whole
+   card in amber or violet was louder than what it said, and two of them were a warning sign. */
 .event {
-  padding: 11px 12px;
+  padding: 12px 14px;
   border-radius: 12px;
-  background: var(--glass-soft);
+  background: var(--panel2);
   border: 1px solid var(--glass-edge);
 }
-.event[data-tone='danger'] { background: var(--danger-bg); border-color: var(--danger-line); }
-.event[data-tone='warn'] { background: var(--warn-bg); border-color: var(--warn-line); }
-.event[data-tone='violet'] { background: var(--violet-bg); border-color: var(--violet-line); }
+.event[data-tone='danger'] { border-color: var(--danger-line); }
+.event[data-tone='warn'] { border-color: var(--warn-line); }
+.event[data-tone='violet'] { border-color: var(--violet-line); }
 
 .eventHead {
   display: flex;
@@ -57,18 +59,22 @@
 .eventTitle {
   display: flex;
   gap: 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--cyan);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ink);
 }
-.event[data-tone='danger'] .eventTitle { color: var(--danger-ink); }
-.event[data-tone='warn'] .eventTitle { color: var(--warn-ink); }
-.event[data-tone='violet'] .eventTitle { color: var(--violet); }
 
-.eventIcon { flex-shrink: 0; margin-top: 1px; }
+.eventIcon {
+  box-sizing: border-box; flex-shrink: 0; width: 22px; height: 22px; margin-top: -1px; padding: 4px; border-radius: 6px;
+  color: var(--cyan); background: var(--cyan-bg);
+}
+.event[data-tone='danger'] .eventIcon { color: var(--danger-ink); background: var(--danger-bg); box-shadow: inset 0 0 0 1px var(--danger-line); }
+.event[data-tone='warn'] .eventIcon { color: var(--warn-ink); background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn-line); }
+.event[data-tone='violet'] .eventIcon { color: var(--violet); background: var(--violet-bg); box-shadow: inset 0 0 0 1px var(--violet-line); }
 
 .eventImpact {
-  font-size: 11px;
+  font-size: 13px;
   font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--cyan);
@@ -79,17 +85,21 @@
 .event[data-tone='violet'] .eventImpact { color: var(--violet); }
 
 .eventCause {
-  font-size: 11.5px;
+  max-width: 110ch;
+  font-size: 12.5px;
+  line-height: 1.55;
   color: var(--ink2);
   margin-top: 6px;
-  padding-left: 22px;
+  padding-left: 30px;
 }
 
 .eventFix {
-  font-size: 11.5px;
+  max-width: 110ch;
+  font-size: 12.5px;
+  line-height: 1.55;
   color: var(--ink2);
-  margin-top: 4px;
-  padding-left: 22px;
+  margin-top: 5px;
+  padding-left: 30px;
 }
 
 .eventLabel { color: var(--ink-soft); }
@@ -99,25 +109,28 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
-  padding-left: 22px;
+  margin-top: 10px;
+  padding-left: 30px;
 }
 
 .eventLink {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 5px 9px;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  background: var(--panel);
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glass-chip);
+  box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-edge);
   color: var(--acc-ink);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   font-weight: 600;
 
   text-decoration: none;
 }
-.eventLink:hover { border-color: var(--acc); }
+.eventLink:hover { background: var(--glass-thumb); }
+@media (pointer: coarse) { .eventLink { min-height: 40px; } .effect summary { min-height: 40px; } }
 .eventLink:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
 /* The entry a chart band pointed at. A left edge rather than a background, so it
@@ -130,9 +143,9 @@
 .eventStep {
   display: inline-block;
   margin-right: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink-soft);
@@ -141,16 +154,23 @@
 }
 
 .order {
-  font-size: 11.5px;
+  max-width: 110ch;
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--ink2);
   margin-bottom: 8px;
 }
 
 /* What a cause also produced: a quieter list under its fix, each one opened for its own
    detail. Indented with the fix line it hangs off. */
-.effects { margin-top: 10px; padding: 8px 0 0 22px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
-.effectsHead { font-size: 11px; font-weight: 700; color: var(--ink-soft); }
-.effect { font-size: 11.5px; color: var(--ink2); }
+.effects { margin-top: 10px; padding: 8px 0 0 30px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.effectsHead { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.effect { font-size: 12.5px; color: var(--ink2); }
 .effect summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 3px 0; list-style-position: outside; }
 .effect summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .effect .eventCause, .effect .eventFix, .effect .eventLinks { padding-left: 14px; }
+
+@media (max-width: 560px) {
+  .event { padding: 11px 11px; }
+  .eventCause, .eventFix, .eventLinks { padding-left: 0; }
+}

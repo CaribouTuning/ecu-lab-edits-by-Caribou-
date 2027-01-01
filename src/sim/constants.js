@@ -79,7 +79,10 @@ export const IC_EFFECTIVENESS = 0.70;
 /** Crank → wheel transmission efficiency. */
 export const DRIVETRAIN_EFF = 0.85;
 
-/** Injector opening latency at ~13.5 V, ms. */
+/**
+ * Injector dead time where no ECU is modelled, ms: the 315 cc reference's at 13.5 V and 3 bar
+ * (`injectorDeadTimeMs`, which every other caller uses; a test holds the two equal).
+ */
 export const INJ_DEADTIME_MS = 1.0;
 
 

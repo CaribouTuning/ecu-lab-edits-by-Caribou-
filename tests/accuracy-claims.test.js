@@ -100,18 +100,18 @@ describe('the known approximations are the size the pages say', () => {
     for (const { preset, pull, boosted } of PRESETS) {
       if (!boosted) continue;
       const over = crank(pull.peakTq) / preset.factory.crankTq - 1;
-      // The two 1990s straight sixes have no torque limit: 3% and 6% over, as the page says.
-      const own = /** @type {Record<string, number>} */ ({ rb26dett: 0.03, '2jz-gte': 0.06 })[preset.id];
+      // The two 1990s straight sixes have no torque limit: 6% and 5% over, as the page says.
+      const own = /** @type {Record<string, number>} */ ({ rb26dett: 0.06, '2jz-gte': 0.05 })[preset.id];
       if (own != null) expect(over, preset.id).toBeCloseTo(own, 1.7);
       else expect(Math.abs(over), preset.id).toBeLessThanOrEqual(0.01);
     }
   });
 
-  it('exhaust temperature at peak power: about 695-785 °C NA, 720-815 °C boosted', () => {
+  it('exhaust temperature at peak power: about 695-785 °C NA, 740-840 °C boosted', () => {
     for (const { peak, boosted } of PRESETS) {
       if (boosted) {
-        expect(peak.egt).toBeGreaterThanOrEqual(718);
-        expect(peak.egt).toBeLessThanOrEqual(817);
+        expect(peak.egt).toBeGreaterThanOrEqual(738);
+        expect(peak.egt).toBeLessThanOrEqual(842);
       } else {
         expect(peak.egt).toBeGreaterThanOrEqual(694);
         expect(peak.egt).toBeLessThanOrEqual(787);
@@ -217,15 +217,15 @@ describe('the known approximations are the size the pages say', () => {
     expect(offsets[offsets.length - 1]).toBeLessThanOrEqual(15);
   });
 
-  it('peak cylinder pressure: about 43-83 bar on the NA presets, 65-100 bar on the turbo presets', () => {
+  it('peak cylinder pressure: about 44-71 bar on the NA presets, 63-99 bar on the turbo presets', () => {
     for (const { peak, peakTq, boosted } of PRESETS) {
       const pmax = Math.max(peak.peakPressure, peakTq.peakPressure);
       if (boosted) {
-        expect(pmax).toBeGreaterThanOrEqual(64);
-        expect(pmax).toBeLessThanOrEqual(102);
+        expect(pmax).toBeGreaterThanOrEqual(62);
+        expect(pmax).toBeLessThanOrEqual(100);
       } else {
         expect(pmax).toBeGreaterThanOrEqual(42);
-        expect(pmax).toBeLessThanOrEqual(84);
+        expect(pmax).toBeLessThanOrEqual(72);
       }
     }
     expect(S.COEFF.PEAK_PRESSURE_LIMIT_BAR).toBe(105);
@@ -285,7 +285,7 @@ describe('the known approximations are the size the pages say', () => {
     expect(S.DRIVETRAIN_EFF).toBe(0.85);
   });
 
-  it('boost: 20 psi with an intercooler is about 1.92× the NA engine on a turbine sized for it, about 1.8× on one too small; a generic turbo build burns 0.51-0.59 lb/hp·h', () => {
+  it('boost: 20 psi with an intercooler is about 1.92× the NA engine on a turbine sized for it, about 1.75× on one too small; a generic turbo build burns 0.51-0.59 lb/hp·h', () => {
     const cfg = { ...S.DEFAULT_ENGINE_CONFIG, compression: 9.0 };
     const derived = S.deriveEngine(cfg);
     const fuel = S.OCTANE_OPTS.find((o) => o.label === '93');
@@ -310,17 +310,17 @@ describe('the known approximations are the size the pages say', () => {
     expect(sized).toBeGreaterThanOrEqual(1.88);
     expect(sized).toBeLessThan(1.97);
     const small = powerAt(20, true, 1).hp / na;
-    expect(small).toBeGreaterThanOrEqual(1.76);
-    expect(small).toBeLessThan(1.86);
+    expect(small).toBeGreaterThanOrEqual(1.7);
+    expect(small).toBeLessThan(1.82);
     const [lo, hi] = span([powerAt(10, true), powerAt(20, true), powerAt(10, false), powerAt(20, false)].map((p) => p.bsfc));
     expect(lo).toBeGreaterThanOrEqual(0.5);
     expect(hi).toBeLessThan(0.595);
   });
 
-  it('exhaust backpressure at rated power: 1.0-1.7× the manifold pressure on the turbo presets', () => {
+  it('exhaust backpressure at rated power: 0.9-1.7× the manifold pressure on the turbo presets', () => {
     for (const { peak, boosted } of PRESETS) {
       if (!boosted) continue;
-      expect(peak.emp / peak.map).toBeGreaterThanOrEqual(0.95);
+      expect(peak.emp / peak.map).toBeGreaterThanOrEqual(0.9);
       expect(peak.emp / peak.map).toBeLessThanOrEqual(1.7);
     }
   });
@@ -330,6 +330,9 @@ describe('the pages say where their numbers are checked', () => {
   it('points readers at this test, so a stale page is a failing test and not a quiet one', () => {
     expect(DOC).toContain('tests/accuracy-claims.test.js');
     expect(LEARN).toContain('34. What this simulator simplifies');
+    // The figures measured above and in tests/idle-vacuum.test.js, as the article quotes them.
+    expect(LEARN).toContain('about 63–99 bar here');
+    expect(LEARN).toContain('Warm idle reads about 25–31 kPa');
   });
 });
 

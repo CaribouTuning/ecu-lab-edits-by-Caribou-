@@ -19,9 +19,10 @@
  * a restriction of fixed area: double the flow and it takes roughly twice the pressure.
  *
  * Compressor efficiency comes off a MAP ({@link compressorMap}), so surge and choke are
- * real limit lines rather than one `boostCeiling`. Shaft inertia lives in `live.js` —
- * only the live engine has a transient to lag through, since a dyno sweep holds each
- * point until it settles.
+ * real limit lines rather than one `boostCeiling`. The shaft's inertia is in turboShaft.js:
+ * given where the shaft is and how long there is ({@link solveInduction}'s `spool`), boost
+ * climbs only as fast as the turbine's spare power spins it up. Without it the answer is the
+ * steady one, of an engine held at that speed.
  *
  * STILL MISSING: the map is parametric, not digitised — one island, one surge line, one
  * choke line, not a measured field. No variable geometry, no compressor heat soak.
@@ -35,6 +36,7 @@ import { equivalentOpening, throttledMapKpa } from './throttle.js';
 import { compressorInUse, turbineInUse } from './hardware.js';
 import { exhaustSystemDropKpa } from './breathing.js';
 import { compressorMap } from './compressorMap.js';
+import { bladeSpeedFactor, shaftEnergyJ } from './turboShaft.js';
 import { INDUCTION_REF_EXHAUST_K } from './thermo.js';
 
 export { compressorMap };
@@ -42,10 +44,17 @@ export { compressorMap };
 /**
  * Pressure the turbine needs upstream of itself to pass a given exhaust flow.
  *
- * The housing is a nozzle: flow scales with upstream pressure over the square root of
- * upstream temperature, times an effective area. Inverting gives the backpressure the
- * engine pushes against — why a small housing costs pumping work at high flow and almost
- * nothing at idle.
+ * The turbine map's own shape, as the ellipse law draws it (Stodola's cone law; Eriksson's group
+ * fits turbocharger maps with the same form, corrected flow = c1 sqrt(1 - PR^-c2): O. Leufven, LiU
+ * dissertation 1516, 2013, section 2):
+ *
+ *   m sqrt(T) / (A p) = K sqrt(1 - (p_out / p)^2)
+ *
+ * At low flow the pressure rises with the SQUARE of the flow, so a big housing holds almost none
+ * when little exhaust comes through it: that is why it spools late. At high flow the turbine
+ * chokes and the pressure rises in proportion, which is what a small one costs at the top. A
+ * straight line in flow (what this used to be) gave the big housing far too much pressure at 1500
+ * RPM, and the housing's size hardly moved the spool.
  *
  * @param {number} exhaustFlowKgS mass flow through the turbine
  * @param {number} exhaustK exhaust temperature entering the turbine
@@ -56,8 +65,17 @@ export { compressorMap };
 export function turbineBackPressureKpa(exhaustFlowKgS, exhaustK, effectiveAreaM2, baroKpa = BARO_KPA) {
   const flowParam = (exhaustFlowKgS * Math.sqrt(Math.max(exhaustK, 1)))
     / Math.max(effectiveAreaM2, 1e-9);
-  return baroKpa + flowParam * COEFF.TURBINE_FLOW_TO_KPA;
+  return Math.hypot(baroKpa, flowParam / COEFF.TURBINE_FLOW_CAPACITY);
 }
+
+/**
+ * The most a turbine flows, choked, in the units turbo makers print it: lb/min of exhaust
+ * corrected to 288 K and 101.3 kPa.
+ * @param {number} effectiveAreaM2
+ * @returns {number}
+ */
+export const turbineChokeFlowLbMin = (effectiveAreaM2) => (
+  (effectiveAreaM2 * COEFF.TURBINE_FLOW_CAPACITY * BARO_KPA) / Math.sqrt(288)) / (0.45359237 / 60);
 
 /**
  * Cylinder pressure when the exhaust valve opens at full load, kPa: what the blowdown pulse
@@ -73,6 +91,31 @@ export function exhaustPulsePressureKpa(mapKpa, rpm) {
 }
 
 /**
+ * The exhaust as the turbine gets it at an engine speed, K. Slow, each charge has longer to give
+ * its heat to the cylinder, the port and the manifold: the crank-angle cycle's own full-throttle
+ * exhaust is 85 to 105 K cooler at 1500 RPM than at 6000 (LS1 660 against 745 C, EJ257 705 against
+ * 810), and the turbine has that much less to work with just where it is trying to spool. The
+ * reference temperature is a peak-power one, so it holds from TURBINE_FULL_HEAT_RPM up.
+ * @param {number} exhaustK the peak-power exhaust temperature @param {number} rpm
+ */
+export function turbineInletK(exhaustK, rpm) {
+  return exhaustK - COEFF.TURBINE_INLET_DROP_K * clamp((COEFF.TURBINE_FULL_HEAT_RPM - rpm) / (COEFF.TURBINE_FULL_HEAT_RPM - 1500), 0, 1.2);
+}
+
+/**
+ * Manifold pressure a blowdown pulse raises ahead of the turbine, kPa. The blowdown share of the
+ * exhaust arrives in bursts of BLOWDOWN_PULSE_DEG each, one per cylinder per two turns, so the
+ * flow in a burst is the mean's by 720 over the degrees they fill: 5.3 times on three cylinders,
+ * 4 on four, 2 on eight. That is why a six on one open housing wakes it later than two threes on
+ * a divided one. The turbine's own flow law turns it into pressure.
+ * @param {{exhaustFlowKgS: number, exhaustK: number, effectiveAreaM2: number, baroKpa: number, blowdownMass: number, cylPerScroll: number}} at
+ */
+export function pulseManifoldKpa({ exhaustFlowKgS, exhaustK, effectiveAreaM2, baroKpa, blowdownMass, cylPerScroll }) {
+  const crest = Math.max(1, (blowdownMass * 720) / (Math.max(1, cylPerScroll) * COEFF.BLOWDOWN_PULSE_DEG));
+  return turbineBackPressureKpa(exhaustFlowKgS * crest, exhaustK, effectiveAreaM2, baroKpa);
+}
+
+/**
  * Boost the hardware can actually make, from the turbine/compressor power balance.
  *
  * @param {object} input
@@ -81,51 +124,58 @@ export function exhaustPulsePressureKpa(mapKpa, rpm) {
  * @param {number} input.exhaustK turbine inlet temperature
  * @param {number} input.intakeK compressor inlet temperature
  * @param {number} input.empKpa exhaust manifold pressure available to expand
- * @param {{turbineEff: number}} input.turbine
+ * @param {{turbineEff: number, effectiveAreaM2: number}} input.turbine
  * @param {object} input.compressor a COMPRESSOR_OPTS entry, read through {@link compressorMap}
  * @param {number} [input.currentPr] pressure ratio to evaluate the map at
  * @param {number} [input.baroKpa] ambient pressure both wheels work against
  * @param {number|null} [input.rpm] engine speed, for the blowdown pulse; without it the
  *   turbine sees steady flow only
- * @returns {{boostPsi: number, map: ReturnType<typeof compressorMap>}}
+ * @param {number} [input.cylPerScroll] cylinders sharing one turbine inlet
+ * @returns {{boostPsi: number, map: ReturnType<typeof compressorMap>, spareW: number}} `spareW`
+ *   is the turbine's power beyond what the compressor takes at `currentPr`: what spins the shaft up
  */
 export function achievableBoostPsi({
   airFlowKgS, fuelFlowKgS, exhaustK, intakeK, empKpa, turbine, compressor, currentPr = 1,
-  baroKpa = BARO_KPA, rpm = null,
+  baroKpa = BARO_KPA, rpm = null, cylPerScroll = 3,
 }) {
   const exhaustFlowKgS = airFlowKgS + fuelFlowKgS;
   const expansionRatio = Math.max(1, empKpa / baroKpa);
   // Work the turbine can pull out of that expansion, as if the exhaust arrived steadily.
   const steadyShare = 1 - Math.pow(expansionRatio, -GAMMA_EXP);
-  // ...plus what the BLOWDOWN PULSE brings. It does not arrive steadily: when the exhaust
-  // valve opens the cylinder is at several bar (the cycle gives 3.5-6 x manifold pressure,
-  // `exhaustPulsePressureKpa`), and the share of the charge that escapes on that pressure
-  // reaches the turbine as a pulse carrying far more than the mean manifold pressure says.
-  // A close-coupled, divided or twin-scroll manifold keeps part of it (Watson & Janota,
+  // ...plus what the BLOWDOWN PULSE brings. It does not arrive steadily: when an exhaust valve
+  // opens the cylinder is at several bar (the cycle gives 3.5-6 x manifold pressure,
+  // `exhaustPulsePressureKpa`), and the share of the charge that escapes on that pressure goes
+  // through the turbine in a short burst. A burst needs more pressure to get through the same
+  // hole, so the manifold spikes, and the turbine works on the spike (Watson & Janota,
   // Turbocharging the Internal Combustion Engine, 1982, ch. 7; Heywood 1988, section 6.8).
-  // At low speed, where the mean expansion ratio is barely above one, that is most of what
-  // spins the turbine; at high flow the manifold pressure rises toward the pulse and the
-  // extra shrinks of its own accord.
+  // How high it spikes is the housing's doing (`pulseManifoldKpa`): a small one throws the pulse
+  // up near the cylinder's own pressure, a big one lets it straight through. At low speed, where
+  // the mean expansion ratio is barely above one, that is most of what spins the turbine.
   let pulseShare = 0;
   if (rpm != null && COEFF.TURBINE_PULSE_RECOVERY > 0) {
     const pEvo = exhaustPulsePressureKpa(currentPr * baroKpa, rpm);
     if (pEvo > empKpa) {
       const blowdownMass = 1 - Math.pow(empKpa / pEvo, 1 / COEFF.GAMMA_BURNED);
-      const pulseExpansion = 1 - Math.pow(baroKpa / pEvo, GAMMA_EXP);
-      pulseShare = COEFF.TURBINE_PULSE_RECOVERY * blowdownMass * Math.max(0, pulseExpansion - steadyShare);
+      const pPulse = Math.min(pEvo, pulseManifoldKpa({
+        exhaustFlowKgS, exhaustK, effectiveAreaM2: turbine.effectiveAreaM2, baroKpa, blowdownMass, cylPerScroll,
+      }));
+      const pulseExpansion = 1 - Math.pow(baroKpa / Math.max(pPulse, empKpa), GAMMA_EXP);
+      pulseShare = COEFF.TURBINE_PULSE_RECOVERY * Math.min(1, COEFF.PULSE_REF_CYLINDERS / cylPerScroll) * blowdownMass * Math.max(0, pulseExpansion - steadyShare);
     }
   }
   const turbineW = exhaustFlowKgS * COEFF.CP_EXHAUST * exhaustK
     * (steadyShare + pulseShare) * turbine.turbineEff
+    * bladeSpeedFactor({ boostPsi: (currentPr - 1) * baroKpa / PSI_TO_KPA, intakeK, baroKpa, jetWorkJkg: COEFF.CP_EXHAUST * exhaustK * (steadyShare + pulseShare) })
     * COEFF.TURBO_MECH_EFF;
-  if (turbineW <= 0 || airFlowKgS <= 0) return { boostPsi: 0, map: compressorMap(compressor, airFlowKgS, currentPr) };
+  if (turbineW <= 0 || airFlowKgS <= 0) return { boostPsi: 0, map: compressorMap(compressor, airFlowKgS, currentPr), spareW: 0 };
   // Efficiency comes off the MAP at where this point actually sits, not from a constant.
   const map = compressorMap(compressor, airFlowKgS, currentPr);
   // Invert the compressor work equation for the pressure ratio that power buys.
   const specificWork = (turbineW * map.eff)
     / (airFlowKgS * COEFF.CP_AIR * Math.max(intakeK, 1));
   const pressureRatio = Math.pow(1 + specificWork, 1 / GAMMA_EXP);
-  return { boostPsi: Math.max(0, (pressureRatio - 1) * baroKpa / PSI_TO_KPA), map };
+  const compressorW = (airFlowKgS * COEFF.CP_AIR * Math.max(intakeK, 1) * (Math.pow(Math.max(1, currentPr), GAMMA_EXP) - 1)) / map.eff;
+  return { boostPsi: Math.max(0, (pressureRatio - 1) * baroKpa / PSI_TO_KPA), map, spareW: turbineW - compressorW };
 }
 
 /**
@@ -165,16 +215,20 @@ export function achievableBoostPsi({
  * @param {boolean} [input.targetIsFinal] the boost controller has already turned the
  *   driver's request into a wastegate ceiling, so the stock throttle² scaling below must
  *   not be applied a second time
+ * @param {{boostPsi: number, dtS: number}|null} [input.spool] the shaft: the boost it was
+ *   turning at and the time since. Boost then climbs no further than the turbine's spare power
+ *   can spin it (turboShaft.js). Left out, the engine is held here until boost settles
  * @returns {{mapKpa: number, boostPsi: number, empKpa: number, throttleFrac: number,
- *   spool: number, boostShortfallPsi: number, compressorEff: number, surge: boolean, surgeLimited?: boolean,
+ *   spool: number, boostShortfallPsi: number, compressorEff: number, surge: boolean, surgeLimited?: boolean, spooling?: boolean,
  *   choke: boolean, mapMargin: number, blower?: ReturnType<typeof solveBlower>}}
  */
 export function solveInduction({
   rpm, loadKpa, turboOn, boostTargetPsi, turbine: turbinesFitted, compressor: compressorsFitted,
-  veAt, derived, intakeKAt, lambda, exhaustK, baroKpa = BARO_KPA, targetIsFinal = false,
-  blower = null, blowerRatio = 1, intakeKAtEff = null, throttle = null, exhaust = null,
+  veAt, derived, intakeKAt, lambda, exhaustK: fullSpeedExhaustK, baroKpa = BARO_KPA, targetIsFinal = false,
+  blower = null, blowerRatio = 1, intakeKAtEff = null, throttle = null, exhaust = null, spool = null,
 }) {
   const throttleFrac = clamp(loadKpa / BARO_KPA, 0, 1);
+  const exhaustK = turboOn ? turbineInletK(fullSpeedExhaustK, rpm) : fullSpeedExhaustK;
   // Sequential turbos: what the exhaust and the air go through at this speed.
   const turbine = turbineInUse(turbinesFitted, rpm);
   const compressor = compressorInUse(compressorsFitted, rpm);
@@ -257,6 +311,7 @@ export function solveInduction({
     const solved = achievableBoostPsi({
       airFlowKgS: flowKgS, fuelFlowKgS: fuelKgS, exhaustK, intakeK: intakeKAt(0),
       empKpa, turbine, compressor, currentPr: mapKpa / baroKpa, baroKpa, rpm,
+      cylPerScroll: derived.cyl / ((turbine.count ?? 1) * (compressor.scrolls ?? 1)),
     });
     // CHOKE IS A MASS FLOW LIMIT, not merely an efficiency penalty. Once the inducer is
     // at Mach 1 no more air goes through it at any shaft speed, so a boost that would
@@ -267,7 +322,7 @@ export function solveInduction({
     // SURGE IS A LIMIT TOO, on the other side. Past the line the flow breaks away and runs
     // back out of the wheel, so the pressure that needed it is not held: boost stops there,
     // however much power the turbine has to spare.
-    return { mapKpa, empKpa, canMake: solved.map.surge ? 0 : Math.min(solved.boostPsi, chokeCap), map: solved.map };
+    return { mapKpa, empKpa, canMake: solved.map.surge ? 0 : Math.min(solved.boostPsi, chokeCap), map: solved.map, spareW: solved.spareW };
   };
 
   // THE TURBO SPOOLS UP FROM BELOW. Boost builds from nothing, and it keeps building for
@@ -285,11 +340,31 @@ export function solveInduction({
   // asking for more never gives less.
   let boostPsi = 0;
   let surgeLimited = false;
+  let spooling = false;
   if (target > 0) {
     const step = COEFF.INDUCTION_SPOOL_STEP_PSI;
     let failed = null;
+    // THE SHAFT TAKES TIME. Past the boost it was already turning at, each step up is energy the
+    // turbine's spare power has to put into it, and the climb stops where the time runs out.
+    const from = spool ? Math.max(0, spool.boostPsi) : Infinity;
+    let timeLeftS = spool ? spool.dtS : 0;
+    const energyAt = (b) => shaftEnergyJ(turbine, b, intakeKAt(0), baroKpa);
+    let spareBelowW = from < target ? stateAt(0).spareW : 0;
     for (let b = Math.min(step, target); ; b = Math.min(b + step, target)) {
-      if (stateAt(b).canMake >= b) {
+      const here = stateAt(b);
+      if (here.canMake >= b) {
+        if (b > from) {
+          const start = Math.max(boostPsi, from);
+          const spareW = (spareBelowW + here.spareW) / 2;
+          const needS = (energyAt(b) - energyAt(start)) / Math.max(spareW, 1e-3);
+          if (needS > timeLeftS) {
+            boostPsi = start + (b - start) * (timeLeftS / needS);
+            spooling = true;
+            break;
+          }
+          timeLeftS -= needS;
+        }
+        spareBelowW = here.spareW;
         boostPsi = b;
         if (b >= target) break;
       } else {
@@ -304,8 +379,14 @@ export function solveInduction({
         const mid = (lo + hi) / 2;
         if (stateAt(mid).canMake >= mid) lo = mid; else hi = mid;
       }
+      // The last of the climb, to the edge, on the spare power there was below it.
+      if (lo > Math.max(from, boostPsi)) {
+        const start = Math.max(boostPsi, from);
+        const needS = (energyAt(lo) - energyAt(start)) / Math.max(spareBelowW, 1e-3);
+        if (needS > timeLeftS) { lo = start + (lo - start) * (timeLeftS / needS); spooling = true; }
+      }
       boostPsi = lo;
-      surgeLimited = !!stateAt(hi).map.surge;
+      surgeLimited = !spooling && !!stateAt(hi).map.surge;
     }
   }
   const settled = stateAt(boostPsi);
@@ -343,6 +424,8 @@ export function solveInduction({
     surge: mapState.surge,
     // Boost stopped at the surge line, short of what was asked for.
     surgeLimited,
+    // Boost still climbing: the shaft had no more time (`spool`).
+    ...(spooling ? { spooling } : {}),
     choke: mapState.choke,
     mapMargin: mapState.margin,
   };

@@ -167,7 +167,7 @@ export function reviveCareer(raw) {
   revived.lifts = revived.lifts.filter((l) => l && jobById(l.jobId) && benchOpens(l.car));
   if (!revived.lifts.some((l) => l.jobId === revived.working)) revived.working = null;
   // A car on a lift keeps its calibration as saved, brought up to this build's settings.
-  revived.lifts = revived.lifts.map((l) => ({ ...l, car: { ...l.car, tune: { ...l.car.tune, ecu: upgradeEcuCalibration(l.car.tune.ecu) } } }));
+  revived.lifts = revived.lifts.map((l) => ({ ...l, car: { ...l.car, tune: { ...l.car.tune, ecu: upgradeEcuCalibration(l.car.tune.ecu, l.car.build.ecuInjectorCc) } } }));
   return Array.isArray(c.offers) && c.offers.every((id) => typeof id === 'string' && jobById(id)) ? revived : withOffers(revived);
 }
 

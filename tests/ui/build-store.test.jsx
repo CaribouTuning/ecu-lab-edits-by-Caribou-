@@ -416,15 +416,15 @@ describe('correcting VE from a logged pull', () => {
   }, DYNO_PULL_MS + 4000);
 });
 
-describe('applying a fuel-trim histogram', () => {
-  it('rewrites the VE table on APPLY CORRECTIONS TO VE', async () => {
-    // applyHistogram (EcuLab.jsx:990) is the APPLY CORRECTIONS TO VE button's
-    // dispatch. tests/regressions.test.js re-implements the histogram math directly
+describe('applying the log histogram\'s correction', () => {
+  it('rewrites the VE table on its Apply button', async () => {
+    // The Apply under DYNO's log histogram (components/loghist/SelectedCorrection.jsx)
+    // writes the table. tests/regressions.test.js re-implements the histogram math directly
     // and never touches this button, so it LOOKS like coverage of this path and is
     // not. This drives the real control instead: fit hardware the stock VE table
     // doesn't match, run a dyno pull (the ECU fuels from the stale table while the
     // engine actually breathes the true one, so the pull logs a real mismatch),
-    // build a histogram from it, and apply it.
+    // and apply the correction its histogram shows.
     /** @type {*} */
     let tune;
     render(
@@ -452,12 +452,7 @@ describe('applying a fuel-trim histogram', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Build histogram from this pull' }));
-
-    // Guard: BUILD HISTOGRAM swaps its own button for an APPLY/DISCARD pair only once
-    // `histogram` is actually set. If that click's handler were missing, this query
-    // would throw instead of silently finding nothing.
-    const applyBtn = screen.getByRole('button', { name: 'Apply corrections to VE' });
+    const applyBtn = screen.getByRole('button', { name: /^Apply 50% to/ });
     const veBefore = tune.ve;
 
     fireEvent.click(applyBtn);
@@ -629,7 +624,8 @@ describe('every segmented control', () => {
     //     Scaling, and the ECU's Pressure Compensation.
     //   DYNO 1 — the manifold-pressure picker.
     //   (BUILD › ENGINE also has Pistons and rods, the bottom-end picker.)
-    expect(total).toBe(28);
+    //   BUILD › Induction also has the intercooler: none, factory or larger.
+    expect(total).toBe(29);
   });
 });
 
